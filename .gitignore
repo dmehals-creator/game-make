@@ -1,0 +1,4 @@
+# Godot 4 캐시와 내보내기 결과
+.godot/
+/build/
+*.tmp

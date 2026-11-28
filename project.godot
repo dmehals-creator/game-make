@@ -1,0 +1,30 @@
+; Engine configuration file.
+; 한돌(HANDOL) · Godot 4 프로젝트
+
+config_version=5
+
+[application]
+
+config/name="HANDOL"
+config/description="한돌 · 고대 판타지 액션 RPG"
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.4", "GL Compatibility")
+
+[autoload]
+
+G="*res://scripts/g.gd"
+
+[display]
+
+window/size/viewport_width=1600
+window/size/viewport_height=900
+window/size/window_width_override=1280
+window/size/window_height_override=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+anti_aliasing/quality/msaa_3d=1
