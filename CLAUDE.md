@@ -39,7 +39,7 @@
 - 게임 파일은 이 저장소에만 둡니다(stock-alert 저장소와 섞지 않음).
 - 스팀에 낼 때는 생성형 AI 사용 공개(2026년 1월 규칙)를 챙깁니다.
 
-## 4. 구성 (Godot 4.4, GL Compatibility)
+## 4. 구성 (Godot 4.7, GL Compatibility)
 | 파일 | 역할 |
 | --- | --- |
 | `project.godot` · `main.tscn` | 1600×900 기준, 창 크기에 맞춰 늘어남. 자동 로드 `G` |
@@ -66,7 +66,7 @@ godot --headless --path . --fixed-fps 60 -- --autotest
 ```
 - 끝 화면까지 가면 `통과`·종료 코드 0. 막히면 어느 단계인지 찍고 1.
 - 장면 사진: `xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --fixed-fps 60 --resolution 1600x900 -- --autotest --shots 폴더` (소프트웨어 그리기라 수십 분 걸림).
-- 클라우드 세션에는 Godot이 없으니 https://github.com/godotengine/godot/releases 에서 `Godot_v4.4.1-stable_linux.x86_64.zip`을 받아 씁니다.
+- 클라우드 세션에는 Godot이 없으니 https://github.com/godotengine/godot/releases 에서 `Godot_v4.7.2-stable_linux.x86_64.zip`을 받아 씁니다. 운영자는 4.7.2를 씁니다(11/28). 4.4.1에서 만들었고 4.7.2에서 다시 시험해 통과했습니다.
 
 ## 6. 다음 할 일
 - 운영자에게 손맛 의견 받기: 망치·밧줄, 물건 줍는 재미, 레벨 오르는 느낌, 여울과 함께 싸우는 느낌, 불가사리 난이도.

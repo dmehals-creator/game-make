@@ -8,7 +8,7 @@ config_version=5
 config/name="HANDOL"
 config/description="한돌 · 고대 판타지 액션 RPG"
 run/main_scene="res://main.tscn"
-config/features=PackedStringArray("4.4", "GL Compatibility")
+config/features=PackedStringArray("4.7", "GL Compatibility")
 
 [autoload]
 
