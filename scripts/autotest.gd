@@ -2,6 +2,7 @@ extends Node
 ## 자동 시험: 봇이 한 판을 끝까지 해 본다.
 ## 실행: godot --headless --path . --fixed-fps 60 -- --autotest
 ## 끝까지 가면 0, 막히면 1로 끝난다. 화면이 있을 때는 -- --autotest --shots 폴더 로 장면을 찍는다.
+## 더 붙일 수 있는 것: --seed 숫자(같은 판 다시), --jump boss(구덩이부터) · --jump end(끝 화면만)
 
 const LIMIT := 900.0
 
@@ -15,6 +16,7 @@ var paused_once := false
 var shot_dir := ""
 var shots_taken := {}
 var nest_done_t := 0.0
+var jump := ""
 
 
 func _ready() -> void:
@@ -24,6 +26,9 @@ func _ready() -> void:
     if i >= 0 and i + 1 < args.size():
         shot_dir = args[i + 1]
         DirAccess.make_dir_recursive_absolute(shot_dir)
+    var j := args.find("--jump")
+    if j >= 0 and j + 1 < args.size():
+        jump = args[j + 1]
     var k := args.find("--seed")
     if k >= 0 and k + 1 < args.size():
         seed(int(args[k + 1]))
@@ -141,7 +146,20 @@ func _physics_process(delta: float) -> void:
             if t > 1.0:
                 G.main.start_game("m", false)
                 G.main.last_input = "pad"
-                go("camp")
+                if jump == "end":
+                    # 끝 화면만 바로 본다
+                    G.player.gain_xp(400)
+                    G.stats.kills = 37
+                    G.stats.junk = 4
+                    G.check_verses()
+                    G.main.show_ending()
+                    go("win")
+                elif jump == "boss":
+                    # 둥지와 곁방을 건너뛰고 구덩이로
+                    G.player.gain_xp(170)
+                    go("pit")
+                else:
+                    go("camp")
         "camp":
             var P = G.player
             if phase_t < 0.1:
