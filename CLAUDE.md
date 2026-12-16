@@ -1,6 +1,6 @@
 # game-make — 초한지 액션 시뮬레이션 RPG 인수인계
 
-기준일 2026-12-16(M2 통과, M3 천하 지도 시작). Claude Code가 이 저장소에서 일을 시작할 때마다 읽습니다.
+기준일 2026-12-16(M2 통과, M3 천하 지도 — 규칙·지도 화면·직접 싸움 잇기까지). Claude Code가 이 저장소에서 일을 시작할 때마다 읽습니다.
 
 ## 1. 무엇인가
 - 초한지(기원전 209~202년)를 배경으로 한 액션 시뮬레이션 RPG. 언젠가 스팀 출시. 가제 **배수진 (BACK TO THE RIVER)**.
@@ -31,7 +31,8 @@
 - 12/16 확인: Actions의 GITHUB_TOKEN(`contents: write`)으로 태그와 Releases를 만들 수 있음(빌드 3 → `m2-build-3`, 이 세션에서 직접은 막힘). 빌드 한 번 약 3분(봇 3판은 동시에). 같은 갈래에 새로 푸시하면 돌던 빌드는 취소됨. 내보내기 틀은 공식 .tpz에서 범위 요청으로 필요한 파일만 받음(약 10초).
 
 ## 5. 코드 지도 (M3 진행 중)
-- `src/main.gd` 화면 전환(제목 → 영웅 고르기 → 전투 → 결과), 멈춤. 시험 옵션: `--jump title|select|battle|pause|results`, `--shot 경로 --shot-frames N`, `--autotest [--seed N] [--shots 폴더]`, 전투 안 `--phase hold|flags|chase`, `--cam x,y,z,tx,ty,tz`.
+- `src/main.gd` 화면 전환(제목 → 천하 지도 ↔ 전투 → 결과, 또는 제목 → 영웅 고르기 → 정형 전투), 멈춤. 시험 옵션: `--jump title|select|battle|pause|results|map`, `--shot 경로 --shot-frames N`, `--autotest [--seed N] [--shots 폴더]`, 전투 안 `--phase hold|flags|chase`, `--cam x,y,z,tx,ty,tz`. 지도: `--seed N`(새 판), `--map-sel 땅id`, `--map-dlg event|event:<id>|attack|move|scheme|recruit|reward|chronicle|menu|defend|end|pick`, `--map-months N`. 지도 싸움 본보기 `--campaign field|siege|ambush|defend`(`--autotest`·`--jump battle`과 함께). 왕복 시험 `--autotest --trip --seed N`.
+- `src/strategy/` 천하 지도. 상태는 `world.gd`(World: 땅·길·세력·장수·사건 대기·연대기·저장 `save`/`load_slot`, 한국어 조사 `i_ga`·`eul`·`eun`·`wa`·`ro`), 규칙은 정적 함수: `rules.gd`(내정·추수·수입) · `battle_calc.gd`(맡기기 싸움 셈·운·승산 `odds`·직접 싸움 설정 `prepare_direct`/결과 `apply_direct`) · `orders.gd`(명령과 안 되는 까닭) · `events.gd`(역사 사건·갈림길) · `ai.gd`(적 세력) · `turn.gd`(한 달: `end_month` → 쳐들어옴 `defend` → `finish_month`, 충성·배신). 그림 `map_view.gd`, 화면 `map_screen.gd`(대화창·고르기 모드·`resume_battle`·시험용 `demo`/`trip_direct`). 시나리오 `data/scenarios/hanzhong.json`. `Game.world`·`Game.battle_setup`(지도 → 전투 설정).
 - `src/core/game.gd`(오토로드 Game): 색·글꼴, 입력 지도(키보드·마우스·패드), 멈칫·느린 화면·흔들림, 효과음·음악(장면 이름 → 곡 파일 `MUSIC_FILES`, 같은 파일이면 다시 틀지 않음), F3 화면 속도, 설정(user://settings.cfg: 피·흔들림·소리 크기·난이도), `Game.quit()`(소리를 먼저 멈추고 끝냄 — `get_tree().quit()`을 직접 쓰지 말 것).
 - `src/battle/battle.gd` 전투 흐름(intro → hold → signal_ready → flags → chase → victory/defeat), 조군 증원·총공격, 한군 예비대, 쇠뇌(조군·한군), 주먹밥, 카메라, 등급. `battlefield.gd` 땅(Poly Haven 질감 4종 섞기)·풀 14,000포기·갈대·바위·나무·강·산 고리·진영·깃발, `ground_at()` 땅 높이·`camp_wall()` 목책 벽. `crowd.gd` 군중(배열·공간 해시·분대·사기·MultiMesh — 종류마다 가까운/먼 두 벌, 카메라 26m 안은 고운 모델). `officer.gd` 조나라 부장. `fx.gd` 튐·궤적·고리·얼룩·예고 원·화살 비.
 - `src/hero/hero.gd` 한신 조작(행동 표 ACTIONS), `doll.gd` 한신 몸(뼈대 있는 사람 모델에 갑옷·관·망토·검). `src/ui/hud.gd`(직접 그림), `screens.gd`(제목·고르기·결과·멈춤).
@@ -42,6 +43,8 @@
 ## 6. 시험·빌드 하는 법
 - Godot 받기: https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip → 처음 한 번 `godot --headless --path . --editor --quit`(자원 가져오기).
 - 봇 한 판: `godot --headless --path . --fixed-fps 60 -- --autotest --seed 1`(약 40초, 이기면 종료 코드 0). 30판: `tools/bot_runs.sh <godot> 30 4`(약 10분).
+- 천하 지도 모의: `godot --headless --path . --script tests/strategy_sim.gd -- --bot history|smart|random --seeds 1-30`(30판 약 4초, 규칙 위반이 있으면 종료 코드 1). 지도↔싸움 왕복: `-- --autotest --trip --seed 1`(약 15초).
+- 지도 화면 사진: `xvfb-run ... -- --jump map --seed 3 --map-dlg attack --shot 경로 --shot-frames 8`(한 장 약 2초).
 - 화면 사진: `apt-get install -y mesa-vulkan-drivers xvfb` 뒤 `xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --resolution 1280x720 --fixed-fps 10 -- --autotest --seed 2 --shots 폴더`(한 판 15~20분), 한 장면만은 `-- --jump title --shot 경로`.
 - 내보내기: `python3 tools/fetch_templates.py 4.7.2` 뒤 `godot --headless --path . --export-release "Windows Desktop" build/windows/BackToTheRiver.exe`(Linux는 "Linux").
 - Releases: main에 푸시하면 Actions(`빌드와 시험`)가 봇 시험과 내보내기를 하고, 커밋 메시지에 `[release]`가 있으면 Releases에 올림. 문서만 바꾼 푸시는 빌드하지 않음. 시험판 이름은 워크플로의 `STAGE`·`STAGE_TITLE`(묶음 파일 이름·태그·제목), 안내 글은 `.github/release_notes.md`·`.github/README_PLAYTEST.txt`.
