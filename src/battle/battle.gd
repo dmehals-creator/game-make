@@ -334,7 +334,7 @@ func _phase_tick(delta: float) -> void:
 				crowd.set_mode(Crowd.HAN, Crowd.M_CHARGE, Vector2(0, -30))
 				hud.banner("조군이 무너진다", "「진이 떨어졌다! 달아나라!」", false, 2.2)
 				Game.sfx("roar", 0.0)
-				Game.music("chase", -7.0)
+				Game.music("chase", -8.0)
 				Game.add_shake(0.6)
 			if phase_t > 8.0:
 				_set_phase("chase")

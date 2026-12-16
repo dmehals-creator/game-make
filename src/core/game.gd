@@ -41,6 +41,9 @@ var _sfx: Dictionary = {}
 var _players: Array = []
 var _music: AudioStreamPlayer
 var _music_name := ""
+## F3: 화면 속도(초당 그리는 장수) 표시. 운영자 PC에서 끊김을 잴 때 쓴다.
+var _fps_label: Label
+var _fps_acc := 0.0
 var _fade_tw: Tween
 
 
@@ -58,6 +61,18 @@ func _ready() -> void:
 	load_settings()
 	_music = AudioStreamPlayer.new()
 	add_child(_music)
+	var fl := CanvasLayer.new()
+	fl.layer = 100
+	add_child(fl)
+	_fps_label = Label.new()
+	_fps_label.visible = false
+	_fps_label.position = Vector2(12, 8)
+	_fps_label.add_theme_font_override("font", font_bold)
+	_fps_label.add_theme_font_size_override("font_size", 20)
+	_fps_label.add_theme_color_override("font_color", Color(1, 0.95, 0.8))
+	_fps_label.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+	_fps_label.add_theme_constant_override("outline_size", 6)
+	fl.add_child(_fps_label)
 	for i in 24:
 		var p := AudioStreamPlayer.new()
 		p.bus = "Master"
@@ -108,6 +123,11 @@ func add_shake(v: float) -> void:
 
 func _process(delta: float) -> void:
 	var real := delta / maxf(Engine.time_scale, 0.0001)
+	if _fps_label.visible:
+		_fps_acc += real
+		if _fps_acc > 0.5:
+			_fps_acc = 0.0
+			_fps_label.text = "초당 %d장 · %s" % [Engine.get_frames_per_second(), RenderingServer.get_video_adapter_name()]
 	if get_tree().paused:
 		return
 	_hitstop = maxf(0.0, _hitstop - real)
@@ -173,6 +193,10 @@ func _setup_input() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F3:
+		_fps_label.visible = not _fps_label.visible
+		_fps_acc = 1.0
+		_fps_label.text = "초당 …장"
 	if event is InputEventJoypadButton:
 		pad = true
 	elif event is InputEventJoypadMotion:
@@ -271,6 +295,7 @@ func quit(code: int = 0) -> void:
 		_music.stop()
 		_music.stream = null
 	_music_name = ""
+	_music_file = ""
 	get_tree().paused = false
 	await get_tree().process_frame
 	# 소리 스레드가 멈춘 소리를 치울 시간(실제 시간). 빨리 돌리는 자동 시험에서도 필요하다.
@@ -305,7 +330,24 @@ func sfx(name: String, vol_db: float = 0.0, pitch: float = 1.0) -> void:
 			return
 
 
-## 음악(되풀이). 같은 곡이면 그대로 둔다.
+## 장면 이름 → 곡 파일(assets/audio/music/<파일>.ogg). 같은 파일을 쓰는 장면끼리 바뀌면 처음부터 다시 틀지 않고 크기만 바꾼다.
+## 곡은 tools/music/render.py가 만든다(12/16 운영자가 듣기 페이지에서 고름: 지도 「천하」·전투 「출진」·승리 「개선」).
+const MUSIC_FILES := {"title": "map", "map": "map", "battle": "battle", "chase": "battle", "victory": "victory"}
+var _music_file := ""
+var _music_loops := {}
+
+
+func _music_loop_offset(file: String) -> float:
+	if _music_loops.is_empty():
+		var f := FileAccess.open("res://assets/audio/music/loops.json", FileAccess.READ)
+		if f != null:
+			var d = JSON.parse_string(f.get_as_text())
+			if d is Dictionary:
+				_music_loops = d
+	return float(_music_loops.get(file, 0.0))
+
+
+## 음악. loop가 참이면 곡마다 정해 둔 되풀이 시작점(loops.json)으로 돌아가며 이어진다.
 func music(name: String, vol_db: float = -6.0, loop: bool = true) -> void:
 	if name == _music_name and _music.playing:
 		return
@@ -314,16 +356,24 @@ func music(name: String, vol_db: float = -6.0, loop: bool = true) -> void:
 	_music_name = name
 	if name == "":
 		_music.stop()
+		_music_file = ""
 		return
-	var st = load("res://assets/audio/music/%s.wav" % name)
-	if st is AudioStreamWAV:
-		var w: AudioStreamWAV = st
-		if loop:
-			w.loop_mode = AudioStreamWAV.LOOP_FORWARD
-			w.loop_begin = 0
-			w.loop_end = w.data.size() / 2
-		else:
-			w.loop_mode = AudioStreamWAV.LOOP_DISABLED
+	var file: String = MUSIC_FILES.get(name, name)
+	if file == _music_file and _music.playing:
+		_fade_tw = create_tween().set_ignore_time_scale(true)
+		_fade_tw.tween_property(_music, "volume_db", vol_db, 1.5)
+		return
+	var st = load("res://assets/audio/music/%s.ogg" % file)
+	if st == null:
+		_music.stop()
+		_music_file = ""
+		return
+	if st is AudioStreamOggVorbis:
+		var o: AudioStreamOggVorbis = st
+		var off := _music_loop_offset(file)
+		o.loop = loop and off >= 0.0
+		o.loop_offset = maxf(off, 0.0)
+	_music_file = file
 	_music.stream = st
 	_music.volume_db = vol_db
 	_music.play()
@@ -339,3 +389,4 @@ func music_fade(sec: float = 0.8) -> void:
 	_fade_tw = create_tween().set_ignore_time_scale(true)
 	_fade_tw.tween_property(_music, "volume_db", -40.0, sec)
 	_fade_tw.tween_callback(_music.stop)
+	_music_file = ""

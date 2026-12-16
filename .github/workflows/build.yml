@@ -24,6 +24,9 @@ concurrency:
 
 env:
   GODOT_VERSION: "4.7.2"
+  # 시험판 이름: 묶음 파일 이름·Releases 태그·제목에 쓴다
+  STAGE: "M3-1"
+  STAGE_TITLE: "중간 시험판 · 새 그림과 음악"
 
 jobs:
   build:
@@ -76,20 +79,21 @@ jobs:
         run: |
           mkdir -p dist
           for os in windows linux; do
-            d="build/pkg/BackToTheRiver-M2-$os"
+            d="build/pkg/BackToTheRiver-$STAGE-$os"
             mkdir -p "$d/licenses"
             cp build/$os/BackToTheRiver* "$d/"
             cp CREDITS.md "$d/CREDITS.md"
             cp assets/fonts/OFL-*.txt "$d/licenses/"
+            cp assets/audio/music/LICENSE-*.txt "$d/licenses/"
             cp .github/README_PLAYTEST.txt "$d/README.txt"
-            (cd build/pkg && zip -qr "../../dist/BackToTheRiver-M2-$os.zip" "BackToTheRiver-M2-$os")
+            (cd build/pkg && zip -qr "../../dist/BackToTheRiver-$STAGE-$os.zip" "BackToTheRiver-$STAGE-$os")
           done
           ls -la dist
 
       - name: 빌드 결과 보관
         uses: actions/upload-artifact@v4
         with:
-          name: BackToTheRiver-M2-build-${{ github.run_number }}
+          name: BackToTheRiver-${{ env.STAGE }}-build-${{ github.run_number }}
           path: dist/*.zip
           retention-days: 14
 
@@ -98,10 +102,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="m2-build-${{ github.run_number }}"
+          TAG="$(echo "$STAGE" | tr 'A-Z' 'a-z')-build-${{ github.run_number }}"
           gh release create "$TAG" dist/*.zip \
             --target "${{ github.sha }}" \
-            --title "배수진 시험판 M2 · 핵심 전장 5분 (빌드 ${{ github.run_number }})" \
+            --title "배수진 $STAGE $STAGE_TITLE (빌드 ${{ github.run_number }})" \
             --notes-file .github/release_notes.md \
             --latest
 

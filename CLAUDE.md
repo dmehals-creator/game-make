@@ -32,19 +32,19 @@
 
 ## 5. 코드 지도 (M3 진행 중)
 - `src/main.gd` 화면 전환(제목 → 영웅 고르기 → 전투 → 결과), 멈춤. 시험 옵션: `--jump title|select|battle|pause|results`, `--shot 경로 --shot-frames N`, `--autotest [--seed N] [--shots 폴더]`, 전투 안 `--phase hold|flags|chase`, `--cam x,y,z,tx,ty,tz`.
-- `src/core/game.gd`(오토로드 Game): 색·글꼴, 입력 지도(키보드·마우스·패드), 멈칫·느린 화면·흔들림, 효과음·음악, 설정(user://settings.cfg: 피·흔들림·소리 크기·난이도), `Game.quit()`(소리를 먼저 멈추고 끝냄 — `get_tree().quit()`을 직접 쓰지 말 것).
+- `src/core/game.gd`(오토로드 Game): 색·글꼴, 입력 지도(키보드·마우스·패드), 멈칫·느린 화면·흔들림, 효과음·음악(장면 이름 → 곡 파일 `MUSIC_FILES`, 같은 파일이면 다시 틀지 않음), F3 화면 속도, 설정(user://settings.cfg: 피·흔들림·소리 크기·난이도), `Game.quit()`(소리를 먼저 멈추고 끝냄 — `get_tree().quit()`을 직접 쓰지 말 것).
 - `src/battle/battle.gd` 전투 흐름(intro → hold → signal_ready → flags → chase → victory/defeat), 조군 증원·총공격, 한군 예비대, 쇠뇌(조군·한군), 주먹밥, 카메라, 등급. `battlefield.gd` 땅(Poly Haven 질감 4종 섞기)·풀 14,000포기·갈대·바위·나무·강·산 고리·진영·깃발, `ground_at()` 땅 높이·`camp_wall()` 목책 벽. `crowd.gd` 군중(배열·공간 해시·분대·사기·MultiMesh — 종류마다 가까운/먼 두 벌, 카메라 26m 안은 고운 모델). `officer.gd` 조나라 부장. `fx.gd` 튐·궤적·고리·얼룩·예고 원·화살 비.
 - `src/hero/hero.gd` 한신 조작(행동 표 ACTIONS), `doll.gd` 한신 몸(뼈대 있는 사람 모델에 갑옷·관·망토·검). `src/ui/hud.gd`(직접 그림), `screens.gd`(제목·고르기·결과·멈춤).
 - `src/render/mannequin.gd` 사람 모델(Quaternius UAL1·UAL2, CC0)을 읽어 옷·찰갑·관·무기를 코드로 입히고, 군중용 애니메이션을 그림 한 장(뼈 행렬)으로 굽기(`bake`, "A+B"는 두 동작 잇기). 병종 표 `CROWD_CLIPS`. `soldier.gdshader`가 그 그림으로 GPU에서 뼈를 움직임(INSTANCE_CUSTOM = 동작·진행·난수·편+번쩍임). 머리·얼굴은 픽셀마다(`body_pattern.gdshaderinc`의 `head_color`).
 - `src/render/*.gdshader` 수묵 후처리(`ink_post`), 땅(`ground` 질감 섞기·바둑판 무늬 숨기기)·풀(`grass` 바람)·강·산·깃발·병사·몸(`body`). 화면 전체 후처리는 불투명 물체 뒤에 그려지므로 반투명 효과는 render_priority 10.
-- `tests/autotest.gd` 봇. `tests/visual/`(`crowd_view.gd` 병종·동작별 사진과 삼각형 수, `doll_view.gd` 한신 몸) — `godot --path . --script tests/visual/crowd_view.gd -- --out 폴더`. `tools/bot_runs.sh`(여러 판 + 요약), `tools/fetch_templates.py`(내보내기 틀 Windows·Linux만), `tools/gen_audio.py`(소리 합성, `python3 tools/gen_audio.py chase`처럼 곡 하나만도 됨).
+- `tests/autotest.gd` 봇. `tests/visual/`(`crowd_view.gd` 병종·동작별 사진과 삼각형 수, `doll_view.gd` 한신 몸) — `godot --path . --script tests/visual/crowd_view.gd -- --out 폴더`. `tools/bot_runs.sh`(여러 판 + 요약), `tools/fetch_templates.py`(내보내기 틀 Windows·Linux만), `tools/gen_audio.py`(효과음 합성), `tools/music/`(음악: `pieces.py` 악보 → `render.py`가 MuseScore General 음원으로 연주 → `assets/audio/music/*.ogg`·`loops.json`. 필요: `apt-get install -y fluidsynth musescore-general-soundfont ffmpeg`).
 
 ## 6. 시험·빌드 하는 법
 - Godot 받기: https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip → 처음 한 번 `godot --headless --path . --editor --quit`(자원 가져오기).
 - 봇 한 판: `godot --headless --path . --fixed-fps 60 -- --autotest --seed 1`(약 40초, 이기면 종료 코드 0). 30판: `tools/bot_runs.sh <godot> 30 4`(약 10분).
 - 화면 사진: `apt-get install -y mesa-vulkan-drivers xvfb` 뒤 `xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --resolution 1280x720 --fixed-fps 10 -- --autotest --seed 2 --shots 폴더`(한 판 15~20분), 한 장면만은 `-- --jump title --shot 경로`.
 - 내보내기: `python3 tools/fetch_templates.py 4.7.2` 뒤 `godot --headless --path . --export-release "Windows Desktop" build/windows/BackToTheRiver.exe`(Linux는 "Linux").
-- Releases: main에 푸시하면 Actions(`빌드와 시험`)가 봇 시험과 내보내기를 하고, 커밋 메시지에 `[release]`가 있으면 Releases에 올림. 문서만 바꾼 푸시는 빌드하지 않음.
+- Releases: main에 푸시하면 Actions(`빌드와 시험`)가 봇 시험과 내보내기를 하고, 커밋 메시지에 `[release]`가 있으면 Releases에 올림. 문서만 바꾼 푸시는 빌드하지 않음. 시험판 이름은 워크플로의 `STAGE`·`STAGE_TITLE`(묶음 파일 이름·태그·제목), 안내 글은 `.github/release_notes.md`·`.github/README_PLAYTEST.txt`.
 
 ## 7. 지난 시도
 - 고대 한국풍 판타지 「한돌」(2026-11, 브라우저 시험판 3개 + Godot 실시간판): `archive/handol-prototype` 갈래. 실패 원인 다섯 가지는 DEV_PROMPT 1절. 거기서 다시 쓰는 것은 봇 자동 시험 방식과 글꼴을 넣는 방식뿐.

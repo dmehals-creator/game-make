@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""배수진 소리 만들기: 효과음과 음악을 numpy로 합성해 assets/audio/에 WAV로 쓴다.
+"""배수진 효과음 만들기: numpy로 합성해 assets/audio/sfx/에 WAV로 쓴다.
 외부 녹음을 쓰지 않으므로 저작권 걱정이 없다. 실행: python3 tools/gen_audio.py
+음악은 tools/music/render.py가 만든다(악보 → MuseScore General 음원).
 """
 import os, wave, struct, math
 import numpy as np
@@ -217,126 +218,6 @@ def sfx():
 PENTA = [0, 3, 5, 7, 10]  # 단조 오음계(라·도·레·미·솔 꼴)
 
 
-def note(base, degree, octave=0):
-    o, d = divmod(degree, 5)
-    semi = PENTA[d] + 12 * (o + octave)
-    return base * 2 ** (semi / 12)
-
-
-def music_title():
-    """처음 화면: 고요한 퉁김과 종, 낮은 울림. 약 32초, 이어 붙여 되풀이"""
-    d = 32.0
-    out = np.zeros(int(d * SR))
-    base = 146.83  # D3
-    t = t_(d)
-    drone = 0.12 * np.sin(2 * np.pi * base / 2 * t) + 0.06 * np.sin(2 * np.pi * base * t + 0.4)
-    drone *= 0.6 + 0.4 * np.sin(2 * np.pi * t / d) ** 2
-    out += drone
-    phrase = [(0, 4, 1.0), (1.2, 3, 0.6), (1.8, 2, 0.6), (2.4, 0, 1.6), (4.8, 2, 0.8), (5.6, 3, 0.8), (6.4, 4, 0.8), (7.2, 7, 2.2),
-              (10.0, 6, 0.8), (10.8, 5, 0.8), (11.6, 4, 1.6), (13.6, 3, 0.6), (14.2, 2, 1.8)]
-    for rep, off in enumerate([0.0, 16.0]):
-        for (at, deg, ln) in phrase:
-            out_note = pluck(note(base * 2, deg + (1 if rep and deg < 4 else 0)), ln + 1.2, 0.35, 0.9985)
-            place(out, out_note * 0.55, off + at)
-        place(out, bell(note(base * 4, 0), 3.0) * 0.18, off + 7.2)
-        place(out, bell(note(base * 4, 2), 3.0) * 0.14, off + 14.2)
-    return reverb(out, 0.35, 2.0)[: int(d * SR)]
-
-
-def music_battle():
-    """싸움: 큰 북의 박자, 퉁김 반복, 낮은 울림. 120박, 32초 되풀이"""
-    d = 32.0
-    out = np.zeros(int(d * SR))
-    beat = 0.5
-    base = 110.0  # A2
-    drum_lo = pitch_sine(0.9, 90, 58, 5) * env(int(0.9 * SR), 0.003, 0.6, curve=4)
-    drum_hi = pitch_sine(0.4, 180, 110, 8) * env(int(0.4 * SR), 0.002, 0.2, curve=5) * 0.5
-    rim = bandpass(noise(0.05), 800, 5000) * env(int(0.05 * SR), 0.001, 0.03) * 0.25
-    pattern = [1, 0, 0.5, 0, 1, 0.5, 0.5, 0, 1, 0, 0.5, 0, 1, 0.5, 1, 0.7]
-    for bar in range(int(d / (beat * 4))):
-        for k, v in enumerate(pattern):
-            at = bar * beat * 4 + k * beat / 4
-            if v >= 1:
-                place(out, drum_lo * 0.9, at)
-            elif v > 0:
-                place(out, drum_hi * v, at)
-            if k % 4 == 2:
-                place(out, rim, at)
-    # 퉁김 반복(오스티나토)
-    ost = [0, 0, 3, 2, 0, 0, 4, 3]
-    for bar in range(int(d / (beat * 4))):
-        for k, deg in enumerate(ost):
-            at = bar * beat * 4 + k * beat / 2
-            place(out, pluck(note(base * 2, deg + (5 if bar % 4 == 3 and k > 3 else 0)), 0.5, 0.5, 0.993) * 0.32, at)
-    # 낮은 나팔 같은 울림(톱니파를 낮게 거른 것)
-    t = t_(d)
-    chord = [note(base / 2, 0), note(base / 2, 2), note(base / 2, 4)]
-    horn = np.zeros_like(t)
-    for f in chord:
-        horn += 2 * ((t * f) % 1.0) - 1
-    horn = lowpass(horn, 500) * (0.55 + 0.45 * np.sin(2 * np.pi * t / 8.0) ** 2) * 0.16
-    out += horn
-    return reverb(out, 0.18, 1.2)[: int(d * SR)]
-
-
-def music_chase():
-    """추격: 빠른 큰북(150박), 4마디마다 올라가는 퉁김, 높게 깔리는 울림. 25.6초 되풀이"""
-    beat = 0.4
-    bars = 16
-    d = beat * 4 * bars
-    out = np.zeros(int(d * SR))
-    base = 110.0  # A2
-    drum_lo = pitch_sine(0.7, 95, 60, 5) * env(int(0.7 * SR), 0.003, 0.45, curve=4)
-    drum_hi = pitch_sine(0.3, 200, 120, 8) * env(int(0.3 * SR), 0.002, 0.15, curve=5) * 0.5
-    rim = bandpass(noise(0.05), 900, 6000) * env(int(0.05 * SR), 0.001, 0.03) * 0.28
-    pattern = [1, 0, 0.6, 0.4, 1, 0, 0.6, 0.4, 1, 0.5, 0.6, 0.4, 1, 0.7, 1, 0.8]
-    for bar in range(bars):
-        for k, v in enumerate(pattern):
-            at = bar * beat * 4 + k * beat / 4
-            if v >= 1:
-                place(out, drum_lo * 0.95, at)
-            elif v > 0:
-                place(out, drum_hi * v, at)
-            if k % 2 == 1:
-                place(out, rim * (0.6 if k % 4 == 1 else 1.0), at)
-        if bar % 4 == 0:
-            place(out, bell(note(base * 4, 0), 2.0) * 0.12, bar * beat * 4)
-    ost = [0, 2, 3, 4, 3, 2, 4, 5]
-    for bar in range(bars):
-        lift = [0, 0, 2, 3][bar % 4]
-        for k, deg in enumerate(ost):
-            at = bar * beat * 4 + k * beat / 2
-            place(out, pluck(note(base * 2, deg + lift), 0.4, 0.6, 0.992) * 0.3, at)
-    t = t_(d)
-    chord = [note(base / 2, 0), note(base / 2, 2), note(base / 2, 4), note(base, 0)]
-    horn = np.zeros_like(t)
-    for f in chord:
-        horn += 2 * ((t * f) % 1.0) - 1
-    horn = lowpass(horn, 700) * (0.5 + 0.5 * np.sin(2 * np.pi * t / 6.4) ** 2) * 0.14
-    out += horn
-    return reverb(out, 0.16, 1.0)[: int(d * SR)]
-
-
-def music_victory():
-    d = 6.0
-    out = np.zeros(int(d * SR))
-    base = 220.0
-    for k, deg in enumerate([0, 2, 4, 5, 7]):
-        place(out, pluck(note(base, deg), 2.5, 0.5, 0.998) * 0.5, k * 0.18)
-    place(out, bell(note(base * 2, 0), 4.0) * 0.4, 0.9)
-    place(out, pitch_sine(1.5, 90, 58, 5) * env(int(1.5 * SR), 0.003, 0.8) * 0.8, 0.0)
-    place(out, pitch_sine(1.5, 90, 58, 5) * env(int(1.5 * SR), 0.003, 0.8) * 0.8, 0.9)
-    return reverb(out, 0.3, 1.5)[: int(d * SR)]
-
-
 if __name__ == "__main__":
-    # 인자 없이: 전부 다시 만든다. 이름을 주면 그 곡만(예: python3 tools/gen_audio.py chase)
-    import sys
-    only = set(sys.argv[1:])
-    M = os.path.join(ROOT, "music")
-    if not only:
-        sfx()
-    for name, fn in [("title", music_title), ("battle", music_battle), ("victory", music_victory), ("chase", music_chase)]:
-        if not only or name in only:
-            write(os.path.join(M, name + ".wav"), fn())
-    print("소리를 만들었다:", ROOT)
+    sfx()
+    print("효과음을 만들었다:", ROOT)

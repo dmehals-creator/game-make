@@ -91,7 +91,7 @@ func show_title() -> void:
 	_backdrop()
 	mode = "title"
 	screens.show_title()
-	Game.music("title", -8.0)
+	Game.music("title", -9.5)
 
 
 func show_select() -> void:
@@ -106,7 +106,7 @@ func start_battle() -> void:
 	var b := BattleScene.new()
 	b.finished.connect(_on_battle_finished)
 	_swap(b)
-	Game.music("battle", -9.0)
+	Game.music("battle", -11.0)
 	if bot != null:
 		bot.battle = b
 
@@ -120,7 +120,7 @@ func _on_battle_finished(result: Dictionary) -> void:
 	if result.get("win", false):
 		result["prev_best"] = Game.submit_score(int(result.get("score", 0)), int(result.get("difficulty", 1)))
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	Game.music("victory" if result.get("win", false) else "title", -6.0, false)
+	Game.music("victory" if result.get("win", false) else "title", -9.5, false)
 	screens.show_results(result)
 
 
