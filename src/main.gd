@@ -81,7 +81,7 @@ static func sample_setup(kind: String) -> Dictionary:
 	return {"place": "진창", "prov": "chencang", "kind": "ambush" if kind == "ambush" else ("siege" if kind == "siege" else "field"),
 		"terrain": "pass", "defending": kind == "defend", "us_troops": 15000, "them_troops": 12000, "us_train": 50.0,
 		"them_train": 55.0, "wall": 45.0, "surprise": kind == "ambush", "them_name": "옹", "them_color": "#2b2927",
-		"them_seal": "雍", "them_leader": "조분", "odds": 0.5, "hero": "한신"}
+		"them_seal": "雍", "them_leader": Game.arg_value("--leader", "조분"), "odds": 0.5, "hero": "한신"}
 
 
 func _swap(n: Node) -> void:
@@ -99,6 +99,7 @@ func _backdrop() -> void:
 	if mode == "title" or mode == "select":
 		return
 	var n := Node3D.new()
+	Battlefield.layout = ""
 	var field := Battlefield.new()
 	n.add_child(field)
 	var cam := Camera3D.new()

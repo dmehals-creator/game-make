@@ -200,6 +200,43 @@ void fragment() {
 	return mi
 
 
+## 극병 찌르기 예고: 땅에 붉은 띠가 병사 쪽에서 앞으로 차오른다(at = 띠의 시작, dir = 앞)
+func line_mark(at: Vector3, dir: Vector3, length: float, width: float, dur: float) -> Node3D:
+	var mi := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(width * 2.0, length)
+	q.orientation = PlaneMesh.FACE_Y
+	mi.mesh = q
+	var m := ShaderMaterial.new()
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never;
+uniform float fill = 0.0;
+uniform vec4 col : source_color = vec4(0.75, 0.12, 0.1, 1.0);
+void fragment() {
+	float x = abs(UV.x - 0.5) * 2.0;
+	float along = 1.0 - UV.y;
+	float edge = smoothstep(0.78, 0.86, x) * smoothstep(1.0, 0.94, x);
+	float inner = step(along, fill) * 0.32 * (1.0 - x * 0.5);
+	float tip = smoothstep(0.92, 1.0, along) * step(x, 1.0 - (along - 0.92) * 10.0) * 0.6;
+	ALBEDO = col.rgb;
+	ALPHA = max(max(edge * 0.85, inner), tip) * smoothstep(0.0, 0.04, along);
+}
+"""
+	m.shader = sh
+	m.render_priority = PRIO
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	var d := Vector3(dir.x, 0, dir.z).normalized()
+	mi.global_position = at + d * length * 0.5 + Vector3(0, 0.1, 0)
+	mi.rotation.y = atan2(d.x, d.z)
+	var tw := mi.create_tween()
+	tw.tween_method(func(v: float) -> void: m.set_shader_parameter("fill", v), 0.0, 1.0, dur)
+	return mi
+
+
 ## 화살 비: 가는 먹줄이 떨어져 땅에 박히고, 잠시 뒤 사라진다
 func arrows(at: Vector3, radius: float, count := 36) -> void:
 	var mm := MultiMesh.new()

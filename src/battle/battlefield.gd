@@ -8,6 +8,18 @@ const HAN_CAMP := Vector3(0.0, 0.0, 15.0)
 const MOUND_R := Vector2(32.0, 26.0)
 const MOUND_H := 3.2
 const RING_R := 17.0
+## 전장 모양: "" 정형(강·조나라 진) · "field" 들판(적 진) · "siege" 공성(성벽과 성문, 적 진 없음)
+## · "ambush" 산길 기습(양옆 벼랑, 강 없음) · "defend" 지키기(적 진 없음). 전투가 만들기 전에 정한다.
+static var layout := ""
+## 성벽 앞면(공성)
+const WALL_Z := -84.0
+## 산길 기습: 이 z보다 남쪽은 양옆이 벼랑(골짜기 반폭)
+const PASS_Z := -36.0
+const PASS_HALF := 36.0
+
+
+static func has_camp() -> bool:
+	return layout == "" or layout == "field" or layout == "ambush"
 
 var zhao_flags: MultiMeshInstance3D
 var han_flags: MultiMeshInstance3D
@@ -19,10 +31,17 @@ var _flag_mesh: Mesh
 func _ready() -> void:
 	_build_environment()
 	_build_ground()
-	_build_river()
+	if layout != "ambush":
+		_build_river()
 	_build_mountains()
-	_build_zhao_camp()
-	_build_han_camp()
+	if has_camp():
+		_build_zhao_camp()
+	if layout == "siege":
+		_build_city_wall()
+	if layout == "ambush":
+		_build_pass()
+	else:
+		_build_han_camp()
 	_build_reeds()
 	_build_rocks()
 	_build_grass()
@@ -139,6 +158,8 @@ func mound_height(p: Vector3) -> float:
 
 ## 땅 높이(조나라 진 언덕만 솟아 있다). 군중·영웅·부장이 함께 쓴다.
 static func ground_at(x: float, z: float) -> float:
+	if not has_camp():
+		return 0.0
 	var dx := (x - ZHAO_CAMP.x) / MOUND_R.x
 	var dz := (z - ZHAO_CAMP.z) / MOUND_R.y
 	var k := 1.0 - dx * dx - dz * dz
@@ -147,6 +168,12 @@ static func ground_at(x: float, z: float) -> float:
 
 ## 목책은 벽: 밖에 있던 것은 밖에, 안에 있던 것은 안에 머문다
 static func camp_wall(p: Vector2, prev: Vector2, pad: float) -> Vector2:
+	if layout == "siege":
+		p.y = maxf(p.y, WALL_Z + 3.0 + pad)
+	elif layout == "ambush" and p.y > PASS_Z:
+		p.x = clampf(p.x, -PASS_HALF + pad, PASS_HALF - pad)
+	if not has_camp():
+		return p
 	var c := Vector2(ZHAO_CAMP.x, ZHAO_CAMP.z)
 	var was_in := prev.distance_to(c) < RING_R
 	var d := p - c
@@ -383,6 +410,149 @@ func _build_zhao_camp() -> void:
 		p.y = mound_height(p)
 		fpts.append(p)
 	zhao_flags = make_flags(fpts, Game.ZHAO, 5.5)
+
+
+# ---------- 성벽(공성) ----------
+## 다져 쌓은 흙 성벽(판축)과 가운데 성문 다락. 적은 성문으로 나오고, 무너지면 성문으로 달아난다.
+func _build_city_wall() -> void:
+	var earth := toon(Color("#b8a382"))
+	var dark := toon(Color("#2a2520"))
+	var roof := toon(Color("#3b3733"))
+	var wood := toon(Color("#5a4632"))
+	var gate_half := 7.0
+	var h := 9.0
+	for side in [-1.0, 1.0]:
+		var seg := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(150.0 - gate_half, h, 7.0)
+		seg.mesh = bm
+		seg.material_override = earth
+		seg.position = Vector3(side * (gate_half + (150.0 - gate_half) * 0.5), h * 0.5, WALL_Z - 3.5)
+		add_child(seg)
+	# 판축 결: 가로 줄(조금 어두운 띠)
+	for k in 4:
+		var band := MeshInstance3D.new()
+		var bb := BoxMesh.new()
+		bb.size = Vector3(300.0, 0.12, 0.1)
+		band.mesh = bb
+		band.material_override = toon(Color("#9c8768"))
+		band.position = Vector3(0, 1.8 + k * 1.9, WALL_Z + 0.02)
+		add_child(band)
+	# 여장(성가퀴)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	var cb := BoxMesh.new()
+	cb.size = Vector3(1.3, 1.3, 0.8)
+	mm.mesh = cb
+	var pts := []
+	var x := -148.0
+	while x < 148.0:
+		if absf(x) > gate_half + 1.0:
+			pts.append(Vector3(x, h + 0.65, WALL_Z - 0.4))
+		x += 2.6
+	mm.instance_count = pts.size()
+	for i in pts.size():
+		mm.set_instance_transform(i, Transform3D(Basis(), pts[i]))
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = earth
+	add_child(mi)
+	# 치(튀어나온 망대)
+	for bx in [-96.0, -52.0, 52.0, 96.0]:
+		var b := MeshInstance3D.new()
+		var bm2 := BoxMesh.new()
+		bm2.size = Vector3(9.0, h + 1.6, 5.0)
+		b.mesh = bm2
+		b.material_override = earth
+		b.position = Vector3(bx, (h + 1.6) * 0.5, WALL_Z + 1.5)
+		add_child(b)
+	# 성문: 어두운 문 안쪽, 문짝 둘(열림), 위 다락과 지붕
+	var hole := MeshInstance3D.new()
+	var hm := BoxMesh.new()
+	hm.size = Vector3(gate_half * 2.0, 6.5, 6.0)
+	hole.mesh = hm
+	hole.material_override = dark
+	hole.position = Vector3(0, 3.25, WALL_Z - 3.8)
+	add_child(hole)
+	var lintel := MeshInstance3D.new()
+	var lm := BoxMesh.new()
+	lm.size = Vector3(gate_half * 2.0 + 0.4, h - 6.5, 7.0)
+	lintel.mesh = lm
+	lintel.material_override = earth
+	lintel.position = Vector3(0, 6.5 + (h - 6.5) * 0.5, WALL_Z - 3.5)
+	add_child(lintel)
+	for side in [-1.0, 1.0]:
+		var door := MeshInstance3D.new()
+		var dm := BoxMesh.new()
+		dm.size = Vector3(0.35, 6.2, gate_half - 0.6)
+		door.mesh = dm
+		door.material_override = wood
+		door.position = Vector3(side * (gate_half - 0.4), 3.1, WALL_Z + (gate_half - 0.6) * 0.5 - 0.2)
+		add_child(door)
+	var hall := MeshInstance3D.new()
+	var hb := BoxMesh.new()
+	hb.size = Vector3(20.0, 4.2, 8.0)
+	hall.mesh = hb
+	hall.material_override = toon(Color("#8a3b2b"))
+	hall.position = Vector3(0, h + 2.1, WALL_Z - 3.5)
+	add_child(hall)
+	for side in [-1.0, 1.0]:
+		var rf := MeshInstance3D.new()
+		var rb := BoxMesh.new()
+		rb.size = Vector3(25.0, 0.5, 6.2)
+		rf.mesh = rb
+		rf.material_override = roof
+		rf.rotation_degrees = Vector3(side * 28.0, 0, 0)
+		rf.position = Vector3(0, h + 5.4, WALL_Z - 3.5 + side * 2.6)
+		add_child(rf)
+	# 성벽 위 깃발(적 세력 색으로 바뀐다)
+	var fpts := []
+	var fx := -140.0
+	while fx < 141.0:
+		if absf(fx) > 12.0:
+			fpts.append(Vector3(fx + randf_range(-1.0, 1.0), h + 0.2, WALL_Z - 1.2))
+		fx += 9.0
+	for gx in [-8.5, 8.5]:
+		fpts.append(Vector3(gx, h + 4.3, WALL_Z + 0.6))
+	zhao_flags = make_flags(fpts, Game.ZHAO, 4.5)
+
+
+# ---------- 산길(기습) ----------
+## 양옆 벼랑과 남쪽 산(가운데로 지나온 길). 우리는 골짜기에서 쏟아져 나와 적 진을 친다.
+func _build_pass() -> void:
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	mat.roughness = 1.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2061
+	for v in 3:
+		var pts := []
+		for i in 26:
+			var side := -1.0 if i % 2 == 0 else 1.0
+			var z := rng.randf_range(PASS_Z - 6.0, 46.0)
+			var xin := PASS_HALF + 4.0 + rng.randf_range(0.0, 6.0)
+			var sc := rng.randf_range(7.0, 13.0)
+			pts.append([Vector3(side * (xin + sc * 0.8), -1.0, z), sc, rng.randf_range(1.1, 1.8)])
+		for i in 9:
+			# 남쪽 산(지나온 길은 가운데를 비움)
+			var sx := rng.randf_range(16.0, 60.0) * (-1.0 if i % 2 == 0 else 1.0)
+			var sc2 := rng.randf_range(8.0, 14.0)
+			pts.append([Vector3(sx, -1.0, rng.randf_range(30.0, 46.0)), sc2, rng.randf_range(1.0, 1.6)])
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = _rock_mesh(v + 3)
+		mm.instance_count = pts.size()
+		for i in pts.size():
+			var sc: float = pts[i][1]
+			var tall: float = pts[i][2]
+			var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc * rng.randf_range(0.9, 1.3), sc * tall, sc))
+			mm.set_instance_transform(i, Transform3D(b, pts[i][0]))
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.material_override = mat
+		add_child(mi)
 
 
 # ---------- 한의 강가 진 ----------

@@ -90,6 +90,27 @@ func _fight(h, delta: float) -> Array:
 			if float(v["t"]) < 0.3:
 				return [_to_input(out, h.cam_yaw), ["dodge"], []]
 			return [_to_input(out, h.cam_yaw), [], []]
+	# 극병 찌르기 띠 안이면, 내지르기 직전에 옆으로 피하거나(셋) 막는다(하나)
+	for th in battle.thrusts:
+		if th["done"]:
+			continue
+		var rel: Vector2 = p - th["o"]
+		var dir: Vector2 = th["dir"]
+		var along := rel.dot(dir)
+		var side := rel.x * dir.y - rel.y * dir.x
+		if along > -0.6 and along < battle.THRUST_LEN + 0.4 and absf(side) < battle.THRUST_W + 0.4:
+			var left: float = battle.THRUST_WIND - float(th["t"])
+			var key := "thrust_%d_%d" % [int(th["i"]), int(float(th["o"].x) * 10.0)]
+			if not _decisions.has(key):
+				_parry_try += 1
+				_decisions[key] = "guard" if _parry_try % 4 == 0 else "dodge"
+			var out := Vector2(dir.y, -dir.x) * (1.0 if side >= 0.0 else -1.0)
+			if _decisions[key] == "guard":
+				if left < 0.2:
+					return [Vector2.ZERO, [], ["guard"]]
+			elif left < 0.22 and not _dodged.has(key):
+				_dodged[key] = true
+				return [_to_input(out, h.cam_yaw), ["dodge"], []]
 	# 체력이 낮으면 가까운 주먹밥
 	if h.hp < h.max_hp * 0.55 and battle.foods.size() > 0:
 		var bf = null
@@ -189,12 +210,27 @@ func _shots() -> void:
 		"04b_turn": ph == "flags" and pt > 5.9 and pt < 6.4,
 		"04c_rout": ph == "flags" and pt > 7.3,
 		"05_officer": ph == "chase" and battle.officer != null and pt > 9.0,
+		"03c_thrust": ph == "hold" and _thrust_showing(),
 	}
+	# --shots-want 이름: 그 사진 한 장만 찍고 끝낸다
+	var only := Game.arg_value("--shots-want", "")
 	for want in conds:
+		if only != "" and want != only:
+			continue
 		if conds[want] and not _shot_marks.has(want):
 			_shot_marks[want] = true
-			_take(want)
+			await _take(want)
+			if only != "":
+				Game.quit(0)
 			return
+
+
+## 극병 찌르기 예고가 한신 가까이에서 반쯤 차올랐는가
+func _thrust_showing() -> bool:
+	for th in battle.thrusts:
+		if not th["done"] and float(th["t"]) > 0.45 and battle.hero.pos2().distance_to(th["o"]) < 5.0:
+			return true
+	return false
 
 
 func _take(name: String) -> void:

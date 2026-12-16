@@ -69,6 +69,18 @@ var enemy_total := 0
 var enemy_budget := 0
 var han_total := 0
 var wave_cd := 0.0
+## 극병의 긴 찌르기: [{i, t, o(시작 자리), dir, done, mark}]
+var thrusts: Array = []
+var thrust_cd := 5.0
+var _shield_tip := false
+var _guard_tip := false
+## 지도 싸움의 적장 버릇(이름으로 정함). 없으면 이름에서 셋 가운데 하나를 고른다.
+const LEADER_STYLE := {"장한": "guard", "장평": "guard", "조분": "fierce", "사마흔": "spear", "동예": "spear", "신양": "guard",
+	"위표": "fierce", "항우": "fierce", "용저": "fierce", "종리매": "spear", "계포": "guard", "항백": "guard", "범증": "guard"}
+const THRUST_WIND := 0.75
+const THRUST_LEN := 5.0
+const THRUST_W := 0.85
+const THRUST_DMG := 14.0
 ## 적 병사 한 명의 체력(지도 싸움에서 적이 크게 앞서면 조금 단단해진다)
 var enemy_hp := 4.0
 ## 적의 남은 힘(%)이 이 아래면 무너진다
@@ -83,6 +95,13 @@ func _ready() -> void:
 	if campaign:
 		enemy_name = String(cfg.get("them_name", "적"))
 		enemy_seal = String(cfg.get("them_seal", "敵"))
+	# 전장 모양: 지도 싸움이면 싸움 종류로(공성·기습·지키기·들판), 아니면 정형
+	var lay := ""
+	if campaign:
+		lay = "defend" if cfg.get("defending", false) else String(cfg.get("kind", "field"))
+		if not lay in ["siege", "ambush", "defend"]:
+			lay = "field"
+	Battlefield.layout = lay
 	field = Battlefield.new()
 	add_child(field)
 	crowd = Crowd.new()
@@ -92,9 +111,12 @@ func _ready() -> void:
 	if campaign:
 		var ec := enemy_color()
 		crowd.set_team_color(Crowd.ZHAO, ec)
-		var mm: MultiMesh = field.zhao_flags.multimesh
-		for i in mm.instance_count:
-			mm.set_instance_color(i, ec)
+		if field.zhao_flags != null:
+			var mm: MultiMesh = field.zhao_flags.multimesh
+			for i in mm.instance_count:
+				mm.set_instance_color(i, ec)
+		if Battlefield.layout == "siege":
+			crowd.rout_goal = Vector2(0.0, Battlefield.WALL_Z)
 	_spawn_armies()
 	crowd.make_flags()
 	crowd.soldier_killed.connect(_on_killed)
@@ -405,6 +427,7 @@ func _set_phase(p: String) -> void:
 
 func _phase_tick(delta: float) -> void:
 	phase_t += delta
+	_thrust_tick(delta)
 	match phase:
 		"intro":
 			cine_pos = Vector3(-10.0 + phase_t * 2.5, 12.0 - phase_t * 1.6, 30.0 - phase_t * 3.0)
@@ -496,6 +519,9 @@ func _spawn_officer() -> void:
 	officer.battle = self
 	if campaign:
 		officer.cloth = enemy_color().lerp(Game.ZHAO, 0.3)
+		var ln0 := String(cfg.get("them_leader", ""))
+		var st: String = LEADER_STYLE.get(ln0, ["fierce", "spear", "guard"][absi(ln0.hash()) % 3])
+		officer.set_style(st)
 	add_child(officer)
 	var p: Vector2 = hero.pos2() + hero.forward2() * 13.0
 	p = clamp_hero(p)
@@ -510,7 +536,8 @@ func _spawn_officer() -> void:
 		var ln := String(cfg.get("them_leader", ""))
 		officer.title = ("%s 대장 %s" % [enemy_name, ln]) if ln != "" else "%s군 부장" % enemy_name
 		objective = "%s 베어라" % World.eul(ln if ln != "" else "적장")
-		hud.banner(ln if ln != "" else "%s군 부장" % enemy_name, TAUNTS[randi() % TAUNTS.size()], false, 2.4)
+		var tip: String = {"fierce": "쉼 없이 몰아친다", "spear": "긴 극으로 세 번 찌른다", "guard": "막는 자세 — 강공격으로 깨뜨려라"}.get(officer.style, "")
+		hud.banner(ln if ln != "" else "%s군 부장" % enemy_name, TAUNTS[randi() % TAUNTS.size()] + ("   ·   " + tip if tip != "" else ""), false, 2.8)
 	else:
 		objective = "조나라 부장을 베어라"
 		hud.banner("조나라 부장", "「한나라 졸개가 감히!」", false, 2.4)
@@ -658,10 +685,17 @@ func strike(src, shape: String, rng: float, half: float, dmg: float, knock: floa
 	var cands: PackedInt32Array = crowd.query(center, rng + 1.2, Crowd.ZHAO)
 	var n := 0
 	var cos_half := cos(deg_to_rad(half))
+	var blocked := 0
 	for j in cands:
 		var d: Vector2 = crowd.pos[j] - p
 		if _in_shape(shape, d, f, rng, half, cos_half, 0.4):
 			var kdir := d.normalized() if d.length() > 0.05 else f
+			if _shield_blocks(j, d, heavy, name):
+				crowd.block(j, kdir)
+				blocked += 1
+				if blocked <= 2:
+					fx.splash(gpos(crowd.pos[j] - kdir * 0.35, 1.35), Vector3(-kdir.x, 0.4, -kdir.y), false)
+				continue
 			var killed: bool = crowd.damage(j, dmg, kdir, knock, lift, true)
 			n += 1
 			if killed:
@@ -675,9 +709,16 @@ func strike(src, shape: String, rng: float, half: float, dmg: float, knock: floa
 		var d2: Vector2 = officer.pos2() - p
 		if _in_shape(shape, d2, f, rng, half, cos_half, 0.7):
 			var mult := 1.0 if heavy else 0.8
-			var died: bool = officer.hurt(dmg * 3.0 * mult, heavy)
-			n += 1
-			fx.splash(officer.global_position + Vector3(0, 1.4, 0), Vector3(f.x, 0, f.y), true, true)
+			var died: bool = officer.hurt(dmg * 3.0 * mult, heavy, p)
+			if officer.last_blocked:
+				blocked += 1
+				fx.splash(officer.global_position + Vector3(0, 1.5, 0) - Vector3(f.x, 0, f.y) * 0.5, Vector3(-f.x, 0.5, -f.y), false)
+				if not _guard_tip:
+					_guard_tip = true
+					hud.pop("막는 자세 — 강공격으로 깨뜨려라!", false)
+			else:
+				n += 1
+				fx.splash(officer.global_position + Vector3(0, 1.4, 0), Vector3(f.x, 0, f.y), true, true)
 			if died:
 				hero.kills += 1
 				Game.slowmo(0.2, 1.0)
@@ -690,7 +731,100 @@ func strike(src, shape: String, rng: float, half: float, dmg: float, knock: floa
 		Game.hitstop(0.075 if heavy else 0.04)
 		Game.add_shake(0.8 if heavy else 0.3)
 		Game.sfx("hit_heavy" if heavy else "hit", -1.0)
+	if blocked > 0:
+		hit_stats["shield_block"] = int(hit_stats.get("shield_block", 0)) + blocked
+		Game.sfx("clang", -9.0 if n > 0 else -5.0, 1.35)
+		if n == 0:
+			Game.hitstop(0.03)
+		if not _shield_tip:
+			_shield_tip = true
+			hud.pop("방패에 막혔다 — 강공격이나 옆·뒤로!", false)
 	return n
+
+
+## 검방패병은 앞에서 오는 약공격을 방패로 막는다(강공격·대기술·옆·뒤에서는 못 막음)
+func _shield_blocks(j: int, d: Vector2, heavy: bool, name: String) -> bool:
+	if heavy or name == "ult" or crowd.kind[j] != 1 or crowd.team[j] != Crowd.ZHAO:
+		return false
+	var st: int = crowd.state[j]
+	if st == Crowd.S_HIT or st == Crowd.S_ROUT or st == Crowd.S_FLY or st == Crowd.S_DEAD:
+		return false
+	if d.length() < 0.05:
+		return false
+	var fwd := Vector2(sin(crowd.face[j]), cos(crowd.face[j]))
+	return fwd.dot(-d.normalized()) > 0.35
+
+
+# ---------- 극병의 긴 찌르기 ----------
+## 한신 가까이(2.2~6m)에서 한신 쪽을 보는 극병이 0.75초 동안 번쩍이며 땅에 붉은 띠를 그리고,
+## 띠를 따라 5m를 찌른다. 피하기(무적)·옆으로 비키기·막기·받아치기로 대응한다. 받아치면 그 병사는 쓰러진다.
+func _thrust_tick(delta: float) -> void:
+	var live := phase in ["hold", "signal_ready", "chase"]
+	for k in range(thrusts.size() - 1, -1, -1):
+		var th: Dictionary = thrusts[k]
+		var i: int = th.i
+		th.t = float(th.t) + delta
+		var st: int = crowd.state[i]
+		var broken: bool = not crowd.alive(i) or st == Crowd.S_HIT or st == Crowd.S_ROUT or st == Crowd.S_FLY or not live
+		if broken and not th.done:
+			crowd.lock_t[i] = 0.0
+			if is_instance_valid(th.mark):
+				th.mark.queue_free()
+			thrusts.remove_at(k)
+			continue
+		if not th.done:
+			if th.t < THRUST_WIND:
+				crowd.hold_pose(i, th.dir, 0.14, fmod(th.t, 0.16) < 0.08)
+			else:
+				th.done = true
+				crowd.release_thrust(i, th.dir)
+				Game.sfx("swing_0", -3.0, 0.8)
+				var rel: Vector2 = hero.pos2() - th.o
+				var along := rel.dot(th.dir)
+				var side := absf(rel.x * th.dir.y - rel.y * th.dir.x)
+				if along > -0.6 and along < THRUST_LEN + 0.4 and side < THRUST_W + 0.35 and hero.state != "dead":
+					var r := _resolve_hero_hit(THRUST_DMG, crowd.pos[i], null)
+					hit_stats["thrust_" + r] = int(hit_stats.get("thrust_" + r, 0)) + 1
+					if r == "parry":
+						crowd.damage(i, 99.0, th.dir * -1.0, 3.0, 0.0, true)
+						hero.kills += 1
+				else:
+					hit_stats["thrust_miss"] = int(hit_stats.get("thrust_miss", 0)) + 1
+		elif th.t > THRUST_WIND + 0.5:
+			if is_instance_valid(th.mark):
+				th.mark.queue_free()
+			thrusts.remove_at(k)
+	thrust_cd -= delta
+	if not live or thrust_cd > 0.0 or thrusts.size() >= 2 or hero.state == "dead":
+		return
+	thrust_cd = randf_range(2.0, 3.6) / [0.75, 1.0, 1.25][clampi(int(Game.settings.difficulty), 0, 2)]
+	var hp2: Vector2 = hero.pos2()
+	var best := -1
+	var bd := 99.0
+	for j in crowd.query(hp2, 6.0, Crowd.ZHAO):
+		if crowd.kind[j] != 0 or crowd.lock_t[j] > 0.0:
+			continue
+		var stj: int = crowd.state[j]
+		if stj != Crowd.S_IDLE and stj != Crowd.S_WALK:
+			continue
+		var to: Vector2 = hp2 - crowd.pos[j]
+		var d := to.length()
+		if d < 2.2 or d > 6.0:
+			continue
+		var fwd := Vector2(sin(crowd.face[j]), cos(crowd.face[j]))
+		if fwd.dot(to / d) < 0.2:
+			continue
+		if d < bd:
+			bd = d
+			best = j
+	if best < 0:
+		return
+	var o: Vector2 = crowd.pos[best]
+	var dir: Vector2 = (hp2 - o).normalized()
+	crowd.lock_t[best] = THRUST_WIND + 0.5
+	var mark: Node3D = fx.line_mark(gpos(o, 0.0), Vector3(dir.x, 0, dir.y), THRUST_LEN, THRUST_W, THRUST_WIND)
+	thrusts.append({"i": best, "t": 0.0, "o": o, "dir": dir, "done": false, "mark": mark})
+	hit_stats["thrust_start"] = int(hit_stats.get("thrust_start", 0)) + 1
 
 
 func _in_shape(shape: String, d: Vector2, f: Vector2, rng: float, half: float, cos_half: float, rad: float) -> bool:
@@ -723,7 +857,7 @@ func _on_hero_struck(dmg: float, from: Vector2) -> void:
 	_resolve_hero_hit(dmg, from, null)
 
 
-func _resolve_hero_hit(dmg: float, from: Vector2, attacker) -> void:
+func _resolve_hero_hit(dmg: float, from: Vector2, attacker) -> String:
 	var r: String = hero.take_hit(dmg, from)
 	var key := ("officer_" if attacker != null else "crowd_") + r
 	hit_stats[key] = int(hit_stats.get(key, 0)) + 1
@@ -745,6 +879,7 @@ func _resolve_hero_hit(dmg: float, from: Vector2, attacker) -> void:
 			Game.add_shake(0.5)
 			Game.sfx("hurt", -2.0)
 			fx.splash(hero.global_position + Vector3(0, 1.3, 0), Vector3.UP, true)
+	return r
 
 
 func command(name: String) -> void:

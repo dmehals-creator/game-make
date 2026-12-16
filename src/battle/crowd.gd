@@ -38,6 +38,8 @@ var pos := PackedVector2Array()
 var face := PackedFloat32Array()
 var team := PackedByteArray()
 var kind := PackedByteArray()
+## 극병 찌르기 준비처럼 전투 쪽이 자세를 정하는 동안(초). 0보다 크면 스스로 움직이지 않는다.
+var lock_t := PackedFloat32Array()
 var hp := PackedFloat32Array()
 var state := PackedByteArray()
 var st_t := PackedFloat32Array()
@@ -84,6 +86,8 @@ var kind_members: Array = []
 var flag_cloth: MultiMeshInstance3D
 ## 적 깃발 색(지도에서 들어온 싸움은 그 세력 색)
 var zhao_flag_col := Color("#F4F1E8")
+## 무너진 조군이 달아나는 곳(공성: 성문). INF면 북서쪽 전장 밖으로.
+var rout_goal := Vector2.INF
 var flag_poles: MultiMeshInstance3D
 
 
@@ -154,6 +158,7 @@ func _add_soldier(t: int, k: int, p: Vector2, f: float, s: int, local: Vector2, 
 	face.append(f)
 	team.append(t)
 	kind.append(k)
+	lock_t.append(0.0)
 	hp.append(h)
 	state.append(S_IDLE)
 	st_t.append(0.0)
@@ -400,6 +405,10 @@ func _update_soldier(i: int, delta: float) -> void:
 			st_t[i] = 0.0
 		pos[i] = _clamp_field(p, i)
 		return
+	if lock_t[i] > 0.0:
+		lock_t[i] -= delta
+		pos[i] = _clamp_field(_separate(i, p, delta), i)
+		return
 	var s := squad[i]
 	if freeze_t > 0.0 and stt != S_ROUT:
 		face[i] = lerp_angle(face[i], yaw_of(freeze_pt - p), 1.0 - exp(-(3.0 + rnd[i] * 4.0) * delta))
@@ -410,6 +419,15 @@ func _update_soldier(i: int, delta: float) -> void:
 		return
 	if stt == S_ROUT:
 		var away := sq_rout_dir[s]
+		if team[i] == ZHAO and rout_goal != Vector2.INF:
+			var tg := rout_goal - p
+			if tg.length() < 5.5:
+				# 성문 안으로 들어가면 사라진다(처치 수에 넣지 않음)
+				state[i] = S_DEAD
+				st_t[i] = 1.0
+				hgt[i] = -100.0
+				return
+			away = tg.normalized()
 		if hero_alive and hero_pos.distance_squared_to(p) < 64.0:
 			away = (away + (p - hero_pos).normalized()).normalized()
 		var v := away * (4.4 + rnd[i])
@@ -553,6 +571,33 @@ func _resolve_attack(i: int, t: int, tp: Vector2, has_t: bool) -> void:
 		damage(t, dmg, (tp - pos[i]).normalized(), 2.0, 0.0, false)
 
 
+## 방패로 막음: 조금 밀리고 번쩍일 뿐 다치지 않는다
+func block(j: int, dir: Vector2) -> void:
+	kb[j] += dir * 1.4
+	flash[j] = 0.45
+	cd[j] = maxf(cd[j], 0.25)
+
+
+## 극병 찌르기 준비 자세: 공격 동작의 앞부분(prog)에 멈춰 한 방향을 보고, blink면 번쩍인다
+func hold_pose(i: int, dir: Vector2, prog: float, blink: bool) -> void:
+	state[i] = S_ATTACK
+	st_t[i] = prog * ATTACK_T
+	face[i] = yaw_of(dir)
+	flash[i] = 0.8 if blink else 0.0
+
+
+## 찌르기를 내지른다: 앞으로 뛰어들며 공격 동작의 뒷부분을 마저 한다(평소 공격 판정은 건너뜀)
+func release_thrust(i: int, dir: Vector2) -> void:
+	lock_t[i] = 0.0
+	state[i] = S_ATTACK
+	st_t[i] = 0.64 * ATTACK_T
+	face[i] = yaw_of(dir)
+	flash[i] = 0.0
+	kb[i] += dir * 7.0
+	tgt[i] = -1
+	retarget[i] = 0.9
+
+
 ## 병사 하나에게 피해. lift > 0 이면 쓰러질 때 날아간다.
 func damage(j: int, amount: float, dir: Vector2, knock: float, lift: float, by_hero: bool) -> bool:
 	if not alive(j):
@@ -561,9 +606,11 @@ func damage(j: int, amount: float, dir: Vector2, knock: float, lift: float, by_h
 	flash[j] = 0.9
 	kb[j] += dir * knock
 	if hp[j] <= 0.0:
+		lock_t[j] = 0.0
 		_kill(j, dir, lift, by_hero)
 		return true
-	if state[j] != S_ROUT:
+	# 찌르기를 준비하는 극병은 움찔하지 않는다(쓰러뜨려야 멈춘다)
+	if state[j] != S_ROUT and lock_t[j] <= 0.0:
 		state[j] = S_HIT
 		st_t[j] = 0.0
 	return false

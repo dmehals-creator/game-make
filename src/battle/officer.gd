@@ -18,6 +18,13 @@ var dead := false
 var title := "조나라 부장"
 ## 옷 색(지도에서 들어온 싸움은 그 세력 색)
 var cloth := Color(0.86, 0.84, 0.78)
+## 싸움 버릇: "mixed"(정형 부장) · "fierce"(용맹: 빠르고 쉼 없이 몰아침) · "spear"(창술: 멀리서 세 번 찌르기) · "guard"(수비: 막는 자세로 약공격을 받아 내고 되받음)
+var style := "mixed"
+var weapon := "sword"
+## 방금 맞은 공격을 막았는가(전투 쪽이 소리·안내에 씀)
+var last_blocked := false
+var _guard_cd := 2.0
+var _speed := 1.0
 var _hits_done := []
 var _move := Vector2.ZERO
 var _close_t := 0.0
@@ -27,13 +34,22 @@ const PATTERNS := {
 	"combo": {"dur": 1.55, "tele": 0.45, "hits": [[0.45, 2.6, 60.0, 14.0], [0.75, 2.6, 60.0, 14.0], [1.05, 2.9, 70.0, 18.0]], "lunge": [[0.4, 0.55, 2.0], [0.7, 0.85, 2.0], [1.0, 1.15, 2.5]]},
 	"thrust": {"dur": 1.4, "tele": 0.65, "hits": [[0.8, 3.0, 25.0, 26.0]], "lunge": [[0.65, 0.9, 7.0]]},
 	"sweep": {"dur": 1.25, "tele": 0.55, "hits": [[0.7, 3.6, 180.0, 18.0]], "lunge": []},
+	"thrust3": {"dur": 1.95, "tele": 0.6, "hits": [[0.78, 3.1, 25.0, 13.0], [1.13, 3.1, 25.0, 13.0], [1.5, 3.4, 25.0, 17.0]], "lunge": [[0.62, 0.82, 3.2], [0.97, 1.17, 3.2], [1.32, 1.55, 3.8]]},
 }
+const GUARD_T := 1.5
+
+
+## 버릇에 맞는 무기와 빠르기
+func set_style(st: String) -> void:
+	style = st
+	weapon = "ji" if st == "spear" else "sword"
+	_speed = 1.15 if st == "fierce" else 1.0
 
 
 func _ready() -> void:
 	doll = Doll.new()
 	add_child(doll)
-	doll.build({"cloth": cloth, "armor": Color(0.2, 0.2, 0.22), "trim": Color(0.75, 0.75, 0.72), "cape": cloth.lightened(0.15), "cap": true, "weapon": "sword"})
+	doll.build({"cloth": cloth, "armor": Color(0.2, 0.2, 0.22), "trim": Color(0.75, 0.75, 0.72), "cape": cloth.lightened(0.15), "cap": true, "weapon": weapon})
 	doll.scale = Vector3.ONE * 1.12
 	doll.apply(Hero.GUARD, 0.0, 0.0)
 
@@ -49,8 +65,9 @@ func forward2() -> Vector2:
 func tick(delta: float, hero) -> void:
 	if dead:
 		return
-	t += delta
+	t += delta * (_speed if state == "attack" else 1.0)
 	cd -= delta
+	_guard_cd -= delta
 	stagger = maxf(0.0, stagger - delta)
 	var hp2: Vector2 = hero.pos2()
 	var to := hp2 - pos2()
@@ -70,15 +87,23 @@ func tick(delta: float, hero) -> void:
 			_move = Vector2.ZERO
 		_close_t = _close_t + delta if d < 3.0 else maxf(0.0, _close_t - delta)
 		if cd <= 0.0 and hero.state != "dead":
-			if _close_t > 1.6:
-				_begin("sweep")
-			elif d > 4.5 and d < 9.0:
-				_begin("thrust")
-			elif d <= 3.2:
-				_begin("combo")
+			_choose(d)
 		if d > 2.4:
 			var run := Hero.ACTIONS["dodge"]["keys"][1][1]
 			pose = Doll.mix_pose(Hero.GUARD, run, 0.35)
+	elif state == "guard":
+		# 막는 자세: 한신을 보며 천천히 다가오고, 앞에서 오는 약공격은 받아 낸다. 끝나면 곧바로 되받아친다.
+		yaw = lerp_angle(yaw, atan2(to.x, to.y), 1.0 - exp(-7.0 * delta))
+		_move = to.normalized() * 1.2 if d > 2.2 else Vector2.ZERO
+		pose = Hero.GUARD_POSE
+		doll.set_flash(0.35 if fmod(t, 0.5) < 0.12 else 0.0)
+		if t >= GUARD_T:
+			doll.set_flash(0.0)
+			if d <= 3.4:
+				_begin("combo")
+			else:
+				state = "approach"
+				cd = 0.5
 	elif state == "attack":
 		var p: Dictionary = PATTERNS[_pattern]
 		var dur: float = p["dur"]
@@ -102,7 +127,7 @@ func tick(delta: float, hero) -> void:
 		pose = _attack_pose(_pattern, k / dur, tele / dur)
 		if k >= dur:
 			state = "approach"
-			cd = randf_range(0.6, 1.2)
+			cd = randf_range(0.6, 1.2) * (0.6 if style == "fierce" else 1.0)
 			doll.set_flash(0.0)
 	var np := pos2() + _move * delta
 	np = battle.clamp_hero(np, pos2())
@@ -110,6 +135,44 @@ func tick(delta: float, hero) -> void:
 	doll.rotation.y = yaw + (TAU * clampf((t - 0.55) / 0.35, 0.0, 1.0) if state == "attack" and _pattern == "sweep" else 0.0)
 	doll.apply(pose, 30.0, delta)
 	doll.set_cape(0.0, _move.length() / 6.0)
+
+
+## 다음 공격 고르기(버릇마다 다르다)
+func _choose(d: float) -> void:
+	match style:
+		"spear":
+			if d > 3.4 and d < 9.0:
+				_begin("thrust3" if randf() < 0.65 else "thrust")
+			elif _close_t > 1.2:
+				_begin("sweep")
+			elif d <= 3.4:
+				_begin("thrust3" if randf() < 0.4 else "combo")
+		"guard":
+			if d <= 3.6 and _guard_cd <= 0.0 and randf() < 0.6:
+				state = "guard"
+				t = 0.0
+				_guard_cd = randf_range(4.5, 6.5)
+				Game.sfx("officer_shout", -6.0, 0.85)
+			elif d <= 3.2:
+				_begin("combo")
+			elif _close_t > 1.6:
+				_begin("sweep")
+			elif d > 4.5 and d < 9.0:
+				_begin("thrust")
+		"fierce":
+			if _close_t > 1.0:
+				_begin("sweep")
+			elif d > 3.6 and d < 9.0:
+				_begin("thrust")
+			elif d <= 3.6:
+				_begin("combo")
+		_:
+			if _close_t > 1.6:
+				_begin("sweep")
+			elif d > 4.5 and d < 9.0:
+				_begin("thrust")
+			elif d <= 3.2:
+				_begin("combo")
 
 
 func _begin(name: String) -> void:
@@ -122,6 +185,10 @@ func _begin(name: String) -> void:
 
 
 func _attack_pose(name: String, k: float, tele: float) -> Dictionary:
+	if name == "thrust3":
+		# 세 번 찌르기: 찌르기 동작을 세 번 되풀이
+		var seg3 := clampf((k - tele * 0.4) / (1.0 - tele * 0.4), 0.0, 0.999) * 3.0
+		return Doll.sample(Hero.ACTIONS["h1"]["keys"], fmod(seg3, 1.0) * 0.8)
 	if name == "thrust":
 		return Doll.sample(Hero.ACTIONS["h1"]["keys"], clampf((k - tele * 0.3) / (1.0 - tele * 0.3), 0.0, 1.0) * 0.8)
 	if name == "sweep":
@@ -133,9 +200,21 @@ func _attack_pose(name: String, k: float, tele: float) -> Dictionary:
 
 
 ## 맞음. heavy면 휘청. 돌려줌: 죽었는지
-func hurt(dmg: float, heavy: bool) -> bool:
+func hurt(dmg: float, heavy: bool, from := Vector2.INF) -> bool:
+	last_blocked = false
 	if dead:
 		return false
+	if state == "guard" and from != Vector2.INF:
+		var facing := forward2().dot((from - pos2()).normalized()) > 0.2
+		if facing and not heavy:
+			last_blocked = true
+			doll.set_flash(0.6)
+			return false
+		if heavy:
+			# 강공격이 막는 자세를 깨뜨린다: 크게 휘청이고 더 아프다
+			state = "stagger"
+			stagger = 1.2
+			dmg *= 1.3
 	hp -= dmg
 	doll.set_flash(1.0)
 	if heavy and state != "attack":
