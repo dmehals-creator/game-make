@@ -14,6 +14,8 @@ uniform float normal_sens = 0.5;
 uniform float grain = 0.045;
 uniform float tone_mix = 0.8;
 uniform float line_far = 120.0;
+uniform float inner_near = 14.0;
+uniform float inner_far = 30.0;
 uniform float flash = 0.0;
 
 void vertex() {
@@ -41,12 +43,13 @@ float lin_depth(vec2 uv, mat4 ip) {
 	return -v.z / v.w;
 }
 
-float edge_at(vec2 uv, vec2 o, float d0, vec3 n0, mat4 ip) {
+// x = 윤곽(깊이 차), y = 안쪽 선(면이 꺾이는 곳)
+vec2 edge_at(vec2 uv, vec2 o, float d0, vec3 n0, mat4 ip) {
 	float d1 = lin_depth(uv + o, ip);
 	vec3 n1 = texture(nr_tex, uv + o).xyz * 2.0 - 1.0;
-	float e = smoothstep(depth_sens, depth_sens * 2.5, abs(d1 - d0) / max(d0, 0.1));
-	e = max(e, smoothstep(normal_sens, normal_sens + 0.35, 1.0 - dot(n0, n1)));
-	return e;
+	float ed = smoothstep(depth_sens, depth_sens * 2.5, abs(d1 - d0) / max(d0, 0.1));
+	float en = smoothstep(normal_sens, normal_sens + 0.35, 1.0 - dot(n0, n1));
+	return vec2(ed, en);
 }
 
 void fragment() {
@@ -57,11 +60,13 @@ void fragment() {
 	float w = line_px * (0.55 + 0.9 * wob) * (VIEWPORT_SIZE.y / 1080.0 * 0.6 + 0.4);
 	float d0 = lin_depth(uv, INV_PROJECTION_MATRIX);
 	vec3 n0 = texture(nr_tex, uv).xyz * 2.0 - 1.0;
-	float e = 0.0;
-	e = max(e, edge_at(uv, vec2(px.x * w, 0.0), d0, n0, INV_PROJECTION_MATRIX));
-	e = max(e, edge_at(uv, vec2(-px.x * w, 0.0), d0, n0, INV_PROJECTION_MATRIX));
-	e = max(e, edge_at(uv, vec2(0.0, px.y * w), d0, n0, INV_PROJECTION_MATRIX));
-	e = max(e, edge_at(uv, vec2(0.0, -px.y * w), d0, n0, INV_PROJECTION_MATRIX));
+	vec2 ee = vec2(0.0);
+	ee = max(ee, edge_at(uv, vec2(px.x * w, 0.0), d0, n0, INV_PROJECTION_MATRIX));
+	ee = max(ee, edge_at(uv, vec2(-px.x * w, 0.0), d0, n0, INV_PROJECTION_MATRIX));
+	ee = max(ee, edge_at(uv, vec2(0.0, px.y * w), d0, n0, INV_PROJECTION_MATRIX));
+	ee = max(ee, edge_at(uv, vec2(0.0, -px.y * w), d0, n0, INV_PROJECTION_MATRIX));
+	// 멀리 있는 작은 사람은 붓을 적게 댄다: 안쪽 선은 일찍 흐려지고 윤곽만 남는다
+	float e = max(ee.x, ee.y * (1.0 - smoothstep(inner_near, inner_far, d0)));
 	e *= 1.0 - smoothstep(line_far * 0.5, line_far, d0);
 
 	vec3 col = texture(screen_tex, uv).rgb;

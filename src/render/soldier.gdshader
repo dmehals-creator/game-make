@@ -16,6 +16,9 @@ uniform vec4 clip[8];
 uniform vec4 clip2[8];
 uniform vec4 han_col : source_color = vec4(0.70, 0.16, 0.12, 1.0);
 uniform vec4 zhao_col : source_color = vec4(0.93, 0.91, 0.86, 1.0);
+// 찰갑 색: 한은 검은 옻칠, 조는 바랜 가죽빛(멀리서 흰 옷과 검은 갑옷이 얼룩져 보이지 않게)
+uniform vec4 han_armor : source_color = vec4(0.12, 0.11, 0.10, 1.0);
+uniform vec4 zhao_armor : source_color = vec4(0.40, 0.38, 0.34, 1.0);
 uniform vec4 flash_col : source_color = vec4(1.0, 0.96, 0.88, 1.0);
 uniform float plate_scale = 1.5;
 uniform float head_style = 1.0;   // 1 = 두건(편 색), 0 = 맨머리(갓 아래 머리카락)
@@ -104,6 +107,9 @@ void vertex() {
 	v_tc = tc;
 	v_col = mix(bp_srgb(COLOR.rgb), tc, COLOR.a);
 	v_pat = UV.x;
+	if (v_pat > 0.5 && v_pat < 1.5) {
+		v_col = team < 0.5 ? han_armor.rgb : zhao_armor.rgb;
+	}
 }
 
 void fragment() {
