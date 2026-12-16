@@ -376,15 +376,9 @@ func _finish(win: bool) -> void:
 		return
 	_ended = true
 	var han_alive: int = crowd.alive_count(Crowd.HAN)
-	# 등급: 벤 수 · 받아치기 · 살린 병사 · 덜 맞기. 봇(아주 잘하는 사람) ≈ 300점, 처음 하는 사람 ≈ 100점으로 맞췄다.
-	var score: float = hero.kills * 0.3 + hero.parries * 8.0 + han_alive * 0.5 - hero.damage_taken * 0.2
-	var grade := "정"
-	if win:
-		grade = "병"
-		if score > 140.0:
-			grade = "을"
-		if score > 220.0:
-			grade = "갑"
+	# 점수: 벤 수 · 받아치기 · 살린 병사 · 덜 맞기. 등급 기준은 Game.GRADE_A·GRADE_B(결과 화면에도 보임).
+	var score: float = maxf(0.0, hero.kills * 0.3 + hero.parries * 8.0 + han_alive * 0.5 - hero.damage_taken * 0.2)
+	var grade := Game.grade_for(score, win)
 	result = {"win": win, "time": time, "kills": hero.kills, "parries": hero.parries, "damage": int(hero.damage_taken),
 		"han_alive": han_alive, "zhao_killed": crowd.kills[0], "grade": grade, "score": int(score),
 		"volley_kills": volley_kills, "difficulty": int(Game.settings.difficulty)}

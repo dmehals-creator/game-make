@@ -23,6 +23,13 @@ var args := PackedStringArray()
 var settings := {"blood": true, "shake": true, "volume": 0.8, "difficulty": 1}
 const DIFFICULTY_NAMES := ["쉬움", "보통", "어려움"]
 const SETTINGS_PATH := "user://settings.cfg"
+## 등급(이긴 판만): 이 점수를 넘으면 갑·을, 아니면 병. 진 판은 정.
+## 12/16 봇 30판(공격을 쉬지 않는 봇) 259~358점, 가운데 305 → 봇은 대개 을.
+## 갑은 받아치기·아군 지키기·덜 맞기가 더해져야 나온다.
+const GRADE_A := 340
+const GRADE_B := 250
+## 난이도별 최고 점수(이긴 판만, 설정 파일의 records 칸에 저장)
+var best_scores := [0, 0, 0]
 var hero_id := "hanxin"
 var last_result := {}
 var pad := false
@@ -206,6 +213,8 @@ func load_settings() -> void:
 			var v = cf.get_value("settings", k, settings[k])
 			if typeof(v) == typeof(settings[k]):
 				settings[k] = v
+		for i in 3:
+			best_scores[i] = maxi(0, int(cf.get_value("records", "best_%d" % i, 0)))
 	settings.difficulty = clampi(int(settings.difficulty), 0, 2)
 	settings.volume = clampf(float(settings.volume), 0.0, 1.0)
 	apply_volume()
@@ -215,7 +224,29 @@ func save_settings() -> void:
 	var cf := ConfigFile.new()
 	for k in settings.keys():
 		cf.set_value("settings", k, settings[k])
+	for i in 3:
+		cf.set_value("records", "best_%d" % i, best_scores[i])
 	cf.save(SETTINGS_PATH)
+
+
+func grade_for(score: float, win: bool) -> String:
+	if not win:
+		return "정"
+	if score > GRADE_A:
+		return "갑"
+	if score > GRADE_B:
+		return "을"
+	return "병"
+
+
+## 이긴 판의 점수를 그 난이도의 최고 기록과 견주고, 넘으면 저장한다. 지난 최고 점수(없으면 0)를 돌려준다.
+func submit_score(score: int, difficulty: int) -> int:
+	var d := clampi(difficulty, 0, 2)
+	var prev: int = best_scores[d]
+	if score > prev:
+		best_scores[d] = score
+		save_settings()
+	return prev
 
 
 ## 소리 크기는 전체(Master) 버스에 건다

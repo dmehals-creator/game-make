@@ -9,14 +9,20 @@
 - **열전**: 한신·항우·유방·우희 가운데 골라 그 사람의 이야기로 진행합니다.
 - **천하영웅전**: 을지문덕·이순신·계백·척준경·관우·제갈량·여포·한니발 같은 시대를 넘은 영웅들이 초한의 전장에 서는 '만약' 시나리오입니다.
 
+## 해 보기
+
+- **받는 곳: [Releases](https://github.com/dmehals-creator/game-make/releases/latest)** — Windows는 `BackToTheRiver-M2-windows.zip`을 받아 압축을 풀고 `BackToTheRiver.exe`를 실행합니다. 설치할 것은 없습니다. ("Windows의 PC 보호" 창이 뜨면 [추가 정보] → [실행])
+- 시험판 M2 · 핵심 전장 5분: 기원전 204년 정형. 강을 등지고 버티다 신호를 보내 조나라 진에 붉은 깃발을 세우고, 무너지는 조군을 쫓아 조나라 부장을 벱니다.
+- 조작: 이동 WASD · 약공격 J/왼쪽 클릭 · 강공격 K/오른쪽 클릭 · 회피 Space · 막기 Shift · 대기술 Q · 신호 E · 명령 1 돌격/2 지켜라/4 쇠뇌 · 멈춤 Esc. 패드도 됩니다.
+
 ## 지금 단계
 
-- **M1 설계 — 12/16 운영자 결정 반영** (구조: 전장 액션+지휘+지도, 영웅 선택, 제목 배수진) → **M2 핵심 전장 5분 만드는 중**
+- **M2 핵심 전장 5분 — 시험판을 올리고 운영자 점수를 기다리는 중** (7/10 이상이면 M3 정형 배수진 20분)
+  - 진행 기록과 점검표: [docs/PROGRESS.md](docs/PROGRESS.md)
   - 설계 문서: [docs/design.md](docs/design.md)
   - 고증 메모: [docs/history.md](docs/history.md)
   - 개발 지시서: [docs/DEV_PROMPT.md](docs/DEV_PROMPT.md)
-  - 진행 기록: [docs/PROGRESS.md](docs/PROGRESS.md)
-- 실행 파일은 M2(핵심 전장 5분)부터 이 저장소의 **Releases**에 올립니다. Godot 편집기 없이 압축만 풀면 바로 실행됩니다.
+- 실행 파일은 GitHub Actions가 만들어 Releases에 올립니다. Godot 편집기 없이 압축만 풀면 바로 실행됩니다.
 
 ## 지난 시험판
 

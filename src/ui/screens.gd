@@ -120,7 +120,7 @@ func _seal(text: String, size: int) -> PanelContainer:
 func show_title() -> void:
 	clear()
 	var box := VBoxContainer.new()
-	box.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	box.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	box.position = Vector2(150, 120)
 	box.size = Vector2(900, 860)
 	box.add_theme_constant_override("separation", 6)
@@ -133,12 +133,12 @@ func show_title() -> void:
 	row.add_theme_constant_override("separation", 22)
 	row.add_child(_seal("背水陣", 58))
 	var sub := VBoxContainer.new()
-	for line in [["BACK TO THE RIVER", 30, Game.INK2, Game.font_bold], ["초한지 액션 시뮬레이션 RPG", 26, Game.INK2, Game.font_body]]:
-		var sl := _label(line[0], line[1], line[2], line[3], HORIZONTAL_ALIGNMENT_LEFT)
-		# 뒤의 산 그림 위에서도 읽히게 종이빛 테두리
-		sl.add_theme_constant_override("outline_size", 10)
-		sl.add_theme_color_override("font_outline_color", Color(Game.PAPER, 0.85))
-		sub.add_child(sl)
+	sub.add_child(_label("BACK TO THE RIVER", 30, Game.INK, Game.font_bold, HORIZONTAL_ALIGNMENT_LEFT))
+	var sl := _label("초한지 액션 시뮬레이션 RPG", 26, Game.INK2, Game.font_body, HORIZONTAL_ALIGNMENT_LEFT)
+	# 뒤의 산 그림 위에서도 읽히게 옅은 종이빛 테두리
+	sl.add_theme_constant_override("outline_size", 8)
+	sl.add_theme_color_override("font_outline_color", Color(Game.PAPER, 0.8))
+	sub.add_child(sl)
 	row.add_child(sub)
 	box.add_child(row)
 	var gap := Control.new()
@@ -264,6 +264,7 @@ func show_results(r: Dictionary) -> void:
 	]
 	for s in lines:
 		v.add_child(_label(s, 32, Game.INK, Game.font_bold))
+	_score_lines(v, r)
 	if r.get("win", false):
 		v.add_child(_label("「오늘 조를 깨뜨리고 모여서 먹자.」 장수들은 아무도 믿지 않았다. — 『사기』 「회음후열전」", 24, Game.INK3, Game.font_body, HORIZONTAL_ALIGNMENT_CENTER, 1000.0))
 	v.add_child(_label("느낀 점을 알려 주세요: 다시 하고 싶은 정도(0~10), 가장 짜릿했던 순간, 가장 답답했던 순간", 22, Game.HAN, Game.font_body, HORIZONTAL_ALIGNMENT_CENTER, 1000.0))
@@ -276,6 +277,32 @@ func show_results(r: Dictionary) -> void:
 	row.add_child(_button("처음 화면", func() -> void: to_title.emit(), 300))
 	v.add_child(row)
 	again.call_deferred("grab_focus")
+
+
+## 점수·최고 기록 한 줄, 다음 등급까지 남은 점수와 점수 매기는 법 한 줄
+func _score_lines(v: VBoxContainer, r: Dictionary) -> void:
+	var score := int(r.get("score", 0))
+	var win: bool = r.get("win", false)
+	var prev := int(r.get("prev_best", 0))
+	var s := "점수  %d" % score
+	var new_best := win and prev > 0 and score > prev
+	if new_best:
+		s += "   ·   새 최고 기록! (지난 %d)" % prev
+	elif win and prev > 0:
+		var dn: String = Game.DIFFICULTY_NAMES[clampi(int(r.get("difficulty", 1)), 0, 2)]
+		s += "   ·   최고 기록  %d (%s)" % [prev, dn]
+	v.add_child(_label(s, 32, Game.HAN if new_best else Game.INK, Game.font_bold))
+	var how := "처치 한 명 +0.3 · 받아치기 한 번 +8 · 살아남은 한군 한 명 +0.5 · 받은 피해 −0.2"
+	var head := ""
+	if not win:
+		head = "이기면 점수로 등급이 붙습니다(갑 %d점 · 을 %d점 넘게)" % [Game.GRADE_A, Game.GRADE_B]
+	elif score <= Game.GRADE_A:
+		var goal: int = Game.GRADE_B if score <= Game.GRADE_B else Game.GRADE_A
+		var need: int = goal - score + 1
+		head = "%s까지 %d점 — 받아치기 %d번이면 됩니다" % ["을" if goal == Game.GRADE_B else "갑", need, ceili(need / 8.0)]
+	else:
+		head = "갑 %d점 · 을 %d점 넘게" % [Game.GRADE_A, Game.GRADE_B]
+	v.add_child(_label(head + "\n" + how, 22, Game.INK3, Game.font_body, HORIZONTAL_ALIGNMENT_CENTER, 1000.0))
 
 
 # ---------- 멈춤 ----------

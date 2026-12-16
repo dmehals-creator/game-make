@@ -42,7 +42,9 @@ func _ready() -> void:
 				show_select()
 			"results":
 				show_title()
-				screens.show_results({"win": true, "time": 214.0, "kills": 412, "parries": 5, "damage": 96, "han_alive": 160, "grade": "갑"})
+				# 화면 사진용 가짜 결과(기록은 저장하지 않음)
+				screens.show_results({"win": true, "time": 214.0, "kills": 612, "parries": 7, "damage": 96, "han_alive": 160,
+					"grade": "을", "score": 300, "prev_best": 286, "difficulty": 1})
 			_:
 				show_title()
 	var shot := Game.arg_value("--shot", "")
@@ -115,6 +117,8 @@ func _on_battle_finished(result: Dictionary) -> void:
 		bot.on_finished(result)
 		return
 	mode = "results"
+	if result.get("win", false):
+		result["prev_best"] = Game.submit_score(int(result.get("score", 0)), int(result.get("difficulty", 1)))
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	Game.music("victory" if result.get("win", false) else "title", -6.0, false)
 	screens.show_results(result)

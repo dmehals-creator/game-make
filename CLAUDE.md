@@ -1,6 +1,6 @@
 # game-make — 초한지 액션 시뮬레이션 RPG 인수인계
 
-기준일 2026-12-16. Claude Code가 이 저장소에서 일을 시작할 때마다 읽습니다.
+기준일 2026-12-16(M2 시험판까지). Claude Code가 이 저장소에서 일을 시작할 때마다 읽습니다.
 
 ## 1. 무엇인가
 - 초한지(기원전 209~202년)를 배경으로 한 액션 시뮬레이션 RPG. 언젠가 스팀 출시. 가제 **배수진 (BACK TO THE RIVER)**.
@@ -26,7 +26,23 @@
 - 이 세션에서 막힌 것: git 태그 푸시, 원격 갈래 지우기, Releases 만들기(API가 "이 세션 종류에서는 허용되지 않음"). 그래서 보관은 갈래로(`archive/handol-prototype`), 실행 파일은 **GitHub Actions가 빌드해 Releases에 올림**(워크플로 파일 푸시는 됨). 12/16 권한 시험에 쓴 `ci-permission-test` 갈래는 지울 수 없어 남아 있음(운영자가 GitHub에서 지우면 됨).
 - Godot: https://github.com/godotengine/godot/releases 에서 `Godot_v4.7.2-stable_linux.x86_64.zip`.
 - Forward+ 화면 사진: `apt-get install -y mesa-vulkan-drivers`(소프트웨어 Vulkan, llvmpipe) 뒤 `xvfb-run -a -s "-screen 0 960x540x24" godot --path . --resolution 960x540 ...` — 12/16 그림자·SSAO·볼류메트릭 안개까지 그려지는 것을 확인. 느리니 `--fixed-fps 10`, 낮은 해상도, 장면 바로 가기 옵션을 씀. 실제 fps는 여기서 잴 수 없음.
-- 소리 장치가 없어 ALSA 오류가 찍히는 것은 무시.
+- 소리 장치가 없어 ALSA 오류가 찍히는 것은 무시(`tools/bot_summary.py`도 이 줄은 빼고 셈).
+- Releases는 Actions의 GITHUB_TOKEN(`contents: write`)으로 만들게 해 둠(이 세션에서 직접은 막힘). 첫 `[release]` 빌드 결과는 PROGRESS.md에 적음. 내보내기 틀은 공식 .tpz에서 범위 요청으로 필요한 파일만 받음(약 10초).
 
-## 5. 지난 시도
+## 5. 코드 지도 (M2 기준)
+- `src/main.gd` 화면 전환(제목 → 영웅 고르기 → 전투 → 결과), 멈춤. 시험 옵션: `--jump title|select|battle|pause|results`, `--shot 경로 --shot-frames N`, `--autotest [--seed N] [--shots 폴더]`, 전투 안 `--phase hold|flags|chase`, `--cam x,y,z,tx,ty,tz`.
+- `src/core/game.gd`(오토로드 Game): 색·글꼴, 입력 지도(키보드·마우스·패드), 멈칫·느린 화면·흔들림, 효과음·음악, 설정(user://settings.cfg: 피·흔들림·소리 크기·난이도), `Game.quit()`(소리를 먼저 멈추고 끝냄 — `get_tree().quit()`을 직접 쓰지 말 것).
+- `src/battle/battle.gd` 전투 흐름(intro → hold → signal_ready → flags → chase → victory/defeat), 조군 증원·총공격, 한군 예비대, 쇠뇌(조군·한군), 주먹밥, 카메라, 등급. `battlefield.gd` 땅·강·산 고리·진영·깃발, `ground_at()` 땅 높이·`camp_wall()` 목책 벽. `crowd.gd` 군중(배열·공간 해시·분대·사기·MultiMesh). `officer.gd` 조나라 부장. `fx.gd` 튐·궤적·고리·얼룩·예고 원·화살 비.
+- `src/hero/hero.gd` 한신 조작(행동 표 ACTIONS), `doll.gd` 관절 인형. `src/ui/hud.gd`(직접 그림), `screens.gd`(제목·고르기·결과·멈춤).
+- `src/render/*.gdshader` 수묵 후처리(`ink_post`), 땅·강·산·깃발·병사. 화면 전체 후처리는 불투명 물체 뒤에 그려지므로 반투명 효과는 render_priority 10.
+- `tests/autotest.gd` 봇. `tools/bot_runs.sh`(여러 판 + 요약), `tools/fetch_templates.py`(내보내기 틀 Windows·Linux만), `tools/gen_audio.py`(소리 합성, `python3 tools/gen_audio.py chase`처럼 곡 하나만도 됨).
+
+## 6. 시험·빌드 하는 법
+- Godot 받기: https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip → 처음 한 번 `godot --headless --path . --editor --quit`(자원 가져오기).
+- 봇 한 판: `godot --headless --path . --fixed-fps 60 -- --autotest --seed 1`(약 40초, 이기면 종료 코드 0). 30판: `tools/bot_runs.sh <godot> 30 4`(약 10분).
+- 화면 사진: `apt-get install -y mesa-vulkan-drivers xvfb` 뒤 `xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --resolution 1280x720 --fixed-fps 10 -- --autotest --seed 2 --shots 폴더`(한 판 15~20분), 한 장면만은 `-- --jump title --shot 경로`.
+- 내보내기: `python3 tools/fetch_templates.py 4.7.2` 뒤 `godot --headless --path . --export-release "Windows Desktop" build/windows/BackToTheRiver.exe`(Linux는 "Linux").
+- Releases: main에 푸시하면 Actions(`빌드와 시험`)가 봇 시험과 내보내기를 하고, 커밋 메시지에 `[release]`가 있으면 Releases에 올림. 문서만 바꾼 푸시는 빌드하지 않음.
+
+## 7. 지난 시도
 - 고대 한국풍 판타지 「한돌」(2026-11, 브라우저 시험판 3개 + Godot 실시간판): `archive/handol-prototype` 갈래. 실패 원인 다섯 가지는 DEV_PROMPT 1절. 거기서 다시 쓰는 것은 봇 자동 시험 방식과 글꼴을 넣는 방식뿐.
