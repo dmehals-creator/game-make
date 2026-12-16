@@ -1,0 +1,312 @@
+extends CanvasLayer
+## 화면들: 처음 화면, 영웅 고르기(열전·천하영웅전), 결과, 멈춤. 패드로도 고를 수 있게 버튼에 초점을 준다.
+
+signal start_pressed
+signal hero_chosen(id: String)
+signal retry
+signal to_select
+signal to_title
+signal resume
+signal quit_game
+
+const HEROES := [
+	{"id": "hanxin", "hanja": "韓信", "name": "한신", "line": "가랑이 밑에서 국사무쌍으로", "stage": "정형 · 배수진", "open": true},
+	{"id": "xiangyu", "hanja": "項羽", "name": "항우", "line": "힘은 산을 뽑고 기개는 세상을 덮었다", "stage": "거록 · 파부침주", "open": false},
+	{"id": "liubang", "hanja": "劉邦", "name": "유방", "line": "건달에서 황제로, 사람을 쓸 줄 안 사내", "stage": "홍문연", "open": false},
+	{"id": "yuji", "hanja": "虞姬", "name": "우희", "line": "패왕 곁을 지킨 검무 (가상 각색)", "stage": "해하의 밤", "open": false},
+]
+const LEGENDS := ["을지문덕", "이순신", "계백", "척준경", "관우", "제갈량", "여포", "사마의", "백기", "곽거병", "악비", "조운", "미나모토노 요시쓰네", "다케다 신겐", "우에스기 겐신", "오다 노부나가", "한니발"]
+
+var root: Control
+var theme_ui: Theme
+var _chosen := "hanxin"
+
+
+func _ready() -> void:
+	layer = 20
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	theme_ui = _make_theme()
+	root = Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.theme = theme_ui
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(root)
+
+
+func clear() -> void:
+	for c in root.get_children():
+		c.queue_free()
+
+
+# ---------- 모양 ----------
+func _sb(bg: Color, border: Color, w: int) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.border_color = border
+	s.set_border_width_all(w)
+	s.set_corner_radius_all(2)
+	s.content_margin_left = 28
+	s.content_margin_right = 28
+	s.content_margin_top = 12
+	s.content_margin_bottom = 12
+	return s
+
+
+func _make_theme() -> Theme:
+	var th := Theme.new()
+	th.default_font = Game.font_body
+	th.default_font_size = 28
+	var paper := Color(Game.PAPER, 0.88)
+	th.set_stylebox("normal", "Button", _sb(paper, Game.INK, 2))
+	th.set_stylebox("hover", "Button", _sb(Game.INK, Game.INK, 2))
+	th.set_stylebox("focus", "Button", _sb(Color(0, 0, 0, 0), Game.HAN, 4))
+	th.set_stylebox("pressed", "Button", _sb(Game.HAN, Game.HAN, 2))
+	th.set_stylebox("hover_pressed", "Button", _sb(Game.HAN, Game.HAN, 2))
+	th.set_stylebox("disabled", "Button", _sb(Color(Game.PAPER, 0.5), Game.INK4, 2))
+	th.set_color("font_color", "Button", Game.INK)
+	th.set_color("font_hover_color", "Button", Game.PAPER)
+	th.set_color("font_focus_color", "Button", Game.INK)
+	th.set_color("font_pressed_color", "Button", Game.PAPER)
+	th.set_color("font_hover_pressed_color", "Button", Game.PAPER)
+	th.set_color("font_disabled_color", "Button", Game.INK4)
+	th.set_font("font", "Button", Game.font_bold)
+	th.set_color("font_color", "Label", Game.INK)
+	var pn := _sb(Color(Game.PAPER, 0.93), Game.INK, 3)
+	pn.set_content_margin_all(40)
+	th.set_stylebox("panel", "PanelContainer", pn)
+	return th
+
+
+## wrap_w > 0 이면 그 너비에서 줄을 바꾼다(짧은 글은 줄바꿈 없이)
+func _label(text: String, size: int, col: Color, f: Font = null, align := HORIZONTAL_ALIGNMENT_CENTER, wrap_w := 0.0) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	if f != null:
+		l.add_theme_font_override("font", f)
+	l.horizontal_alignment = align
+	if wrap_w > 0.0:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size = Vector2(wrap_w, 0)
+	return l
+
+
+func _button(text: String, cb: Callable, w := 360.0) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(w, 66)
+	b.focus_mode = Control.FOCUS_ALL
+	b.pressed.connect(func() -> void:
+		Game.sfx("ui_ok", -4.0)
+		cb.call())
+	b.focus_entered.connect(func() -> void: Game.sfx("ui_move", -10.0))
+	return b
+
+
+func _seal(text: String, size: int) -> PanelContainer:
+	var p := PanelContainer.new()
+	var s := StyleBoxFlat.new()
+	s.bg_color = Game.HAN
+	s.set_corner_radius_all(6)
+	s.set_content_margin_all(10)
+	p.add_theme_stylebox_override("panel", s)
+	var l := _label(text, size, Game.PAPER, Game.font_title)
+	p.add_child(l)
+	return p
+
+
+# ---------- 처음 화면 ----------
+func show_title() -> void:
+	clear()
+	var box := VBoxContainer.new()
+	box.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	box.position = Vector2(150, 120)
+	box.size = Vector2(900, 860)
+	box.add_theme_constant_override("separation", 6)
+	root.add_child(box)
+	var title := _label("배수진", 250, Game.INK, Game.font_brush, HORIZONTAL_ALIGNMENT_LEFT)
+	title.add_theme_constant_override("outline_size", 18)
+	title.add_theme_color_override("font_outline_color", Color(Game.PAPER, 0.7))
+	box.add_child(title)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 22)
+	row.add_child(_seal("背水陣", 58))
+	var sub := VBoxContainer.new()
+	sub.add_child(_label("BACK TO THE RIVER", 30, Game.INK2, Game.font_bold, HORIZONTAL_ALIGNMENT_LEFT))
+	sub.add_child(_label("초한지 액션 시뮬레이션 RPG", 26, Game.INK3, Game.font_body, HORIZONTAL_ALIGNMENT_LEFT))
+	row.add_child(sub)
+	box.add_child(row)
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0, 60)
+	box.add_child(gap)
+	var first := _button("열전 — 영웅을 고르다", func() -> void: start_pressed.emit(), 460)
+	box.add_child(first)
+	var leg := _button("천하영웅전 (두루마리가 아직 열리지 않았다)", func() -> void: pass, 460)
+	leg.disabled = true
+	box.add_child(leg)
+	box.add_child(_button("끝내기", func() -> void: quit_game.emit(), 460))
+	var foot := _label("시험판 M2 · 핵심 전장 5분 · 키보드·마우스와 패드", 22, Game.INK3, Game.font_body, HORIZONTAL_ALIGNMENT_LEFT)
+	foot.position = Vector2(150, 1010)
+	foot.size = Vector2(1200, 40)
+	root.add_child(foot)
+	first.call_deferred("grab_focus")
+
+
+# ---------- 영웅 고르기 ----------
+func show_select() -> void:
+	clear()
+	var dim := ColorRect.new()
+	dim.color = Color(Game.PAPER, 0.55)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(dim)
+	var v := VBoxContainer.new()
+	v.position = Vector2(110, 70)
+	v.size = Vector2(1700, 940)
+	v.add_theme_constant_override("separation", 18)
+	root.add_child(v)
+	v.add_child(_label("열전 列傳", 96, Game.INK, Game.font_brush, HORIZONTAL_ALIGNMENT_LEFT))
+	v.add_child(_label("누구의 이야기를 따라갈 것인가. 고른 영웅의 이야기로 진행합니다.", 28, Game.INK2, Game.font_body, HORIZONTAL_ALIGNMENT_LEFT))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 26)
+	v.add_child(row)
+	var first: Button = null
+	for h in HEROES:
+		var card := Button.new()
+		card.custom_minimum_size = Vector2(395, 380)
+		card.focus_mode = Control.FOCUS_ALL
+		card.disabled = not h.open
+		card.text = ""
+		var inner := VBoxContainer.new()
+		inner.set_anchors_preset(Control.PRESET_FULL_RECT)
+		inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner.add_theme_constant_override("separation", 6)
+		card.add_child(inner)
+		var col := Game.HAN if h.open else Game.INK4
+		var hz := _label(h.hanja, 110, col, Game.font_title)
+		hz.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner.add_child(hz)
+		var nm := _label(h.name, 40, Game.INK if h.open else Game.INK3, Game.font_bold)
+		nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner.add_child(nm)
+		var ln := _label(h.line, 24, Game.INK2 if h.open else Game.INK4, Game.font_body, HORIZONTAL_ALIGNMENT_CENTER, 360.0)
+		ln.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner.add_child(ln)
+		var st := _label(("첫 싸움 · " + h.stage) if h.open else "두루마리가 아직 열리지 않았다", 22, Game.INK3, Game.font_body)
+		st.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner.add_child(st)
+		var hid: String = h.id
+		card.pressed.connect(func() -> void:
+			Game.sfx("ui_ok", -4.0)
+			_chosen = hid
+			hero_chosen.emit(hid))
+		card.focus_entered.connect(func() -> void: Game.sfx("ui_move", -10.0))
+		row.add_child(card)
+		if h.open and first == null:
+			first = card
+	v.add_child(_label("천하영웅전 天下英雄傳 — 시대를 넘은 영웅들의 '만약' 이야기 (차례로 열립니다)", 28, Game.INK2, Game.font_bold, HORIZONTAL_ALIGNMENT_LEFT))
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 12)
+	flow.add_theme_constant_override("v_separation", 12)
+	flow.custom_minimum_size = Vector2(1700, 0)
+	v.add_child(flow)
+	for n in LEGENDS:
+		var chip := PanelContainer.new()
+		var s := StyleBoxFlat.new()
+		s.bg_color = Color(Game.PAPER, 0.7)
+		s.border_color = Game.INK4
+		s.set_border_width_all(2)
+		s.content_margin_left = 16
+		s.content_margin_right = 16
+		s.content_margin_top = 6
+		s.content_margin_bottom = 6
+		chip.add_theme_stylebox_override("panel", s)
+		chip.add_child(_label(n, 24, Game.INK3, Game.font_body))
+		flow.add_child(chip)
+	var back := _button("돌아가기", func() -> void: to_title.emit(), 300)
+	v.add_child(back)
+	if first != null:
+		first.call_deferred("grab_focus")
+
+
+# ---------- 결과 ----------
+func show_results(r: Dictionary) -> void:
+	clear()
+	var dim := ColorRect.new()
+	dim.color = Color(Game.PAPER, 0.6)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(dim)
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(cc)
+	var pc := PanelContainer.new()
+	pc.custom_minimum_size = Vector2(1100, 0)
+	cc.add_child(pc)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 14)
+	pc.add_child(v)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 30)
+	top.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_child(top)
+	var head := _label("승리" if r.get("win", false) else "패배", 150, Game.HAN if r.get("win", false) else Game.INK, Game.font_brush)
+	top.add_child(head)
+	top.add_child(_seal("等級\n" + String(r.get("grade", "정")), 64))
+	var secs := int(r.get("time", 0.0))
+	var lines := [
+		"걸린 시간  %d분 %d초" % [secs / 60, secs % 60],
+		"처치  %d명   ·   받아치기  %d번" % [int(r.get("kills", 0)), int(r.get("parries", 0))],
+		"받은 피해  %d   ·   살아남은 한군  %d명" % [int(r.get("damage", 0)), int(r.get("han_alive", 0))],
+	]
+	for s in lines:
+		v.add_child(_label(s, 32, Game.INK, Game.font_bold))
+	if r.get("win", false):
+		v.add_child(_label("「오늘 조를 깨뜨리고 모여서 먹자.」 장수들은 아무도 믿지 않았다. — 『사기』 「회음후열전」", 24, Game.INK3, Game.font_body, HORIZONTAL_ALIGNMENT_CENTER, 1000.0))
+	v.add_child(_label("느낀 점을 알려 주세요: 다시 하고 싶은 정도(0~10), 가장 짜릿했던 순간, 가장 답답했던 순간", 22, Game.HAN, Game.font_body, HORIZONTAL_ALIGNMENT_CENTER, 1000.0))
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 18)
+	var again := _button("다시 하기", func() -> void: retry.emit(), 300)
+	row.add_child(again)
+	row.add_child(_button("영웅 고르기", func() -> void: to_select.emit(), 300))
+	row.add_child(_button("처음 화면", func() -> void: to_title.emit(), 300))
+	v.add_child(row)
+	again.call_deferred("grab_focus")
+
+
+# ---------- 멈춤 ----------
+func show_pause() -> void:
+	clear()
+	var dim := ColorRect.new()
+	dim.color = Color(0.06, 0.05, 0.05, 0.55)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(dim)
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(cc)
+	var pc := PanelContainer.new()
+	pc.custom_minimum_size = Vector2(820, 0)
+	cc.add_child(pc)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 14)
+	pc.add_child(v)
+	v.add_child(_label("멈춤", 110, Game.INK, Game.font_brush))
+	var cont := _button("이어 하기", func() -> void: resume.emit(), 520)
+	v.add_child(cont)
+	var shake_b := _button("", func() -> void: pass, 520)
+	shake_b.pressed.connect(func() -> void:
+		Game.settings.shake = not Game.settings.shake
+		shake_b.text = "화면 흔들림: " + ("켬" if Game.settings.shake else "끔"))
+	shake_b.text = "화면 흔들림: " + ("켬" if Game.settings.shake else "끔")
+	v.add_child(shake_b)
+	var blood_b := _button("", func() -> void: pass, 520)
+	blood_b.pressed.connect(func() -> void:
+		Game.settings.blood = not Game.settings.blood
+		blood_b.text = "피 표현: " + ("붉은 먹" if Game.settings.blood else "검은 먹"))
+	blood_b.text = "피 표현: " + ("붉은 먹" if Game.settings.blood else "검은 먹")
+	v.add_child(blood_b)
+	v.add_child(_button("처음부터 다시", func() -> void: retry.emit(), 520))
+	v.add_child(_button("처음 화면으로", func() -> void: to_title.emit(), 520))
+	var keys := "조작  ·  이동 WASD / 왼쪽 스틱  ·  약공격 J·좌클릭 / X  ·  강공격 K·우클릭 / Y\n회피 Space / A  ·  막기 Shift / B (맞기 직전에 누르면 받아치기)  ·  대기술 Q / RB\n명령: 돌격 1 / ↑  ·  지켜라 2 / ↓  ·  신호 E / LB  ·  카메라 마우스 / 오른쪽 스틱"
+	v.add_child(_label(keys, 22, Game.INK2, Game.font_body, HORIZONTAL_ALIGNMENT_CENTER, 740.0))
+	cont.call_deferred("grab_focus")

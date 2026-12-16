@@ -1,0 +1,209 @@
+extends Node
+## 자동 시험 봇: 한신을 조작해 핵심 전장 5분을 끝까지 한다.
+## 실행: godot --headless --path . --fixed-fps 60 -- --autotest [--seed N] [--shots 폴더]
+## 승리하면 종료 코드 0, 지거나 시간이 넘으면 1. 단계마다 기록을 찍는다.
+
+const LIMIT := 600.0
+
+var main: Node
+var battle = null
+var t := 0.0
+var _press_cd := 0.0
+var _plan: Array = []
+var _last_phase := ""
+var _phase_log := {}
+var _shots_dir := ""
+var _shot_marks := {}
+var _ult_used := 0
+var _parry_try := 0
+var _decisions := {}
+var _dodged := {}
+var _serial := 0
+var _last_pat_t := 99.0
+
+
+## 부장이 새 공격을 시작할 때마다 번호가 하나씩 늘어난다
+func _attack_serial(o) -> int:
+	if o.t < _last_pat_t:
+		_serial += 1
+	_last_pat_t = o.t
+	return _serial
+
+
+func _ready() -> void:
+	process_physics_priority = -100
+	var sd := Game.arg_value("--seed", "")
+	if sd != "":
+		seed(int(sd))
+	_shots_dir = Game.arg_value("--shots", "")
+	if _shots_dir != "":
+		DirAccess.make_dir_recursive_absolute(_shots_dir)
+	print("[봇] 시작")
+
+
+func note(s: String) -> void:
+	print("[봇 %6.1f초] %s" % [t, s])
+
+
+func _physics_process(delta: float) -> void:
+	t += delta
+	if t > LIMIT:
+		note("실패: 시간 초과 (단계 %s)" % (battle.phase if battle != null else "?"))
+		get_tree().quit(1)
+		set_physics_process(false)
+		return
+	if battle == null or not is_instance_valid(battle):
+		return
+	var h = battle.hero
+	if battle.phase != _last_phase:
+		_last_phase = battle.phase
+		_phase_log[_last_phase] = t
+		note("단계 → %s · 처치 %d · 체력 %d · 한군 %d · 조군 %d" % [_last_phase, h.kills, int(h.hp), battle.crowd.alive_count(0), battle.crowd.alive_count(1)])
+	_shots()
+	var press := []
+	var hold := []
+	var move := Vector2.ZERO
+	_press_cd = maxf(0.0, _press_cd - delta)
+	match battle.phase:
+		"signal_ready":
+			press.append("interact")
+		"hold", "chase":
+			var r := _fight(h, delta)
+			move = r[0]
+			press = r[1]
+			hold = r[2]
+	h.bot = {"move": move, "press": press, "hold": hold}
+
+
+## 돌려줌: [이동(화면 기준 입력), 누른 버튼들, 누르고 있는 버튼들]
+func _fight(h, delta: float) -> Array:
+	var press := []
+	var hold := []
+	var p: Vector2 = h.pos2()
+	var target = null
+	# 쇠뇌 예고 원 안이면 밖으로 빠져나간다
+	for v in battle.volleys:
+		var vp: Vector2 = v["pos"]
+		var vd := p.distance_to(vp)
+		if vd < 5.0:
+			var out := (p - vp).normalized() if vd > 0.1 else Vector2(1, 0)
+			if float(v["t"]) < 0.3:
+				return [_to_input(out, h.cam_yaw), ["dodge"], []]
+			return [_to_input(out, h.cam_yaw), [], []]
+	# 체력이 낮으면 가까운 주먹밥
+	if h.hp < h.max_hp * 0.55 and battle.foods.size() > 0:
+		var bf = null
+		var bfd := 30.0
+		for f in battle.foods:
+			var fp := Vector2(f["node"].position.x, f["node"].position.z)
+			if fp.distance_to(p) < bfd:
+				bfd = fp.distance_to(p)
+				bf = fp
+		if bf != null:
+			return [_to_input((bf - p).normalized(), h.cam_yaw), [], []]
+	var o = battle.officer
+	var officer_busy := false
+	if o != null and not o.dead:
+		target = o.pos2()
+		# 부장의 예고를 보면 공격을 멈추고, 맞는 순간에 막아 받아치거나 피한다
+		if o.state == "attack":
+			var pat: Dictionary = o.PATTERNS[o._pattern]
+			for hit in pat["hits"]:
+				var dt: float = float(hit[0]) - o.t
+				if dt > -0.05 and dt < 0.45 and p.distance_to(o.pos2()) < 5.0:
+					officer_busy = true
+				if dt > 0.0 and dt < 0.14 and p.distance_to(o.pos2()) < 4.5:
+					# 공격 한 번마다 한 가지만: 네 번 중 세 번은 막아 받아치기, 한 번은 피하기
+					var key := "%s_%d_%d" % [o._pattern, int(o.t * 0.0), int(float(hit[0]) * 100.0)]
+					key += "_" + str(_attack_serial(o))
+					if not _decisions.has(key):
+						_parry_try += 1
+						_decisions[key] = "dodge" if _parry_try % 4 == 0 else "guard"
+					if _decisions[key] == "dodge":
+						if not _dodged.has(key):
+							_dodged[key] = true
+							press.append("dodge")
+					else:
+						hold.append("guard")
+			if officer_busy and hold.is_empty() and press.is_empty():
+				hold.append("guard_wait")
+				return [Vector2.ZERO, press, hold]
+	if target == null:
+		var best = null
+		var bd := 1e9
+		for j in battle.crowd.query(p, 40.0, 1):
+			if battle.crowd.state[j] == battle.crowd.S_ROUT and battle.phase == "hold":
+				continue
+			var d: float = battle.crowd.pos[j].distance_squared_to(p)
+			if d < bd:
+				bd = d
+				best = battle.crowd.pos[j]
+		target = best
+	if target == null:
+		return [Vector2.ZERO, press, hold]
+	var to: Vector2 = target - p
+	var dist := to.length()
+	var move := Vector2.ZERO
+	if dist > 2.3:
+		move = _to_input(to.normalized(), h.cam_yaw)
+	if dist < 3.2 and _press_cd <= 0.0 and hold.is_empty():
+		if h.momentum >= 100.0 and battle.crowd.query(p, 8.0, 1).size() >= 6:
+			press.append("ultimate")
+			_ult_used += 1
+			_press_cd = 0.6
+		elif _plan.is_empty():
+			var plans := [["light", "light", "light", "light"], ["light", "light", "heavy"], ["light", "heavy"], ["light", "light", "light", "heavy"], ["heavy"], ["light", "light", "light", "light", "heavy"]]
+			_plan = plans[randi() % plans.size()].duplicate()
+		if not _plan.is_empty() and not "ultimate" in press:
+			press.append(_plan.pop_front())
+			_press_cd = 0.16
+	if battle.phase == "hold" and randf() < 0.002:
+		press.append("cmd_charge")
+	return [move, press, hold]
+
+
+## 세계 방향 → 왼쪽 스틱 입력(카메라 기준). hero._world_dir의 거꾸로.
+func _to_input(w: Vector2, cam_yaw: float) -> Vector2:
+	var f := Vector2(-sin(cam_yaw), -cos(cam_yaw))
+	var r := Vector2(-f.y, f.x)
+	return Vector2(w.dot(r), -w.dot(f))
+
+
+func _shots() -> void:
+	if _shots_dir == "":
+		return
+	var ph: String = battle.phase
+	var pt: float = battle.phase_t
+	var want := ""
+	if ph == "intro" and pt > 1.6:
+		want = "01_intro"
+	elif ph == "hold" and pt > 14.0:
+		want = "02_hold"
+	elif ph == "hold" and battle.hero.state == "action" and String(battle.hero.act.get("name", "")) in ["h2", "h3", "ult"] and pt > 20.0:
+		want = "03_heavy"
+	elif ph == "flags" and pt > 3.6:
+		want = "04_flags"
+	elif ph == "chase" and battle.officer != null and pt > 9.0:
+		want = "05_officer"
+	if want != "" and not _shot_marks.has(want):
+		_shot_marks[want] = true
+		_take(want)
+
+
+func _take(name: String) -> void:
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	img.save_png(_shots_dir.path_join(name + ".png"))
+	note("사진: " + name)
+
+
+func on_finished(result: Dictionary) -> void:
+	note("끝: %s" % str(result))
+	print("---- 결과 ----")
+	print("승리 %s · 등급 %s · 시간 %d초 · 처치 %d · 받아치기 %d · 받은 피해 %d · 한군 생존 %d · 대기술 %d번" % [
+		str(result.win), result.grade, int(result.time), result.kills, result.parries, result.damage, result.han_alive, _ult_used])
+	print("단계 시각: %s" % str(_phase_log))
+	print("맞은 기록: %s · 받아치기 시도 %d" % [str(battle.hit_stats), _parry_try])
+	if _shots_dir != "":
+		await _take("06_result")
+	get_tree().quit(0 if result.win else 1)

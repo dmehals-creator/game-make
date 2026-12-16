@@ -16,13 +16,14 @@
 ## 3. 지킬 것
 - 다른 게임의 이름·인물·그림·음악·지도·화면 모습과 현대 초한지 작품(소설·만화·드라마·영화)의 문장·설정·그림을 베끼지 않음. 원전(『사기』·『한서』)과 고사성어는 자유롭게.
 - 운영자 개인 정보를 외부 요청에 넣지 않음. 비밀값을 코드에 넣지 않음.
-- 게임 파일은 이 저장소에만(stock-alert 저장소와 섞지 않음).
+- 게임 파일은 이 저장소에만(운영자의 다른 저장소와 섞지 않음).
+- **이 저장소는 공개(public)입니다.** 운영자의 다른 저장소 이름, 개인 정보, 비공개 링크를 문서·코드·커밋 메시지에 쓰지 않습니다.
 - 에셋은 출처·라이선스를 CREDITS.md에, 생성형 AI로 만든 것은 운영자 승인 뒤 docs/AI_DISCLOSURE.md에.
 - 확인하지 못한 것은 확인 못 했다고 씀.
 
 ## 4. 클라우드 환경 메모 (12/16 확인)
-- 이 세션의 개인 환경 이름은 `stock-alert`(stock-alert 저장소와 같이 씀). 12/16 에셋 사이트를 허용 목록에 넣음: quaternius.com, api.polyhaven.com, dl.polyhaven.org, ambientcg.com, opengameart.org, kenney.nl. 단 kenney.nl은 사이트 쪽이 자동 접속에 403을 줌.
-- git 태그 푸시는 403으로 막힘. 보관은 갈래로 함(`archive/handol-prototype`). Releases를 어떻게 만들지는 M2에서 확인.
+- 클라우드 환경(운영자의 개인 환경)에 12/16 에셋 사이트를 허용 목록에 넣음: quaternius.com, api.polyhaven.com, dl.polyhaven.org, ambientcg.com, opengameart.org, kenney.nl. 단 kenney.nl은 사이트 쪽이 자동 접속에 403을 줌.
+- 이 세션에서 막힌 것: git 태그 푸시, 원격 갈래 지우기, Releases 만들기(API가 "이 세션 종류에서는 허용되지 않음"). 그래서 보관은 갈래로(`archive/handol-prototype`), 실행 파일은 **GitHub Actions가 빌드해 Releases에 올림**(워크플로 파일 푸시는 됨). 12/16 권한 시험에 쓴 `ci-permission-test` 갈래는 지울 수 없어 남아 있음(운영자가 GitHub에서 지우면 됨).
 - Godot: https://github.com/godotengine/godot/releases 에서 `Godot_v4.7.2-stable_linux.x86_64.zip`.
 - Forward+ 화면 사진: `apt-get install -y mesa-vulkan-drivers`(소프트웨어 Vulkan, llvmpipe) 뒤 `xvfb-run -a -s "-screen 0 960x540x24" godot --path . --resolution 960x540 ...` — 12/16 그림자·SSAO·볼류메트릭 안개까지 그려지는 것을 확인. 느리니 `--fixed-fps 10`, 낮은 해상도, 장면 바로 가기 옵션을 씀. 실제 fps는 여기서 잴 수 없음.
 - 소리 장치가 없어 ALSA 오류가 찍히는 것은 무시.

@@ -1,0 +1,196 @@
+extends CanvasLayer
+## 싸우는 동안의 화면 표시(직접 그림): 목표와 '조의 진이 빈 정도', 두 군대의 사기, 한신의 체력·기세,
+## 처치 수, 큰 알림(붓글씨), 부장 체력, 버튼 안내, 영화 같은 위아래 띠.
+
+var battle = null
+var canvas: Control
+var banners: Array = []
+var pops: Array = []
+var kill_flash := 0.0
+var letterbox := 0.0
+var letterbox_target := 0.0
+var hurt_flash := 0.0
+var _last_kills := 0
+var panel_sb: StyleBoxFlat
+
+
+func _ready() -> void:
+	layer = 5
+	canvas = Control.new()
+	canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
+	canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	canvas.draw.connect(_draw_hud)
+	add_child(canvas)
+	panel_sb = StyleBoxFlat.new()
+	panel_sb.bg_color = Color(0.937, 0.902, 0.824, 0.82)
+	panel_sb.set_corner_radius_all(4)
+	panel_sb.border_color = Color(0.12, 0.11, 0.1, 0.9)
+	panel_sb.set_border_width_all(2)
+
+
+func banner(title: String, sub: String = "", red: bool = false, life: float = 3.2) -> void:
+	banners.append({"title": title, "sub": sub, "red": red, "t": 0.0, "life": life})
+	if banners.size() > 3:
+		banners.pop_front()
+
+
+func pop(text: String, red: bool = false) -> void:
+	pops.append({"text": text, "red": red, "t": 0.0})
+	if pops.size() > 3:
+		pops.pop_front()
+
+
+func _process(delta: float) -> void:
+	var real := delta / maxf(Engine.time_scale, 0.0001)
+	if banners.size() > 0:
+		banners[0].t += real
+		if banners[0].t >= banners[0].life:
+			banners.pop_front()
+	for p in pops:
+		p.t += real
+	while pops.size() > 0 and pops[0].t > 1.1:
+		pops.pop_front()
+	kill_flash = maxf(0.0, kill_flash - real * 3.0)
+	hurt_flash = maxf(0.0, hurt_flash - real * 2.0)
+	letterbox = move_toward(letterbox, letterbox_target, real * 2.5)
+	if battle != null and battle.hero != null:
+		var k: int = battle.hero.kills
+		if k != _last_kills:
+			kill_flash = 1.0
+			_last_kills = k
+	canvas.queue_redraw()
+
+
+# ---------- 그리기 도우미 ----------
+func _t(pos: Vector2, s: String, size: int, c: Color, f: Font = null, align := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0, outline := 0) -> void:
+	var fo: Font = f if f != null else Game.font_bold
+	if outline > 0:
+		canvas.draw_string_outline(fo, pos, s, align, w, size, outline, Color(0.937, 0.902, 0.824, c.a * 0.9))
+	canvas.draw_string(fo, pos, s, align, w, size, c)
+
+
+func _bar(r: Rect2, v: float, c: Color, back := Color(0.12, 0.11, 0.1, 0.35)) -> void:
+	canvas.draw_rect(r, back)
+	canvas.draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(v, 0.0, 1.0), r.size.y)), c)
+	canvas.draw_rect(r, Color(0.12, 0.11, 0.1, 0.9), false, 2.0)
+
+
+func _panel(r: Rect2, a := 1.0) -> void:
+	panel_sb.bg_color.a = 0.82 * a
+	panel_sb.border_color.a = 0.9 * a
+	panel_sb.draw(canvas.get_canvas_item(), r)
+
+
+# ---------- 그리기 ----------
+func _draw_hud() -> void:
+	if battle == null:
+		return
+	var S := canvas.size
+	var ink := Game.INK
+	var red := Game.HAN
+	var hero = battle.hero
+	# 다친 느낌: 가장자리가 붉게
+	if hurt_flash > 0.0 or (hero != null and hero.hp < hero.max_hp * 0.3):
+		var a := maxf(hurt_flash * 0.35, 0.18 if hero != null and hero.hp < hero.max_hp * 0.3 else 0.0)
+		for k in 6:
+			var w := 24.0 + k * 22.0
+			var col := Color(0.55, 0.08, 0.06, a * (1.0 - k / 6.0) * 0.5)
+			canvas.draw_rect(Rect2(0, 0, w, S.y), col)
+			canvas.draw_rect(Rect2(S.x - w, 0, w, S.y), col)
+	var cine: bool = letterbox > 0.01
+	if not cine and battle.show_hud:
+		_draw_objective(S)
+		_draw_armies(S)
+		_draw_hero(S)
+		_draw_kills(S)
+		_draw_officer(S)
+		_draw_hints(S)
+	# 받아치기 같은 짧은 글
+	for p in pops:
+		var a: float = clampf(1.2 - p.t, 0.0, 1.0)
+		var y: float = S.y * 0.42 - p.t * 40.0
+		_t(Vector2(0, y), p.text, 64, Color(red.r, red.g, red.b, a) if p.red else Color(ink.r, ink.g, ink.b, a), Game.font_brush, HORIZONTAL_ALIGNMENT_CENTER, S.x, 10)
+	# 큰 알림
+	if banners.size() > 0:
+		var b: Dictionary = banners[0]
+		var a2 := minf(1.0, minf(b.t / 0.25, (b.life - b.t) / 0.5))
+		var by := S.y * 0.3
+		var col: Color = red if b.red else ink
+		_t(Vector2(0, by), b.title, 120, Color(col.r, col.g, col.b, a2), Game.font_brush, HORIZONTAL_ALIGNMENT_CENTER, S.x, 14)
+		if b.sub != "":
+			_t(Vector2(0, by + 62), b.sub, 32, Color(ink.r, ink.g, ink.b, a2), Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, S.x, 8)
+	# 영화 띠
+	if letterbox > 0.0:
+		var h := S.y * 0.11 * letterbox
+		canvas.draw_rect(Rect2(0, 0, S.x, h), Color(0.08, 0.07, 0.06))
+		canvas.draw_rect(Rect2(0, S.y - h, S.x, h), Color(0.08, 0.07, 0.06))
+
+
+func _draw_objective(S: Vector2) -> void:
+	var w := 720.0
+	var x := S.x * 0.5 - w * 0.5
+	_panel(Rect2(x, 18, w, 92))
+	_t(Vector2(x, 58), battle.objective, 34, Game.INK, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, w)
+	if battle.meter_label != "":
+		_t(Vector2(x + 24, 94), battle.meter_label, 22, Game.INK3, Game.font_body)
+		_bar(Rect2(x + 250, 78, w - 280, 18), battle.meter / 100.0, Game.HAN)
+
+
+func _draw_armies(S: Vector2) -> void:
+	var c = battle.crowd
+	var x := 24.0
+	var y := 20.0
+	_panel(Rect2(x, y, 360, 112))
+	_t(Vector2(x + 18, y + 40), "漢", 34, Game.HAN, Game.font_title)
+	_t(Vector2(x + 64, y + 36), "한군 %d" % c.alive_count(0), 24, Game.INK, Game.font_bold)
+	_bar(Rect2(x + 190, y + 18, 150, 16), c.army_morale(0) / 100.0, Game.HAN)
+	_t(Vector2(x + 18, y + 92), "趙", 34, Game.INK3, Game.font_title)
+	_t(Vector2(x + 64, y + 88), "조군 %d" % c.alive_count(1), 24, Game.INK, Game.font_bold)
+	_bar(Rect2(x + 190, y + 70, 150, 16), c.army_morale(1) / 100.0, Color(0.55, 0.53, 0.5))
+	_t(Vector2(x + 190, y + 52), "사기", 16, Game.INK3, Game.font_body)
+	_t(Vector2(x + 190, y + 104), "사기", 16, Game.INK3, Game.font_body)
+
+
+func _draw_hero(S: Vector2) -> void:
+	var h = battle.hero
+	var x := 24.0
+	var y := S.y - 150.0
+	_panel(Rect2(x, y, 470, 126))
+	_t(Vector2(x + 18, y + 42), "韓信", 36, Game.HAN, Game.font_title)
+	_t(Vector2(x + 110, y + 38), "한신 · 대장", 24, Game.INK, Game.font_bold)
+	_t(Vector2(x + 452, y + 38), "%d / %d" % [ceili(h.hp), int(h.max_hp)], 22, Game.INK, Game.font_bold, HORIZONTAL_ALIGNMENT_RIGHT, -1.0)
+	_bar(Rect2(x + 18, y + 54, 434, 20), h.hp / h.max_hp, Game.HAN)
+	var full: bool = h.momentum >= 100.0
+	var gc := Game.GOLD if not full else Color(0.85, 0.7, 0.2).lerp(Game.HAN, 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.012))
+	_bar(Rect2(x + 18, y + 84, 434, 14), h.momentum / 100.0, gc)
+	_t(Vector2(x + 18, y + 118), "기세" + ("  · 대기술 「배수일격」 %s" % Game.button_name("ultimate") if full else ""), 18, Game.INK if full else Game.INK3, Game.font_bold)
+
+
+func _draw_kills(S: Vector2) -> void:
+	var h = battle.hero
+	var x := S.x - 270.0
+	var y := S.y - 170.0
+	var sc := 1.0 + kill_flash * 0.15
+	_t(Vector2(x, y + 30), "처치", 26, Game.INK3, Game.font_bold, HORIZONTAL_ALIGNMENT_RIGHT, 240.0)
+	_t(Vector2(x - 40, y + 120), str(h.kills), int(96 * sc), Game.HAN if kill_flash > 0.5 else Game.INK, Game.font_brush, HORIZONTAL_ALIGNMENT_RIGHT, 280.0, 10)
+
+
+func _draw_officer(S: Vector2) -> void:
+	var o = battle.officer
+	if o == null or o.dead:
+		return
+	var w := 560.0
+	var x := S.x * 0.5 - w * 0.5
+	var y := 124.0
+	_panel(Rect2(x, y, w, 62))
+	_t(Vector2(x + 18, y + 30), o.title, 24, Game.INK, Game.font_bold)
+	_bar(Rect2(x + 18, y + 38, w - 36, 14), o.hp / o.max_hp, Color(0.35, 0.33, 0.3))
+
+
+func _draw_hints(S: Vector2) -> void:
+	var s := "%s 약공격 · %s 강공격 · %s 회피 · %s 막기 · %s 돌격 · %s 지켜라" % [
+		Game.button_name("light"), Game.button_name("heavy"), Game.button_name("dodge"),
+		Game.button_name("guard"), Game.button_name("cmd_charge"), Game.button_name("cmd_hold")]
+	if battle.hint != "":
+		s = battle.hint
+	_t(Vector2(0, S.y - 22), s, 20, Game.INK3, Game.font_body, HORIZONTAL_ALIGNMENT_CENTER, S.x, 6)
