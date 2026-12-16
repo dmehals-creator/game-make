@@ -27,7 +27,7 @@
 - Godot: https://github.com/godotengine/godot/releases 에서 `Godot_v4.7.2-stable_linux.x86_64.zip`.
 - Forward+ 화면 사진: `apt-get install -y mesa-vulkan-drivers`(소프트웨어 Vulkan, llvmpipe) 뒤 `xvfb-run -a -s "-screen 0 960x540x24" godot --path . --resolution 960x540 ...` — 12/16 그림자·SSAO·볼류메트릭 안개까지 그려지는 것을 확인. 느리니 `--fixed-fps 10`, 낮은 해상도, 장면 바로 가기 옵션을 씀. 실제 fps는 여기서 잴 수 없음.
 - 소리 장치가 없어 ALSA 오류가 찍히는 것은 무시(`tools/bot_summary.py`도 이 줄은 빼고 셈).
-- Releases는 Actions의 GITHUB_TOKEN(`contents: write`)으로 만들게 해 둠(이 세션에서 직접은 막힘). 첫 `[release]` 빌드 결과는 PROGRESS.md에 적음. 내보내기 틀은 공식 .tpz에서 범위 요청으로 필요한 파일만 받음(약 10초).
+- 12/16 확인: Actions의 GITHUB_TOKEN(`contents: write`)으로 태그와 Releases를 만들 수 있음(빌드 3 → `m2-build-3`, 이 세션에서 직접은 막힘). 빌드 한 번 약 3분(봇 3판은 동시에). 같은 갈래에 새로 푸시하면 돌던 빌드는 취소됨. 내보내기 틀은 공식 .tpz에서 범위 요청으로 필요한 파일만 받음(약 10초).
 
 ## 5. 코드 지도 (M2 기준)
 - `src/main.gd` 화면 전환(제목 → 영웅 고르기 → 전투 → 결과), 멈춤. 시험 옵션: `--jump title|select|battle|pause|results`, `--shot 경로 --shot-frames N`, `--autotest [--seed N] [--shots 폴더]`, 전투 안 `--phase hold|flags|chase`, `--cam x,y,z,tx,ty,tz`.

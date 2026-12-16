@@ -48,6 +48,8 @@
 
 봇 30판(12/16, 마지막 코드, `tools/bot_runs.sh` 30판·4개씩 동시): 30판 모두 승리 · 스크립트 오류 0 · 걸린 시간 평균 189초(180~195) · 처치 570~794 · 받은 피해 평균 64 · 살아남은 한군 102~171. 그 뒤 등급 기준만 올림(같은 판 seed 3: 333점 → 을, 다시 돌려 확인).
 
+시험판 올림(12/16): Actions 빌드 3이 봇 3판(모두 승리·을·오류 0)과 내보낸 리눅스판 한 판(승리 195초)을 거쳐 Releases `m2-build-3`에 올림 — `BackToTheRiver-M2-windows.zip` 55.7MB, `BackToTheRiver-M2-linux.zip` 46.0MB. 받는 곳: https://github.com/dmehals-creator/game-make/releases/latest. Windows에서 실제로 켜지는지는 확인 못 함(클라우드에 Windows 없음).
+
 ## 다음 할 일
 - 운영자 점수 받기(다시 하고 싶은 정도, 짜릿했던 순간, 답답했던 순간, 손맛·전장·화면). 7/10 미만이면 M2를 고쳐 다시 올림.
 - 운영자 PC에서 확인할 것: 실제 fps, 마우스 감도, 난이도.
