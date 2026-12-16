@@ -1,0 +1,393 @@
+## 싸움 계산(맡기기). 병력 × 훈련 × 장수 × 성벽으로 힘을 견주고, 여러 합에 걸쳐 피해와 사기를 깎아 먼저 무너진 쪽이 진다.
+## 직접 싸우기는 prepare_direct()로 전장 설정을 만들고, 전투 장면이 끝나면 apply_direct()로 결과를 넣는다.
+class_name BattleCalc
+extends RefCounted
+
+const ROUNDS := 8
+const LOSS := 0.10       # 한 합에 잃는 병사 비율의 바탕
+const ROUT := 25.0       # 사기가 이 아래면 무너진다
+const MAX_LIEUTS := 2
+## 치는 쪽이 지나온 길: 험한 길은 지쳐서 힘이 준다(기습이면 그대로)
+const ROAD_ATTACK := {"old": 0.85, "plank": 0.85, "mountain": 0.9, "ford": 0.9, "pass": 0.8}
+
+
+## 장수가 군사를 부리는 솜씨(통솔): 무력보다 지략을 조금 더 본다
+static func lead(c: Dictionary) -> float:
+	return 0.4 * float(c["str"]) + 0.6 * float(c["int"])
+
+
+static func _skills(w: World, side: Dictionary) -> Array:
+	var out := []
+	var l: String = side.get("leader", "")
+	if l != "" and w.chars.has(l):
+		out.append(w.chars[l].skill)
+	for x in side.get("lieuts", []):
+		if w.chars.has(x):
+			out.append(w.chars[x].skill)
+	return out
+
+
+static func _leader_skill(w: World, side: Dictionary) -> String:
+	var l: String = side.get("leader", "")
+	return w.chars[l].skill if l != "" and w.chars.has(l) else ""
+
+
+## 한 편의 힘. side = {troops, train, leader, lieuts, attacking, terrain, road, wall, surprise}
+static func power(w: World, side: Dictionary, troops: float) -> float:
+	var p := troops * (0.6 + float(side.train) / 100.0)
+	var m := 1.0
+	var l: String = side.get("leader", "")
+	if l != "" and w.chars.has(l):
+		m += (lead(w.chars[l]) - 50.0) / 120.0
+	var lb := 0.0
+	for x in side.get("lieuts", []):
+		if w.chars.has(x):
+			lb += maxf(0.0, (float(w.chars[x]["str"]) - 50.0) / 400.0)
+	m += minf(lb, 0.25)
+	var sk := _skills(w, side)
+	var ls := _leader_skill(w, side)
+	var attacking: bool = side.get("attacking", false)
+	var terrain: String = side.get("terrain", "plain")
+	if attacking and "charge" in sk:
+		m *= 1.10
+	if not attacking and ls == "defend":
+		m *= 1.15
+	if "cavalry" in sk and terrain in ["plain", "city"]:
+		m *= 1.10
+	if ls == "overlord":
+		m *= 1.30
+	if "bayu" in sk and (side.get("road", "") in ["mountain", "old", "plank"] or terrain == "mountain"):
+		m *= 1.10
+	if ls == "many":
+		m *= 1.0 + clampf((troops - 10000.0) / 10000.0 * 0.05, 0.0, 0.25)
+	if not attacking:
+		if side.get("surprise", false):
+			m *= 0.7
+		else:
+			m *= 1.0 + float(side.get("wall", 0.0)) / 100.0
+	elif not side.get("surprise", false):
+		m *= float(ROAD_ATTACK.get(side.get("road", ""), 1.0))
+	return p * m
+
+
+static func morale0(w: World, side: Dictionary) -> float:
+	var m := 45.0 + float(side.train) / 2.0
+	var l: String = side.get("leader", "")
+	if l != "" and w.chars.has(l):
+		m += (float(w.chars[l].cha) - 50.0) / 5.0
+	return clampf(m, 30.0, 95.0)
+
+
+## 싸움 한 번. 이긴 쪽("att"/"def")과 남은 병사를 돌려준다. rng를 따로 주면 미리 굴려 보기에 쓴다.
+static func fight(w: World, att: Dictionary, def: Dictionary, rng: RandomNumberGenerator = null) -> Dictionary:
+	if rng == null:
+		rng = w.rng
+	var at := float(att.troops)
+	var dt := float(def.troops)
+	if dt < 1.0:
+		return {"win": true, "att_left": int(at), "def_left": 0, "rounds": 0, "routed": "def", "att_start": int(at), "def_start": 0}
+	var am := morale0(w, att)
+	var dm := morale0(w, def)
+	var a_sk := _skills(w, att)
+	var d_sk := _skills(w, def)
+	var a_overlord := _leader_skill(w, att) == "overlord"
+	var d_overlord := _leader_skill(w, def) == "overlord"
+	var rounds := 0
+	var winner := ""
+	var routed := ""
+	while rounds < ROUNDS:
+		rounds += 1
+		var A := power(w, att, at)
+		var D := power(w, def, dt)
+		var share := A / maxf(A + D, 1.0)
+		var j := rng.randf_range(0.85, 1.15)
+		var al := at * LOSS * (1.0 - share) * j * (0.9 if "veteran" in a_sk else 1.0)
+		var dl := dt * LOSS * share * (2.0 - j) * (0.9 if "veteran" in d_sk else 1.0)
+		at = maxf(0.0, at - al)
+		dt = maxf(0.0, dt - dl)
+		am -= al / maxf(at + al, 1.0) * 150.0 + maxf(0.0, 0.5 - share) * 24.0 + (3.0 if d_overlord else 0.0)
+		dm -= dl / maxf(dt + dl, 1.0) * 150.0 + maxf(0.0, share - 0.5) * 24.0 + (3.0 if a_overlord else 0.0)
+		if dm < ROUT or dt < 1.0:
+			winner = "att"
+			routed = "def"
+			break
+		if am < ROUT or at < 1.0:
+			winner = "def"
+			routed = "att"
+			break
+	if winner == "":
+		winner = "def"  # 성을 끝내 지켜 냄: 치던 쪽이 물러난다
+	if routed == "def":
+		dt *= 1.0 - (0.25 if "cavalry" in a_sk else 0.15)
+	elif routed == "att":
+		at *= 1.0 - (0.2 if "cavalry" in d_sk else 0.1)
+	return {"win": winner == "att", "att_left": int(at), "def_left": int(dt), "rounds": rounds, "routed": routed,
+		"att_start": int(att.troops), "def_start": int(def.troops)}
+
+
+## 땅을 지키는 편: 그 땅의 병사와 장수(가장 잘 부리는 장수가 대장, 무력 높은 둘이 부장)
+static func defender_side(w: World, pid: String, surprise: bool = false) -> Dictionary:
+	var p: Dictionary = w.provs[pid]
+	var cs := w.chars_at(pid, p.owner)
+	var leader := ""
+	var best := -1.0
+	for cid in cs:
+		var v := lead(w.chars[cid])
+		if v > best:
+			best = v
+			leader = cid
+	var rest := cs.filter(func(x): return x != leader)
+	rest.sort_custom(func(a, b): return w.chars[a]["str"] > w.chars[b]["str"])
+	return {"faction": p.owner, "troops": int(p.troops), "train": float(p.train), "leader": leader,
+		"lieuts": rest.slice(0, MAX_LIEUTS), "attacking": false, "terrain": p.terrain, "wall": float(p.wall),
+		"surprise": surprise}
+
+
+static func attacker_side(w: World, a: Dictionary) -> Dictionary:
+	var p: Dictionary = w.provs[a.to]
+	return {"faction": a.faction, "troops": int(a.troops), "train": float(a.train), "leader": a.get("leader", ""),
+		"lieuts": a.get("lieuts", []), "attacking": true, "terrain": p.terrain, "road": a.get("road", ""),
+		"surprise": a.get("surprise", false)}
+
+
+## 미리 굴려 본 이길 가능성(0~1). 게임의 주사위는 건드리지 않는다.
+static func odds(w: World, a: Dictionary, tries: int = 24) -> float:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([a.to, a.troops, a.get("leader", ""), w.now()])
+	var att := attacker_side(w, a)
+	var def := defender_side(w, a.to, a.get("surprise", false))
+	var wins := 0
+	for i in tries:
+		if fight(w, att, def, rng).win:
+			wins += 1
+	return float(wins) / float(tries)
+
+
+## 공격 하나를 끝까지(맡기기): 싸우고, 땅을 넘기고, 장수를 잡거나 놓친다.
+## a = {faction, from, to, troops, train, leader, lieuts, road, surprise} — 병사는 이미 출발한 땅에서 빠져 있다.
+static func resolve(w: World, a: Dictionary) -> Dictionary:
+	var att := attacker_side(w, a)
+	var def := defender_side(w, a.to, a.get("surprise", false))
+	var r := fight(w, att, def)
+	apply(w, a, r, def)
+	return r
+
+
+## 직접 싸울 전장 설정(전투 장면에 넘김). 땅 모양·병력·적장.
+static func prepare_direct(w: World, a: Dictionary) -> Dictionary:
+	var def := defender_side(w, a.to, a.get("surprise", false))
+	var p: Dictionary = w.provs[a.to]
+	var kind := "field"
+	if not a.get("surprise", false) and float(p.wall) >= 50.0:
+		kind = "siege"
+	if a.get("surprise", false):
+		kind = "ambush"
+	return {"kind": kind, "terrain": p.terrain, "prov": a.to, "att_troops": int(a.troops), "def_troops": int(def.troops),
+		"att_train": float(a.train), "def_train": float(def.train), "enemy_leader": def.leader, "enemy_lieuts": def.lieuts,
+		"odds": odds(w, a)}
+
+
+## 직접 싸운 결과를 넣는다. result = {win, ally_left(0~1), enemy_left(0~1)}
+static func apply_direct(w: World, a: Dictionary, result: Dictionary) -> Dictionary:
+	var def := defender_side(w, a.to, a.get("surprise", false))
+	var r := {"win": bool(result.get("win", false)), "att_start": int(a.troops), "def_start": int(def.troops), "rounds": 0,
+		"routed": "def" if result.get("win", false) else "att", "direct": true,
+		"att_left": int(float(a.troops) * clampf(float(result.get("ally_left", 0.5)), 0.0, 1.0)),
+		"def_left": int(float(def.troops) * clampf(float(result.get("enemy_left", 0.5)), 0.0, 1.0))}
+	apply(w, a, r, def)
+	return r
+
+
+## 싸움 결과를 세상에 넣는다
+static func apply(w: World, a: Dictionary, r: Dictionary, def: Dictionary) -> void:
+	var pid: String = a.to
+	var p: Dictionary = w.provs[pid]
+	var dfid: String = p.owner
+	var afid: String = a.faction
+	var party: Array = [a.get("leader", "")] + Array(a.get("lieuts", []))
+	party = party.filter(func(x): return x != "" and w.chars.has(x))
+	r["att_loss"] = int(r.att_start) - int(r.att_left)
+	r["def_loss"] = int(r.def_start) - int(r.def_left)
+	r["from"] = a.get("from", "")
+	r["to"] = pid
+	r["att_faction"] = afid
+	r["def_faction"] = dfid
+	r["captured"] = []
+	r["fled"] = []
+	r["killed"] = []
+	var leader_name := w.cname(a.get("leader", "")) if a.get("leader", "") != "" else w.fname(afid) + "군"
+	if r.win:
+		# 지던 쪽: 남은 병사는 가까운 자기 땅으로 물러나고, 장수는 달아나거나 잡힌다
+		var back := retreat_target(w, pid, dfid)
+		if back != "":
+			w.provs[back].troops = int(w.provs[back].troops) + int(r.def_left)
+		var rescue := "rescue" in _skills(w, def)
+		for cid in w.chars_at(pid, dfid):
+			var c: Dictionary = w.chars[cid]
+			var esc := 0.5 + float(c["str"]) / 400.0 + (0.2 if rescue else 0.0)
+			if back != "" and w.roll(esc):
+				c.at = back
+				r.fled.append(cid)
+			elif w.roll(0.08) and not w.is_lord(cid):
+				c.status = "dead"
+				r.killed.append(cid)
+			else:
+				c.status = "captive"
+				c.captor = afid
+				c.at = pid
+				r.captured.append(cid)
+		# 이긴 쪽이 땅을 차지
+		change_owner(w, pid, afid)
+		p.troops = int(r.att_left)
+		p.train = float(a.train)
+		p.wall = maxf(0.0, float(p.wall) - (5.0 if a.get("surprise", false) else 10.0))
+		var hated := afid == w.player and w.flags.has("sanqin_hatred") and Rules.is_sanqin(pid)
+		p.support = clampf(float(p.support) - (0.0 if hated else 10.0), 0.0, 100.0)
+		p.governor = ""
+		var home: String = a.get("from", "")
+		for cid in party:
+			w.chars[cid].at = pid
+			if home != "" and w.provs.has(home) and w.provs[home].governor == cid:
+				w.provs[home].governor = BattleCalc.best_governor(w, home, afid)
+		if party.size() > 0:
+			p.governor = best_governor(w, pid, afid)
+		if afid == w.player:
+			w.stats.won += 1
+			w.stats.taken += 1
+			if dfid == "yong":
+				w.flags["yong_beaten"] = true
+			w.chu = clampi(w.chu + chu_gain(pid), 0, 100)
+			for cid in party:
+				_merit(w, cid, 6)
+			w.say("%s %s 빼앗았다! (우리 잃음 %s · 적 잃음 %s)" % [World.i_ga(leader_name), World.eul(w.pname(pid)), Rules.fmt(r.att_loss), Rules.fmt(r.def_loss)], "win")
+		elif dfid == w.player:
+			w.stats.lost_provs += 1
+			for cid in w.chars_of(w.player):
+				w.chars[cid].loyalty = maxi(0, int(w.chars[cid].loyalty) - (4 if int(w.chars[cid].amb) > 50 else 2))
+			w.say("%s 빼앗겼다! %s군이 쳐들어왔다. (우리 잃음 %s · 적 잃음 %s)" % [World.eul(w.pname(pid)), w.fname(afid), Rules.fmt(r.def_loss), Rules.fmt(r.att_loss)], "lose")
+		else:
+			w.say("%s %s 빼앗았다." % [World.i_ga(w.fname(afid)), World.eul(w.pname(pid))], "world")
+		if afid != w.player:
+			_ai_captives(w, r.captured, afid)
+		check_faction(w, dfid)
+	else:
+		# 치던 쪽이 물러난다
+		var home: String = a.get("from", "")
+		if home != "" and w.provs.has(home) and w.provs[home].owner == afid:
+			w.provs[home].troops = int(w.provs[home].troops) + int(r.att_left)
+		p.troops = int(r.def_left)
+		if r.routed == "att":
+			var rescue := "rescue" in _skills(w, a)
+			for cid in party:
+				if not rescue and not w.is_lord(cid) and w.roll(0.10):
+					var c: Dictionary = w.chars[cid]
+					c.status = "captive"
+					c.captor = dfid
+					c.at = pid
+					r.captured.append(cid)
+			if dfid != w.player:
+				_ai_captives(w, r.captured, dfid)
+		if afid == w.player:
+			w.stats.lost += 1
+			for cid in w.chars_of(w.player):
+				w.chars[cid].loyalty = maxi(0, int(w.chars[cid].loyalty) - (4 if int(w.chars[cid].amb) > 50 else 2))
+			w.say("%s 치다가 물러났다. (우리 잃음 %s · 적 잃음 %s)" % [World.eul(w.pname(pid)), Rules.fmt(r.att_loss), Rules.fmt(r.def_loss)], "lose")
+		elif dfid == w.player:
+			w.stats.won += 1
+			for cid in w.chars_at(pid, w.player):
+				_merit(w, cid, 4)
+			w.say("%s군이 %s 쳤으나 막아 냈다. (우리 잃음 %s · 적 잃음 %s)" % [w.fname(afid), World.eul(w.pname(pid)), Rules.fmt(r.def_loss), Rules.fmt(r.att_loss)], "win")
+
+
+## 땅 주인이 바뀔 때: 그 땅에 잡혀 있던 새 주인 편 장수는 풀려난다
+static func change_owner(w: World, pid: String, fid: String) -> void:
+	var p: Dictionary = w.provs[pid]
+	p.owner = fid
+	p.taken = w.now()
+	for cid in w.chars:
+		var c: Dictionary = w.chars[cid]
+		if c.status == "captive" and c.at == pid and c.faction == fid:
+			c.status = "active"
+			c.captor = ""
+			if fid == w.player:
+				w.say("%s 풀려나 돌아왔다." % World.i_ga(c.name), "good")
+
+
+## 지던 쪽이 물러날 곳: 이웃한 자기 땅 중 병사가 가장 많은 곳
+static func retreat_target(w: World, pid: String, fid: String) -> String:
+	var best := ""
+	var bt := -1
+	for q in w.neighbors(pid):
+		if w.provs[q].owner == fid and int(w.provs[q].troops) > bt and not w.provs[q].offmap:
+			bt = int(w.provs[q].troops)
+			best = q
+	return best
+
+
+static func best_governor(w: World, pid: String, fid: String) -> String:
+	var best := ""
+	var bv := -1
+	for cid in w.chars_at(pid, fid):
+		if w.is_lord(cid):
+			continue
+		var v: int = int(w.chars[cid].pol)
+		if v > bv:
+			bv = v
+			best = cid
+	return best
+
+
+## 땅을 얻을 때 초의 경계가 오르는 정도: 관중 안은 조금, 관중 밖(낙양·평양)은 크게
+static func chu_gain(pid: String) -> int:
+	if Rules.is_sanqin(pid):
+		return 4
+	if pid in ["luoyang", "pingyang"]:
+		return 12
+	return 0
+
+
+static func _merit(w: World, cid: String, n: int) -> void:
+	var c: Dictionary = w.chars[cid]
+	c.merit = int(c.merit) + n
+	c.loyalty = mini(100, int(c.loyalty) + n / 2 + 2)
+
+
+## 적이 사로잡은 우리 장수: 충성이 낮으면 넘어가고, 아니면 붙잡아 둔다(그 땅을 되찾으면 풀려난다)
+static func _ai_captives(w: World, caps: Array, captor: String) -> void:
+	for cid in caps:
+		var c: Dictionary = w.chars[cid]
+		if w.is_lord(cid):
+			continue
+		if int(c.loyalty) < 45 and c.skill != "loyal" and w.roll(0.5):
+			c.status = "active"
+			c.faction = captor
+			c.captor = ""
+			c.loyalty = 50
+			w.say("사로잡힌 %s %s 편에 붙었다." % [World.i_ga(c.name), w.fname(captor)], "warn")
+
+
+## 땅을 모두 잃은 세력은 사라진다. 군주가 잡히거나 죽으면 다른 장수가 잇는다.
+static func check_faction(w: World, fid: String) -> void:
+	if not w.factions.has(fid):
+		return
+	var f: Dictionary = w.factions[fid]
+	if not f.alive:
+		return
+	if w.provs_of(fid).is_empty():
+		f.alive = false
+		for cid in w.chars_of(fid):
+			w.chars[cid].status = "free"
+		if fid != w.player:
+			w.say("%s 무너졌다." % World.i_ga(f.name), "world")
+		return
+	if fid == w.player:
+		return  # 플레이어의 군주가 잡히거나 죽으면 진다(events.gd)
+	var lid: String = f.lord
+	if lid == "" or not w.active(lid) or w.chars[lid].faction != fid:
+		var best := ""
+		var bv := -1
+		for cid in w.chars_of(fid):
+			if int(w.chars[cid].cha) > bv:
+				bv = int(w.chars[cid].cha)
+				best = cid
+		f.lord = best

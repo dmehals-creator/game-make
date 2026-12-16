@@ -1,0 +1,346 @@
+## 천하 지도의 상태 한 벌: 날짜, 세력, 땅, 길, 장수, 깃발, 사건 대기열, 기록.
+## 규칙은 rules.gd · turn.gd · orders.gd · battle_calc.gd · events.gd · ai.gd가 이 상태를 고친다.
+## 시나리오는 data/scenarios/<id>.json(설계: docs/design.md 0-1절). 저장은 to_dict()를 객체 없이 store_var로.
+class_name World
+extends RefCounted
+
+const SAVE_VERSION := 1
+const SCEN_DIR := "res://data/scenarios/"
+const SAVE_DIR := "user://saves/"
+
+var scen_id := ""
+## 시나리오 원본(바뀌지 않음). 사건 글·특기·계략 설명을 여기서 읽는다.
+var scen: Dictionary = {}
+var player := "han"
+var year := -206
+var month := 4
+var orders_left := 3
+var orders_bonus := 0
+## 초의 경계(0~100). 85에 이르면 항우가 서쪽으로 온다.
+var chu := 30
+var factions: Dictionary = {}
+var provs: Dictionary = {}
+var roads: Array = []
+var chars: Dictionary = {}
+var flags: Dictionary = {}
+## 이미 일어난 사건: id → 날짜 키
+var fired: Dictionary = {}
+## 플레이어에게 보여 줄 사건(고를 것이 있으면 고를 때까지 남음): [{id, choose}]
+var queue: Array = []
+## 적이 우리 땅을 치러 온 싸움(달을 넘길 때 생김, 직접 싸우거나 맡김)
+var incoming: Array = []
+## 항우가 이끄는 초군: {} 또는 {at, troops, train, chars, months}
+var chu_army: Dictionary = {}
+## 시간이 걸리는 계략·효과: [{kind, target, left, by}]
+var schemes: Array = []
+## 연대기: [{t: 날짜 키, text, kind}]
+var chronicle: Array = []
+var ended := ""
+var stats: Dictionary = {"won": 0, "lost": 0, "taken": 0, "lost_provs": 0, "betrayals": 0, "recruited": 0, "schemes_ok": 0, "schemes_fail": 0}
+var rng := RandomNumberGenerator.new()
+
+
+# ---------- 만들기 ----------
+static func read_scenario(id: String) -> Dictionary:
+	var f := FileAccess.open(SCEN_DIR + id + ".json", FileAccess.READ)
+	if f == null:
+		push_error("시나리오를 열 수 없음: " + id)
+		return {}
+	var d = JSON.parse_string(f.get_as_text())
+	if not (d is Dictionary):
+		push_error("시나리오 형식 오류: " + id)
+		return {}
+	return d
+
+
+static func new_game(id: String, seed_value: int = 0) -> World:
+	var d := read_scenario(id)
+	if d.is_empty():
+		return null
+	var w := World.new()
+	w._init_from(id, d, seed_value)
+	return w
+
+
+func _init_from(id: String, d: Dictionary, seed_value: int) -> void:
+	scen_id = id
+	scen = d
+	rng.seed = seed_value
+	player = d.get("player", "han")
+	var st: Array = d.get("start", [-206, 4])
+	year = int(st[0])
+	month = int(st[1])
+	chu = int(d.get("chu_alert", 30))
+	orders_left = int(d.get("orders_per_month", 3))
+	for fid in d.factions:
+		var s: Dictionary = d.factions[fid]
+		factions[fid] = {"name": s.name, "seal": s.get("seal", ""), "lord": s.lord, "color": s.color,
+			"gold": int(s.get("gold", 0)), "grain": int(s.get("grain", 0)), "ai": s.get("ai", "defensive"),
+			"alive": true, "war": (s.get("war", []) as Array).duplicate()}
+	for pid in d.provinces:
+		var s: Dictionary = d.provinces[pid]
+		provs[pid] = {"name": s.name, "owner": s.owner, "pos": s.pos, "terrain": s.get("terrain", "plain"),
+			"capital": s.get("capital", false), "riverside": s.get("riverside", false), "offmap": s.get("offmap", false),
+			"pop": float(s.pop), "agri": float(s.agri), "comm": float(s.comm), "wall": float(s.wall),
+			"troops": int(s.troops), "train": float(s.train), "support": float(s.support),
+			"policy": s.get("policy", "agri"), "governor": s.get("governor", ""), "taken": 0}
+	for r in d.roads:
+		roads.append({"a": r.a, "b": r.b, "kind": r.get("kind", "plain"), "name": r.get("name", ""), "state": "open"})
+	for cid in d.chars:
+		var s: Dictionary = d.chars[cid]
+		var fid: String = s.get("faction", "")
+		var lord: bool = fid != "" and factions.has(fid) and factions[fid].lord == cid
+		chars[cid] = {"name": s.name, "hanja": s.get("hanja", ""), "faction": fid, "orig": fid,
+			"status": s.get("status", "active" if fid != "" else "free"), "at": s.get("at", ""),
+			"str": int(s["str"]), "int": int(s["int"]), "pol": int(s["pol"]), "cha": int(s["cha"]),
+			"gi": int(s.get("gi", 50)), "amb": int(s.get("amb", 30)), "skill": s.get("skill", ""),
+			"title": s.get("title", ""), "loyalty": int(s.get("loyalty", 100 if lord else 80)),
+			"merit": 0, "idle": 0, "away": 0, "captor": "", "acted": false, "hero": s.get("hero", false),
+			"lead_after": s.get("lead_after", "")}
+
+
+# ---------- 저장 ----------
+func to_dict() -> Dictionary:
+	return {"v": SAVE_VERSION, "scen_id": scen_id, "player": player, "year": year, "month": month,
+		"orders_left": orders_left, "orders_bonus": orders_bonus, "chu": chu,
+		"factions": factions, "provs": provs, "roads": roads, "chars": chars, "flags": flags, "fired": fired,
+		"queue": queue, "incoming": incoming, "chu_army": chu_army, "schemes": schemes, "chronicle": chronicle,
+		"ended": ended, "stats": stats, "rng_seed": rng.seed, "rng_state": rng.state}
+
+
+static func from_dict(d: Dictionary) -> World:
+	if int(d.get("v", 0)) != SAVE_VERSION:
+		push_error("저장 형식이 다름")
+		return null
+	var sd := read_scenario(d.scen_id)
+	if sd.is_empty():
+		return null
+	var w := World.new()
+	w.scen_id = d.scen_id
+	w.scen = sd
+	for k in ["player", "year", "month", "orders_left", "orders_bonus", "chu", "ended"]:
+		w.set(k, d[k])
+	for k in ["factions", "provs", "roads", "chars", "flags", "fired", "queue", "incoming", "chu_army", "schemes", "chronicle", "stats"]:
+		w.set(k, d[k].duplicate(true))
+	w.rng.seed = d.rng_seed
+	w.rng.state = d.rng_state
+	return w
+
+
+func save(slot: String) -> bool:
+	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
+	var f := FileAccess.open(SAVE_DIR + slot + ".sav", FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_var(to_dict(), false)
+	return true
+
+
+static func load_slot(slot: String) -> World:
+	var f := FileAccess.open(SAVE_DIR + slot + ".sav", FileAccess.READ)
+	if f == null:
+		return null
+	var d = f.get_var(false)
+	if not (d is Dictionary):
+		return null
+	return from_dict(d)
+
+
+# ---------- 날짜 ----------
+static func key(y: int, m: int) -> int:
+	return y * 12 + m
+
+
+func now() -> int:
+	return key(year, month)
+
+
+func date_text() -> String:
+	return "기원전 %d년 %d월" % [-year, month]
+
+
+static func key_text(k: int) -> String:
+	var y := int(floor(float(k - 1) / 12.0))
+	var m := k - y * 12
+	return "기원전 %d년 %d월" % [-y, m]
+
+
+# ---------- 찾아보기 ----------
+func pname(pid: String) -> String:
+	return provs[pid].name if provs.has(pid) else pid
+
+
+func cname(cid: String) -> String:
+	return chars[cid].name if chars.has(cid) else cid
+
+
+func fname(fid: String) -> String:
+	return factions[fid].name if factions.has(fid) else fid
+
+
+func owner(pid: String) -> String:
+	return provs[pid].owner
+
+
+func is_mine(pid: String) -> bool:
+	return provs.has(pid) and provs[pid].owner == player
+
+
+func provs_of(fid: String) -> Array:
+	var out := []
+	for pid in provs:
+		if provs[pid].owner == fid:
+			out.append(pid)
+	return out
+
+
+func road(a: String, b: String) -> Dictionary:
+	for r in roads:
+		if (r.a == a and r.b == b) or (r.a == b and r.b == a):
+			return r
+	return {}
+
+
+## 지날 수 있는 길로 이어진 이웃 땅
+func neighbors(pid: String) -> Array:
+	var out := []
+	for r in roads:
+		if r.state != "open":
+			continue
+		if r.a == pid:
+			out.append(r.b)
+		elif r.b == pid:
+			out.append(r.a)
+	return out
+
+
+## 그 땅에 있는 장수(세력을 주면 그 세력만)
+func chars_at(pid: String, fid: String = "") -> Array:
+	var out := []
+	for cid in chars:
+		var c: Dictionary = chars[cid]
+		if c.status == "active" and c.at == pid and (fid == "" or c.faction == fid):
+			out.append(cid)
+	return out
+
+
+func chars_of(fid: String) -> Array:
+	var out := []
+	for cid in chars:
+		var c: Dictionary = chars[cid]
+		if c.status == "active" and c.faction == fid:
+			out.append(cid)
+	return out
+
+
+func lord(fid: String) -> String:
+	return factions[fid].lord if factions.has(fid) else ""
+
+
+func is_lord(cid: String) -> bool:
+	var c: Dictionary = chars[cid]
+	return c.faction != "" and factions.has(c.faction) and factions[c.faction].lord == cid
+
+
+## 대장이 될 수 있는가(한신은 대장군이 되기 전에는 부장까지만)
+func can_lead(cid: String) -> bool:
+	if not chars.has(cid):
+		return false
+	var need: String = chars[cid].get("lead_after", "")
+	return need == "" or flags.has(need)
+
+
+func active(cid: String) -> bool:
+	return chars.has(cid) and chars[cid].status == "active"
+
+
+func at_war(a: String, b: String) -> bool:
+	if a == b or a == "" or b == "":
+		return false
+	return factions[a].war.has(b) or factions[b].war.has(a)
+
+
+func declare_war(a: String, b: String) -> void:
+	if a == b or at_war(a, b):
+		return
+	factions[a].war.append(b)
+	factions[b].war.append(a)
+
+
+func alive(fid: String) -> bool:
+	return factions.has(fid) and factions[fid].alive
+
+
+func gold(fid: String = "") -> int:
+	return int(factions[player if fid == "" else fid].gold)
+
+
+func grain(fid: String = "") -> int:
+	return int(factions[player if fid == "" else fid].grain)
+
+
+func troops_of(fid: String) -> int:
+	var t := 0
+	for pid in provs:
+		if provs[pid].owner == fid:
+			t += int(provs[pid].troops)
+	return t
+
+
+## 자리를 떠났거나 잡히거나 죽은 태수를 치운다(명령·싸움·사건 뒤마다)
+func fix_governors() -> void:
+	for pid in provs:
+		var p: Dictionary = provs[pid]
+		var g: String = p.governor
+		if g != "" and (not active(g) or chars[g].at != pid or chars[g].faction != p.owner):
+			p.governor = ""
+
+
+# ---------- 기록·주사위 ----------
+func say(text: String, kind: String = "") -> void:
+	chronicle.append({"t": now(), "text": text, "kind": kind})
+
+
+func roll(p: float) -> bool:
+	return rng.randf() < p
+
+
+func rand_i(a: int, b: int) -> int:
+	return rng.randi_range(a, b)
+
+
+func pick(arr: Array):
+	if arr.is_empty():
+		return null
+	return arr[rng.randi_range(0, arr.size() - 1)]
+
+
+# ---------- 한국어 조사: 앞 글자의 받침에 따라 이/가, 을/를, 은/는, 와/과, 으로/로 ----------
+static func _batchim(word: String) -> int:
+	if word.is_empty():
+		return 0
+	var c := word.unicode_at(word.length() - 1)
+	if c >= 0xAC00 and c <= 0xD7A3:
+		return (c - 0xAC00) % 28
+	return 1
+
+
+static func i_ga(word: String) -> String:
+	return word + ("이" if _batchim(word) != 0 else "가")
+
+
+static func eul(word: String) -> String:
+	return word + ("을" if _batchim(word) != 0 else "를")
+
+
+static func eun(word: String) -> String:
+	return word + ("은" if _batchim(word) != 0 else "는")
+
+
+static func wa(word: String) -> String:
+	return word + ("과" if _batchim(word) != 0 else "와")
+
+
+static func ro(word: String) -> String:
+	var b := _batchim(word)
+	return word + ("으로" if b != 0 and b != 8 else "로")

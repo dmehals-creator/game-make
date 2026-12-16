@@ -1,0 +1,303 @@
+## 역사 사건: 시나리오 JSON의 events를 조건(cond)으로 살피고, 효과(effects)를 세상에 넣는다.
+## 고를 것이 있는 사건은 플레이어가 고를 때까지 w.queue에 남는다(choose). 알림 사건은 바로 효과가 들어가고 읽으면 치운다(ack).
+class_name Events
+extends RefCounted
+
+
+static func find(w: World, eid: String) -> Dictionary:
+	for e in w.scen.get("events", []):
+		if e.id == eid:
+			return e
+	return {}
+
+
+## 조건이 맞는 사건을 모두 일으킨다. 날이 바뀔 때와 명령·싸움이 끝날 때마다 부른다.
+static func check(w: World) -> void:
+	w.fix_governors()
+	if w.ended != "":
+		return
+	if not w.active(w.lord(w.player)):
+		end_game(w, "defeat", "한왕이 사로잡혔다.")
+		return
+	var evs: Array = w.scen.get("events", [])
+	for pass_i in 4:
+		var cands := []
+		for e in evs:
+			if e.get("chained", false):
+				continue
+			if w.fired.has(e.id) and not (e.get("repeat", false) and int(w.fired[e.id]) != w.now()):
+				continue
+			cands.append(e)
+		cands.sort_custom(func(a, b): return int(a.get("order", 50)) < int(b.get("order", 50)))
+		var any := false
+		for e in cands:
+			if w.fired.has(e.id) and (not e.get("repeat", false) or int(w.fired[e.id]) == w.now()):
+				continue
+			if not cond_ok(w, e.get("cond", {}), e.id):
+				continue
+			fire(w, e)
+			any = true
+			if w.ended != "":
+				return
+		if not any:
+			break
+
+
+static func fire(w: World, e: Dictionary) -> void:
+	if e.is_empty() or (w.fired.has(e.id) and not e.get("repeat", false)):
+		return
+	w.fired[e.id] = w.now()
+	if e.get("silent", false):
+		# 대기열에 올리지 않고 기록만 남기는 되풀이 사건(예: 고향 노래)
+		apply_effects(w, e.get("effects", []))
+		return
+	w.say("「%s」" % e.title, "event")
+	if e.has("choices"):
+		w.queue.append({"id": e.id, "choose": true})
+	else:
+		w.queue.append({"id": e.id, "choose": false})
+		apply_effects(w, e.get("effects", []))
+
+
+## 고를 것이 있는 사건에서 하나를 고른다
+static func choose(w: World, eid: String, idx: int) -> bool:
+	for i in w.queue.size():
+		var q: Dictionary = w.queue[i]
+		if q.id == eid and q.choose:
+			var e := find(w, eid)
+			var cs: Array = e.get("choices", [])
+			if idx < 0 or idx >= cs.size():
+				return false
+			w.queue.remove_at(i)
+			w.say("%s — %s" % [e.title, cs[idx].label], "choice")
+			apply_effects(w, cs[idx].get("effects", []))
+			check(w)
+			return true
+	return false
+
+
+## 알림 사건을 읽고 치운다
+static func ack(w: World, eid: String) -> void:
+	for i in w.queue.size():
+		if w.queue[i].id == eid and not w.queue[i].choose:
+			w.queue.remove_at(i)
+			return
+
+
+static func pending_choice(w: World) -> bool:
+	for q in w.queue:
+		if q.choose:
+			return true
+	return false
+
+
+static func cond_ok(w: World, c: Dictionary, eid: String = "") -> bool:
+	if c.has("on") and w.now() != World.key(int(c.on[0]), int(c.on[1])):
+		return false
+	if c.has("from") and w.now() < World.key(int(c.from[0]), int(c.from[1])):
+		return false
+	if c.has("until") and w.now() > World.key(int(c.until[0]), int(c.until[1])):
+		return false
+	for f in c.get("flags", []):
+		if not w.flags.has(f):
+			return false
+	for f in c.get("no_flags", []):
+		if w.flags.has(f):
+			return false
+	for pid in c.get("owns", []):
+		if not w.is_mine(pid):
+			return false
+	if c.has("owns_any"):
+		var n := 0
+		for pid in c.owns_any.of:
+			if w.is_mine(pid):
+				n += 1
+		if n < int(c.owns_any.n):
+			return false
+	for pid in c.get("not_owns", []):
+		if w.is_mine(pid):
+			return false
+	if c.has("chu_gte") and w.chu < int(c.chu_gte):
+		return false
+	if c.has("chu_lt") and w.chu >= int(c.chu_lt):
+		return false
+	for cid in c.get("char_active", []):
+		if not w.active(cid) or w.chars[cid].faction != w.player:
+			return false
+	for cid in c.get("char_not_dead", []):
+		if not w.chars.has(cid) or w.chars[cid].status == "dead":
+			return false
+	if c.has("char_status"):
+		for cid in c.char_status:
+			if not w.chars.has(cid) or w.chars[cid].status != c.char_status[cid]:
+				return false
+	if c.has("char_faction"):
+		for cid in c.char_faction:
+			if not w.active(cid) or w.chars[cid].faction != c.char_faction[cid]:
+				return false
+	if c.has("away_done"):
+		var cid: String = c.away_done
+		if not w.chars.has(cid) or int(w.chars[cid].away) > w.now():
+			return false
+	for fid in c.get("faction_alive", []):
+		if not w.alive(fid) or w.provs_of(fid).is_empty():
+			return false
+	if c.get("goal", false) and not goal_met(w):
+		return false
+	if c.get("lose", false) and not lose_met(w):
+		return false
+	if c.get("after_deadline", false):
+		var dl: Array = w.scen.get("deadline", [-204, 6])
+		if w.now() <= World.key(int(dl[0]), int(dl[1])):
+			return false
+	if c.has("chu_army") and bool(c.chu_army) != (not w.chu_army.is_empty()):
+		return false
+	if c.has("chance"):
+		# 확률 사건은 한 달에 한 번만 굴린다
+		var tk := "_try_" + eid
+		if int(w.flags.get(tk, 0)) == w.now():
+			return false
+		w.flags[tk] = w.now()
+		if not w.roll(float(c.chance)):
+			return false
+	return true
+
+
+static func goal_met(w: World) -> bool:
+	for pid in w.scen.get("goal", {}).get("owns", []):
+		if not w.is_mine(pid):
+			return false
+	return true
+
+
+static func lose_met(w: World) -> bool:
+	for pid in w.scen.get("lose", {}).get("not_owns", []):
+		if w.is_mine(pid):
+			return false
+	return true
+
+
+static func end_game(w: World, how: String, why: String = "") -> void:
+	if w.ended != "":
+		return
+	w.ended = how
+	if why != "":
+		w.say(why, "end")
+
+
+static func apply_effects(w: World, effects: Array) -> void:
+	var f: Dictionary = w.factions[w.player]
+	for ef in effects:
+		if ef.has("chu"):
+			w.chu = clampi(w.chu + int(ef.chu), 0, 100)
+		elif ef.has("gold"):
+			f.gold = maxi(0, int(f.gold) + int(ef.gold))
+		elif ef.has("grain"):
+			f.grain = maxi(0, int(f.grain) + int(ef.grain))
+		elif ef.has("flag"):
+			w.flags[ef.flag] = true
+		elif ef.has("unflag"):
+			w.flags.erase(ef.unflag)
+		elif ef.has("road"):
+			var r := w.road(ef.road[0], ef.road[1])
+			if not r.is_empty():
+				r.state = ef.get("state", "open")
+		elif ef.has("char_join"):
+			join(w, ef.char_join, int(ef.get("loyalty", 70)))
+		elif ef.has("faction_join"):
+			faction_join(w, ef.faction_join, int(ef.get("loyalty", 50)))
+		elif ef.has("char_status"):
+			var c: Dictionary = w.chars[ef.char_status]
+			c.status = ef.status
+			if ef.has("at"):
+				c.at = ef.at
+			if ef.has("loyalty"):
+				c.loyalty = int(ef.loyalty)
+			if ef.has("months"):
+				c.away = w.now() + int(ef.months)
+			if ef.status in ["hidden", "free"]:
+				c.faction = ""
+		elif ef.has("loyalty"):
+			var c: Dictionary = w.chars[ef.loyalty]
+			c.loyalty = clampi(int(c.loyalty) + int(ef.get("delta", 0)), 0, 100)
+		elif ef.has("title"):
+			w.chars[ef.title[0]].title = ef.title[1]
+		elif ef.has("orders_bonus"):
+			w.orders_bonus += int(ef.orders_bonus)
+			w.orders_left += int(ef.orders_bonus)
+		elif ef.has("prov"):
+			var p: Dictionary = w.provs[ef.prov]
+			p[ef.key] = clampf(float(p[ef.key]) + float(ef.delta), 0.0, 100.0)
+		elif ef.has("prov_all_mul"):
+			for pid in w.provs_of(w.player):
+				var p: Dictionary = w.provs[pid]
+				if ef.prov_all_mul == "troops":
+					p.troops = int(int(p.troops) * float(ef.factor))
+				else:
+					p[ef.prov_all_mul] = clampf(float(p[ef.prov_all_mul]) * float(ef.factor), 0.0, 100.0)
+		elif ef.has("prov_all"):
+			for pid in w.provs_of(w.player):
+				var p: Dictionary = w.provs[pid]
+				p[ef.prov_all] = clampf(float(p[ef.prov_all]) + float(ef.delta), 0.0, 100.0)
+		elif ef.has("event"):
+			fire(w, find(w, ef.event))
+		elif ef.has("spawn_chu_army"):
+			spawn_chu_army(w, ef.spawn_chu_army)
+		elif ef.has("remove_chu_army"):
+			w.chu_army = {}
+		elif ef.has("end"):
+			end_game(w, ef.end)
+		elif ef.has("log"):
+			w.say(ef.log, "event")
+
+
+## 장수 한 사람이 우리 편에 든다(도읍에 온다)
+static func join(w: World, cid: String, loyalty: int) -> void:
+	var c: Dictionary = w.chars[cid]
+	c.faction = w.player
+	c.status = "active"
+	c.captor = ""
+	c.loyalty = loyalty
+	c.away = 0
+	var home := capital(w, w.player)
+	if not w.is_mine(c.at):
+		c.at = home
+	w.stats.recruited += 1
+	w.say("%s 한에 들었다." % World.i_ga(c.name), "good")
+
+
+## 한 세력이 땅·병사·장수를 들고 통째로 들어온다(항복·귀순)
+static func faction_join(w: World, fid: String, loyalty: int) -> void:
+	if not w.alive(fid):
+		return
+	for pid in w.provs_of(fid):
+		BattleCalc.change_owner(w, pid, w.player)
+	for cid in w.chars_of(fid):
+		var c: Dictionary = w.chars[cid]
+		c.faction = w.player
+		c.loyalty = loyalty if cid == w.factions[fid].lord else mini(100, loyalty + 15)
+	var f: Dictionary = w.factions[fid]
+	var pf: Dictionary = w.factions[w.player]
+	pf.gold = int(pf.gold) + int(f.gold)
+	pf.grain = int(pf.grain) + int(f.grain)
+	f.gold = 0
+	f.grain = 0
+	f.alive = false
+	w.say("%s 땅과 군사를 들고 한에 들어왔다." % World.i_ga(w.factions[fid].name), "good")
+
+
+static func capital(w: World, fid: String) -> String:
+	var mine := w.provs_of(fid)
+	for pid in mine:
+		if w.provs[pid].capital and w.scen.provinces.has(pid) and w.scen.provinces[pid].owner == fid:
+			return pid
+	for pid in mine:
+		if w.provs[pid].capital:
+			return pid
+	return mine[0] if not mine.is_empty() else ""
+
+
+static func spawn_chu_army(w: World, d: Dictionary) -> void:
+	w.chu_army = {"at": "pengcheng", "troops": int(d.get("troops", 30000)), "train": float(d.get("train", 90)),
+		"chars": (d.get("chars", []) as Array).duplicate(), "months": 0}
+	w.declare_war("chu", w.player)

@@ -1,0 +1,304 @@
+{
+  "id": "hanzhong",
+  "title": "한중에서 천하로",
+  "subtitle": "기원전 206년 4월 — 한중에 갇힌 한왕 유방",
+  "player": "han",
+  "start": [-206, 4],
+  "deadline": [-204, 6],
+  "orders_per_month": 3,
+  "chu_alert": 30,
+  "goal": {"owns": ["feiqiu", "yueyang", "gaonu"]},
+  "lose": {"not_owns": ["nanzheng"]},
+
+  "factions": {
+    "han":   {"name": "한", "seal": "漢", "lord": "liubang", "color": "#b0281f", "gold": 1200, "grain": 45000, "ai": "player"},
+    "yong":  {"name": "옹", "seal": "雍", "lord": "zhanghan", "color": "#2b2927", "gold": 900, "grain": 40000, "ai": "defensive", "war": ["han"]},
+    "sai":   {"name": "새", "seal": "塞", "lord": "simaxin", "color": "#56606b", "gold": 700, "grain": 26000, "ai": "defensive", "war": ["han"]},
+    "di":    {"name": "적", "seal": "翟", "lord": "dongyi", "color": "#6d5c49", "gold": 500, "grain": 18000, "ai": "defensive", "war": ["han"]},
+    "henan": {"name": "하남", "seal": "河", "lord": "shenyang", "color": "#9a7630", "gold": 900, "grain": 30000, "ai": "neutral"},
+    "wei":   {"name": "서위", "seal": "魏", "lord": "weibao", "color": "#3f4f78", "gold": 800, "grain": 32000, "ai": "neutral"},
+    "chu":   {"name": "서초", "seal": "楚", "lord": "xiangyu", "color": "#2c7a70", "gold": 5000, "grain": 200000, "ai": "chu"}
+  },
+
+  "provinces": {
+    "nanzheng":  {"name": "남정", "owner": "han",  "pos": [0.25, 0.70], "terrain": "basin",    "capital": true,
+                  "pop": 25, "agri": 55, "comm": 40, "wall": 50, "troops": 22000, "train": 40, "support": 70, "policy": "agri", "governor": "xiaohe",
+                  "desc": "한중 분지의 도읍. 사방이 산이라 지키기 쉽고 나가기 어렵다."},
+    "chengdu":   {"name": "성도", "owner": "han",  "pos": [0.11, 0.88], "terrain": "basin",
+                  "pop": 30, "agri": 70, "comm": 55, "wall": 40, "troops": 5000, "train": 30, "support": 62, "policy": "comm", "governor": "luwan",
+                  "desc": "촉의 기름진 들. 곡식과 돈이 나지만 관중까지는 멀다."},
+    "jiangzhou": {"name": "강주", "owner": "han",  "pos": [0.31, 0.92], "terrain": "river",
+                  "pop": 15, "agri": 45, "comm": 35, "wall": 30, "troops": 3000, "train": 25, "support": 55, "policy": "agri", "governor": "",
+                  "desc": "파 땅의 강가 고을. 용감한 종(賨) 사람들이 산다."},
+    "chencang":  {"name": "진창", "owner": "yong", "pos": [0.20, 0.42], "terrain": "pass",
+                  "pop": 8, "agri": 50, "comm": 30, "wall": 45, "troops": 12000, "train": 55, "support": 25, "policy": "train", "governor": "zhaoben",
+                  "desc": "옛길(고도)이 관중으로 나오는 어귀. 옹의 서쪽 문."},
+    "haozhi":    {"name": "호치", "owner": "yong", "pos": [0.30, 0.36], "terrain": "plain",
+                  "pop": 6, "agri": 45, "comm": 25, "wall": 30, "troops": 8000, "train": 50, "support": 25, "policy": "agri", "governor": "zhangping",
+                  "desc": "위수 북쪽 들판의 고을."},
+    "feiqiu":    {"name": "폐구", "owner": "yong", "pos": [0.37, 0.46], "terrain": "river", "capital": true, "riverside": true,
+                  "pop": 12, "agri": 60, "comm": 45, "wall": 75, "troops": 16000, "train": 60, "support": 30, "policy": "wall", "governor": "zhanghan",
+                  "desc": "옹왕 장한의 도읍. 성벽이 높고, 곁으로 강이 흐른다."},
+    "xianyang":  {"name": "함양", "owner": "yong", "pos": [0.44, 0.42], "terrain": "city",
+                  "pop": 15, "agri": 55, "comm": 30, "wall": 35, "troops": 5000, "train": 45, "support": 35, "policy": "agri", "governor": "neishibao",
+                  "desc": "진의 옛 도읍. 항우가 불태운 궁궐이 아직 검게 남아 있다."},
+    "yueyang":   {"name": "역양", "owner": "sai",  "pos": [0.54, 0.40], "terrain": "plain", "capital": true,
+                  "pop": 14, "agri": 60, "comm": 50, "wall": 55, "troops": 10000, "train": 45, "support": 25, "policy": "train", "governor": "simaxin",
+                  "desc": "새왕 사마흔의 도읍. 관중 동쪽의 들판."},
+    "gaonu":     {"name": "고노", "owner": "di",   "pos": [0.50, 0.15], "terrain": "mountain", "capital": true,
+                  "pop": 7, "agri": 35, "comm": 25, "wall": 50, "troops": 7000, "train": 50, "support": 25, "policy": "train", "governor": "dongyi",
+                  "desc": "적왕 동예의 도읍. 북쪽 상군의 고원."},
+    "luoyang":   {"name": "낙양", "owner": "henan", "pos": [0.75, 0.50], "terrain": "city", "capital": true,
+                  "pop": 20, "agri": 60, "comm": 75, "wall": 65, "troops": 9000, "train": 40, "support": 50, "policy": "comm", "governor": "shenyang",
+                  "desc": "천하의 한가운데. 사람과 돈이 모이는 큰 도시."},
+    "pingyang":  {"name": "평양", "owner": "wei",  "pos": [0.70, 0.22], "terrain": "plain", "capital": true,
+                  "pop": 16, "agri": 55, "comm": 45, "wall": 55, "troops": 12000, "train": 45, "support": 55, "policy": "agri", "governor": "weibao",
+                  "desc": "황하 동쪽, 서위왕 위표의 도읍."},
+    "pengcheng": {"name": "팽성", "owner": "chu",  "pos": [0.95, 0.52], "terrain": "city", "capital": true, "offmap": true,
+                  "pop": 40, "agri": 75, "comm": 70, "wall": 80, "troops": 60000, "train": 85, "support": 75, "policy": "train", "governor": "xiangyu",
+                  "desc": "서초패왕 항우의 도읍. 동쪽 멀리."}
+  },
+
+  "roads": [
+    {"a": "nanzheng", "b": "chengdu",   "kind": "mountain", "name": "촉으로 가는 산길"},
+    {"a": "nanzheng", "b": "jiangzhou", "kind": "mountain", "name": "파로 가는 산길"},
+    {"a": "chengdu",  "b": "jiangzhou", "kind": "river",    "name": "강을 따라"},
+    {"a": "nanzheng", "b": "chencang",  "kind": "old",      "name": "옛길(고도)"},
+    {"a": "nanzheng", "b": "feiqiu",    "kind": "plank",    "name": "잔도"},
+    {"a": "chencang", "b": "haozhi",    "kind": "plain"},
+    {"a": "haozhi",   "b": "feiqiu",    "kind": "plain"},
+    {"a": "feiqiu",   "b": "xianyang",  "kind": "plain"},
+    {"a": "xianyang", "b": "yueyang",   "kind": "plain"},
+    {"a": "yueyang",  "b": "gaonu",     "kind": "plain"},
+    {"a": "haozhi",   "b": "gaonu",     "kind": "mountain", "name": "북쪽 고원길"},
+    {"a": "yueyang",  "b": "pingyang",  "kind": "ford",     "name": "임진 나루"},
+    {"a": "yueyang",  "b": "luoyang",   "kind": "pass",     "name": "함곡관"},
+    {"a": "pingyang", "b": "luoyang",   "kind": "ford",     "name": "황하 나루"},
+    {"a": "luoyang",  "b": "pengcheng", "kind": "long",     "name": "동쪽 큰길"}
+  ],
+
+  "chars": {
+    "liubang":    {"name": "유방", "hanja": "劉邦", "faction": "han", "at": "nanzheng", "str": 64, "int": 72, "pol": 74, "cha": 98, "gi": 100, "amb": 0,  "skill": "lord", "title": "한왕"},
+    "xiaohe":     {"name": "소하", "hanja": "蕭何", "faction": "han", "at": "nanzheng", "str": 28, "int": 82, "pol": 99, "cha": 88, "gi": 95, "amb": 20, "skill": "supply", "title": "승상", "loyalty": 98},
+    "zhangliang": {"name": "장량", "hanja": "張良", "faction": "han", "at": "nanzheng", "str": 18, "int": 99, "pol": 86, "cha": 86, "gi": 90, "amb": 10, "skill": "divine", "loyalty": 92},
+    "fankuai":    {"name": "번쾌", "hanja": "樊噲", "faction": "han", "at": "nanzheng", "str": 93, "int": 32, "pol": 28, "cha": 70, "gi": 98, "amb": 25, "skill": "charge", "loyalty": 98},
+    "xiahouying": {"name": "하후영", "hanja": "夏侯嬰", "faction": "han", "at": "nanzheng", "str": 74, "int": 58, "pol": 62, "cha": 80, "gi": 95, "amb": 20, "skill": "rescue", "loyalty": 96},
+    "caoshen":    {"name": "조참", "hanja": "曹參", "faction": "han", "at": "nanzheng", "str": 84, "int": 70, "pol": 88, "cha": 76, "gi": 85, "amb": 35, "skill": "veteran", "loyalty": 90},
+    "zhoubo":     {"name": "주발", "hanja": "周勃", "faction": "han", "at": "nanzheng", "str": 82, "int": 52, "pol": 58, "cha": 60, "gi": 90, "amb": 30, "skill": "defend", "loyalty": 92},
+    "guanying":   {"name": "관영", "hanja": "灌嬰", "faction": "han", "at": "nanzheng", "str": 85, "int": 60, "pol": 50, "cha": 58, "gi": 85, "amb": 40, "skill": "cavalry", "loyalty": 88},
+    "lishang":    {"name": "역상", "hanja": "酈商", "faction": "han", "at": "nanzheng", "str": 78, "int": 55, "pol": 52, "cha": 58, "gi": 85, "amb": 30, "skill": "", "loyalty": 88},
+    "liyiji":     {"name": "역이기", "hanja": "酈食其", "faction": "han", "at": "nanzheng", "str": 12, "int": 82, "pol": 70, "cha": 72, "gi": 80, "amb": 30, "skill": "persuade", "loyalty": 86},
+    "luwan":      {"name": "노관", "hanja": "盧綰", "faction": "han", "at": "chengdu",  "str": 52, "int": 45, "pol": 56, "cha": 62, "gi": 70, "amb": 45, "skill": "", "loyalty": 95},
+    "jixin":      {"name": "기신", "hanja": "紀信", "faction": "han", "at": "nanzheng", "str": 72, "int": 42, "pol": 40, "cha": 55, "gi": 100, "amb": 10, "skill": "loyal", "loyalty": 100},
+    "hanxin":     {"name": "한신", "hanja": "韓信", "faction": "han", "at": "nanzheng", "str": 80, "int": 98, "pol": 72, "cha": 62, "gi": 60, "amb": 70, "skill": "many", "title": "치속도위", "loyalty": 55, "hero": true, "lead_after": "general_named"},
+
+    "zhanghan":   {"name": "장한", "hanja": "章邯", "faction": "yong", "at": "feiqiu",   "str": 86, "int": 86, "pol": 72, "cha": 52, "gi": 100, "amb": 0, "skill": "defend", "title": "옹왕"},
+    "zhangping":  {"name": "장평", "hanja": "章平", "faction": "yong", "at": "haozhi",   "str": 74, "int": 48, "pol": 45, "cha": 45, "gi": 80, "amb": 30, "skill": "", "loyalty": 85},
+    "zhaoben":    {"name": "조분", "hanja": "趙賁", "faction": "yong", "at": "chencang", "str": 70, "int": 50, "pol": 46, "cha": 42, "gi": 60, "amb": 45, "skill": "", "loyalty": 65},
+    "neishibao":  {"name": "내사 보", "hanja": "內史保", "faction": "yong", "at": "xianyang", "str": 60, "int": 52, "pol": 60, "cha": 40, "gi": 55, "amb": 40, "skill": "", "loyalty": 60},
+
+    "simaxin":    {"name": "사마흔", "hanja": "司馬欣", "faction": "sai", "at": "yueyang", "str": 58, "int": 62, "pol": 66, "cha": 40, "gi": 30, "amb": 80, "skill": "", "title": "새왕"},
+    "dongyi":     {"name": "동예", "hanja": "董翳", "faction": "di", "at": "gaonu", "str": 66, "int": 48, "pol": 44, "cha": 36, "gi": 30, "amb": 75, "skill": "", "title": "적왕"},
+    "shenyang":   {"name": "신양", "hanja": "申陽", "faction": "henan", "at": "luoyang", "str": 56, "int": 48, "pol": 58, "cha": 48, "gi": 40, "amb": 55, "skill": "", "title": "하남왕"},
+    "weibao":     {"name": "위표", "hanja": "魏豹", "faction": "wei", "at": "pingyang", "str": 70, "int": 52, "pol": 56, "cha": 52, "gi": 20, "amb": 85, "skill": "", "title": "서위왕"},
+    "baizhi":     {"name": "백직", "hanja": "柏直", "faction": "wei", "at": "pingyang", "str": 68, "int": 46, "pol": 40, "cha": 40, "gi": 60, "amb": 40, "skill": "", "loyalty": 75},
+    "fengjing":   {"name": "풍경", "hanja": "馮敬", "faction": "wei", "at": "pingyang", "str": 72, "int": 44, "pol": 38, "cha": 42, "gi": 60, "amb": 40, "skill": "cavalry", "loyalty": 75},
+
+    "xiangyu":    {"name": "항우", "hanja": "項羽", "faction": "chu", "at": "pengcheng", "str": 100, "int": 72, "pol": 38, "cha": 72, "gi": 100, "amb": 0, "skill": "overlord", "title": "서초패왕"},
+    "fanzeng":    {"name": "범증", "hanja": "范增", "faction": "chu", "at": "pengcheng", "str": 20, "int": 96, "pol": 78, "cha": 60, "gi": 95, "amb": 30, "skill": "divine", "title": "아보", "loyalty": 95},
+    "longju":     {"name": "용저", "hanja": "龍且", "faction": "chu", "at": "pengcheng", "str": 90, "int": 50, "pol": 40, "cha": 55, "gi": 90, "amb": 40, "skill": "charge", "loyalty": 92},
+    "zhonglimei": {"name": "종리매", "hanja": "鍾離眜", "faction": "chu", "at": "pengcheng", "str": 84, "int": 70, "pol": 55, "cha": 62, "gi": 85, "amb": 35, "skill": "", "loyalty": 88},
+    "jibu":       {"name": "계포", "hanja": "季布", "faction": "chu", "at": "pengcheng", "str": 82, "int": 58, "pol": 50, "cha": 75, "gi": 100, "amb": 20, "skill": "loyal", "loyalty": 95},
+    "xiangbo":    {"name": "항백", "hanja": "項伯", "faction": "chu", "at": "pengcheng", "str": 50, "int": 55, "pol": 50, "cha": 60, "gi": 40, "amb": 30, "skill": "", "loyalty": 70},
+    "chenping":   {"name": "진평", "hanja": "陳平", "faction": "chu", "at": "pengcheng", "str": 30, "int": 96, "pol": 72, "cha": 55, "gi": 30, "amb": 75, "skill": "discord", "loyalty": 45},
+
+    "fanmu":      {"name": "범목", "hanja": "范目", "faction": "", "status": "hidden", "at": "jiangzhou", "str": 76, "int": 50, "pol": 48, "cha": 70, "gi": 80, "amb": 30, "skill": "bayu",
+                   "found": "파 땅 종(賨) 사람의 우두머리. 한왕을 도와 삼진을 치겠다며 용사들을 데려오겠다고 한다."},
+    "libi":       {"name": "이필", "hanja": "李必", "faction": "", "status": "hidden", "at": "xianyang", "str": 76, "int": 46, "pol": 36, "cha": 42, "gi": 75, "amb": 30, "skill": "cavalry",
+                   "found": "진의 옛 기병 장수. 말 다루는 솜씨가 관중에서 으뜸이라 한다."},
+    "luojia":     {"name": "낙갑", "hanja": "駱甲", "faction": "", "status": "hidden", "at": "xianyang", "str": 74, "int": 42, "pol": 34, "cha": 40, "gi": 75, "amb": 30, "skill": "cavalry",
+                   "found": "이필과 함께 진의 기병을 이끌던 사람. 둘은 늘 붙어 다닌다."},
+    "zhanger":    {"name": "장이", "hanja": "張耳", "faction": "", "status": "offmap", "str": 58, "int": 76, "pol": 80, "cha": 86, "gi": 70, "amb": 55, "skill": ""}
+  },
+
+  "events": [
+    {"id": "intro", "cond": {"on": [-206, 4]}, "order": 0,
+     "title": "한중에 들다",
+     "text": "항우는 관중에 먼저 들어간 유방을 한왕으로 봉해 험한 산 너머 한중·파·촉으로 보냈다. 관중은 진의 항복한 장수 셋 — 장한·사마흔·동예에게 나누어 주어 한의 길을 막게 했다.\n\n장졸들은 날마다 동쪽 고향 노래를 부르고, 도망치는 자가 잇따른다.\n\n이번 시나리오의 목표: 삼진의 도읍 폐구·역양·고노를 차지하라. 남정을 잃으면 진다.",
+     "notice": true},
+
+    {"id": "plank", "cond": {"on": [-206, 4]}, "order": 1, "speaker": "zhangliang",
+     "title": "잔도를 불태울까",
+     "text": "장량이 포중까지 배웅하며 말한다.\n\n“왕께서는 어찌 지나온 잔도를 불태워 끊지 않으십니까. 천하에 동쪽으로 돌아갈 뜻이 없음을 보이시면 항왕의 마음이 놓일 것입니다.”\n\n장량은 이 일을 마치면 옛 한(韓)나라 왕에게 돌아가야 한다.",
+     "choices": [
+       {"label": "잔도를 불태운다", "hint": "초의 경계 −15 · 잔도가 끊김 · 옹이 남정을 바로 칠 길도 끊김", "history": true,
+        "effects": [{"chu": -15}, {"road": ["nanzheng", "feiqiu"], "state": "burned"}, {"flag": "plank_burned"}, {"char_status": "zhangliang", "status": "away", "months": 7}]},
+       {"label": "잔도를 남겨 둔다", "hint": "초의 경계 +10 · 장한이 폐구 성벽을 높임",
+        "effects": [{"chu": 10}, {"prov": "feiqiu", "key": "wall", "delta": 10}, {"flag": "plank_kept"}, {"char_status": "zhangliang", "status": "away", "months": 7}]}
+     ]},
+
+    {"id": "homesick", "cond": {"from": [-206, 5], "no_flags": ["general_named"]}, "repeat": true, "silent": true,
+     "title": "고향 노래",
+     "effects": [{"prov_all_mul": "troops", "factor": 0.97}, {"log": "고향을 그리는 병사들이 밤마다 달아난다. (병사 −3%) 대장군을 세워 군의 기강을 잡아야 한다."}]},
+
+    {"id": "hanxin_flees", "cond": {"on": [-206, 5], "char_active": ["hanxin"]}, "speaker": "xiaohe",
+     "title": "한신이 도망쳤다",
+     "text": "남정으로 오는 길에 도망친 장수가 수십 명. 오늘은 치속도위 한신마저 말을 타고 사라졌다.\n\n소하가 숨을 몰아쉬며 들어온다. “다른 장수는 얻기 쉽지만, 한신 같은 사람은 나라 안에 둘도 없는 선비(國士無雙)입니다. 왕께서 한중에서 끝내실 생각이면 그만이지만, 천하를 다투시려면 한신이 아니면 함께 일을 꾀할 사람이 없습니다. 제가 직접 쫓아가겠습니다.”",
+     "choices": [
+       {"label": "소하를 보낸다", "hint": "한신이 돌아옴 → 다음 달 대장군 임명", "history": true,
+        "effects": [{"flag": "hanxin_back"}, {"loyalty": "hanxin", "delta": 10}]},
+       {"label": "보내지 않는다", "hint": "한신이 재야로 떠남(성도에서 다시 찾을 수 있음) · 직접 싸우는 전투를 할 수 없음",
+        "effects": [{"char_status": "hanxin", "status": "hidden", "at": "chengdu", "loyalty": 40}, {"flag": "hanxin_gone"}]}
+     ]},
+
+    {"id": "dengtan", "cond": {"from": [-206, 6], "char_active": ["hanxin"], "no_flags": ["general_named"]}, "speaker": "xiaohe",
+     "title": "단에 오르다",
+     "text": "유방이 한신을 대장으로 삼겠다고 하자 소하가 말린다.\n\n“왕께서는 평소 오만하고 무례하셔서, 대장을 세우는 일을 아이 부르듯 하십니다. 그래서 한신이 떠난 것입니다. 꼭 대장으로 삼으시려면 좋은 날을 골라 목욕재계하고, 단을 쌓고 예를 갖추셔야 합니다.”",
+     "choices": [
+       {"label": "단을 쌓고 예를 갖춘다", "hint": "돈 −200 · 한신 충성 크게 오름 · 매달 할 일 +1 · 한군 훈련 +5", "history": true,
+        "effects": [{"gold": -200}, {"loyalty": "hanxin", "delta": 40}, {"title": ["hanxin", "대장군"]}, {"orders_bonus": 1}, {"prov_all": "train", "delta": 5}, {"flag": "general_named"}, {"flag": "dengtan_rite"}, {"event": "hanzhong_dui"}]},
+       {"label": "간소하게 임명한다", "hint": "돈 그대로 · 한신 충성 조금 오름 · 매달 할 일 +1",
+        "effects": [{"loyalty": "hanxin", "delta": 8}, {"title": ["hanxin", "대장군"]}, {"orders_bonus": 1}, {"flag": "general_named"}, {"event": "hanzhong_dui"}]}
+     ]},
+
+    {"id": "hanzhong_dui", "cond": {"flags": ["general_named"]}, "speaker": "hanxin", "chained": true,
+     "title": "한중대 — 대장군의 계책",
+     "text": "한신이 말한다. “항왕이 성내어 소리치면 천 사람이 엎드리지만, 어진 장수에게 맡기지 못하니 이는 필부의 용기(匹夫之勇)입니다. 사람을 공손히 대하고 병든 이를 보면 울며 음식을 나누지만, 공을 세운 이에게 줄 인장은 모서리가 닳도록 쥐고 내주지 못하니 이는 아녀자의 인정(婦人之仁)입니다.\n\n삼진의 세 왕은 진의 자제 20만을 신안에 묻게 하고 저희만 살아남았으니, 진의 백성이 뼈에 사무치게 미워합니다. 왕께서는 약법삼장으로 관중 백성의 마음을 얻으셨으니, 격문 한 장이면 삼진을 평정할 수 있습니다.”\n\n· 이제부터 삼진 땅에 퍼뜨리는 유언비어가 더 잘 먹힙니다.\n· 계략 「명수잔도」로 잔도를 고치는 척하면 장한의 눈을 돌릴 수 있습니다. 그 사이 옛길(고도)로 진창을 치십시오.",
+     "notice": true, "effects": [{"flag": "sanqin_hatred"}, {"flag": "plan_chencang"}]},
+
+    {"id": "qi_rises", "cond": {"on": [-206, 6]},
+     "title": "제의 전영이 일어나다",
+     "text": "항우의 분봉에 불만을 품은 제의 전영이 왕들을 몰아내고 스스로 제왕이 되었다. 항우의 눈이 동쪽 제로 쏠린다.",
+     "notice": true, "effects": [{"chu": -8}]},
+
+    {"id": "zhangliang_letter", "cond": {"owns_any": {"n": 2, "of": ["chencang", "haozhi", "feiqiu", "xianyang"]}, "no_flags": ["letter_sent"], "char_not_dead": ["zhangliang"]}, "speaker": "zhangliang",
+     "title": "장량의 편지",
+     "text": "한(韓)에 있는 장량이 항왕에게 글을 보냈다.\n\n“한왕은 본래 받기로 한 관중을 잃어 그것을 얻으려 할 뿐입니다. 약속대로 되면 멈추고 감히 동쪽으로 오지 못합니다.” 그리고 제와 조가 함께 초를 멸하려 한다는 글도 함께 보냈다.\n\n항왕은 서쪽에 뜻을 두지 않고 북쪽의 제를 친다.",
+     "notice": true, "effects": [{"chu": -20}, {"flag": "letter_sent"}]},
+
+    {"id": "surrender_offer", "cond": {"flags": ["yong_beaten"], "no_flags": ["surrender_decided"], "faction_alive": ["sai"]}, "speaker": "liyiji",
+     "title": "새왕과 적왕이 항복을 청하다",
+     "text": "장한이 싸움에서 지자 새왕 사마흔과 적왕 동예가 사신을 보내 왔다. 땅과 군사를 들고 한에 항복하겠다고 한다.\n\n역이기: “받아들이시면 피를 흘리지 않고 관중 동쪽과 북쪽을 얻습니다. 다만 저들은 바람 따라 눕는 풀입니다. 형세가 기울면 다시 일어설 것입니다.”",
+     "choices": [
+       {"label": "항복을 받아들인다", "hint": "역양·고노와 군사를 얻음 · 두 왕은 충성이 낮고 야심이 큼(배신할 수 있음) · 초의 경계 +10", "history": true,
+        "effects": [{"faction_join": "sai", "loyalty": 45}, {"faction_join": "di", "loyalty": 45}, {"chu": 10}, {"flag": "surrender_decided"}, {"flag": "surrender_accepted"}]},
+       {"label": "거절하고 힘으로 친다", "hint": "직접 쳐서 빼앗아야 함 · 배신 걱정은 없음 · 두 나라 백성의 마음이 왕에게서 더 멀어짐",
+        "effects": [{"flag": "surrender_decided"}, {"flag": "surrender_refused"}, {"prov": "yueyang", "key": "support", "delta": -10}, {"prov": "gaonu", "key": "support", "delta": -10}]}
+     ]},
+
+    {"id": "zhangliang_returns", "cond": {"char_status": {"zhangliang": "away"}, "away_done": "zhangliang"},
+     "title": "장량이 돌아오다", "speaker": "zhangliang",
+     "text": "항우가 한(韓)왕 성을 죽였다. 섬길 사람을 잃은 장량이 샛길로 한왕을 찾아왔다.\n\n“이제부터 제 꾀는 모두 왕의 것입니다.”",
+     "notice": true, "effects": [{"char_join": "zhangliang", "loyalty": 96}]},
+
+    {"id": "zhanger_arrives", "cond": {"from": [-206, 10], "owns_any": {"n": 1, "of": ["feiqiu", "xianyang", "haozhi", "chencang"]}}, "speaker": "zhanger",
+     "title": "장이가 오다",
+     "text": "상산왕 장이가 옛 벗 진여에게 쫓겨 땅을 잃고 한으로 왔다. 문경지교라 불리던 두 사람은 이제 원수가 되었다.\n\n장이: “한왕께서 저를 받아 주신다면, 조와 연의 일은 제가 압니다.”",
+     "notice": true, "effects": [{"char_join": "zhanger", "loyalty": 75}]},
+
+    {"id": "henan_submits", "cond": {"from": [-205, 1], "owns_any": {"n": 1, "of": ["yueyang"]}, "faction_alive": ["henan"], "no_flags": ["henan_decided"]}, "speaker": "liyiji",
+     "title": "하남왕이 항복을 청하다",
+     "text": "함곡관 너머 하남왕 신양이 한의 기세를 보고 사신을 보냈다. 낙양을 들고 한에 붙겠다고 한다.",
+     "choices": [
+       {"label": "받아들인다", "hint": "낙양을 얻음(돈이 많이 나는 큰 도시) · 초의 경계 +15", "history": true,
+        "effects": [{"faction_join": "henan", "loyalty": 50}, {"chu": 15}, {"flag": "henan_decided"}]},
+       {"label": "때가 아니다", "hint": "초의 경계 그대로",
+        "effects": [{"flag": "henan_decided"}]}
+     ]},
+
+    {"id": "emperor_yi", "cond": {"from": [-205, 3], "owns_any": {"n": 1, "of": ["yueyang", "luoyang", "xianyang"]}}, "speaker": "liubang",
+     "title": "의제의 죽음",
+     "text": "신성의 늙은이 동공이 한왕의 말고삐를 잡고 아뢴다. “항우가 의제를 강남으로 옮기게 하고는 몰래 사람을 시켜 강 위에서 죽였습니다. 덕을 따르면 번창하고 덕을 거스르면 망한다 했습니다. 대왕께서 상을 알리고 천하의 군사를 이끌어 의제를 죽인 자를 치신다면, 사방이 그 덕을 우러를 것입니다.”",
+     "choices": [
+       {"label": "상을 알리고 제후를 모은다", "hint": "모든 땅 민심 +10 · 등용·회유가 잘 됨 · 서위왕이 붙으러 올 수 있음 · 초의 경계 +20", "history": true,
+        "effects": [{"prov_all": "support", "delta": 10}, {"flag": "mourning"}, {"chu": 20}]},
+       {"label": "조용히 넘어간다", "hint": "초의 경계 −5",
+        "effects": [{"chu": -5}, {"flag": "no_mourning"}]}
+     ]},
+
+    {"id": "weibao_joins", "cond": {"flags": ["mourning"], "faction_alive": ["wei"], "no_flags": ["wei_decided"]}, "speaker": "weibao",
+     "title": "서위왕 위표가 붙다",
+     "text": "의제의 상을 알리는 격문을 보고 서위왕 위표가 군사를 이끌고 한에 붙겠다고 한다.\n\n하후영: “위표는 이익을 따라 움직이는 사람입니다. 우리가 지면 가장 먼저 돌아설 것입니다.”",
+     "choices": [
+       {"label": "받아들인다", "hint": "평양과 군사를 얻음 · 위표는 한이 지거나 초의 경계가 높으면 배신할 수 있음", "history": true,
+        "effects": [{"faction_join": "wei", "loyalty": 40}, {"flag": "wei_decided"}, {"flag": "wei_joined"}]},
+       {"label": "사양한다", "hint": "서위는 그대로 남음",
+        "effects": [{"flag": "wei_decided"}]}
+     ]},
+
+    {"id": "chenping_comes", "cond": {"from": [-205, 3], "char_faction": {"chenping": "chu"}, "chance": 0.35}, "speaker": "chenping",
+     "title": "진평이 초를 떠나 오다",
+     "text": "항우가 죽이려 하자 진평이 받은 황금과 인장을 봉해 돌려보내고 칼 한 자루만 지닌 채 강을 건너왔다. 위무지가 그를 천거한다.\n\n주발과 관영이 수군거린다. “진평은 집에 있을 때 형수와 놀아났고, 장수들에게 금을 받았다 합니다.”",
+     "choices": [
+       {"label": "받아들인다", "hint": "지략 96의 진평 합류(특기 이간) · 주발·관영 충성 −5", "history": true,
+        "effects": [{"char_join": "chenping", "loyalty": 70}, {"loyalty": "zhoubo", "delta": -5}, {"loyalty": "guanying", "delta": -5}]},
+       {"label": "돌려보낸다", "hint": "진평은 재야로",
+        "effects": [{"char_status": "chenping", "status": "free", "at": "luoyang"}]}
+     ]},
+
+    {"id": "chu_warning", "cond": {"chu_gte": 60, "no_flags": ["chu_warned"]}, "speaker": "fanzeng",
+     "title": "범증의 경고",
+     "text": "팽성에서 범증이 항왕에게 아뢰었다고 한다. “한왕을 그대로 두면 천하를 잃습니다. 서쪽을 살피십시오.”\n\n초의 첩자들이 우리 장수들 사이를 오가기 시작했다. 충성이 낮은 장수를 조심하라.\n\n(초의 경계가 85에 이르면 항우가 직접 서쪽으로 온다.)",
+     "notice": true, "effects": [{"flag": "chu_warned"}]},
+
+    {"id": "chu_invasion", "cond": {"chu_gte": 85, "no_flags": ["chu_invaded"]}, "speaker": "xiangyu",
+     "title": "항우가 서쪽으로 온다",
+     "text": "“유방, 이 시골뜨기가 감히!”\n\n항우가 정병을 이끌고 팽성을 떠났다. 오추마 앞에 선 깃발이 동쪽 큰길을 덮는다. 몇 달 뒤면 한의 땅에 닿는다.",
+     "notice": true, "effects": [{"flag": "chu_invaded"}, {"spawn_chu_army": {"troops": 30000, "train": 90, "chars": ["xiangyu", "longju", "zhonglimei"]}}]},
+
+    {"id": "chu_turns_back", "cond": {"flags": ["chu_invaded"], "chu_lt": 55, "no_flags": ["chu_turned"], "chu_army": true}, "speaker": "zhangliang",
+     "title": "항우가 돌아서다",
+     "text": "제의 전영이 다시 일어나 초의 뒤를 흔들었다. 항우가 크게 성내며 군사를 돌려 북쪽으로 간다.",
+     "notice": true, "effects": [{"flag": "chu_turned"}, {"remove_chu_army": true}]},
+
+    {"id": "victory", "cond": {"goal": true}, "speaker": "hanxin",
+     "title": "삼진을 평정하다",
+     "text": "폐구·역양·고노에 붉은 깃발이 섰다. 관중이 한의 것이 되었다.\n\n한신: “이제 동쪽입니다.”",
+     "notice": true, "effects": [{"end": "victory"}]},
+
+    {"id": "defeat_nanzheng", "cond": {"lose": true},
+     "title": "남정이 떨어지다",
+     "text": "한중의 도읍이 적의 손에 들어갔다. 한왕은 파·촉의 산속으로 달아났다.",
+     "notice": true, "effects": [{"end": "defeat"}]},
+
+    {"id": "deadline", "cond": {"after_deadline": true},
+     "title": "때를 놓치다",
+     "text": "해가 두 번 바뀌는 동안 관중을 다 얻지 못했다. 항우는 제를 평정하고 서쪽을 돌아보았다.",
+     "notice": true, "effects": [{"end": "timeout"}]}
+  ],
+
+  "skills": {
+    "lord":     {"name": "용인", "desc": "사람을 쓸 줄 안다. 한의 장수들 충성이 잘 떨어지지 않는다."},
+    "supply":   {"name": "군량 보급", "desc": "태수로 있으면 그 땅의 추수 +25%, 한 전체 군량 소비 −10%."},
+    "divine":   {"name": "신산", "desc": "계략 성공률이 크게 오르고, 적의 계략을 알아챈다."},
+    "charge":   {"name": "돌격", "desc": "싸움에서 공격력 +10%."},
+    "rescue":   {"name": "구출", "desc": "같은 싸움의 장수가 사로잡히지 않게 지킨다."},
+    "veteran":  {"name": "백전", "desc": "싸움에서 잃는 병사 −10%."},
+    "defend":   {"name": "견수", "desc": "지킬 때 방어력 +15%."},
+    "cavalry":  {"name": "기병", "desc": "들판에서 공격력 +10%, 이긴 뒤 추격으로 적을 더 잃게 함."},
+    "persuade": {"name": "유세", "desc": "등용·회유·항복 권고가 잘 된다."},
+    "loyal":    {"name": "충절", "desc": "어떤 일이 있어도 배신하지 않는다."},
+    "many":     {"name": "다다익선", "desc": "거느린 병사가 많을수록 강하다(1만 명 넘는 1만 명마다 +5%, 최대 +25%). 직접 싸울 수 있다."},
+    "overlord": {"name": "패왕", "desc": "싸움에서 공격력 +30%, 적의 사기를 꺾는다."},
+    "discord":  {"name": "이간", "desc": "이간 계략이 크게 잘 된다."},
+    "bayu":     {"name": "판순 용사", "desc": "합류할 때 날랜 종(賨) 용사 3천이 함께 온다. 산길 싸움 공격력 +10%."}
+  },
+
+  "schemes": {
+    "discord":  {"name": "이간", "cost": 100, "desc": "적 장수 한 명의 충성을 깎는다. 충성이 바닥나면 떠나거나 넘어온다."},
+    "rumor":    {"name": "유언비어", "cost": 80, "desc": "적 땅의 민심을 깎는다. 민심이 바닥이면 반란이 일어나 병사가 흩어진다."},
+    "lure":     {"name": "회유", "cost": 150, "desc": "충성이 낮은 적 장수를 넘어오게 한다. 태수라면 땅째로 넘어오기도 한다."},
+    "plank":    {"name": "명수잔도", "cost": 200, "desc": "끊긴 잔도를 요란하게 고치는 척한다. 장한이 폐구 쪽으로 군사를 모으면, 두 달 동안 옛길로 진창을 기습할 수 있다."},
+    "bluff":    {"name": "허장성세", "cost": 50, "desc": "우리 땅 한 곳의 군세를 부풀려 보인다. 석 달 동안 적이 그 땅을 치지 못한다."},
+    "flood":    {"name": "수공", "cost": 300, "desc": "강가의 적 성(폐구) 곁 들판을 얻으면 쓸 수 있다. 두세 달 둑을 쌓았다가 터뜨려 성벽 −50, 병사 −30%. 한 성에 한 번."}
+  },
+
+  "policies": {
+    "agri":   {"name": "개간", "desc": "농업이 오른다. 가을 추수가 늘어난다."},
+    "comm":   {"name": "상업", "desc": "상업이 오른다. 매달 들어오는 돈이 는다."},
+    "draft":  {"name": "징병", "desc": "병사를 모은다. 돈이 들고 민심과 훈련이 떨어진다."},
+    "train":  {"name": "훈련", "desc": "훈련이 오른다. 싸움에서 강해진다."},
+    "wall":   {"name": "축성", "desc": "성벽을 높인다. 돈이 든다."},
+    "soothe": {"name": "위무", "desc": "백성을 달랜다. 민심이 오르고 돈이 든다."}
+  }
+}

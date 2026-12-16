@@ -1,0 +1,237 @@
+## 컴퓨터 세력: 방침을 고르고, 위협받는 곳에 병사를 모으고, 이길 만하면 친다.
+## 초는 땅을 다스리지 않고 두 가지만 한다: 경계가 60을 넘으면 범증의 첩자, 85를 넘으면 항우의 군대(events.gd가 만듦).
+class_name AI
+extends RefCounted
+
+## 이만큼 힘이 앞서야 친다(지킬 땅이 있는 세력은 조심스럽다)
+const ATTACK_NEED := {"defensive": 1.8, "neutral": 2.2}
+const CHU_ARMY_MONTHS := 8
+
+
+static func run_all(w: World) -> void:
+	for fid in w.factions.keys():
+		if fid == w.player or not w.alive(fid):
+			continue
+		var kind: String = w.factions[fid].ai
+		if kind == "chu" or w.provs_of(fid).is_empty():
+			continue
+		_governors(w, fid)
+		_policies(w, fid)
+		if fid == "yong":
+			_ruse(w)
+		_reinforce(w, fid)
+		_attack(w, fid, float(ATTACK_NEED.get(kind, 2.0)))
+		_upkeep(w, fid)
+	_chu(w)
+
+
+## 그 땅이 받는 위협: 싸우는 세력의 이웃 땅 병사(옛길은 반만 — 장한은 옛길을 얕본다)
+static func threat(w: World, pid: String, fid: String) -> float:
+	var t := 0.0
+	for q in w.neighbors(pid):
+		var o: String = w.provs[q].owner
+		if o != fid and w.at_war(fid, o) and not w.provs[q].offmap:
+			var k: String = w.road(pid, q).get("kind", "plain")
+			t += float(w.provs[q].troops) * (0.5 if k == "old" else 1.0)
+	# 명수잔도에 속은 옹은 끊긴 잔도 너머 남정의 군사를 폐구에 대한 위협으로 본다
+	if fid == "yong" and pid == "feiqiu" and w.flags.has("plank_ruse") and w.is_mine("nanzheng"):
+		t += float(w.provs["nanzheng"].troops) * 1.5
+	return t
+
+
+static func _governors(w: World, fid: String) -> void:
+	for pid in w.provs_of(fid):
+		var p: Dictionary = w.provs[pid]
+		var g: String = p.governor
+		if g == "" or not w.active(g) or w.chars[g].at != pid or w.chars[g].faction != fid:
+			p.governor = BattleCalc.best_governor(w, pid, fid)
+
+
+static func _policies(w: World, fid: String) -> void:
+	var f: Dictionary = w.factions[fid]
+	for pid in w.provs_of(fid):
+		var p: Dictionary = w.provs[pid]
+		if p.offmap:
+			continue
+		var th := threat(w, pid, fid)
+		var pol := "agri"
+		if th > float(p.troops) * 0.9 and float(p.support) > 30.0 and int(f.gold) > 150:
+			pol = "draft"
+		elif float(p.train) < 65.0:
+			pol = "train"
+		elif th > 0.0 and float(p.wall) < 80.0 and int(f.gold) > 250:
+			pol = "wall"
+		elif float(p.support) < 40.0 and int(f.gold) > 250:
+			pol = "soothe"
+		elif float(p.agri) > float(p.comm):
+			pol = "comm"
+		p.policy = pol
+
+
+## 명수잔도에 속으면 진창의 군사를 폐구로 옮긴다(한 번)
+static func _ruse(w: World) -> void:
+	if not w.flags.has("plank_ruse") or w.flags.has("ruse_moved"):
+		return
+	if w.owner("chencang") != "yong" or w.owner("feiqiu") != "yong":
+		return
+	var c: Dictionary = w.provs["chencang"]
+	var n := int(int(c.troops) * 0.7)
+	c.troops = int(c.troops) - n
+	w.provs["feiqiu"].troops = int(w.provs["feiqiu"].troops) + n
+	w.flags["ruse_moved"] = true
+	w.say("첩자의 보고: 장한이 잔도 쪽을 막으려고 진창의 군사 %s명을 폐구로 옮겼다." % Rules.fmt(n), "good")
+
+
+## 남는 병사를 이웃한 자기 땅 중 가장 모자란 곳으로
+static func _reinforce(w: World, fid: String) -> void:
+	for pid in w.provs_of(fid):
+		var p: Dictionary = w.provs[pid]
+		if p.offmap:
+			continue
+		var keep := int(threat(w, pid, fid) * 1.1) + 2000
+		var spare := int(p.troops) - keep
+		if spare < 1500:
+			continue
+		var best := ""
+		var bd := 0.0
+		for q in w.neighbors(pid):
+			if w.provs[q].owner != fid or w.provs[q].offmap:
+				continue
+			var d := threat(w, q, fid) * 1.1 + 2000.0 - float(w.provs[q].troops)
+			if d > bd:
+				bd = d
+				best = q
+		if best == "":
+			continue
+		var n := mini(int(spare * 0.6), int(bd))
+		if n < 1000:
+			continue
+		var pq: Dictionary = w.provs[best]
+		var t0 := int(pq.troops)
+		pq.train = (t0 * float(pq.train) + n * float(p.train)) / float(t0 + n)
+		pq.troops = t0 + n
+		p.troops = int(p.troops) - n
+
+
+static func _bluffed(w: World, pid: String) -> bool:
+	for s in w.schemes:
+		if s.kind == "bluff" and s.target == pid:
+			return true
+	return false
+
+
+## 이길 만한 곳 하나를 친다(한 달에 한 번). 우리 땅을 치면 w.incoming에 쌓는다.
+static func _attack(w: World, fid: String, need: float) -> void:
+	var best := {}
+	var bscore := 0.0
+	for pid in w.provs_of(fid):
+		var p: Dictionary = w.provs[pid]
+		if int(p.troops) < 4000 or p.offmap:
+			continue
+		var cs := w.chars_at(pid, fid)
+		cs.sort_custom(func(a, b): return BattleCalc.lead(w.chars[a]) > BattleCalc.lead(w.chars[b]))
+		var leader: String = cs[0] if not cs.is_empty() else ""
+		var lieuts := cs.slice(1, 1 + BattleCalc.MAX_LIEUTS)
+		for q in w.neighbors(pid):
+			var o: String = w.provs[q].owner
+			if o == fid or not w.at_war(fid, o) or w.provs[q].offmap or _bluffed(w, q):
+				continue
+			var send := int(int(p.troops) * 0.7)
+			var a := {"faction": fid, "from": pid, "to": q, "troops": send, "train": float(p.train), "leader": leader,
+				"lieuts": lieuts, "road": w.road(pid, q).get("kind", ""), "surprise": false}
+			var att := BattleCalc.attacker_side(w, a)
+			var def := BattleCalc.defender_side(w, q)
+			var ratio := BattleCalc.power(w, att, float(send)) / maxf(BattleCalc.power(w, def, float(def.troops)), 1.0)
+			# 남은 병사로 자기 땅을 지킬 수 있어야
+			if float(int(p.troops) - send) < threat(w, pid, fid) * 0.5 and q != w.player:
+				ratio *= 0.8
+			if ratio > need and ratio > bscore:
+				bscore = ratio
+				best = a
+	if best.is_empty():
+		return
+	w.provs[best.from].troops = int(w.provs[best.from].troops) - int(best.troops)
+	if w.provs[best.to].owner == w.player:
+		w.incoming.append(best)
+		w.say("%s군 %s명이 %s 쳐들어온다!" % [w.fname(fid), Rules.fmt(int(best.troops)), World.eul(w.pname(best.to))], "warn")
+	else:
+		BattleCalc.resolve(w, best)
+
+
+## 충성이 낮은 장수에게 상을 준다(한 달에 한 명)
+static func _upkeep(w: World, fid: String) -> void:
+	var f: Dictionary = w.factions[fid]
+	if int(f.gold) < 300:
+		return
+	var low := ""
+	var lv := 50
+	for cid in w.chars_of(fid):
+		if not w.is_lord(cid) and int(w.chars[cid].loyalty) < lv:
+			lv = int(w.chars[cid].loyalty)
+			low = cid
+	if low != "":
+		f.gold = int(f.gold) - 100
+		w.chars[low].loyalty = mini(100, int(w.chars[low].loyalty) + 10)
+
+
+# ---------- 초 ----------
+static func _chu(w: World) -> void:
+	if not w.alive("chu"):
+		return
+	# 범증의 첩자: 야심 있는 우리 장수의 마음을 흔든다
+	if w.chu >= 60 and w.roll(0.5):
+		var cands := []
+		for cid in w.chars_of(w.player):
+			var c: Dictionary = w.chars[cid]
+			if not w.is_lord(cid) and c.skill != "loyal" and int(c.loyalty) < 85 and int(c.amb) >= 40:
+				cands.append(cid)
+		var t = w.pick(cands)
+		if t != null:
+			var d := w.rand_i(3, 8)
+			w.chars[t].loyalty = maxi(0, int(w.chars[t].loyalty) - d)
+			w.say("초의 첩자가 %s 곁을 맴돈다는 소문이 돈다." % w.cname(t), "warn")
+	if w.chu_army.is_empty():
+		return
+	var army: Dictionary = w.chu_army
+	army.months = int(army.months) + 1
+	if int(army.months) > CHU_ARMY_MONTHS or int(army.troops) < 8000:
+		for cid in army.chars:
+			if w.active(cid):
+				w.chars[cid].at = "pengcheng"
+		w.chu_army = {}
+		w.chu = mini(w.chu, 60)
+		w.say("항우가 군사를 돌려 동쪽으로 돌아갔다.", "good")
+		return
+	var step := chu_next(w, army.at)
+	if step == "":
+		return
+	var cs: Array = army.chars.filter(func(x): return w.active(x) and w.chars[x].faction == "chu")
+	if w.is_mine(step):
+		var a := {"faction": "chu", "from": "", "to": step, "troops": int(army.troops), "train": float(army.train),
+			"leader": cs[0] if not cs.is_empty() else "", "lieuts": cs.slice(1, 1 + BattleCalc.MAX_LIEUTS),
+			"road": w.road(army.at, step).get("kind", ""), "surprise": false, "chu_army": true}
+		w.incoming.append(a)
+		w.say("항우의 군대 %s명이 %s 덮친다!" % [Rules.fmt(int(army.troops)), World.eul(w.pname(step))], "warn")
+	else:
+		army.at = step
+		for cid in cs:
+			w.chars[cid].at = step
+		w.say("항우의 군대가 %s에 이르렀다." % w.pname(step), "warn")
+
+
+## 초군이 다음에 갈 땅: 가장 가까운 우리 땅으로 가는 길의 첫걸음
+static func chu_next(w: World, from: String) -> String:
+	var prev := {from: ""}
+	var q := [from]
+	while not q.is_empty():
+		var cur: String = q.pop_front()
+		if cur != from and w.is_mine(cur):
+			var step := cur
+			while prev[step] != from:
+				step = prev[step]
+			return step
+		for n in w.neighbors(cur):
+			if not prev.has(n):
+				prev[n] = cur
+				q.append(n)
+	return ""
