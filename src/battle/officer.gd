@@ -16,6 +16,8 @@ var cd := 1.5
 var stagger := 0.0
 var dead := false
 var title := "조나라 부장"
+## 옷 색(지도에서 들어온 싸움은 그 세력 색)
+var cloth := Color(0.86, 0.84, 0.78)
 var _hits_done := []
 var _move := Vector2.ZERO
 var _close_t := 0.0
@@ -31,7 +33,7 @@ const PATTERNS := {
 func _ready() -> void:
 	doll = Doll.new()
 	add_child(doll)
-	doll.build({"cloth": Color(0.86, 0.84, 0.78), "armor": Color(0.2, 0.2, 0.22), "trim": Color(0.75, 0.75, 0.72), "cape": Color(0.9, 0.88, 0.82), "cap": true, "weapon": "sword"})
+	doll.build({"cloth": cloth, "armor": Color(0.2, 0.2, 0.22), "trim": Color(0.75, 0.75, 0.72), "cape": cloth.lightened(0.15), "cap": true, "weapon": "sword"})
 	doll.scale = Vector3.ONE * 1.12
 	doll.apply(Hero.GUARD, 0.0, 0.0)
 

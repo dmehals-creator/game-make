@@ -82,6 +82,8 @@ var run_stride := 5.5
 var run_min_rate := 0.64
 var kind_members: Array = []
 var flag_cloth: MultiMeshInstance3D
+## 적 깃발 색(지도에서 들어온 싸움은 그 세력 색)
+var zhao_flag_col := Color("#F4F1E8")
 var flag_poles: MultiMeshInstance3D
 
 
@@ -199,7 +201,7 @@ func make_flags() -> void:
 	cloth.mesh = pm
 	cloth.instance_count = n
 	for s in n:
-		cloth.set_instance_color(s, Game.HAN if sq_team[s] == HAN else Game.ZHAO)
+		cloth.set_instance_color(s, Game.HAN if sq_team[s] == HAN else zhao_flag_col)
 		cloth.set_instance_custom_data(s, Color(randf(), randf_range(-0.3, 0.3), 0, 0))
 	flag_poles = MultiMeshInstance3D.new()
 	flag_poles.multimesh = poles
@@ -585,6 +587,15 @@ func _kill(j: int, dir: Vector2, lift: float, by_hero: bool) -> void:
 		sq_fallen[s] = Vector3(pos[j].x, pos[j].y, face[j])
 		sq_bearer[s] = -2
 	soldier_killed.emit(j, team[j], by_hero)
+
+
+## 한 편의 옷·깃발 색을 바꾼다(가까운·먼 모델이 같은 재질을 쓴다)
+func set_team_color(t: int, c: Color) -> void:
+	for pair in mm_nodes:
+		var mat: ShaderMaterial = pair[0].material_override
+		mat.set_shader_parameter("han_col" if t == HAN else "zhao_col", c if t == HAN else c.darkened(0.06))
+	if t == ZHAO:
+		zhao_flag_col = c
 
 
 ## 편 전체 사기 바꾸기

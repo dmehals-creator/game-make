@@ -1,5 +1,5 @@
 extends CanvasLayer
-## 싸우는 동안의 화면 표시(직접 그림): 목표와 '조의 진이 빈 정도', 두 군대의 사기, 한신의 체력·기세,
+## 싸우는 동안의 화면 표시(직접 그림): 목표와 '조의 진이 빈 정도'(지도 싸움은 '적의 남은 힘'), 두 군대의 사기, 한신의 체력·기세,
 ## 처치 수, 큰 알림(붓글씨), 부장 체력, 버튼 안내, 영화 같은 위아래 띠.
 
 var battle = null
@@ -144,8 +144,8 @@ func _draw_armies(S: Vector2) -> void:
 	_t(Vector2(x + 18, y + 40), "漢", 34, Game.HAN, Game.font_title)
 	_t(Vector2(x + 64, y + 36), "한군 %d" % c.alive_count(0), 24, Game.INK, Game.font_bold)
 	_bar(Rect2(x + 190, y + 18, 150, 16), c.army_morale(0) / 100.0, Game.HAN)
-	_t(Vector2(x + 18, y + 92), "趙", 34, Game.INK3, Game.font_title)
-	_t(Vector2(x + 64, y + 88), "조군 %d" % c.alive_count(1), 24, Game.INK, Game.font_bold)
+	_t(Vector2(x + 18, y + 92), battle.enemy_seal, 34, Game.INK3, Game.font_title)
+	_t(Vector2(x + 64, y + 88), "%s군 %d" % [battle.enemy_name, c.alive_count(1)], 24, Game.INK, Game.font_bold)
 	_bar(Rect2(x + 190, y + 70, 150, 16), c.army_morale(1) / 100.0, Color(0.55, 0.53, 0.5))
 	_t(Vector2(x + 190, y + 52), "사기", 16, Game.INK3, Game.font_body)
 	_t(Vector2(x + 190, y + 104), "사기", 16, Game.INK3, Game.font_body)

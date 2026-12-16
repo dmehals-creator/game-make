@@ -9,6 +9,10 @@ const ROUT := 25.0       # 사기가 이 아래면 무너진다
 const MAX_LIEUTS := 2
 ## 치는 쪽이 지나온 길: 험한 길은 지쳐서 힘이 준다(기습이면 그대로)
 const ROAD_ATTACK := {"old": 0.85, "plank": 0.85, "mountain": 0.9, "ford": 0.9, "pass": 0.8}
+## 지키는 쪽의 땅: 길목·산성은 지키기 좋다(기습이면 그대로)
+const TERRAIN_DEF := {"pass": 1.2, "mountain": 1.1}
+## 싸움마다 한 번 굴리는 운(바람·사기·우연). 힘이 비슷하면 결과가 갈리고, 크게 앞서면 거의 이긴다.
+const FORTUNE := 0.12
 
 
 ## 장수가 군사를 부리는 솜씨(통솔): 무력보다 지략을 조금 더 본다
@@ -65,6 +69,7 @@ static func power(w: World, side: Dictionary, troops: float) -> float:
 			m *= 0.7
 		else:
 			m *= 1.0 + float(side.get("wall", 0.0)) / 100.0
+			m *= float(TERRAIN_DEF.get(terrain, 1.0))
 	elif not side.get("surprise", false):
 		m *= float(ROAD_ATTACK.get(side.get("road", ""), 1.0))
 	return p * m
@@ -92,13 +97,15 @@ static func fight(w: World, att: Dictionary, def: Dictionary, rng: RandomNumberG
 	var d_sk := _skills(w, def)
 	var a_overlord := _leader_skill(w, att) == "overlord"
 	var d_overlord := _leader_skill(w, def) == "overlord"
+	var fa := exp(rng.randfn(0.0, FORTUNE))
+	var fd := exp(rng.randfn(0.0, FORTUNE))
 	var rounds := 0
 	var winner := ""
 	var routed := ""
 	while rounds < ROUNDS:
 		rounds += 1
-		var A := power(w, att, at)
-		var D := power(w, def, dt)
+		var A := power(w, att, at) * fa
+		var D := power(w, def, dt) * fd
 		var share := A / maxf(A + D, 1.0)
 		var j := rng.randf_range(0.85, 1.15)
 		var al := at * LOSS * (1.0 - share) * j * (0.9 if "veteran" in a_sk else 1.0)
@@ -151,7 +158,7 @@ static func attacker_side(w: World, a: Dictionary) -> Dictionary:
 
 
 ## 미리 굴려 본 이길 가능성(0~1). 게임의 주사위는 건드리지 않는다.
-static func odds(w: World, a: Dictionary, tries: int = 24) -> float:
+static func odds(w: World, a: Dictionary, tries: int = 40) -> float:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([a.to, a.troops, a.get("leader", ""), w.now()])
 	var att := attacker_side(w, a)

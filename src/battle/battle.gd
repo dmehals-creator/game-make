@@ -1,6 +1,8 @@
 extends Node3D
 ## 핵심 전장 5분 — 정형의 클라이맥스를 줄인 판
 ## 강가에서 버티기(조의 진이 빌 때까지) → 신호 → 붉은 깃발 → 무너지는 조군 추격 → 조나라 부장 → 승리
+## 지도에서 들어온 싸움(Game.battle_setup이 있으면): 적이 병력 비율만큼 여러 물결로 나오고,
+##   적의 남은 힘이 ROUT_AT 아래로 떨어지면 무너진다 → 추격 → 적장 → 승리. 결과에 남은 병사 비율(ally_left·enemy_left).
 
 signal finished(result: Dictionary)
 
@@ -58,16 +60,41 @@ var han_reserve_cd := 20.0
 var han_reserves := 6
 var assault_done := false
 var _cine_snap := false
+## 지도에서 들어온 싸움의 설정(비어 있으면 정형 전장 연습)
+var cfg: Dictionary = {}
+var campaign := false
+var enemy_name := "조"
+var enemy_seal := "趙"
+var enemy_total := 0
+var enemy_budget := 0
+var han_total := 0
+var wave_cd := 0.0
+## 적 병사 한 명의 체력(지도 싸움에서 적이 크게 앞서면 조금 단단해진다)
+var enemy_hp := 4.0
+## 적의 남은 힘(%)이 이 아래면 무너진다
+const ROUT_AT := 30.0
+const TAUNTS := ["「물러서지 마라!」", "「한나라 졸개가 감히!」", "「여기서 막는다!」", "「한신의 목을 가져오라!」"]
 
 
 func _ready() -> void:
 	Game.reset_time()
+	cfg = Game.battle_setup
+	campaign = not cfg.is_empty()
+	if campaign:
+		enemy_name = String(cfg.get("them_name", "적"))
+		enemy_seal = String(cfg.get("them_seal", "敵"))
 	field = Battlefield.new()
 	add_child(field)
 	crowd = Crowd.new()
 	add_child(crowd)
 	crowd.setup([1100, 1100, 8])
 	crowd.han_bonus = 1.35
+	if campaign:
+		var ec := enemy_color()
+		crowd.set_team_color(Crowd.ZHAO, ec)
+		var mm: MultiMesh = field.zhao_flags.multimesh
+		for i in mm.instance_count:
+			mm.set_instance_color(i, ec)
 	_spawn_armies()
 	crowd.make_flags()
 	crowd.soldier_killed.connect(_on_killed)
@@ -122,6 +149,9 @@ func _exit_tree() -> void:
 ## 한군: 강을 등진 선봉(배수진, 사기가 30 밑으로 떨어지지 않음).
 ## 조군: 정해진 때 크게 밀려오고, 강가가 비면 조금씩 더 나오고, 게이지가 차면 진을 비우고 총공격.
 func _spawn_armies() -> void:
+	if campaign:
+		_spawn_campaign()
+		return
 	for k in 8:
 		var x := -28.0 + k * 8.0
 		var s: int = crowd.add_squad(Crowd.HAN, k % 2, Vector2(x, 12.5), PI, 5, 5, 55.0, 4.0)
@@ -143,7 +173,7 @@ func _spawn_zhao(n: int, z0: float, morale: float) -> int:
 	for k in n:
 		var x := -40.0 + k * (52.0 / maxf(1.0, n - 1)) + randf_range(-2.0, 2.0)
 		var z := z0 - randf_range(0.0, 6.0)
-		var s: int = crowd.add_squad(Crowd.ZHAO, (k + made) % 2, Vector2(x, z), 0.0, 5, 5, morale, 4.0)
+		var s: int = crowd.add_squad(Crowd.ZHAO, (k + made) % 2, Vector2(x, z), 0.0, 5, 5, morale, enemy_hp)
 		if s < 0:
 			continue
 		made += 1
@@ -162,6 +192,99 @@ func _spawn_wave(w: Dictionary) -> void:
 		hud.banner("조군이 또 밀려온다", "", false, 2.2)
 		Game.sfx("drum", 0.0, 0.8)
 		meter = minf(100.0, meter + 6.0)
+
+
+## 적 세력의 색(깃발·옷): 아주 어두운 색도 먹빛 땅에서 보이게 조금 밝힌다
+func enemy_color() -> Color:
+	return Color(String(cfg.get("them_color", "#f4f1e8"))).lerp(Game.ZHAO, 0.25)
+
+
+## 지도에서 들어온 싸움: 우리 앞줄 8분대와 뒤의 예비(병력이 많을수록 많다). 적은 힘의 비율만큼 여러 물결로 나온다.
+func _spawn_campaign() -> void:
+	var us := float(cfg.get("us_troops", 10000)) * (0.6 + float(cfg.get("us_train", 50.0)) / 100.0)
+	var them := float(cfg.get("them_troops", 10000)) * (0.6 + float(cfg.get("them_train", 50.0)) / 100.0)
+	if cfg.get("kind", "") == "siege":
+		them *= 1.0 + float(cfg.get("wall", 0.0)) / 200.0
+	var ratio := clampf(them / maxf(us, 1.0), 0.3, 3.0)
+	var diff: float = [0.8, 1.0, 1.2][clampi(int(Game.settings.difficulty), 0, 2)]
+	enemy_total = clampi(int(round(900.0 * pow(ratio, 0.7) * diff / 25.0)) * 25, 300, 1300)
+	enemy_hp = 4.0 * clampf(pow(ratio, 0.3), 0.8, 1.4)
+	enemy_budget = enemy_total
+	han_reserves = clampi(int(us / 4000.0), 2, 8)
+	han_total = 8 * 25 + han_reserves * 50
+	var m_us := 45.0 + float(cfg.get("us_train", 50.0)) / 2.0
+	for k in 8:
+		var x := -28.0 + k * 8.0
+		var s: int = crowd.add_squad(Crowd.HAN, k % 2, Vector2(x, 12.5), PI, 5, 5, m_us, 4.0)
+		crowd.sq_floor[s] = 12.0
+	wave_cd = 26.0
+	_campaign_wave(true)
+
+
+## 적의 한 물결(남은 병력에서 꺼낸다)
+func _campaign_wave(first: bool) -> void:
+	var n := mini(8 if first else 6, enemy_budget / 25)
+	if n <= 0:
+		return
+	var morale := 40.0 + float(cfg.get("them_train", 50.0)) / 2.0
+	if first and cfg.get("surprise", false):
+		morale -= 15.0
+	var made := _spawn_zhao(n, -26.0 if first else -52.0, morale)
+	enemy_budget -= made * 25
+	if not first:
+		hud.banner("%s군이 또 밀려온다" % enemy_name, "남은 적 %d%%" % int(meter), false, 2.2)
+		Game.sfx("drum", 0.0, 0.8)
+
+
+func _campaign_tick(delta: float) -> void:
+	wave_cd -= delta
+	var alive: int = crowd.alive_count(Crowd.ZHAO)
+	var fighting := _enemy_fighting()
+	if enemy_budget > 0 and (wave_cd <= 0.0 or fighting < 80):
+		wave_cd = 24.0
+		_campaign_wave(false)
+	_han_reserve_tick(delta)
+	_volley_tick(delta)
+	meter = 100.0 * float(fighting + enemy_budget) / maxf(1.0, float(enemy_total))
+	if meter <= ROUT_AT or (enemy_budget <= 0 and fighting < 30):
+		_campaign_rout()
+	elif crowd.alive_count(Crowd.HAN) == 0 and han_reserves <= 0:
+		_set_phase("defeat")
+
+
+## 아직 달아나지 않고 싸우는 적 병사 수(달아나는 무리는 힘으로 치지 않는다)
+func _enemy_fighting() -> int:
+	var n := 0
+	for s in crowd.sq_team.size():
+		if crowd.sq_team[s] == Crowd.ZHAO and crowd.sq_mode[s] != Crowd.M_ROUT:
+			n += crowd.sq_alive[s]
+	return n
+
+
+func _campaign_rout() -> void:
+	enemy_budget = 0
+	for s in crowd.sq_team.size():
+		if crowd.sq_team[s] == Crowd.ZHAO:
+			crowd.sq_morale[s] = -1.0
+	crowd.set_mode(Crowd.HAN, Crowd.M_CHARGE, Vector2(0, -30))
+	hud.banner("%s군이 무너진다" % enemy_name, "「달아나라!」", true, 2.4)
+	Game.sfx("roar", 0.0)
+	Game.music("chase", -8.0)
+	Game.add_shake(0.6)
+	_set_phase("chase")
+
+
+func _campaign_intro_sub() -> String:
+	var lead := String(cfg.get("them_leader", ""))
+	var who := "%s군 %s명" % [enemy_name, Rules.fmt(int(cfg.get("them_troops", 0)))]
+	var tail := (" · 대장 " + lead) if lead != "" else ""
+	if cfg.get("defending", false):
+		return "%s 쳐들어왔다%s" % [World.i_ga(who), tail]
+	if cfg.get("surprise", false):
+		return "기습 — %s%s · 적이 채비하지 못했다" % [who, tail]
+	if cfg.get("kind", "") == "siege":
+		return "%s%s · 성벽 %d" % [who, tail, int(cfg.get("wall", 0.0))]
+	return who + tail
 
 
 ## 강가의 조군이 줄면 진에서 조금씩 더 나온다(쉬는 틈이 너무 길지 않게)
@@ -196,7 +319,7 @@ func _han_reserve_tick(delta: float) -> void:
 		crowd.sq_mode[s] = Crowd.M_ADVANCE
 		crowd.sq_goal[s] = Vector2(x, 11.0)
 	_rebuild_flags()
-	hud.pop("강가 진의 병사들이 전열을 메운다", false)
+	hud.pop("뒤의 병사들이 전열을 메운다" if campaign else "강가 진의 병사들이 전열을 메운다", false)
 	Game.sfx("drum", -4.0, 1.1)
 
 
@@ -225,7 +348,10 @@ func _set_phase(p: String) -> void:
 		"intro":
 			show_hud = false
 			hud.letterbox_target = 1.0
-			hud.banner("배수진", "면만수 강가 · 물러날 곳이 없다", true, 3.0)
+			if campaign:
+				hud.banner(String(cfg.get("place", "")) + " 싸움", _campaign_intro_sub(), true, 3.0)
+			else:
+				hud.banner("배수진", "면만수 강가 · 물러날 곳이 없다", true, 3.0)
 			cine_cam = true
 		"hold":
 			show_hud = true
@@ -234,6 +360,11 @@ func _set_phase(p: String) -> void:
 			hero.control = true
 			objective = "강가에서 버텨라"
 			meter_label = "조의 진이 빈 정도"
+			if campaign:
+				var place := String(cfg.get("place", ""))
+				objective = ("%s 지켜라" % World.eul(place)) if cfg.get("defending", false) else "%s군을 무너뜨려라" % enemy_name
+				meter_label = "적의 남은 힘"
+				meter = 100.0
 			Game.sfx("drum", 0.0)
 		"signal_ready":
 			objective = "조의 진이 비었다!"
@@ -255,16 +386,20 @@ func _set_phase(p: String) -> void:
 			hud.letterbox_target = 0.0
 			cine_cam = false
 			hero.control = true
-			objective = "무너지는 조군을 쫓아라"
+			objective = ("무너지는 %s군을 쫓아라" % enemy_name) if campaign else "무너지는 조군을 쫓아라"
 			meter_label = ""
 		"victory":
 			objective = "승리"
 			Game.slowmo(0.25, 1.2)
-			hud.banner("오늘 조를 깨뜨렸다", "모여서 밥을 먹자", true, 3.5)
+			if campaign:
+				var place := String(cfg.get("place", ""))
+				hud.banner(("%s 지켜 냈다" if cfg.get("defending", false) else "%s 얻었다") % World.eul(place), "", true, 3.5)
+			else:
+				hud.banner("오늘 조를 깨뜨렸다", "모여서 밥을 먹자", true, 3.5)
 			Game.sfx("gong", 0.0)
 			_finish(true)
 		"defeat":
-			hud.banner("무너졌다", "다시 하기로 이어 갈 수 있다", false, 3.0)
+			hud.banner("무너졌다", "남은 병사를 이끌고 물러난다" if campaign else "다시 하기로 이어 갈 수 있다", false, 3.0)
 			_finish(false)
 
 
@@ -278,6 +413,9 @@ func _phase_tick(delta: float) -> void:
 			if phase_t > 3.4 or (phase_t > 0.6 and skip):
 				_set_phase("hold")
 		"hold":
+			if campaign:
+				_campaign_tick(delta)
+				return
 			for w in waves:
 				if not w["done"] and phase_t >= float(w["t"]):
 					_spawn_wave(w)
@@ -356,6 +494,8 @@ func _spawn_raiders() -> void:
 func _spawn_officer() -> void:
 	officer = Officer.new()
 	officer.battle = self
+	if campaign:
+		officer.cloth = enemy_color().lerp(Game.ZHAO, 0.3)
 	add_child(officer)
 	var p: Vector2 = hero.pos2() + hero.forward2() * 13.0
 	p = clamp_hero(p)
@@ -366,8 +506,14 @@ func _spawn_officer() -> void:
 	crowd.sq_goal[s] = hero.pos2()
 	crowd.sq_floor[s] = 25.0
 	_rebuild_flags()
-	objective = "조나라 부장을 베어라"
-	hud.banner("조나라 부장", "「한나라 졸개가 감히!」", false, 2.4)
+	if campaign:
+		var ln := String(cfg.get("them_leader", ""))
+		officer.title = ("%s 대장 %s" % [enemy_name, ln]) if ln != "" else "%s군 부장" % enemy_name
+		objective = "%s 베어라" % World.eul(ln if ln != "" else "적장")
+		hud.banner(ln if ln != "" else "%s군 부장" % enemy_name, TAUNTS[randi() % TAUNTS.size()], false, 2.4)
+	else:
+		objective = "조나라 부장을 베어라"
+		hud.banner("조나라 부장", "「한나라 졸개가 감히!」", false, 2.4)
 	Game.sfx("officer_shout", 0.0)
 
 
@@ -382,6 +528,17 @@ func _finish(win: bool) -> void:
 	result = {"win": win, "time": time, "kills": hero.kills, "parries": hero.parries, "damage": int(hero.damage_taken),
 		"han_alive": han_alive, "zhao_killed": crowd.kills[0], "grade": grade, "score": int(score),
 		"volley_kills": volley_kills, "difficulty": int(Game.settings.difficulty)}
+	if campaign:
+		# 화면의 병사는 군대의 앞줄: 남은 비율을 지도 병력에 옮길 때 잘 싸운 만큼 덜 잃는다
+		var us_frac := float(han_alive + han_reserves * 50) / maxf(1.0, float(han_total))
+		var en_frac := float(_enemy_fighting() + enemy_budget) / maxf(1.0, float(enemy_total))
+		if win:
+			# 화면에서 잃은 만큼 + 행군·부상 4%(이겨도 공짜는 아니다)
+			result["ally_left"] = clampf(us_frac - 0.04, 0.35, 0.97)
+			result["enemy_left"] = clampf(en_frac * 0.5, 0.0, 1.0)
+		else:
+			result["ally_left"] = clampf(us_frac * 0.6 + 0.1, 0.1, 0.7)
+			result["enemy_left"] = clampf(0.5 + en_frac * 0.5, 0.3, 1.0)
 	var tw := create_tween()
 	tw.tween_interval(3.0 if win else 2.6)
 	tw.tween_callback(func() -> void: finished.emit(result))

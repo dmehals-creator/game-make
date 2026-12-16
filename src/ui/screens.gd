@@ -8,6 +8,10 @@ signal to_select
 signal to_title
 signal resume
 signal quit_game
+signal campaign_new
+signal campaign_continue
+## 지도에서 들어온 싸움이 끝나고 지도로(auto면 싸움을 맡김)
+signal to_map(auto: bool)
 
 const HEROES := [
 	{"id": "hanxin", "hanja": "韓信", "name": "한신", "line": "가랑이 밑에서 국사무쌍으로", "stage": "정형 · 배수진", "open": true},
@@ -144,17 +148,33 @@ func show_title() -> void:
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 60)
 	box.add_child(gap)
-	var first := _button("열전 — 영웅을 고르다", func() -> void: start_pressed.emit(), 460)
+	var first := _button("천하 — 한중에서 (새 이야기)", func() -> void: campaign_new.emit(), 520)
 	box.add_child(first)
-	var leg := _button("천하영웅전 (두루마리가 아직 열리지 않았다)", func() -> void: pass, 460)
+	var cont_date := _auto_save_date()
+	if cont_date != "":
+		var cont := _button("이어 하기 — " + cont_date, func() -> void: campaign_continue.emit(), 520)
+		box.add_child(cont)
+		first = cont
+	box.add_child(_button("전장 연습 — 정형 배수진", func() -> void: start_pressed.emit(), 520))
+	var leg := _button("천하영웅전 (두루마리가 아직 열리지 않았다)", func() -> void: pass, 520)
 	leg.disabled = true
 	box.add_child(leg)
-	box.add_child(_button("끝내기", func() -> void: quit_game.emit(), 460))
-	var foot := _label("시험판 M2 · 핵심 전장 5분 · 키보드·마우스와 패드", 22, Game.INK3, Game.font_body, HORIZONTAL_ALIGNMENT_LEFT)
+	box.add_child(_button("끝내기", func() -> void: quit_game.emit(), 520))
+	var foot := _label("시험판 M3 · 천하 지도(한중) · 지도는 마우스, 싸움은 키보드·마우스와 패드", 22, Game.INK3, Game.font_body, HORIZONTAL_ALIGNMENT_LEFT)
 	foot.position = Vector2(150, 1010)
 	foot.size = Vector2(1200, 40)
 	root.add_child(foot)
 	first.call_deferred("grab_focus")
+
+
+## 저절로 저장된 천하 지도가 있으면 그 날짜(없으면 빈 글자)
+func _auto_save_date() -> String:
+	if not FileAccess.file_exists(World.SAVE_DIR + "auto.sav"):
+		return ""
+	var w := World.load_slot("auto")
+	if w == null or w.ended != "":
+		return ""
+	return w.date_text()
 
 
 # ---------- 영웅 고르기 ----------
@@ -236,6 +256,9 @@ func show_select() -> void:
 # ---------- 결과 ----------
 func show_results(r: Dictionary) -> void:
 	clear()
+	if r.get("campaign", false):
+		_campaign_results(r)
+		return
 	var dim := ColorRect.new()
 	dim.color = Color(Game.PAPER, 0.6)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -279,6 +302,40 @@ func show_results(r: Dictionary) -> void:
 	again.call_deferred("grab_focus")
 
 
+## 지도에서 들어온 싸움의 결과: 남은 병사를 지도에 넣고 돌아간다
+func _campaign_results(r: Dictionary) -> void:
+	var dim := ColorRect.new()
+	dim.color = Color(Game.PAPER, 0.6)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(dim)
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(cc)
+	var pc := PanelContainer.new()
+	pc.custom_minimum_size = Vector2(1100, 0)
+	cc.add_child(pc)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 14)
+	pc.add_child(v)
+	var win: bool = r.get("win", false)
+	var cfg: Dictionary = r.get("cfg", {})
+	var place: String = cfg.get("place", "")
+	var head := ("%s 지켜 냈다" % World.eul(place) if cfg.get("defending", false) else "%s 얻었다" % World.eul(place)) if win else "물러났다"
+	v.add_child(_label("승리" if win else "패배", 130, Game.HAN if win else Game.INK, Game.font_brush))
+	v.add_child(_label(head, 40, Game.INK, Game.font_bold))
+	var us0 := int(cfg.get("us_troops", 0))
+	var th0 := int(cfg.get("them_troops", 0))
+	var us1 := int(us0 * float(r.get("ally_left", 0.0)))
+	var th1 := int(th0 * float(r.get("enemy_left", 0.0)))
+	v.add_child(_label("우리 %s → %s   ·   %s군 %s → %s" % [Rules.fmt(us0), Rules.fmt(us1), cfg.get("them_name", "적"), Rules.fmt(th0), Rules.fmt(th1)], 30, Game.INK, Game.font_bold))
+	var secs := int(r.get("time", 0.0))
+	v.add_child(_label("걸린 시간 %d분 %d초 · 처치 %d명 · 받아치기 %d번" % [secs / 60, secs % 60, int(r.get("kills", 0)), int(r.get("parries", 0))], 26, Game.INK2, Game.font_body))
+	v.add_child(_label("느낀 점을 알려 주세요: 다시 하고 싶은 정도(0~10), 가장 짜릿했던 순간, 가장 답답했던 순간", 22, Game.HAN, Game.font_body, HORIZONTAL_ALIGNMENT_CENTER, 1000.0))
+	var back := _button("지도로 돌아간다", func() -> void: to_map.emit(false), 400)
+	v.add_child(back)
+	back.call_deferred("grab_focus")
+
+
 ## 점수·최고 기록 한 줄, 다음 등급까지 남은 점수와 점수 매기는 법 한 줄
 func _score_lines(v: VBoxContainer, r: Dictionary) -> void:
 	var score := int(r.get("score", 0))
@@ -311,7 +368,7 @@ func _volume_text() -> String:
 	return "소리 크기: " + ("끔" if v <= 0 else "%d%%" % v)
 
 
-func show_pause() -> void:
+func show_pause(campaign: bool = false) -> void:
 	clear()
 	var dim := ColorRect.new()
 	dim.color = Color(0.06, 0.05, 0.05, 0.55)
@@ -361,8 +418,11 @@ func show_pause() -> void:
 		vol_b.text = _volume_text())
 	vol_b.text = _volume_text()
 	v.add_child(vol_b)
-	v.add_child(_button("처음부터 다시", func() -> void: retry.emit(), 520))
-	v.add_child(_button("처음 화면으로", func() -> void: to_title.emit(), 520))
+	if campaign:
+		v.add_child(_button("싸움을 맡기고 지도로", func() -> void: to_map.emit(true), 520))
+	else:
+		v.add_child(_button("처음부터 다시", func() -> void: retry.emit(), 520))
+		v.add_child(_button("처음 화면으로", func() -> void: to_title.emit(), 520))
 	var keys := "이동 WASD / 왼쪽 스틱  ·  카메라 마우스 / 오른쪽 스틱\n약공격 J·왼쪽 클릭 / X  ·  강공격 K·오른쪽 클릭 / Y  ·  회피 Space / A\n막기 Shift / B (맞기 직전이면 받아치기)  ·  대기술 Q / RB\n돌격 1 / ↑  ·  지켜라 2 / ↓  ·  쇠뇌 4 / →  ·  신호 E / LB"
 	v.add_child(_label(keys, 21, Game.INK2, Game.font_body, HORIZONTAL_ALIGNMENT_CENTER))
 	cont.call_deferred("grab_focus")

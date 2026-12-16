@@ -32,6 +32,10 @@ const GRADE_B := 250
 var best_scores := [0, 0, 0]
 var hero_id := "hanxin"
 var last_result := {}
+## 천하 지도의 상태(지도 화면과 전투 장면을 오가는 동안 들고 다님)
+var world: World = null
+## 지도에서 직접 싸우러 들어간 전투의 설정(비어 있으면 정형 전장 연습)
+var battle_setup: Dictionary = {}
 var pad := false
 var shake := 0.0
 var _hitstop := 0.0

@@ -61,6 +61,16 @@ jobs:
       - name: 봇 시험 (3판)
         run: OUT=build/bot tools/bot_runs.sh "$GODOT" 3 2
 
+      - name: 천하 지도 시험 (모의 40판 + 지도↔싸움 왕복 1판)
+        run: |
+          set -o pipefail
+          mkdir -p build/bot
+          # 규칙 위반이 있으면 실패. 역사대로 두는 봇은 20판 모두 이겨야 한다.
+          "$GODOT" --headless --path . --script tests/strategy_sim.gd -- --bot history --seeds 1-20 2>&1 | tee build/bot/sim_history.log | tail -2
+          grep -q '"victory": 20 }' build/bot/sim_history.log
+          "$GODOT" --headless --path . --script tests/strategy_sim.gd -- --bot smart --seeds 1-20 2>&1 | tee build/bot/sim_smart.log | tail -2
+          timeout 900 "$GODOT" --headless --path . --fixed-fps 60 -- --autotest --trip --seed 1 2>&1 | tee build/bot/trip.log | grep "왕복"
+
       - name: 내보내기
         run: |
           mkdir -p build/windows build/linux

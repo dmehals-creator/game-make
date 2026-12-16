@@ -1,17 +1,24 @@
 extends Node
-## 화면 흐름: 처음 화면 → 영웅 고르기 → 전투 → 결과. 멈춤(Esc·Start).
-## 시험 옵션: --jump title|select|battle|pause|results, --shot 경로, --autotest
+## 화면 흐름: 처음 화면 → 천하 지도(한중) ⇄ 직접 싸우는 전투, 또는 전장 연습(정형) → 결과. 멈춤(Esc·Start).
+## 시험 옵션: --jump title|select|battle|pause|results|map, --shot 경로, --autotest
+##   지도: --seed N(새 게임 주사위), --map-sel 땅id(그 땅을 골라 둠), --map-dlg attack|scheme|recruit|event|defend|end(그 창을 열어 둠)
+##   지도 싸움 본보기: --campaign field|siege|ambush|defend (--autotest나 --jump battle과 함께)
 
 const BattleScene = preload("res://src/battle/battle.gd")
 const Battlefield = preload("res://src/battle/battlefield.gd")
 const Screens = preload("res://src/ui/screens.gd")
 const Autotest = preload("res://tests/autotest.gd")
+const MapScreen = preload("res://src/strategy/map_screen.gd")
+const SCENARIO := "hanzhong"
 
 var current: Node
 var screens: CanvasLayer
 var bot = null
 var mode := ""
 var _back_t := 0.0
+var map_ui = null
+## 지도에서 들어온 싸움(비어 있으면 전장 연습): {kind: attack|defend, attack|i}
+var _battle_ctx: Dictionary = {}
 
 
 func _ready() -> void:
@@ -25,11 +32,26 @@ func _ready() -> void:
 	screens.to_title.connect(func() -> void: show_title())
 	screens.resume.connect(func() -> void: _set_paused(false))
 	screens.quit_game.connect(func() -> void: Game.quit(0))
+	screens.campaign_new.connect(func() -> void: start_campaign(false))
+	screens.campaign_continue.connect(func() -> void: start_campaign(true))
+	screens.to_map.connect(_back_to_map)
+	# 시험: --campaign field|siege|ambush|defend 이면 지도 싸움의 본보기 설정으로 전투를 연다
+	var camp := Game.arg_value("--campaign", "")
+	if camp != "":
+		Game.battle_setup = sample_setup(camp)
 	if Game.has_arg("--autotest"):
 		bot = Autotest.new()
 		bot.main = self
 		add_child(bot)
-		start_battle()
+		if Game.has_arg("--trip"):
+			# 왕복 시험: 지도 → 직접 싸움(봇) → 지도
+			start_campaign(false)
+			var why: String = map_ui.trip_direct()
+			if why != "":
+				print("[왕복] 실패: " + why)
+				Game.quit(1)
+		else:
+			start_battle()
 	else:
 		var jump := Game.arg_value("--jump", "title")
 		match jump:
@@ -40,6 +62,8 @@ func _ready() -> void:
 				_set_paused.call_deferred(true)
 			"select":
 				show_select()
+			"map":
+				start_campaign(false)
 			"results":
 				show_title()
 				# 화면 사진용 가짜 결과(기록은 저장하지 않음)
@@ -50,6 +74,14 @@ func _ready() -> void:
 	var shot := Game.arg_value("--shot", "")
 	if shot != "":
 		_shot_later(shot, int(Game.arg_value("--shot-frames", "12")))
+
+
+## 지도 싸움 본보기(시험·사진용): 진창 싸움
+static func sample_setup(kind: String) -> Dictionary:
+	return {"place": "진창", "prov": "chencang", "kind": "ambush" if kind == "ambush" else ("siege" if kind == "siege" else "field"),
+		"terrain": "pass", "defending": kind == "defend", "us_troops": 15000, "them_troops": 12000, "us_train": 50.0,
+		"them_train": 55.0, "wall": 45.0, "surprise": kind == "ambush", "them_name": "옹", "them_color": "#2b2927",
+		"them_seal": "雍", "them_leader": "조분", "odds": 0.5, "hero": "한신"}
 
 
 func _swap(n: Node) -> void:
@@ -88,10 +120,78 @@ func _backdrop() -> void:
 
 
 func show_title() -> void:
+	_battle_ctx = {}
+	Game.battle_setup = {}
 	_backdrop()
 	mode = "title"
 	screens.show_title()
 	Game.music("title", -9.5)
+
+
+# ---------- 천하 지도 ----------
+func start_campaign(cont: bool) -> void:
+	var w: World = null
+	if cont:
+		w = World.load_slot(MapScreen.AUTO_SLOT)
+	if w == null:
+		var sd := int(Game.arg_value("--seed", "0"))
+		if sd == 0:
+			sd = randi()
+		w = World.new_game(SCENARIO, sd)
+		Turn.start(w)
+		w.save(MapScreen.AUTO_SLOT)
+	Game.world = w
+	show_map()
+
+
+## 지도 화면을 연다. ctx가 있으면 방금 끝난 싸움(result)을 넣고 이어 간다.
+func show_map(ctx: Dictionary = {}, result: Dictionary = {}) -> void:
+	mode = "map"
+	screens.clear()
+	Game.battle_setup = {}
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var layer := CanvasLayer.new()
+	layer.layer = 5
+	var m := MapScreen.new()
+	m.setup(Game.world)
+	layer.add_child(m)
+	_swap(layer)
+	map_ui = m
+	m.direct_battle.connect(_on_direct_battle)
+	m.to_title.connect(func() -> void: show_title())
+	m.restart.connect(func() -> void: start_campaign(false))
+	Game.music("map", -9.5)
+	if not ctx.is_empty():
+		m.resume_battle(ctx, result)
+		return
+	var dlg := Game.arg_value("--map-dlg", "")
+	if dlg != "":
+		m.demo(dlg, Game.arg_value("--map-sel", ""))
+	else:
+		m.begin()
+		var ps := Game.arg_value("--map-sel", "")
+		if ps != "":
+			m.quiet_select(ps)
+
+
+func _on_direct_battle(setup: Dictionary, ctx: Dictionary) -> void:
+	_battle_ctx = ctx
+	Game.battle_setup = setup
+	start_battle()
+
+
+## 싸움이 끝나고 지도로. auto면 싸움을 맡긴다(멈춤 메뉴에서 그만둘 때).
+func _back_to_map(auto: bool) -> void:
+	var ctx := _battle_ctx
+	_battle_ctx = {}
+	if ctx.is_empty():
+		show_title()
+		return
+	var r: Dictionary = {} if auto else Game.last_result
+	var res := {}
+	if not r.is_empty():
+		res = {"win": r.get("win", false), "ally_left": r.get("ally_left", 0.5), "enemy_left": r.get("enemy_left", 0.5)}
+	show_map(ctx, res)
 
 
 func show_select() -> void:
@@ -111,10 +211,42 @@ func start_battle() -> void:
 		bot.battle = b
 
 
+## 왕복 시험: 싸움 결과를 지도에 넣고, 땅 주인·병사 수가 결과와 맞는지 본다
+func _trip_back(result: Dictionary) -> void:
+	var a: Dictionary = _battle_ctx.get("attack", {})
+	var to: String = a.get("to", "")
+	var w: World = Game.world
+	var sent := int(a.get("troops", 0))
+	print("[왕복] 싸움 끝: 이김 %s · 아군 남음 %.2f · 적 남음 %.2f · %d초" % [str(result.get("win", false)),
+		float(result.get("ally_left", 0.0)), float(result.get("enemy_left", 0.0)), int(result.get("time", 0))])
+	_back_to_map(false)
+	var mine := w.is_mine(to)
+	var left := int(w.provs[to].troops) if mine else -1
+	var last: String = str(w.chronicle.back().get("text", "")) if not w.chronicle.is_empty() else ""
+	print("[왕복] 지도로 돌아옴: %s 주인 %s · 그 땅 병사 %d(보낸 %d) · 연대기 「%s」" % [w.pname(to), w.fname(w.provs[to].owner), left, sent, last])
+	var ok := mine == bool(result.get("win", false))
+	if mine:
+		ok = ok and absi(left - int(sent * clampf(float(result.get("ally_left", 0.5)), 0.0, 1.0))) <= 1
+	ok = ok and map_ui != null and is_instance_valid(map_ui)
+	print("[왕복] %s" % ("통과" if ok else "어긋남"))
+	Game.quit(0 if ok else 1)
+
+
 func _on_battle_finished(result: Dictionary) -> void:
 	Game.last_result = result
 	if bot != null:
+		if Game.has_arg("--trip") and not _battle_ctx.is_empty():
+			_trip_back(result)
+			return
 		bot.on_finished(result)
+		return
+	if not _battle_ctx.is_empty():
+		mode = "results"
+		result["campaign"] = true
+		result["cfg"] = Game.battle_setup
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		Game.music("victory" if result.get("win", false) else "map", -9.5, not result.get("win", false))
+		screens.show_results(result)
 		return
 	mode = "results"
 	if result.get("win", false):
@@ -139,7 +271,7 @@ func _set_paused(on: bool) -> void:
 	if on:
 		Engine.time_scale = 1.0
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		screens.show_pause()
+		screens.show_pause(not _battle_ctx.is_empty())
 	else:
 		screens.clear()
 		if not Game.has_arg("--autotest"):
