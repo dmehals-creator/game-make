@@ -276,6 +276,8 @@ func quit(code: int = 0) -> void:
 	# 소리 스레드가 멈춘 소리를 치울 시간(실제 시간). 빨리 돌리는 자동 시험에서도 필요하다.
 	OS.delay_msec(250)
 	await get_tree().process_frame
+	# 사람 모델 원본 자료(정적 캐시)를 비워 끝낼 때 '남은 자원' 경고가 나오지 않게 한다
+	preload("res://src/render/mannequin.gd").clear()
 	get_tree().quit(code)
 
 

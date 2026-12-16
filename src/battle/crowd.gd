@@ -1,9 +1,12 @@
 extends Node3D
-## 군중: 병사 수백 명을 노드 없이 배열로 다루고, 병종마다 MultiMesh 하나로 그린다.
+## 군중: 병사 수백 명을 노드 없이 배열로 다루고, 병종마다 MultiMesh 두 개(가까운·먼 모델)로 그린다.
 ## 분대(대열) 단위로 움직이고, 가까운 적과 싸우고, 사기가 무너지면 달아난다.
+## 병사 모양과 동작은 mannequin.gd(사람 모델·동작 굽기)와 soldier.gdshader(셰이더에서 뼈대로 움직임)
 
-const SoldierMesh = preload("res://src/battle/soldier_mesh.gd")
+const Mannequin = preload("res://src/render/mannequin.gd")
 const Battlefield = preload("res://src/battle/battlefield.gd")
+## 카메라에서 이 거리 안의 병사는 얼굴·손까지 보이는 모델로 그린다
+const NEAR_DIST := 26.0
 
 enum { S_IDLE, S_WALK, S_ATTACK, S_HIT, S_DEAD, S_ROUT, S_FLY }
 enum { M_HOLD, M_ADVANCE, M_CHARGE, M_ROUT, M_FOLLOW }
@@ -49,7 +52,6 @@ var kb := PackedVector2Array()
 var flash := PackedFloat32Array()
 var retarget := PackedFloat32Array()
 var rnd := PackedFloat32Array()
-var inst := PackedInt32Array()
 var fly_t := PackedFloat32Array()
 
 var sq_team := PackedByteArray()
@@ -71,9 +73,13 @@ var cell_items := PackedInt32Array()
 var cell_of := PackedInt32Array()
 
 var kills := [0, 0]
-var mm_nodes: Array = []
-var mm_bufs: Array = []
+var mm_nodes: Array = []      # 병종마다 [가까운 MultiMeshInstance3D, 먼 것]
+var mm_bufs: Array = []       # 병종마다 쓰기용 배열(가까운 칸 다음에 먼 칸)
 var mm_counts := PackedInt32Array()
+var mm_caps := PackedInt32Array()
+## 달리기 동작 한 바퀴에 나아가는 거리와 가장 느린 바퀴 빠르기(발이 덜 미끄러지게)
+var run_stride := 5.5
+var run_min_rate := 0.64
 var kind_members: Array = []
 var flag_cloth: MultiMeshInstance3D
 var flag_poles: MultiMeshInstance3D
@@ -81,32 +87,40 @@ var flag_poles: MultiMeshInstance3D
 
 # ---------- 만들기 ----------
 func setup(max_per_kind: Array) -> void:
-	var sh: Shader = load("res://src/render/soldier.gdshader")
+	var b := Mannequin.crowd_anim()
+	run_stride = maxf(0.5, float(b["stride"]["Jog_Fwd"]))
+	run_min_rate = Mannequin.crowd_cycle_rate(0.0)
 	for k in max_per_kind.size():
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_custom_data = true
-		mm.mesh = SoldierMesh.build(k)
-		mm.instance_count = int(max_per_kind[k])
-		mm.visible_instance_count = 0
-		var mi := MultiMeshInstance3D.new()
-		mi.multimesh = mm
-		var mat := ShaderMaterial.new()
-		mat.shader = sh
-		mi.material_override = mat
-		add_child(mi)
-		mm_nodes.append(mi)
+		var cap := int(max_per_kind[k])
+		var mat := Mannequin.crowd_material(k)
+		mat.set_shader_parameter("han_col", Game.HAN)
+		mat.set_shader_parameter("zhao_col", Game.ZHAO.darkened(0.06))
+		var pair := []
+		for far in [false, true]:
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_custom_data = true
+			mm.mesh = Mannequin.crowd_mesh(k, far)
+			mm.instance_count = cap
+			mm.visible_instance_count = 0
+			var mi := MultiMeshInstance3D.new()
+			mi.multimesh = mm
+			mi.material_override = mat
+			add_child(mi)
+			pair.append(mi)
+		mm_nodes.append(pair)
 		var buf := PackedFloat32Array()
-		buf.resize(int(max_per_kind[k]) * 16)
+		buf.resize(cap * 32)
 		mm_bufs.append(buf)
 		mm_counts.append(0)
+		mm_caps.append(cap)
 		kind_members.append(PackedInt32Array())
 	cell_start.resize(GW * GH + 1)
 
 
 ## 자리가 모자라면 -1
 func add_squad(t: int, k: int, center: Vector2, facing: float, cols: int, rows: int, morale: float, hp_each: float) -> int:
-	if mm_counts[k] + cols * rows > mm_nodes[k].multimesh.instance_count:
+	if mm_counts[k] + cols * rows > mm_caps[k]:
 		return -1
 	var s := sq_team.size()
 	sq_team.append(t)
@@ -153,15 +167,12 @@ func _add_soldier(t: int, k: int, p: Vector2, f: float, s: int, local: Vector2, 
 	retarget.append(randf() * 0.5)
 	rnd.append(randf())
 	fly_t.append(0.0)
-	inst.append(mm_counts[k])
 	mm_counts[k] += 1
 	var km: PackedInt32Array = kind_members[k]
 	km.append(i)
 	kind_members[k] = km
 	cell_of.append(-1)
 	cell_items.append(0)
-	var mm: MultiMesh = mm_nodes[k].multimesh
-	mm.visible_instance_count = mm_counts[k]
 	return i
 
 
@@ -359,7 +370,7 @@ func rout_squad(s: int) -> void:
 func _update_soldier(i: int, delta: float) -> void:
 	var stt := state[i]
 	if stt == S_DEAD:
-		st_t[i] = minf(1.0, st_t[i] + delta * 2.2)
+		st_t[i] = minf(1.0, st_t[i] + delta * 1.3)
 		flash[i] = maxf(0.0, flash[i] - delta * 4.0)
 		return
 	flash[i] = maxf(0.0, flash[i] - delta * 4.0)
@@ -402,7 +413,7 @@ func _update_soldier(i: int, delta: float) -> void:
 		var v := away * (4.4 + rnd[i])
 		p += v * delta
 		face[i] = yaw_of(v)
-		phase[i] = fmod(phase[i] + delta * 2.2, 1.0)
+		phase[i] = fmod(phase[i] + delta * maxf((4.4 + rnd[i]) / run_stride, run_min_rate), 1.0)
 		p = _separate(i, p, delta)
 		pos[i] = _clamp_field(p, i)
 		# 전장 밖으로 달아난 병사는 사라진다(처치 수에 넣지 않음)
@@ -478,7 +489,7 @@ func _update_soldier(i: int, delta: float) -> void:
 	if want.length_squared() > 0.01:
 		p += want * delta
 		state[i] = S_WALK
-		phase[i] = fmod(phase[i] + delta * want.length() * 0.62, 1.0)
+		phase[i] = fmod(phase[i] + delta * maxf(want.length() / run_stride, run_min_rate), 1.0)
 	else:
 		state[i] = S_IDLE
 	p = _separate(i, p, delta)
@@ -614,20 +625,45 @@ func set_mode(t: int, mode: int, goal_offset: Vector2 = Vector2.ZERO) -> void:
 
 # ---------- 그리기 ----------
 func _write_buffers() -> void:
+	# 카메라 가까이는 자세한 모델, 멀리는 가벼운 모델. 카메라 한참 뒤와 전장 밖으로 사라진 병사는 그리지 않는다.
+	var cam := get_viewport().get_camera_3d()
+	var cp := Vector2(1e6, 1e6)
+	var cf := Vector2.ZERO
+	if cam != null:
+		var g := cam.global_transform
+		cp = Vector2(g.origin.x, g.origin.z)
+		var f2 := Vector2(-g.basis.z.x, -g.basis.z.z)
+		if f2.length_squared() > 0.0001:
+			cf = f2.normalized()
+	var near2 := NEAR_DIST * NEAR_DIST
 	for k in mm_nodes.size():
 		if mm_counts[k] == 0:
 			continue
 		# 배열이 하나만 참조되게 해서 쓰기마다 통째로 복사되지 않게 한다
 		var buf: PackedFloat32Array = mm_bufs[k]
 		mm_bufs[k] = PackedFloat32Array()
+		var cap: int = mm_caps[k]
+		var nn := 0
+		var nf := 0
 		var members: PackedInt32Array = kind_members[k]
 		var sc := 1.12 if k == 2 else 1.0
 		for i in members:
-			var o := inst[i] * 16
+			if hgt[i] < -50.0:
+				continue
+			var p := pos[i]
+			var rel := p - cp
+			if rel.dot(cf) < -8.0:
+				continue
+			var o: int
+			if rel.length_squared() < near2:
+				o = nn * 16
+				nn += 1
+			else:
+				o = (cap + nf) * 16
+				nf += 1
 			var yaw := face[i]
 			var c := cos(yaw)
 			var s := sin(yaw)
-			var p := pos[i]
 			buf[o] = c * sc
 			buf[o + 1] = 0.0
 			buf[o + 2] = s * sc
@@ -640,6 +676,7 @@ func _write_buffers() -> void:
 			buf[o + 9] = 0.0
 			buf[o + 10] = c * sc
 			buf[o + 11] = p.y
+			# 동작 번호와 시간값(soldier.gdshader): 0 서기 · 1 걷기 · 2 공격 · 3 맞음 · 4 쓰러짐 · 5 달아남 · 6 날아감
 			var anim := 0.0
 			var at := 0.0
 			match state[i]:
@@ -653,20 +690,31 @@ func _write_buffers() -> void:
 					anim = 3.0
 					at = st_t[i] / 0.35
 				S_DEAD:
-					anim = 4.0
-					at = st_t[i]
+					if fly_t[i] > 0.0:
+						# 날아갔다 떨어진 병사는 날아간 동작의 마지막(누운) 자세
+						anim = 6.0
+						at = 1.0
+					else:
+						anim = 4.0
+						at = st_t[i]
 				S_ROUT:
 					anim = 5.0
 					at = phase[i]
 				S_FLY:
 					anim = 6.0
-					at = fly_t[i]
+					# 남은 체공 시간으로 0~1 진행도(땅에 닿을 때 한 바퀴가 끝남)
+					var left := (vy[i] + sqrt(maxf(0.0, vy[i] * vy[i] + 44.0 * maxf(hgt[i], 0.0)))) / 22.0
+					at = fly_t[i] / maxf(0.05, fly_t[i] + left)
 			buf[o + 12] = anim
 			buf[o + 13] = at
 			buf[o + 14] = rnd[i]
 			buf[o + 15] = float(team[i]) + minf(flash[i], 0.95)
-		var mm: MultiMesh = mm_nodes[k].multimesh
-		mm.buffer = buf
+		var near_mm: MultiMesh = mm_nodes[k][0].multimesh
+		var far_mm: MultiMesh = mm_nodes[k][1].multimesh
+		near_mm.buffer = buf.slice(0, cap * 16)
+		near_mm.visible_instance_count = nn
+		far_mm.buffer = buf.slice(cap * 16)
+		far_mm.visible_instance_count = nf
 		mm_bufs[k] = buf
 
 

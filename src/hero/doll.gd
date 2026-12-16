@@ -1,9 +1,10 @@
 extends Node3D
-## 조각 이음 인형: 관절(Node3D)에 상자 조각을 붙이고, 자세(관절 회전)를 코드로 바꿔 움직인다.
+## 사람 인형: 관절(Node3D) 자세를 코드로 바꾸고, 그 자세를 사람 모델(UAL 마네킹, CC0) 뼈대에 옮겨 그린다.
+## 관절 노드는 보이지 않는 '움직임 틀'이고, 보이는 몸은 Skeleton3D + 옷 입힌 스킨 메시(src/render/mannequin.gd).
 ## 앞이 +Z, 인물의 오른쪽이 -X. 회전 규칙: 팔다리 x+ = 뒤로, 몸통 x+ = 앞으로 숙임,
 ## 오른쪽 팔다리 z- = 바깥으로, 왼쪽 z+ = 바깥으로, y+ = 인물의 왼쪽으로 돌림.
 
-const SoldierMesh = preload("res://src/battle/soldier_mesh.gd")
+const Mannequin = preload("res://src/render/mannequin.gd")
 
 const JOINTS := ["hips", "torso", "head", "arm_r", "elbow_r", "wrist_r", "arm_l", "elbow_l", "leg_r", "knee_r", "leg_l", "knee_l"]
 
@@ -15,8 +16,14 @@ var cape_mat: ShaderMaterial
 var sword_tip: Node3D
 var sword_base: Node3D
 var body_mats: Array = []
+var body_mat: ShaderMaterial
+var skel: Skeleton3D
 var _cur := {}
 var _flash := 0.0
+var _b := {}    # 뼈 이름 → 번호
+var _g0 := {}   # 뼈 번호 → 인형이 차렷 자세(관절 회전 0)일 때의 전역 회전
+var _hips_rest := Vector3.ZERO
+var _root_basis := Basis()   # 맨 아래 'root' 뼈의 쉬는 회전(눕혀져 있음 — 엉덩이 높이를 더할 때 이 축으로 바꿔야 함)
 
 
 ## look: {"cloth": 색, "armor": 색, "trim": 색, "cape": 색 또는 null, "cap": true/false, "weapon": "sword"|"ji"}
@@ -24,60 +31,26 @@ func build(look: Dictionary) -> void:
 	var cloth: Color = look.get("cloth", Game.HAN)
 	var armor: Color = look.get("armor", Color(0.1, 0.09, 0.08))
 	var trim: Color = look.get("trim", Game.GOLD)
-	var skin := Color(0.66, 0.55, 0.42)
-	var hair := Color(0.08, 0.07, 0.06)
-	var dark := Color(0.16, 0.14, 0.12)
 	var hips := _joint("hips", self, Vector3(0, hips_base, 0))
-	_box(hips, Vector3(0, -0.1, 0), Vector3(0.44, 0.28, 0.3), cloth)
-	for k in 3:
-		_box(hips, Vector3(0, -0.02 - k * 0.09, 0.0), Vector3(0.46, 0.04, 0.32), armor)
 	var torso := _joint("torso", hips, Vector3(0, 0.04, 0))
-	_box(torso, Vector3(0, 0.3, 0), Vector3(0.5, 0.56, 0.31), armor)
-	for k in 4:
-		_box(torso, Vector3(0, 0.1 + k * 0.12, 0), Vector3(0.52, 0.03, 0.33), Color(0.2, 0.18, 0.15))
-	_box(torso, Vector3(0, 0.36, 0.165), Vector3(0.08, 0.4, 0.02), trim)
-	_box(torso, Vector3(0, 0.6, 0.0), Vector3(0.34, 0.08, 0.28), cloth)
-	for sx in [-1.0, 1.0]:
-		_box(torso, Vector3(sx * 0.31, 0.52, 0), Vector3(0.22, 0.12, 0.26), armor)
-		_box(torso, Vector3(sx * 0.31, 0.46, 0), Vector3(0.23, 0.03, 0.27), trim)
-	var head := _joint("head", torso, Vector3(0, 0.64, 0))
-	_box(head, Vector3(0, 0.13, 0), Vector3(0.22, 0.25, 0.22), skin)
-	_box(head, Vector3(0, 0.27, -0.01), Vector3(0.235, 0.07, 0.235), hair)
-	_box(head, Vector3(0, 0.1, 0.112), Vector3(0.16, 0.02, 0.01), dark)
-	if look.get("cap", true):
-		_box(head, Vector3(0, 0.36, -0.01), Vector3(0.17, 0.13, 0.17), armor)
-		for sx in [-1.0, 1.0]:
-			var f := _box(head, Vector3(sx * 0.06, 0.62, -0.1), Vector3(0.025, 0.5, 0.03), hair)
-			f.rotation = Vector3(-0.35, 0, sx * 0.12)
-	else:
-		_box(head, Vector3(0, 0.34, -0.05), Vector3(0.1, 0.1, 0.1), hair)
-	# 팔: 오른쪽(-X)이 무기 팔
+	_joint("head", torso, Vector3(0, 0.64, 0))
 	for side in ["r", "l"]:
 		var sx := -1.0 if side == "r" else 1.0
 		var arm := _joint("arm_" + side, torso, Vector3(sx * 0.31, 0.5, 0))
-		_box(arm, Vector3(0, -0.16, 0), Vector3(0.13, 0.3, 0.14), cloth)
 		var elbow := _joint("elbow_" + side, arm, Vector3(0, -0.31, 0))
-		_box(elbow, Vector3(0, -0.13, 0), Vector3(0.12, 0.27, 0.13), armor)
-		_box(elbow, Vector3(0, -0.23, 0), Vector3(0.135, 0.05, 0.145), trim)
 		if side == "r":
-			var wrist := _joint("wrist_r", elbow, Vector3(0, -0.3, 0))
-			_box(wrist, Vector3(0, -0.03, 0.02), Vector3(0.11, 0.1, 0.11), skin)
-			_weapon(wrist, look.get("weapon", "sword"), trim)
-		else:
-			_box(elbow, Vector3(0, -0.32, 0.02), Vector3(0.11, 0.1, 0.11), skin)
+			_joint("wrist_r", elbow, Vector3(0, -0.3, 0))
 	for side in ["r", "l"]:
 		var sx := -1.0 if side == "r" else 1.0
 		var leg := _joint("leg_" + side, hips, Vector3(sx * 0.12, -0.04, 0))
-		_box(leg, Vector3(0, -0.21, 0), Vector3(0.17, 0.42, 0.19), dark)
-		var knee := _joint("knee_" + side, leg, Vector3(0, -0.43, 0))
-		_box(knee, Vector3(0, -0.2, 0), Vector3(0.15, 0.4, 0.17), dark)
-		_box(knee, Vector3(0, -0.12, 0.0), Vector3(0.16, 0.2, 0.18), armor)
-		_box(knee, Vector3(0, -0.44, 0.05), Vector3(0.16, 0.1, 0.28), hair)
+		_joint("knee_" + side, leg, Vector3(0, -0.43, 0))
+	_make_body(cloth, armor, trim, look)
 	var cape_col = look.get("cape", cloth)
 	if cape_col != null:
 		_make_cape(torso, cape_col)
 	for jn in JOINTS:
 		_cur[jn] = Vector3.ZERO
+	_drive()
 
 
 func _joint(name: String, parent: Node3D, at: Vector3) -> Node3D:
@@ -87,6 +60,61 @@ func _joint(name: String, parent: Node3D, at: Vector3) -> Node3D:
 	parent.add_child(n)
 	j[name] = n
 	return n
+
+
+func _make_body(cloth: Color, armor: Color, trim: Color, look: Dictionary) -> void:
+	skel = Mannequin.make_skeleton()
+	add_child(skel)
+	var mi := MeshInstance3D.new()
+	mi.mesh = Mannequin.body_mesh({"cloth": cloth, "armor": armor, "trim": trim, "tint": 0.0, "armored": true,
+		"head": "crest" if look.get("cap", true) else "bun", "robe": 1.0})
+	mi.skin = Mannequin.skin()
+	skel.add_child(mi)
+	mi.skeleton = NodePath("..")
+	body_mat = ShaderMaterial.new()
+	body_mat.shader = load("res://src/render/body.gdshader")
+	body_mat.set_shader_parameter("team_col", cloth)
+	mi.material_override = body_mat
+	var grest: Array = Mannequin.data()["grest"]
+	for i in skel.get_bone_count():
+		_b[skel.get_bone_name(i)] = i
+	for bn in _b:
+		var i: int = _b[bn]
+		var g: Basis = (grest[i] as Transform3D).basis
+		if bn.ends_with(".R") and (bn.contains("arm") or bn.contains("hand")):
+			g = Mannequin.ARM_DOWN_R * g
+		elif bn.ends_with(".L") and (bn.contains("arm") or bn.contains("hand")):
+			g = Mannequin.ARM_DOWN_L * g
+		_g0[i] = g
+	_hips_rest = skel.get_bone_rest(_b["DEF-hips"]).origin
+	_root_basis = (grest[_b["root"]] as Transform3D).basis
+	_make_fists()
+	# 무기는 오른손 뼈에 붙인다. 붙인 자리의 회전은 '팔을 내린 손'의 역회전이라 칼날 방향이 예전 손목 관절과 같다.
+	var ba := BoneAttachment3D.new()
+	ba.bone_name = "DEF-hand.R"
+	skel.add_child(ba)
+	var grip := Node3D.new()
+	grip.transform = Transform3D((_g0[_b["DEF-hand.R"]] as Basis).inverse(), Vector3(-0.022, 0.07, 0.0))
+	ba.add_child(grip)
+	_weapon(grip, look.get("weapon", "sword"), trim)
+
+
+## 손가락을 말아 주먹을 쥔다(오른손은 무기를 쥐게 더 세게)
+func _make_fists() -> void:
+	var grest: Array = Mannequin.data()["grest"]
+	for side in ["R", "L"]:
+		var sgn := 1.0 if side == "R" else -1.0
+		for fing in ["f_index", "f_middle", "f_ring", "f_pinky"]:
+			for seg in [1, 2, 3]:
+				var bn := "DEF-%s.0%d.%s" % [fing, seg, side]
+				if not _b.has(bn):
+					continue
+				var i: int = _b[bn]
+				var p := skel.get_bone_parent(i)
+				var th := (1.25 if seg < 3 else 0.9) * (1.0 if side == "R" else 0.8)
+				var dr := Basis(Vector3(0, 0, 1), th * sgn)
+				var local := (grest[p] as Transform3D).basis.inverse() * dr * (grest[i] as Transform3D).basis
+				skel.set_bone_pose_rotation(i, local.get_rotation_quaternion())
 
 
 func _box(parent: Node3D, at: Vector3, size: Vector3, c: Color) -> MeshInstance3D:
@@ -109,37 +137,38 @@ func _box(parent: Node3D, at: Vector3, size: Vector3, c: Color) -> MeshInstance3
 	return mi
 
 
-func _weapon(wrist: Node3D, kind: String, trim: Color) -> void:
+func _weapon(grip: Node3D, kind: String, trim: Color) -> void:
 	sword_base = Node3D.new()
-	wrist.add_child(sword_base)
-	sword_base.position = Vector3(0, -0.05, 0.02)
+	grip.add_child(sword_base)
 	var steel := Color(0.78, 0.78, 0.76)
 	var wood := Color(0.3, 0.22, 0.15)
 	if kind == "ji":
-		_box(sword_base, Vector3(0, 0, 0.5), Vector3(0.05, 0.05, 2.6), wood)
-		_box(sword_base, Vector3(0, 0, 1.85), Vector3(0.03, 0.08, 0.4), steel)
-		_box(sword_base, Vector3(0, 0.12, 1.72), Vector3(0.025, 0.26, 0.07), steel)
-		_box(sword_base, Vector3(0, 0, 1.6), Vector3(0.09, 0.09, 0.12), Game.HAN)
+		_box(sword_base, Vector3(0, 0, 0.5), Vector3(0.04, 0.04, 2.6), wood)
+		_box(sword_base, Vector3(0, 0, 1.85), Vector3(0.025, 0.07, 0.4), steel)
+		_box(sword_base, Vector3(0, 0.12, 1.72), Vector3(0.02, 0.24, 0.06), steel)
+		_box(sword_base, Vector3(0, 0, 1.6), Vector3(0.08, 0.08, 0.12), Game.HAN)
 		sword_tip = Node3D.new()
 		sword_base.add_child(sword_tip)
 		sword_tip.position = Vector3(0, 0, 2.05)
 	else:
-		_box(sword_base, Vector3(0, 0, 0.02), Vector3(0.045, 0.045, 0.2), wood)
-		_box(sword_base, Vector3(0, 0, 0.13), Vector3(0.2, 0.045, 0.07), trim)
-		_box(sword_base, Vector3(0, 0, 0.66), Vector3(0.035, 0.075, 1.0), steel)
+		# 한나라 환수도·검 느낌: 손잡이, 코등이(청동), 곧은 날
+		_box(sword_base, Vector3(0, 0, -0.02), Vector3(0.035, 0.035, 0.2), wood)
+		_box(sword_base, Vector3(0, 0, -0.13), Vector3(0.05, 0.05, 0.04), trim)
+		_box(sword_base, Vector3(0, 0, 0.1), Vector3(0.13, 0.04, 0.05), trim)
+		_box(sword_base, Vector3(0, 0, 0.62), Vector3(0.025, 0.06, 0.98), steel)
 		sword_tip = Node3D.new()
 		sword_base.add_child(sword_tip)
-		sword_tip.position = Vector3(0, 0, 1.16)
+		sword_tip.position = Vector3(0, 0, 1.1)
 
 
 func _make_cape(torso: Node3D, c: Color) -> void:
 	cape = MeshInstance3D.new()
 	var pm := PlaneMesh.new()
-	pm.size = Vector2(0.62, 1.15)
+	pm.size = Vector2(0.56, 1.1)
 	pm.subdivide_width = 3
 	pm.subdivide_depth = 8
 	pm.orientation = PlaneMesh.FACE_Z
-	pm.center_offset = Vector3(0, -0.575, 0)
+	pm.center_offset = Vector3(0, -0.55, 0)
 	cape.mesh = pm
 	cape_mat = ShaderMaterial.new()
 	var sh := Shader.new()
@@ -150,17 +179,18 @@ uniform vec4 col : source_color = vec4(0.7, 0.15, 0.12, 1.0);
 uniform float swing = 0.0;
 uniform float speed = 0.0;
 void vertex() {
-	float d = clamp(-VERTEX.y / 1.15, 0.0, 1.0);
+	float d = clamp(-VERTEX.y / 1.1, 0.0, 1.0);
 	VERTEX.z -= d * d * (0.25 + speed * 0.5) + sin(TIME * 6.0 + d * 4.0) * 0.05 * d * (0.3 + speed);
 	VERTEX.x += sin(TIME * 4.3 + d * 3.0) * 0.03 * d + swing * d * d * 0.4;
+	VERTEX.x *= 1.0 + d * 0.35;
 }
-void fragment() { ALBEDO = col.rgb * (0.85 + 0.15 * UV.y); ROUGHNESS = 1.0; }
+void fragment() { ALBEDO = col.rgb * (0.8 + 0.2 * UV.y); ROUGHNESS = 1.0; }
 """
 	cape_mat.shader = sh
 	cape_mat.set_shader_parameter("col", c)
 	cape.material_override = cape_mat
 	torso.add_child(cape)
-	cape.position = Vector3(0, 0.6, -0.18)
+	cape.position = Vector3(0, 0.56, -0.2)
 
 
 ## 자세 적용: pose는 관절 이름 → Vector3(라디안), "hips_y"는 높이. rate가 0이면 바로.
@@ -175,12 +205,66 @@ func apply(pose: Dictionary, rate: float, delta: float) -> void:
 	var hy: float = pose.get("hips_y", 0.0)
 	hips_y = lerpf(hips_y, hy, k)
 	(j["hips"] as Node3D).position.y = hips_base + hips_y
+	_drive()
+
+
+## 관절 자세 → 뼈대: 관절마다 '인형 기준 전역 회전'을 구해 대응하는 뼈의 차렷 회전에 곱한다.
+## 몸통 회전은 등뼈 셋에, 머리 회전은 목과 머리에 나눠 준다.
+func _drive() -> void:
+	if skel == null:
+		return
+	var qh: Basis = (j["hips"] as Node3D).basis
+	var lt: Basis = (j["torso"] as Node3D).basis
+	var lh: Basis = (j["head"] as Node3D).basis
+	var qt := qh * lt
+	var qlt := lt.get_rotation_quaternion()
+	var qlh := lh.get_rotation_quaternion()
+	var g := {}
+	g[_b["root"]] = _root_basis
+	_pose_bone(g, "DEF-hips", qh)
+	_pose_bone(g, "DEF-spine.001", qh * Basis(Quaternion.IDENTITY.slerp(qlt, 0.34)))
+	_pose_bone(g, "DEF-spine.002", qh * Basis(Quaternion.IDENTITY.slerp(qlt, 0.67)))
+	_pose_bone(g, "DEF-spine.003", qt)
+	_pose_bone(g, "DEF-neck", qt * Basis(Quaternion.IDENTITY.slerp(qlh, 0.5)))
+	_pose_bone(g, "DEF-head", qt * lh)
+	_pose_bone(g, "DEF-shoulder.R", qt)
+	_pose_bone(g, "DEF-shoulder.L", qt)
+	var qar := qt * (j["arm_r"] as Node3D).basis
+	var qer := qar * (j["elbow_r"] as Node3D).basis
+	var qwr := qer * (j["wrist_r"] as Node3D).basis
+	_pose_bone(g, "DEF-upper_arm.R", qar)
+	_pose_bone(g, "DEF-forearm.R", qer)
+	_pose_bone(g, "DEF-hand.R", qwr)
+	var qal := qt * (j["arm_l"] as Node3D).basis
+	var qel := qal * (j["elbow_l"] as Node3D).basis
+	_pose_bone(g, "DEF-upper_arm.L", qal)
+	_pose_bone(g, "DEF-forearm.L", qel)
+	_pose_bone(g, "DEF-hand.L", qel)
+	for side in ["r", "l"]:
+		var up := "R" if side == "r" else "L"
+		var ql := qh * (j["leg_" + side] as Node3D).basis
+		var qk := ql * (j["knee_" + side] as Node3D).basis
+		_pose_bone(g, "DEF-thigh." + up, ql)
+		_pose_bone(g, "DEF-shin." + up, qk)
+		_pose_bone(g, "DEF-foot." + up, qk)
+	skel.set_bone_pose_position(_b["DEF-hips"], _hips_rest + _root_basis.inverse() * Vector3(0, hips_y, 0))
+
+
+func _pose_bone(g: Dictionary, bn: String, q: Basis) -> void:
+	var i: int = _b[bn]
+	var gb: Basis = q * (_g0[i] as Basis)
+	g[i] = gb
+	var p := skel.get_bone_parent(i)
+	var pg: Basis = g.get(p, _g0.get(p, Basis()))
+	skel.set_bone_pose_rotation(i, (pg.inverse() * gb).get_rotation_quaternion())
 
 
 func set_flash(v: float) -> void:
 	if absf(v - _flash) < 0.01:
 		return
 	_flash = v
+	if body_mat != null:
+		body_mat.set_shader_parameter("flash", v)
 	for m in body_mats:
 		(m as StandardMaterial3D).emission_energy_multiplier = v * 1.5
 

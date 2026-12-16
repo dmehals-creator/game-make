@@ -30,13 +30,14 @@
 - 소리 장치가 없어 ALSA 오류가 찍히는 것은 무시(`tools/bot_summary.py`도 이 줄은 빼고 셈).
 - 12/16 확인: Actions의 GITHUB_TOKEN(`contents: write`)으로 태그와 Releases를 만들 수 있음(빌드 3 → `m2-build-3`, 이 세션에서 직접은 막힘). 빌드 한 번 약 3분(봇 3판은 동시에). 같은 갈래에 새로 푸시하면 돌던 빌드는 취소됨. 내보내기 틀은 공식 .tpz에서 범위 요청으로 필요한 파일만 받음(약 10초).
 
-## 5. 코드 지도 (M2 기준)
+## 5. 코드 지도 (M3 진행 중)
 - `src/main.gd` 화면 전환(제목 → 영웅 고르기 → 전투 → 결과), 멈춤. 시험 옵션: `--jump title|select|battle|pause|results`, `--shot 경로 --shot-frames N`, `--autotest [--seed N] [--shots 폴더]`, 전투 안 `--phase hold|flags|chase`, `--cam x,y,z,tx,ty,tz`.
 - `src/core/game.gd`(오토로드 Game): 색·글꼴, 입력 지도(키보드·마우스·패드), 멈칫·느린 화면·흔들림, 효과음·음악, 설정(user://settings.cfg: 피·흔들림·소리 크기·난이도), `Game.quit()`(소리를 먼저 멈추고 끝냄 — `get_tree().quit()`을 직접 쓰지 말 것).
-- `src/battle/battle.gd` 전투 흐름(intro → hold → signal_ready → flags → chase → victory/defeat), 조군 증원·총공격, 한군 예비대, 쇠뇌(조군·한군), 주먹밥, 카메라, 등급. `battlefield.gd` 땅·강·산 고리·진영·깃발, `ground_at()` 땅 높이·`camp_wall()` 목책 벽. `crowd.gd` 군중(배열·공간 해시·분대·사기·MultiMesh). `officer.gd` 조나라 부장. `fx.gd` 튐·궤적·고리·얼룩·예고 원·화살 비.
-- `src/hero/hero.gd` 한신 조작(행동 표 ACTIONS), `doll.gd` 관절 인형. `src/ui/hud.gd`(직접 그림), `screens.gd`(제목·고르기·결과·멈춤).
-- `src/render/*.gdshader` 수묵 후처리(`ink_post`), 땅·강·산·깃발·병사. 화면 전체 후처리는 불투명 물체 뒤에 그려지므로 반투명 효과는 render_priority 10.
-- `tests/autotest.gd` 봇. `tools/bot_runs.sh`(여러 판 + 요약), `tools/fetch_templates.py`(내보내기 틀 Windows·Linux만), `tools/gen_audio.py`(소리 합성, `python3 tools/gen_audio.py chase`처럼 곡 하나만도 됨).
+- `src/battle/battle.gd` 전투 흐름(intro → hold → signal_ready → flags → chase → victory/defeat), 조군 증원·총공격, 한군 예비대, 쇠뇌(조군·한군), 주먹밥, 카메라, 등급. `battlefield.gd` 땅(Poly Haven 질감 4종 섞기)·풀 14,000포기·갈대·바위·나무·강·산 고리·진영·깃발, `ground_at()` 땅 높이·`camp_wall()` 목책 벽. `crowd.gd` 군중(배열·공간 해시·분대·사기·MultiMesh — 종류마다 가까운/먼 두 벌, 카메라 26m 안은 고운 모델). `officer.gd` 조나라 부장. `fx.gd` 튐·궤적·고리·얼룩·예고 원·화살 비.
+- `src/hero/hero.gd` 한신 조작(행동 표 ACTIONS), `doll.gd` 한신 몸(뼈대 있는 사람 모델에 갑옷·관·망토·검). `src/ui/hud.gd`(직접 그림), `screens.gd`(제목·고르기·결과·멈춤).
+- `src/render/mannequin.gd` 사람 모델(Quaternius UAL1·UAL2, CC0)을 읽어 옷·찰갑·관·무기를 코드로 입히고, 군중용 애니메이션을 그림 한 장(뼈 행렬)으로 굽기(`bake`, "A+B"는 두 동작 잇기). 병종 표 `CROWD_CLIPS`. `soldier.gdshader`가 그 그림으로 GPU에서 뼈를 움직임(INSTANCE_CUSTOM = 동작·진행·난수·편+번쩍임). 머리·얼굴은 픽셀마다(`body_pattern.gdshaderinc`의 `head_color`).
+- `src/render/*.gdshader` 수묵 후처리(`ink_post`), 땅(`ground` 질감 섞기·바둑판 무늬 숨기기)·풀(`grass` 바람)·강·산·깃발·병사·몸(`body`). 화면 전체 후처리는 불투명 물체 뒤에 그려지므로 반투명 효과는 render_priority 10.
+- `tests/autotest.gd` 봇. `tests/visual/`(`crowd_view.gd` 병종·동작별 사진과 삼각형 수, `doll_view.gd` 한신 몸) — `godot --path . --script tests/visual/crowd_view.gd -- --out 폴더`. `tools/bot_runs.sh`(여러 판 + 요약), `tools/fetch_templates.py`(내보내기 틀 Windows·Linux만), `tools/gen_audio.py`(소리 합성, `python3 tools/gen_audio.py chase`처럼 곡 하나만도 됨).
 
 ## 6. 시험·빌드 하는 법
 - Godot 받기: https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip → 처음 한 번 `godot --headless --path . --editor --quit`(자원 가져오기).

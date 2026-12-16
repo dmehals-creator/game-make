@@ -25,6 +25,8 @@ func _ready() -> void:
 	_build_han_camp()
 	_build_reeds()
 	_build_rocks()
+	_build_grass()
+	_build_trees()
 
 
 # ---------- 빛과 하늘 ----------
@@ -89,6 +91,24 @@ void fragment() {
 
 
 # ---------- 땅 ----------
+var _ground_mat: ShaderMaterial
+
+
+## 땅 재질(마른 풀·풀·흙·진흙 사진 질감, Poly Haven CC0). 언덕과 강 건너 둑도 같이 쓴다.
+func ground_material() -> ShaderMaterial:
+	if _ground_mat == null:
+		_ground_mat = ShaderMaterial.new()
+		_ground_mat.shader = load("res://src/render/ground.gdshader")
+		_ground_mat.set_shader_parameter("river_z", RIVER_Z)
+		_ground_mat.set_shader_parameter("zhao_camp", Vector2(ZHAO_CAMP.x, ZHAO_CAMP.z))
+		_ground_mat.set_shader_parameter("han_camp", Vector2(HAN_CAMP.x, HAN_CAMP.z))
+		var dir := "res://assets/textures/ground/"
+		for pair in [["dry", "withered_grass"], ["grass", "grass_ground"], ["dirt", "dry_mud_field_001"], ["mud", "brown_mud_02"]]:
+			_ground_mat.set_shader_parameter("t_" + pair[0], load(dir + pair[1] + "_diff_1k.jpg"))
+			_ground_mat.set_shader_parameter("n_" + pair[0], load(dir + pair[1] + "_nor_gl_1k.jpg"))
+	return _ground_mat
+
+
 func _build_ground() -> void:
 	var g := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
@@ -96,9 +116,7 @@ func _build_ground() -> void:
 	pm.subdivide_width = 16
 	pm.subdivide_depth = 16
 	g.mesh = pm
-	var m := ShaderMaterial.new()
-	m.shader = load("res://src/render/ground.gdshader")
-	m.set_shader_parameter("river_z", RIVER_Z)
+	var m := ground_material()
 	g.material_override = m
 	add_child(g)
 	# 조나라 진 언덕
@@ -158,10 +176,7 @@ func _build_river() -> void:
 	var bm := BoxMesh.new()
 	bm.size = Vector3(520, 0.6, 30)
 	far_bank.mesh = bm
-	var gm := ShaderMaterial.new()
-	gm.shader = load("res://src/render/ground.gdshader")
-	gm.set_shader_parameter("river_z", RIVER_Z)
-	far_bank.material_override = gm
+	far_bank.material_override = ground_material()
 	far_bank.position = Vector3(0, -0.2, RIVER_Z + 22.0)
 	add_child(far_bank)
 
@@ -442,21 +457,253 @@ void fragment() { ALBEDO = mix(vec3(0.28, 0.27, 0.24), vec3(0.55, 0.52, 0.46), U
 
 
 func _build_rocks() -> void:
-	var mat := toon(Color("#8a8276"))
-	for i in 26:
-		var r := MeshInstance3D.new()
-		var sp := SphereMesh.new()
-		sp.radius = 1.0
-		sp.height = 2.0
-		sp.radial_segments = 7
-		sp.rings = 4
-		r.mesh = sp
-		r.material_override = mat
-		var s := randf_range(0.5, 2.2)
-		r.scale = Vector3(s * randf_range(1.0, 1.8), s * randf_range(0.5, 0.9), s)
-		var p := Vector3(randf_range(-120, 120), 0, randf_range(-150, 10))
-		if absf(p.x) < 30 and p.z > -40:
-			p.x += 60.0 * signf(p.x + 0.01)
-		r.position = p
-		r.rotation.y = randf() * TAU
-		add_child(r)
+	# 울퉁불퉁한 바위 세 가지 모양을 MultiMesh로 흩는다(전장 가운데는 비움)
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	mat.roughness = 1.0
+	for v in 3:
+		var pts := []
+		for i in 40:
+			var p := Vector3(randf_range(-130, 130), 0, randf_range(-160, 60))
+			if absf(p.z - RIVER_Z) < 9.0:
+				continue
+			var big := randf() < 0.25
+			if not big and absf(p.x) < 34.0 and p.z > -30.0 and p.z < 20.0:
+				continue
+			if big and absf(p.x) < 55.0 and p.z > -100.0:
+				p.x += 75.0 * signf(p.x + 0.01)
+			if Vector2(p.x - ZHAO_CAMP.x, p.z - ZHAO_CAMP.z).length() < RING_R + 4.0:
+				continue
+			p.y = ground_at(p.x, p.z) - 0.1
+			pts.append([p, randf_range(1.6, 3.2) if big else randf_range(0.25, 0.9)])
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = _rock_mesh(v)
+		mm.instance_count = pts.size()
+		for i in pts.size():
+			var sc: float = pts[i][1]
+			var b := Basis(Vector3.UP, randf() * TAU).scaled(Vector3(sc * randf_range(0.9, 1.4), sc * randf_range(0.55, 0.9), sc))
+			mm.set_instance_transform(i, Transform3D(b, pts[i][0]))
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.material_override = mat
+		add_child(mi)
+
+
+## 바위 하나: 깎은 이십면체를 잡음으로 울퉁불퉁하게, 바닥은 평평하게(면마다 평평한 빛)
+func _rock_mesh(seed_i: int) -> ArrayMesh:
+	var t := (1.0 + sqrt(5.0)) * 0.5
+	var vs := [Vector3(-1, t, 0), Vector3(1, t, 0), Vector3(-1, -t, 0), Vector3(1, -t, 0), Vector3(0, -1, t), Vector3(0, 1, t),
+		Vector3(0, -1, -t), Vector3(0, 1, -t), Vector3(t, 0, -1), Vector3(t, 0, 1), Vector3(-t, 0, -1), Vector3(-t, 0, 1)]
+	var fs := [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
+		[3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]]
+	# 한 번 나눔
+	var mids := {}
+	var faces2 := []
+	for f in fs:
+		var m := []
+		for e in 3:
+			var a: int = f[e]
+			var b: int = f[(e + 1) % 3]
+			var key := Vector2i(mini(a, b), maxi(a, b))
+			if not mids.has(key):
+				mids[key] = vs.size()
+				vs.append((vs[a] + vs[b]) * 0.5)
+			m.append(mids[key])
+		faces2.append([f[0], m[0], m[2]])
+		faces2.append([f[1], m[1], m[0]])
+		faces2.append([f[2], m[2], m[1]])
+		faces2.append([m[0], m[1], m[2]])
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 911 + seed_i * 77
+	var noise := FastNoiseLite.new()
+	noise.seed = 31 + seed_i
+	noise.frequency = 0.9
+	var pts := []
+	for v in vs:
+		var d: Vector3 = (v as Vector3).normalized()
+		var r := 1.0 + noise.get_noise_3dv(d * 1.3) * 0.35 + rng.randf_range(-0.06, 0.06)
+		var q := d * r
+		q.y = maxf(q.y, -0.25)
+		pts.append(q)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var base := Color(0.50, 0.47, 0.42)
+	for f in faces2:
+		var shade := rng.randf_range(0.82, 1.08)
+		for k in [0, 2, 1]:
+			var q: Vector3 = pts[f[k]]
+			var c := base.darkened(clampf(0.25 - q.y * 0.2, 0.0, 0.35)) * shade
+			c.a = 1.0
+			st.set_color(c)
+			st.add_vertex(q)
+	st.generate_normals()
+	return st.commit()
+
+
+# ---------- 풀 ----------
+## 마른 풀 무더기 수천 개(바람에 흔들림). 강, 두 진 안, 한군이 버티는 강가 앞은 성기게.
+func _build_grass() -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = _tuft_mesh()
+	var pts := []
+	var tries := 0
+	while pts.size() < 14000 and tries < 60000:
+		tries += 1
+		var p := Vector3(randf_range(-115, 115), 0, randf_range(-150, 48))
+		if absf(p.z - RIVER_Z) < 8.2:
+			continue
+		if Vector2(p.x - ZHAO_CAMP.x, p.z - ZHAO_CAMP.z).length() < RING_R + 1.0:
+			continue
+		if Vector2((p.x - HAN_CAMP.x) * 0.5, p.z - HAN_CAMP.z).length() < 9.0:
+			continue
+		var trampled := p.z > -6.0 and p.z < 18.0 and absf(p.x) < 40.0
+		if trampled and randf() < 0.8:
+			continue
+		p.y = ground_at(p.x, p.z)
+		pts.append(p)
+	mm.instance_count = pts.size()
+	for i in pts.size():
+		var sc := randf_range(0.7, 1.35)
+		var b := Basis(Vector3.UP, randf() * TAU).scaled(Vector3(sc, sc * randf_range(0.8, 1.25), sc))
+		mm.set_instance_transform(i, Transform3D(b, pts[i]))
+		mm.set_instance_custom_data(i, Color(randf() * randf(), randf(), 0, 0))
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	var m := ShaderMaterial.new()
+	m.shader = load("res://src/render/grass.gdshader")
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.extra_cull_margin = 2.0
+	add_child(mi)
+
+
+## 풀 무더기 하나: 바깥으로 휘는 잎 일곱 장(잎마다 삼각형 셋). UV.y = 높이(0 뿌리 → 1 끝)
+func _tuft_mesh() -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4242
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var blades := 7
+	for bi in blades:
+		var a := TAU * float(bi) / float(blades) + rng.randf_range(-0.4, 0.4)
+		var lean := rng.randf_range(0.25, 0.6)
+		var h := rng.randf_range(0.26, 0.52)
+		var w := rng.randf_range(0.018, 0.03)
+		var dir := Vector3(cos(a), 0, sin(a))
+		var side := Vector3(-dir.z, 0, dir.x)
+		var root := dir * rng.randf_range(0.0, 0.07)
+		var mid := root + dir * lean * h * 0.35 + Vector3(0, h * 0.6, 0)
+		var tip := root + dir * lean * h + Vector3(0, h, 0)
+		var v := [root - side * w, root + side * w, mid + side * w * 0.55, mid - side * w * 0.55, tip]
+		var hh := [0.0, 0.0, 0.6, 0.6, 1.0]
+		for tri in [[0, 1, 2], [0, 2, 3], [3, 2, 4]]:
+			for k in tri:
+				st.set_normal(Vector3.UP)
+				st.set_uv(Vector2(float(bi) / float(blades), hh[k]))
+				st.add_vertex(v[k])
+	var am := st.commit()
+	return am
+
+
+# ---------- 나무 ----------
+## 전장 가장자리와 산기슭에 성긴 나무(줄기 + 잎 덩어리 몇 개). 가운데 싸움터는 비운다.
+func _build_trees() -> void:
+	var bark := StandardMaterial3D.new()
+	bark.albedo_color = Color(0.24, 0.20, 0.17)
+	bark.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	bark.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	var leaf := StandardMaterial3D.new()
+	leaf.vertex_color_use_as_albedo = true
+	leaf.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	leaf.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	leaf.roughness = 1.0
+	for v in 3:
+		var meshes := _tree_meshes(v)
+		var pts := []
+		for i in 60:
+			var p := Vector3(randf_range(-170, 170), 0, randf_range(-190, 70))
+			if absf(p.z - RIVER_Z) < 10.0:
+				continue
+			if absf(p.x) < 62.0 and p.z > -125.0 and p.z < 40.0:
+				continue
+			if Vector2(p.x - ZHAO_CAMP.x, p.z - ZHAO_CAMP.z).length() < MOUND_R.x + 8.0:
+				continue
+			p.y = ground_at(p.x, p.z)
+			pts.append(p)
+		for part in 2:
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = meshes[part]
+			mm.instance_count = pts.size()
+			for i in pts.size():
+				var rr := RandomNumberGenerator.new()
+				rr.seed = i * 13 + v * 1000
+				var sc := rr.randf_range(0.8, 1.5)
+				mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, rr.randf() * TAU).scaled(Vector3(sc, sc * rr.randf_range(0.9, 1.2), sc)), pts[i]))
+			var mi := MultiMeshInstance3D.new()
+			mi.multimesh = mm
+			mi.material_override = bark if part == 0 else leaf
+			add_child(mi)
+
+
+## 나무 한 그루: [줄기, 잎] 메시. 종류마다 줄기 높이와 잎 덩어리 배치가 다르다.
+func _tree_meshes(v: int) -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77 + v * 31
+	var h: float = [6.5, 8.5, 5.0][v]
+	var trunk := CylinderMesh.new()
+	trunk.top_radius = 0.12
+	trunk.bottom_radius = 0.28
+	trunk.height = h
+	trunk.radial_segments = 7
+	trunk.rings = 1
+	var ta := trunk.get_mesh_arrays()
+	var tv: PackedVector3Array = ta[Mesh.ARRAY_VERTEX]
+	for i in tv.size():
+		var y: float = tv[i].y + h * 0.5
+		tv[i] = Vector3(tv[i].x + sin(y * 0.7) * 0.12, y, tv[i].z)
+	ta[Mesh.ARRAY_VERTEX] = tv
+	var tm := ArrayMesh.new()
+	tm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, ta)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var blobs := 4 + v
+	var base_col: Color = [Color(0.30, 0.33, 0.24), Color(0.26, 0.29, 0.22), Color(0.42, 0.36, 0.22)][v]
+	for b in blobs:
+		var t := float(b) / float(blobs - 1)
+		var c := Vector3(rng.randf_range(-1.1, 1.1) * (1.0 - t * 0.5), h * lerpf(0.62, 1.0, t), rng.randf_range(-1.1, 1.1) * (1.0 - t * 0.5))
+		var r := rng.randf_range(1.3, 2.1) * (1.0 - t * 0.35)
+		_blob(st, c, Vector3(r, r * 0.72, r), base_col, rng)
+	st.generate_normals()
+	return [tm, st.commit()]
+
+
+## 잎 덩어리: 일그러진 팔면체를 두 번 나눈 공(면마다 평평)
+func _blob(st: SurfaceTool, c: Vector3, rad: Vector3, col: Color, rng: RandomNumberGenerator) -> void:
+	var rings := 4
+	var seg := 7
+	var pts := []
+	for i in rings + 1:
+		var ph := PI * float(i) / float(rings)
+		var row := []
+		for j in seg:
+			var th := TAU * float(j) / float(seg) + (0.3 if i % 2 == 1 else 0.0)
+			var d := Vector3(sin(ph) * cos(th), cos(ph), sin(ph) * sin(th))
+			row.append(c + d * rad * rng.randf_range(0.85, 1.12))
+		pts.append(row)
+	for i in rings:
+		for j in seg:
+			var a: Vector3 = pts[i][j]
+			var b: Vector3 = pts[i][(j + 1) % seg]
+			var d2: Vector3 = pts[i + 1][j]
+			var e: Vector3 = pts[i + 1][(j + 1) % seg]
+			var k := rng.randf_range(0.85, 1.1) * lerpf(1.15, 0.7, float(i) / float(rings))
+			var cc := Color(col.r * k, col.g * k, col.b * k)
+			for q in [a, d2, b, b, d2, e]:
+				st.set_color(cc)
+				st.add_vertex(q)
