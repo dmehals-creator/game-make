@@ -1,6 +1,6 @@
 extends Node
 ## 화면 흐름: 처음 화면 → 영웅 고르기 → 전투 → 결과. 멈춤(Esc·Start).
-## 시험 옵션: --jump title|select|battle|results, --shot 경로, --autotest
+## 시험 옵션: --jump title|select|battle|pause|results, --shot 경로, --autotest
 
 const BattleScene = preload("res://src/battle/battle.gd")
 const Battlefield = preload("res://src/battle/battlefield.gd")
@@ -24,7 +24,7 @@ func _ready() -> void:
 	screens.to_select.connect(func() -> void: show_select())
 	screens.to_title.connect(func() -> void: show_title())
 	screens.resume.connect(func() -> void: _set_paused(false))
-	screens.quit_game.connect(func() -> void: get_tree().quit())
+	screens.quit_game.connect(func() -> void: Game.quit(0))
 	if Game.has_arg("--autotest"):
 		bot = Autotest.new()
 		bot.main = self
@@ -35,6 +35,9 @@ func _ready() -> void:
 		match jump:
 			"battle":
 				start_battle()
+			"pause":
+				start_battle()
+				_set_paused.call_deferred(true)
 			"select":
 				show_select()
 			"results":
@@ -146,4 +149,4 @@ func _shot_later(path: String, frames: int) -> void:
 	var img := get_viewport().get_texture().get_image()
 	img.save_png(path)
 	print("사진 저장: ", path)
-	get_tree().quit()
+	Game.quit(0)

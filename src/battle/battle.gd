@@ -47,6 +47,17 @@ var volley_cd := 9.0
 var foods: Array = []
 var hit_stats := {}
 var volleys: Array = []
+var reinforce_cd := 14.0
+## 한군 쇠뇌 일제사격(명령 4): 한신 앞 11m에 화살 비. 다시 쏘려면 18초.
+const HAN_VOLLEY_CD := 18.0
+const HAN_VOLLEY_R := 5.5
+var han_volley_cd := 8.0
+var han_volleys: Array = []
+var volley_kills := 0
+var han_reserve_cd := 20.0
+var han_reserves := 6
+var assault_done := false
+var _cine_snap := false
 
 
 func _ready() -> void:
@@ -55,7 +66,7 @@ func _ready() -> void:
 	add_child(field)
 	crowd = Crowd.new()
 	add_child(crowd)
-	crowd.setup([760, 760, 8])
+	crowd.setup([1100, 1100, 8])
 	crowd.han_bonus = 1.35
 	_spawn_armies()
 	crowd.make_flags()
@@ -108,36 +119,95 @@ func _exit_tree() -> void:
 	Game.reset_time()
 
 
-## 한군: 강을 등진 선봉(배수진, 사기가 30 밑으로 떨어지지 않음). 조군: 세 차례로 밀려옴.
+## 한군: 강을 등진 선봉(배수진, 사기가 30 밑으로 떨어지지 않음).
+## 조군: 정해진 때 크게 밀려오고, 강가가 비면 조금씩 더 나오고, 게이지가 차면 진을 비우고 총공격.
 func _spawn_armies() -> void:
 	for k in 8:
 		var x := -28.0 + k * 8.0
 		var s: int = crowd.add_squad(Crowd.HAN, k % 2, Vector2(x, 12.5), PI, 5, 5, 55.0, 4.0)
 		crowd.sq_floor[s] = 30.0
 	waves = [
-		{"t": 0.0, "z": -26.0, "n": 6, "done": false},
-		{"t": 40.0, "z": -62.0, "n": 6, "done": false},
-		{"t": 80.0, "z": -62.0, "n": 6, "done": false},
-		{"t": 120.0, "z": -62.0, "n": 6, "done": false},
+		{"t": 0.0, "z": -26.0, "n": 6},
+		{"t": 35.0, "z": -58.0, "n": 6},
+		{"t": 70.0, "z": -58.0, "n": 6},
+		{"t": 105.0, "z": -58.0, "n": 6},
 	]
+	for w in waves:
+		w["done"] = false
 	_spawn_wave(waves[0])
+
+
+## 조군 분대 n개를 z 줄에 세워 강가로 보낸다. 서쪽(진 바깥)에서 나와 강가 전체로 퍼진다.
+func _spawn_zhao(n: int, z0: float, morale: float) -> int:
+	var made := 0
+	for k in n:
+		var x := -40.0 + k * (52.0 / maxf(1.0, n - 1)) + randf_range(-2.0, 2.0)
+		var z := z0 - randf_range(0.0, 6.0)
+		var s: int = crowd.add_squad(Crowd.ZHAO, (k + made) % 2, Vector2(x, z), 0.0, 5, 5, morale, 4.0)
+		if s < 0:
+			continue
+		made += 1
+		crowd.sq_mode[s] = Crowd.M_ADVANCE
+		var gx := -26.0 + k * (52.0 / maxf(1.0, n - 1)) + randf_range(-3.0, 3.0)
+		crowd.sq_goal[s] = Vector2(gx, 10.0)
+	if made > 0 and crowd.flag_cloth != null:
+		_rebuild_flags()
+	return made
 
 
 func _spawn_wave(w: Dictionary) -> void:
 	w["done"] = true
-	var n: int = w["n"]
-	for k in n:
-		var x := -30.0 + k * (60.0 / maxf(1.0, n - 1)) + randf_range(-2.0, 2.0)
-		var z: float = float(w["z"]) - randf_range(0.0, 6.0)
-		var s: int = crowd.add_squad(Crowd.ZHAO, k % 2, Vector2(x, z), 0.0, 5, 5, 68.0, 4.0)
-		crowd.sq_mode[s] = Crowd.M_ADVANCE
-		crowd.sq_goal[s] = Vector2(x * 0.85, 10.0)
-	if crowd.flag_cloth != null:
-		_rebuild_flags()
+	_spawn_zhao(int(w["n"]), float(w["z"]), 68.0)
 	if phase == "hold" and float(w["t"]) > 0.0:
 		hud.banner("조군이 또 밀려온다", "", false, 2.2)
 		Game.sfx("drum", 0.0, 0.8)
 		meter = minf(100.0, meter + 6.0)
+
+
+## 강가의 조군이 줄면 진에서 조금씩 더 나온다(쉬는 틈이 너무 길지 않게)
+func _reinforce_tick(delta: float) -> void:
+	reinforce_cd -= delta
+	if reinforce_cd > 0.0:
+		return
+	if crowd.alive_count(Crowd.ZHAO) < 75:
+		reinforce_cd = 12.0
+		if _spawn_zhao(3, -34.0, 62.0) > 0:
+			Game.sfx("drum", -6.0, 0.9)
+	else:
+		reinforce_cd = 2.0
+
+
+## 강가 진(배수진)의 남은 병사들이 줄어든 전열을 메운다. 모두 여섯 번까지.
+func _han_reserve_tick(delta: float) -> void:
+	han_reserve_cd -= delta
+	if han_reserve_cd > 0.0 or han_reserves <= 0:
+		return
+	han_reserve_cd = 3.0
+	if crowd.alive_count(Crowd.HAN) >= 120:
+		return
+	han_reserve_cd = 16.0
+	han_reserves -= 1
+	for k in 2:
+		var x := randf_range(-24.0, 24.0)
+		var s: int = crowd.add_squad(Crowd.HAN, k, Vector2(x, 15.2), PI, 5, 5, 60.0, 4.0)
+		if s < 0:
+			continue
+		crowd.sq_floor[s] = 30.0
+		crowd.sq_mode[s] = Crowd.M_ADVANCE
+		crowd.sq_goal[s] = Vector2(x, 11.0)
+	_rebuild_flags()
+	hud.pop("강가 진의 병사들이 전열을 메운다", false)
+	Game.sfx("drum", -4.0, 1.1)
+
+
+## 게이지가 거의 차면 조가 진을 비우고 쏟아져 나온다(정형에서 진이 빈 순간)
+func _assault() -> void:
+	assault_done = true
+	_spawn_zhao(9, -46.0, 74.0)
+	hud.banner("조군이 진을 비우고 쏟아져 나온다", "「한신을 사로잡아라!」", false, 2.8)
+	Game.sfx("drum", 0.0, 0.7)
+	Game.sfx("officer_shout", -4.0, 0.9)
+	Game.add_shake(0.4)
 
 
 func _rebuild_flags() -> void:
@@ -179,6 +249,7 @@ func _set_phase(p: String) -> void:
 			flag_order.shuffle()
 			flags_done = 0
 			_spawn_raiders()
+			Game.music_fade(0.8)
 		"chase":
 			show_hud = true
 			hud.letterbox_target = 0.0
@@ -210,13 +281,19 @@ func _phase_tick(delta: float) -> void:
 			for w in waves:
 				if not w["done"] and phase_t >= float(w["t"]):
 					_spawn_wave(w)
-			meter = minf(100.0, meter + delta * 0.42)
+			_reinforce_tick(delta)
+			_han_reserve_tick(delta)
+			meter = minf(100.0, meter + delta * (0.85 if assault_done else 0.42))
+			if not assault_done and meter >= 76.0:
+				_assault()
 			_volley_tick(delta)
 			if meter >= 100.0:
 				_set_phase("signal_ready")
 			elif crowd.alive_count(Crowd.HAN) == 0:
 				_set_phase("defeat")
 		"signal_ready":
+			_reinforce_tick(delta)
+			_han_reserve_tick(delta)
 			_volley_tick(delta)
 			var blink := fmod(phase_t, 1.0) < 0.6
 			hint = ("▶ %s  신호를 보내라!" % Game.button_name("interact")) if blink else " "
@@ -234,20 +311,32 @@ func _phase_tick(delta: float) -> void:
 				flags_done += 1
 				if flags_done % 6 == 0:
 					Game.sfx("drum", -4.0, randf_range(0.9, 1.1))
-			if phase_t >= 4.5 and phase_t - delta < 4.5:
-				hud.banner("조의 진에 붉은 깃발이 섰다!", "「한이 이미 조왕과 장수들을 사로잡았다!」", true, 3.0)
+			if phase_t >= 4.4 and phase_t - delta < 4.4:
+				hud.banner("조의 진에 붉은 깃발이 섰다!", "「한이 이미 조왕과 장수들을 사로잡았다!」", true, 3.2)
 				Game.sfx("gong", 0.0)
 				_post_flash = 0.6
-			if phase_t >= 6.0 and phase_t - delta < 6.0:
+			# 강가로 장면을 돌린다: 싸우던 모두가 멈추고 진을 돌아본다
+			if phase_t >= 4.8 and phase_t - delta < 4.8:
+				crowd.freeze_t = 1.7
+				crowd.freeze_pt = Vector2(c.x, c.z)
+				_cine_snap = true
+				Game.sfx("drum", -2.0, 0.6)
+			if phase_t >= 4.8:
+				var hp3: Vector3 = hero.global_position
+				var to_camp := (Vector3(c.x, 0, c.z) - hp3).normalized()
+				var side := Vector3(-to_camp.z, 0, to_camp.x)
+				cine_pos = hp3 - to_camp * 15.0 + side * 5.0 + Vector3(0, 7.5, 0) + to_camp * (phase_t - 4.8) * 2.0
+				cine_look = Vector3(c.x, 4.0, c.z).lerp(hp3, 0.45)
+			if phase_t >= 6.5 and phase_t - delta < 6.5:
 				for s in crowd.sq_team.size():
 					if crowd.sq_team[s] == Crowd.ZHAO:
 						crowd.sq_morale[s] = -1.0
 				crowd.set_mode(Crowd.HAN, Crowd.M_CHARGE, Vector2(0, -30))
+				hud.banner("조군이 무너진다", "「진이 떨어졌다! 달아나라!」", false, 2.2)
 				Game.sfx("roar", 0.0)
-			if phase_t >= 6.0:
-				cine_pos = hero.global_position + Vector3(0, 6.0, 10.0)
-				cine_look = hero.global_position + Vector3(0, 1.5, -6.0)
-			if phase_t > 7.2:
+				Game.music("chase", -7.0)
+				Game.add_shake(0.6)
+			if phase_t > 8.0:
 				_set_phase("chase")
 		"chase":
 			if officer == null and phase_t > 6.0:
@@ -270,7 +359,7 @@ func _spawn_officer() -> void:
 	add_child(officer)
 	var p: Vector2 = hero.pos2() + hero.forward2() * 13.0
 	p = clamp_hero(p)
-	officer.position = Vector3(p.x, 0, p.y)
+	officer.position = gpos(p, 0.0)
 	officer.yaw = atan2(hero.pos2().x - p.x, hero.pos2().y - p.y)
 	var s: int = crowd.add_squad(Crowd.ZHAO, 1, p + Vector2(0, -3.0), officer.yaw, 4, 3, 80.0, 5.0)
 	crowd.sq_mode[s] = Crowd.M_ADVANCE
@@ -287,16 +376,18 @@ func _finish(win: bool) -> void:
 		return
 	_ended = true
 	var han_alive: int = crowd.alive_count(Crowd.HAN)
-	var score: float = hero.kills * 1.0 + hero.parries * 12.0 + han_alive * 0.8 - hero.damage_taken * 0.15 - time * 0.12
+	# 등급: 벤 수 · 받아치기 · 살린 병사 · 덜 맞기. 봇(아주 잘하는 사람) ≈ 300점, 처음 하는 사람 ≈ 100점으로 맞췄다.
+	var score: float = hero.kills * 0.3 + hero.parries * 8.0 + han_alive * 0.5 - hero.damage_taken * 0.2
 	var grade := "정"
 	if win:
 		grade = "병"
-		if score > 120.0:
+		if score > 140.0:
 			grade = "을"
 		if score > 220.0:
 			grade = "갑"
 	result = {"win": win, "time": time, "kills": hero.kills, "parries": hero.parries, "damage": int(hero.damage_taken),
-		"han_alive": han_alive, "zhao_killed": crowd.kills[0], "grade": grade}
+		"han_alive": han_alive, "zhao_killed": crowd.kills[0], "grade": grade, "score": int(score),
+		"volley_kills": volley_kills, "difficulty": int(Game.settings.difficulty)}
 	var tw := create_tween()
 	tw.tween_interval(3.0 if win else 2.6)
 	tw.tween_callback(func() -> void: finished.emit(result))
@@ -317,6 +408,7 @@ func _physics_process(delta: float) -> void:
 	if officer != null:
 		officer.tick(delta, hero)
 	_food_tick(delta)
+	_han_volley_tick(delta)
 	_phase_tick(delta)
 	_update_camera(delta)
 	var tip: Vector3 = hero.doll.sword_tip.global_position
@@ -348,7 +440,8 @@ func _update_camera(delta: float) -> void:
 		cam.look_at(Vector3(fixed_cam[3], fixed_cam[4], fixed_cam[5]))
 		return
 	if cine_cam:
-		pos = cam.global_position.lerp(cine_pos, 1.0 - exp(-3.0 * real)) if phase_t > 0.05 else cine_pos
+		pos = cam.global_position.lerp(cine_pos, 1.0 - exp(-3.0 * real)) if phase_t > 0.05 and not _cine_snap else cine_pos
+		_cine_snap = false
 		cam.global_position = pos
 		cam.look_at(cine_look)
 	else:
@@ -379,8 +472,18 @@ static func add_post(camera: Camera3D) -> ShaderMaterial:
 
 
 # ---------- 영웅이 부르는 것 ----------
-func clamp_hero(p: Vector2) -> Vector2:
-	return Vector2(clampf(p.x, -62.0, 62.0), clampf(p.y, -100.0, 15.6))
+func clamp_hero(p: Vector2, prev: Vector2 = Vector2(0, 10)) -> Vector2:
+	p = Vector2(clampf(p.x, -62.0, 62.0), clampf(p.y, -100.0, 15.6))
+	return Battlefield.camp_wall(p, prev, 0.9)
+
+
+func ground_y(p: Vector2) -> float:
+	return Battlefield.ground_at(p.x, p.y)
+
+
+## 땅 위 높이 y인 점
+func gpos(p: Vector2, y: float) -> Vector3:
+	return Vector3(p.x, y + ground_y(p), p.y)
 
 
 func auto_target(p: Vector2, f: Vector2):
@@ -412,11 +515,11 @@ func strike(src, shape: String, rng: float, half: float, dmg: float, knock: floa
 			n += 1
 			if killed:
 				hero.kills += 1
-				hero.momentum = minf(100.0, hero.momentum + 1.0)
+				hero.momentum = minf(100.0, hero.momentum + 0.5)
 				if phase == "hold":
-					meter = minf(100.0, meter + 0.04)
+					meter = minf(100.0, meter + 0.015)
 			if n <= 6:
-				fx.splash(Vector3(crowd.pos[j].x, 1.2, crowd.pos[j].y), Vector3(kdir.x, 0, kdir.y), killed, heavy)
+				fx.splash(gpos(crowd.pos[j], 1.2), Vector3(kdir.x, 0, kdir.y), killed, heavy)
 	if officer != null and not officer.dead:
 		var d2: Vector2 = officer.pos2() - p
 		if _in_shape(shape, d2, f, rng, half, cos_half, 0.7):
@@ -508,6 +611,16 @@ func command(name: String) -> void:
 			crowd.set_mode(Crowd.HAN, Crowd.M_HOLD)
 			hud.pop("물러서지 마라, 지켜라!", false)
 			Game.sfx("drum", -2.0)
+		"volley":
+			if han_volley_cd > 0.0:
+				hud.pop("쇠뇌를 다시 메기는 중 · %d초" % ceili(han_volley_cd), false)
+				return
+			han_volley_cd = HAN_VOLLEY_CD
+			var aim: Vector2 = clamp_hero(hero.pos2() + hero.forward2() * 11.0)
+			fx.volley_mark(gpos(aim, 0.0), HAN_VOLLEY_R, 1.0, Color(0.12, 0.11, 0.1))
+			han_volleys.append({"pos": aim, "t": 1.0})
+			hud.pop("쇠뇌, 쏘아라!", true)
+			Game.sfx("bow", 0.0, 0.85)
 
 
 func interact() -> void:
@@ -549,10 +662,10 @@ func _on_hero_died() -> void:
 func _volley_tick(delta: float) -> void:
 	volley_cd -= delta
 	if volley_cd <= 0.0 and hero.state != "dead":
-		volley_cd = randf_range(8.0, 12.0)
+		volley_cd = randf_range(8.0, 12.0) * [1.35, 1.0, 0.75][int(Game.settings.difficulty)]
 		var aim: Vector2 = hero.pos2() + hero.vel * 0.5
 		aim = clamp_hero(aim)
-		var mark: Node3D = fx.volley_mark(Vector3(aim.x, 0, aim.y), 4.2, 1.35)
+		var mark: Node3D = fx.volley_mark(gpos(aim, 0.0), 4.2, 1.35)
 		volleys.append({"pos": aim, "t": 1.35, "mark": mark})
 		Game.sfx("bow", -2.0)
 	for v in volleys.duplicate():
@@ -563,7 +676,7 @@ func _volley_tick(delta: float) -> void:
 
 
 func _volley_hit(at: Vector2) -> void:
-	fx.arrows(Vector3(at.x, 0, at.y), 4.2)
+	fx.arrows(gpos(at, 0.0), 4.2)
 	Game.sfx("arrows", 0.0)
 	Game.add_shake(0.25)
 	if hero.pos2().distance_to(at) < 4.4:
@@ -573,13 +686,46 @@ func _volley_hit(at: Vector2) -> void:
 			crowd.damage(j, 2.5, Vector2.ZERO, 0.0, 0.0, false)
 
 
+# ---------- 한군 쇠뇌: 한신이 고른 곳(앞 11m)에 먹색 원으로 예고 → 화살 비 ----------
+func _han_volley_tick(delta: float) -> void:
+	han_volley_cd = maxf(0.0, han_volley_cd - delta)
+	for v in han_volleys.duplicate():
+		v["t"] -= delta
+		if v["t"] <= 0.0:
+			han_volleys.erase(v)
+			_han_volley_hit(v["pos"])
+
+
+func _han_volley_hit(at: Vector2) -> void:
+	fx.arrows(gpos(at, 0.0), HAN_VOLLEY_R, 72)
+	Game.sfx("arrows", 0.0, 0.9)
+	Game.add_shake(0.3)
+	var n := 0
+	var shaken := {}
+	for j in crowd.query(at, HAN_VOLLEY_R, Crowd.ZHAO):
+		if randf() < 0.8:
+			var dir: Vector2 = (crowd.pos[j] - at).normalized()
+			if crowd.damage(j, randf_range(2.5, 5.0), dir, 1.0, 0.0, false):
+				n += 1
+			shaken[crowd.squad[j]] = true
+	# 화살 비를 맞은 분대는 겁을 먹는다
+	for s in shaken:
+		crowd.sq_morale[s] -= 8.0
+	if officer != null and not officer.dead and officer.pos2().distance_to(at) < HAN_VOLLEY_R:
+		officer.hurt(40.0, false)
+	if n > 0:
+		hero.kills += n
+		volley_kills += n
+		hud.pop("쇠뇌로 %d명을 쓰러뜨렸다" % n, true)
+
+
 # ---------- 주먹밥: 가끔 떨어지고, 가까이 가면 체력이 찬다 ----------
 func _drop_food(at: Vector2) -> void:
 	if foods.size() >= 6:
 		return
 	var n := Node3D.new()
 	add_child(n)
-	n.position = Vector3(at.x, 0.0, at.y)
+	n.position = gpos(at, 0.0)
 	var leaf := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
 	cm.top_radius = 0.38

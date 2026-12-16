@@ -49,7 +49,7 @@ func _physics_process(delta: float) -> void:
 	t += delta
 	if t > LIMIT:
 		note("실패: 시간 초과 (단계 %s)" % (battle.phase if battle != null else "?"))
-		get_tree().quit(1)
+		Game.quit(1)
 		set_physics_process(false)
 		return
 	if battle == null or not is_instance_valid(battle):
@@ -159,6 +159,9 @@ func _fight(h, delta: float) -> Array:
 			_press_cd = 0.16
 	if battle.phase == "hold" and randf() < 0.002:
 		press.append("cmd_charge")
+	# 한군 쇠뇌: 앞쪽에 조군이 몰려 있으면 쏜다
+	if battle.han_volley_cd <= 0.0 and battle.crowd.query(p + h.forward2() * 11.0, 5.5, 1).size() >= 8:
+		press.append("cmd_volley")
 	return [move, press, hold]
 
 
@@ -174,20 +177,24 @@ func _shots() -> void:
 		return
 	var ph: String = battle.phase
 	var pt: float = battle.phase_t
-	var want := ""
-	if ph == "intro" and pt > 1.6:
-		want = "01_intro"
-	elif ph == "hold" and pt > 14.0:
-		want = "02_hold"
-	elif ph == "hold" and battle.hero.state == "action" and String(battle.hero.act.get("name", "")) in ["h2", "h3", "ult"] and pt > 20.0:
-		want = "03_heavy"
-	elif ph == "flags" and pt > 3.6:
-		want = "04_flags"
-	elif ph == "chase" and battle.officer != null and pt > 9.0:
-		want = "05_officer"
-	if want != "" and not _shot_marks.has(want):
-		_shot_marks[want] = true
-		_take(want)
+	var h = battle.hero
+	var act_name := String(h.act.get("name", "")) if h.state == "action" else ""
+	# 사진마다 조건을 따로 본다(앞 조건이 계속 참이어도 뒤 사진을 놓치지 않게)
+	var conds := {
+		"01_intro": ph == "intro" and pt > 1.6,
+		"02_hold": ph == "hold" and pt > 14.0,
+		"03_heavy": ph == "hold" and pt > 20.0 and act_name in ["h1", "h2", "h3", "h4", "ult"] and float(h.act_t) > 0.12,
+		"03b_assault": ph == "hold" and battle.assault_done and battle.crowd.alive_count(1) > 200,
+		"04_flags": ph == "flags" and pt > 3.6 and pt < 4.6,
+		"04b_turn": ph == "flags" and pt > 5.9 and pt < 6.4,
+		"04c_rout": ph == "flags" and pt > 7.3,
+		"05_officer": ph == "chase" and battle.officer != null and pt > 9.0,
+	}
+	for want in conds:
+		if conds[want] and not _shot_marks.has(want):
+			_shot_marks[want] = true
+			_take(want)
+			return
 
 
 func _take(name: String) -> void:
@@ -203,7 +210,7 @@ func on_finished(result: Dictionary) -> void:
 	print("승리 %s · 등급 %s · 시간 %d초 · 처치 %d · 받아치기 %d · 받은 피해 %d · 한군 생존 %d · 대기술 %d번" % [
 		str(result.win), result.grade, int(result.time), result.kills, result.parries, result.damage, result.han_alive, _ult_used])
 	print("단계 시각: %s" % str(_phase_log))
-	print("맞은 기록: %s · 받아치기 시도 %d" % [str(battle.hit_stats), _parry_try])
+	print("맞은 기록: %s · 받아치기 시도 %d · 쇠뇌로 쓰러뜨림 %d" % [str(battle.hit_stats), _parry_try, int(result.get("volley_kills", 0))])
 	if _shots_dir != "":
 		await _take("06_result")
-	get_tree().quit(0 if result.win else 1)
+	Game.quit(0 if result.win else 1)

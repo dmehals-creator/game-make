@@ -3,6 +3,7 @@ extends Node3D
 ## 분대(대열) 단위로 움직이고, 가까운 적과 싸우고, 사기가 무너지면 달아난다.
 
 const SoldierMesh = preload("res://src/battle/soldier_mesh.gd")
+const Battlefield = preload("res://src/battle/battlefield.gd")
 
 enum { S_IDLE, S_WALK, S_ATTACK, S_HIT, S_DEAD, S_ROUT, S_FLY }
 enum { M_HOLD, M_ADVANCE, M_CHARGE, M_ROUT, M_FOLLOW }
@@ -24,6 +25,9 @@ var hero = null
 var hero_pos := Vector2(1e6, 1e6)
 var hero_alive := true
 var han_bonus := 1.0
+## 모두가 한곳을 돌아보며 멈추는 시간(붉은 깃발을 본 순간)
+var freeze_t := 0.0
+var freeze_pt := Vector2.ZERO
 var time := 0.0
 var count := 0
 
@@ -100,7 +104,10 @@ func setup(max_per_kind: Array) -> void:
 	cell_start.resize(GW * GH + 1)
 
 
+## 자리가 모자라면 -1
 func add_squad(t: int, k: int, center: Vector2, facing: float, cols: int, rows: int, morale: float, hp_each: float) -> int:
+	if mm_counts[k] + cols * rows > mm_nodes[k].multimesh.instance_count:
+		return -1
 	var s := sq_team.size()
 	sq_team.append(t)
 	sq_anchor.append(center)
@@ -290,6 +297,7 @@ func nearest_enemy(i: int, r: float) -> int:
 # ---------- 매 프레임 ----------
 func tick(delta: float) -> void:
 	time += delta
+	freeze_t = maxf(0.0, freeze_t - delta)
 	_rebuild_hash()
 	_update_squads(delta)
 	for i in count:
@@ -339,7 +347,8 @@ func _update_squads(delta: float) -> void:
 
 func rout_squad(s: int) -> void:
 	sq_mode[s] = M_ROUT
-	var away := Vector2(0, -1) if sq_team[s] == ZHAO else Vector2(0, 1)
+	# 조군은 진(북동)을 피해 북서쪽으로 달아난다
+	var away := Vector2(-0.45, -1.0).normalized() if sq_team[s] == ZHAO else Vector2(0, 1)
 	sq_rout_dir[s] = away
 	for i in count:
 		if squad[i] == s and alive(i):
@@ -379,6 +388,13 @@ func _update_soldier(i: int, delta: float) -> void:
 		pos[i] = _clamp_field(p, i)
 		return
 	var s := squad[i]
+	if freeze_t > 0.0 and stt != S_ROUT:
+		face[i] = lerp_angle(face[i], yaw_of(freeze_pt - p), 1.0 - exp(-(3.0 + rnd[i] * 4.0) * delta))
+		state[i] = S_IDLE
+		st_t[i] = 0.0
+		tgt[i] = -1
+		pos[i] = _clamp_field(p, i)
+		return
 	if stt == S_ROUT:
 		var away := sq_rout_dir[s]
 		if hero_alive and hero_pos.distance_squared_to(p) < 64.0:
@@ -505,7 +521,7 @@ func _separate(i: int, p: Vector2, delta: float) -> Vector2:
 func _clamp_field(p: Vector2, i: int) -> Vector2:
 	p.x = clampf(p.x, ORIGIN.x + 2.0, ORIGIN.x + GW * CELL - 2.0)
 	p.y = clampf(p.y, ORIGIN.y + 2.0, RIVER_Z - 6.2)
-	return p
+	return Battlefield.camp_wall(p, pos[i], 0.6)
 
 
 func _resolve_attack(i: int, t: int, tp: Vector2, has_t: bool) -> void:
@@ -619,7 +635,7 @@ func _write_buffers() -> void:
 			buf[o + 4] = 0.0
 			buf[o + 5] = sc
 			buf[o + 6] = 0.0
-			buf[o + 7] = hgt[i]
+			buf[o + 7] = hgt[i] + Battlefield.ground_at(p.x, p.y)
 			buf[o + 8] = -s * sc
 			buf[o + 9] = 0.0
 			buf[o + 10] = c * sc
@@ -666,13 +682,15 @@ func _update_flags() -> void:
 		if b >= 0 and alive(b):
 			var p := pos[b]
 			var yaw := face[b] + PI * 0.5
-			t = Transform3D(Basis(Vector3.UP, yaw), Vector3(p.x, hgt[b] + 3.2, p.y))
-			tp = Transform3D(Basis(), Vector3(p.x - 0.05, hgt[b] + 1.8, p.y))
+			var gy := hgt[b] + Battlefield.ground_at(p.x, p.y)
+			t = Transform3D(Basis(Vector3.UP, yaw), Vector3(p.x, gy + 3.2, p.y))
+			tp = Transform3D(Basis(), Vector3(p.x - 0.05, gy + 1.8, p.y))
 		elif b == -2:
 			var f := sq_fallen[s]
 			var lay := Basis(Vector3.UP, f.z) * Basis(Vector3.RIGHT, -1.35)
-			t = Transform3D(lay, Vector3(f.x, 0.15, f.y) + lay * Vector3(0, 1.4, 0))
-			tp = Transform3D(lay, Vector3(f.x, 0.12, f.y) + lay * Vector3(0, 1.8, 0) * 0.5)
+			var fy := Battlefield.ground_at(f.x, f.y)
+			t = Transform3D(lay, Vector3(f.x, fy + 0.15, f.y) + lay * Vector3(0, 1.4, 0))
+			tp = Transform3D(lay, Vector3(f.x, fy + 0.12, f.y) + lay * Vector3(0, 1.8, 0) * 0.5)
 		else:
 			t = Transform3D(Basis().scaled(Vector3(0.001, 0.001, 0.001)), Vector3(0, -50, 0))
 			tp = t

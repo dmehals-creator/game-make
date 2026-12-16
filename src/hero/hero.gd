@@ -185,6 +185,8 @@ func tick(delta: float) -> void:
 		battle.command("charge")
 	if _pressed("cmd_hold"):
 		battle.command("hold")
+	if _pressed("cmd_volley"):
+		battle.command("volley")
 	if _pressed("interact"):
 		battle.interact()
 	var mi := _move_input()
@@ -224,8 +226,8 @@ func tick(delta: float) -> void:
 		"action":
 			_run_action(delta, wish)
 	var p := pos2() + vel * delta
-	p = battle.clamp_hero(p)
-	global_position = Vector3(p.x, 0.0, p.y)
+	p = battle.clamp_hero(p, pos2())
+	global_position = Vector3(p.x, battle.ground_y(p), p.y)
 	_animate(delta)
 
 
@@ -310,7 +312,7 @@ func _run_action(delta: float, wish: Vector2) -> void:
 			var n: int = battle.strike(self, String(h[1]), float(h[2]), float(h[3]), float(h[4]), float(h[5]), float(h[6]), act.get("heavy", false), String(act["name"]))
 			if n > 0:
 				hits_landed += n
-				momentum = minf(100.0, momentum + n * 0.6)
+				momentum = minf(100.0, momentum + n * 0.3)
 	act["done"] = done
 	# 다음 입력으로 끊고 이어 가기
 	var cancel: float = act.get("cancel", 0.7)
@@ -367,6 +369,7 @@ func take_hit(dmg: float, from: Vector2) -> String:
 		return "dodge"
 	if inv_t > 0.0:
 		return "dodge"
+	dmg *= Game.damage_taken_mult()
 	var to := from - pos2()
 	var facing := forward2().dot(to.normalized()) > 0.1
 	if state == "guard" and facing:

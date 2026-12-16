@@ -1,0 +1,117 @@
+# 배수진 빌드: 봇 시험 → Windows·Linux 실행 파일 → (원하면) Releases에 올리기
+# Releases에 올리는 때: 커밋 메시지에 [release]가 있거나, Actions 화면에서 직접 실행할 때
+name: 빌드와 시험
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Releases에 올리기"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: "4.7.2"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Godot 받기
+        run: |
+          mkdir -p "$HOME/godot"
+          curl -fsSL --retry 4 -o /tmp/godot.zip \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q /tmp/godot.zip -d "$HOME/godot"
+          mv "$HOME/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64" "$HOME/godot/godot"
+          echo "GODOT=$HOME/godot/godot" >> "$GITHUB_ENV"
+
+      - name: 내보내기 틀 (저장해 둔 것)
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/godot/export_templates/${{ env.GODOT_VERSION }}.stable
+          key: godot-templates-${{ env.GODOT_VERSION }}-windows-linux
+
+      - name: 내보내기 틀 받기 (Windows·Linux만)
+        run: python3 tools/fetch_templates.py "$GODOT_VERSION"
+
+      - name: 자원 가져오기
+        run: |
+          "$GODOT" --headless --path . --editor --quit > build_import.log 2>&1 || true
+          tail -3 build_import.log
+
+      - name: 봇 시험 (3판)
+        run: OUT=build/bot tools/bot_runs.sh "$GODOT" 3 2
+
+      - name: 내보내기
+        run: |
+          mkdir -p build/windows build/linux
+          "$GODOT" --headless --path . --export-release "Windows Desktop" build/windows/BackToTheRiver.exe > build_export_win.log 2>&1
+          "$GODOT" --headless --path . --export-release "Linux" build/linux/BackToTheRiver.x86_64 > build_export_linux.log 2>&1
+          ls -la build/windows build/linux
+          test -s build/windows/BackToTheRiver.exe
+          test -s build/linux/BackToTheRiver.x86_64
+
+      - name: 내보낸 리눅스판으로 한 판 더
+        run: |
+          set -o pipefail
+          timeout 1200 build/linux/BackToTheRiver.x86_64 --headless --fixed-fps 60 -- --autotest --seed 7 2>&1 | tee build/exported_run.log | grep -E "봇|결과|승리"
+
+      - name: 묶기
+        run: |
+          mkdir -p dist
+          for os in windows linux; do
+            d="build/pkg/BackToTheRiver-M2-$os"
+            mkdir -p "$d/licenses"
+            cp build/$os/BackToTheRiver* "$d/"
+            cp CREDITS.md "$d/CREDITS.md"
+            cp assets/fonts/OFL-*.txt "$d/licenses/"
+            cp .github/README_PLAYTEST.txt "$d/README.txt"
+            (cd build/pkg && zip -qr "../../dist/BackToTheRiver-M2-$os.zip" "BackToTheRiver-M2-$os")
+          done
+          ls -la dist
+
+      - name: 빌드 결과 보관
+        uses: actions/upload-artifact@v4
+        with:
+          name: BackToTheRiver-M2-build-${{ github.run_number }}
+          path: dist/*.zip
+          retention-days: 14
+
+      - name: Releases에 올리기
+        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.release) || contains(github.event.head_commit.message, '[release]') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="m2-build-${{ github.run_number }}"
+          gh release create "$TAG" dist/*.zip \
+            --target "${{ github.sha }}" \
+            --title "배수진 시험판 M2 · 핵심 전장 5분 (빌드 ${{ github.run_number }})" \
+            --notes-file .github/release_notes.md \
+            --latest
+
+      - name: 실패하면 기록 남기기
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-${{ github.run_number }}
+          path: |
+            build/bot/
+            build_*.log
+            build/exported_run.log
+          retention-days: 7

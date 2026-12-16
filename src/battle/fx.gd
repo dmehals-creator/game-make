@@ -164,7 +164,8 @@ void fragment() {
 
 
 ## 쇠뇌 예고: 붉은 먹 원이 차오른다
-func volley_mark(at: Vector3, radius: float, dur: float) -> Node3D:
+## 땅에 그리는 예고 원. 조군 쇠뇌는 붉은색, 한군 쇠뇌는 먹색.
+func volley_mark(at: Vector3, radius: float, dur: float, col := Color(0.7, 0.15, 0.12)) -> Node3D:
 	var mi := MeshInstance3D.new()
 	var q := QuadMesh.new()
 	q.size = Vector2(radius * 2.0, radius * 2.0)
@@ -187,11 +188,12 @@ void fragment() {
 }
 """
 	m.shader = sh
+	m.set_shader_parameter("col", col)
 	m.render_priority = PRIO
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
-	mi.global_position = Vector3(at.x, 0.09, at.z)
+	mi.global_position = Vector3(at.x, at.y + 0.09, at.z)
 	var tw := mi.create_tween()
 	tw.tween_method(func(v: float) -> void: m.set_shader_parameter("fill", v), 0.0, 1.0, dur)
 	tw.tween_callback(mi.queue_free)
@@ -199,18 +201,18 @@ void fragment() {
 
 
 ## 화살 비: 가는 먹줄이 떨어져 땅에 박히고, 잠시 뒤 사라진다
-func arrows(at: Vector3, radius: float) -> void:
+func arrows(at: Vector3, radius: float, count := 36) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	var bm := BoxMesh.new()
 	bm.size = Vector3(0.03, 0.03, 0.9)
 	mm.mesh = bm
-	mm.instance_count = 36
+	mm.instance_count = count
 	var ends := []
-	for i in 36:
+	for i in count:
 		var a := randf() * TAU
 		var r := sqrt(randf()) * radius
-		ends.append(Vector3(at.x + cos(a) * r, 0.2, at.z + sin(a) * r))
+		ends.append(Vector3(at.x + cos(a) * r, at.y + 0.2, at.z + sin(a) * r))
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm
 	var m := StandardMaterial3D.new()
@@ -221,7 +223,7 @@ func arrows(at: Vector3, radius: float) -> void:
 	add_child(mi)
 	var tilt := Basis(Vector3.RIGHT, deg_to_rad(-70.0))
 	var setter := func(k: float) -> void:
-		for i in 36:
+		for i in count:
 			var e: Vector3 = ends[i]
 			var h := (1.0 - k) * 14.0
 			mm.set_instance_transform(i, Transform3D(tilt, e + Vector3(0, h + 0.3, -h * 0.35)))

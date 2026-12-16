@@ -103,8 +103,8 @@ func tick(delta: float, hero) -> void:
 			cd = randf_range(0.6, 1.2)
 			doll.set_flash(0.0)
 	var np := pos2() + _move * delta
-	np = battle.clamp_hero(np)
-	global_position = Vector3(np.x, 0.0, np.y)
+	np = battle.clamp_hero(np, pos2())
+	global_position = Vector3(np.x, battle.ground_y(np), np.y)
 	doll.rotation.y = yaw + (TAU * clampf((t - 0.55) / 0.35, 0.0, 1.0) if state == "attack" and _pattern == "sweep" else 0.0)
 	doll.apply(pose, 30.0, delta)
 	doll.set_cape(0.0, _move.length() / 6.0)

@@ -133,8 +133,12 @@ func show_title() -> void:
 	row.add_theme_constant_override("separation", 22)
 	row.add_child(_seal("背水陣", 58))
 	var sub := VBoxContainer.new()
-	sub.add_child(_label("BACK TO THE RIVER", 30, Game.INK2, Game.font_bold, HORIZONTAL_ALIGNMENT_LEFT))
-	sub.add_child(_label("초한지 액션 시뮬레이션 RPG", 26, Game.INK3, Game.font_body, HORIZONTAL_ALIGNMENT_LEFT))
+	for line in [["BACK TO THE RIVER", 30, Game.INK2, Game.font_bold], ["초한지 액션 시뮬레이션 RPG", 26, Game.INK2, Game.font_body]]:
+		var sl := _label(line[0], line[1], line[2], line[3], HORIZONTAL_ALIGNMENT_LEFT)
+		# 뒤의 산 그림 위에서도 읽히게 종이빛 테두리
+		sl.add_theme_constant_override("outline_size", 10)
+		sl.add_theme_color_override("font_outline_color", Color(Game.PAPER, 0.85))
+		sub.add_child(sl)
 	row.add_child(sub)
 	box.add_child(row)
 	var gap := Control.new()
@@ -275,6 +279,11 @@ func show_results(r: Dictionary) -> void:
 
 
 # ---------- 멈춤 ----------
+func _volume_text() -> String:
+	var v := int(roundf(float(Game.settings.volume) * 100.0))
+	return "소리 크기: " + ("끔" if v <= 0 else "%d%%" % v)
+
+
 func show_pause() -> void:
 	clear()
 	var dim := ColorRect.new()
@@ -296,17 +305,37 @@ func show_pause() -> void:
 	var shake_b := _button("", func() -> void: pass, 520)
 	shake_b.pressed.connect(func() -> void:
 		Game.settings.shake = not Game.settings.shake
+		Game.save_settings()
 		shake_b.text = "화면 흔들림: " + ("켬" if Game.settings.shake else "끔"))
 	shake_b.text = "화면 흔들림: " + ("켬" if Game.settings.shake else "끔")
 	v.add_child(shake_b)
 	var blood_b := _button("", func() -> void: pass, 520)
 	blood_b.pressed.connect(func() -> void:
 		Game.settings.blood = not Game.settings.blood
+		Game.save_settings()
 		blood_b.text = "피 표현: " + ("붉은 먹" if Game.settings.blood else "검은 먹"))
 	blood_b.text = "피 표현: " + ("붉은 먹" if Game.settings.blood else "검은 먹")
 	v.add_child(blood_b)
+	var diff_b := _button("", func() -> void: pass, 520)
+	diff_b.pressed.connect(func() -> void:
+		Game.settings.difficulty = (int(Game.settings.difficulty) + 1) % 3
+		Game.save_settings()
+		diff_b.text = "난이도: " + Game.DIFFICULTY_NAMES[int(Game.settings.difficulty)])
+	diff_b.text = "난이도: " + Game.DIFFICULTY_NAMES[int(Game.settings.difficulty)]
+	v.add_child(diff_b)
+	var vol_b := _button("", func() -> void: pass, 520)
+	vol_b.pressed.connect(func() -> void:
+		# 100 → 80 → 60 → 40 → 20 → 0(끔) → 100
+		var cur := int(roundf(float(Game.settings.volume) * 5.0))
+		cur = 5 if cur <= 0 else cur - 1
+		Game.settings.volume = cur / 5.0
+		Game.apply_volume()
+		Game.save_settings()
+		vol_b.text = _volume_text())
+	vol_b.text = _volume_text()
+	v.add_child(vol_b)
 	v.add_child(_button("처음부터 다시", func() -> void: retry.emit(), 520))
 	v.add_child(_button("처음 화면으로", func() -> void: to_title.emit(), 520))
-	var keys := "조작  ·  이동 WASD / 왼쪽 스틱  ·  약공격 J·좌클릭 / X  ·  강공격 K·우클릭 / Y\n회피 Space / A  ·  막기 Shift / B (맞기 직전에 누르면 받아치기)  ·  대기술 Q / RB\n명령: 돌격 1 / ↑  ·  지켜라 2 / ↓  ·  신호 E / LB  ·  카메라 마우스 / 오른쪽 스틱"
-	v.add_child(_label(keys, 22, Game.INK2, Game.font_body, HORIZONTAL_ALIGNMENT_CENTER, 740.0))
+	var keys := "이동 WASD / 왼쪽 스틱  ·  카메라 마우스 / 오른쪽 스틱\n약공격 J·왼쪽 클릭 / X  ·  강공격 K·오른쪽 클릭 / Y  ·  회피 Space / A\n막기 Shift / B (맞기 직전이면 받아치기)  ·  대기술 Q / RB\n돌격 1 / ↑  ·  지켜라 2 / ↓  ·  쇠뇌 4 / →  ·  신호 E / LB"
+	v.add_child(_label(keys, 21, Game.INK2, Game.font_body, HORIZONTAL_ALIGNMENT_CENTER))
 	cont.call_deferred("grab_focus")

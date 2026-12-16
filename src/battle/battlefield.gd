@@ -7,6 +7,7 @@ const ZHAO_CAMP := Vector3(34.0, 0.0, -68.0)
 const HAN_CAMP := Vector3(0.0, 0.0, 15.0)
 const MOUND_R := Vector2(32.0, 26.0)
 const MOUND_H := 3.2
+const RING_R := 17.0
 
 var zhao_flags: MultiMeshInstance3D
 var han_flags: MultiMeshInstance3D
@@ -60,12 +61,12 @@ func _build_environment() -> void:
 	# 붉은 해(낙관처럼)
 	var sun := MeshInstance3D.new()
 	var q := QuadMesh.new()
-	q.size = Vector2(34, 34)
+	q.size = Vector2(64, 64)
 	sun.mesh = q
 	var sm := ShaderMaterial.new()
 	sm.shader = _sun_shader()
 	sun.material_override = sm
-	sun.position = Vector3(-90.0, 70.0, -230.0)
+	sun.position = Vector3(-160.0, 150.0, -420.0)
 	sun.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(sun)
 
@@ -115,10 +116,29 @@ func _build_ground() -> void:
 
 
 func mound_height(p: Vector3) -> float:
-	var dx := (p.x - ZHAO_CAMP.x) / MOUND_R.x
-	var dz := (p.z - ZHAO_CAMP.z) / MOUND_R.y
+	return ground_at(p.x, p.z)
+
+
+## 땅 높이(조나라 진 언덕만 솟아 있다). 군중·영웅·부장이 함께 쓴다.
+static func ground_at(x: float, z: float) -> float:
+	var dx := (x - ZHAO_CAMP.x) / MOUND_R.x
+	var dz := (z - ZHAO_CAMP.z) / MOUND_R.y
 	var k := 1.0 - dx * dx - dz * dz
 	return MOUND_H * sqrt(k) if k > 0.0 else 0.0
+
+
+## 목책은 벽: 밖에 있던 것은 밖에, 안에 있던 것은 안에 머문다
+static func camp_wall(p: Vector2, prev: Vector2, pad: float) -> Vector2:
+	var c := Vector2(ZHAO_CAMP.x, ZHAO_CAMP.z)
+	var was_in := prev.distance_to(c) < RING_R
+	var d := p - c
+	var l := d.length()
+	var n := d / l if l > 0.01 else Vector2(-0.7071, 0.7071)
+	if was_in and l > RING_R - pad:
+		return c + n * (RING_R - pad)
+	if not was_in and l < RING_R + pad:
+		return c + n * (RING_R + pad)
+	return p
 
 
 # ---------- 강 ----------
@@ -147,33 +167,61 @@ func _build_river() -> void:
 
 
 # ---------- 먼 산 ----------
+## 전장을 빙 두른 산 고리 셋(가까울수록 짙다). 고리라서 어느 쪽을 보아도 끝이 보이지 않는다.
+const MOUNTAIN_CENTER := Vector3(0.0, 0.0, -40.0)
+
+
 func _build_mountains() -> void:
 	var sh: Shader = load("res://src/render/mountain.gdshader")
-	# [위치, 크기, 회전 y, 씨앗, 높이, 짙기(0=짙음)]
-	var layers := [
-		[Vector3(0, 0, -250), Vector2(700, 160), 0.0, 1.3, 0.75, 0.55],
-		[Vector3(-40, 0, -205), Vector2(520, 120), 0.0, 4.1, 0.7, 0.38],
-		[Vector3(60, 0, -165), Vector2(380, 80), 0.0, 7.7, 0.65, 0.2],
-		[Vector3(-175, 0, -40), Vector2(420, 130), 90.0, 2.2, 0.85, 0.25],
-		[Vector3(-130, 0, -110), Vector2(260, 95), 60.0, 9.4, 0.8, 0.1],
-		[Vector3(190, 0, -60), Vector2(400, 90), -90.0, 5.5, 0.6, 0.45],
-		[Vector3(0, 0, 200), Vector2(600, 110), 180.0, 3.3, 0.6, 0.5],
+	# [반지름, 높이, 씨앗, 산 높이(0~1), 옅기(0=짙음), 한 바퀴 산줄기 수]
+	var rings := [
+		[330.0, 175.0, 1.3, 0.8, 0.55, 18.0],
+		[265.0, 110.0, 4.1, 0.72, 0.36, 22.0],
+		[205.0, 70.0, 7.7, 0.66, 0.16, 28.0],
 	]
-	for L in layers:
+	for R in rings:
 		var mi := MeshInstance3D.new()
-		var q := QuadMesh.new()
-		q.size = L[1]
-		mi.mesh = q
+		mi.mesh = _ring_mesh(R[0], R[1], 160)
 		var m := ShaderMaterial.new()
 		m.shader = sh
-		m.set_shader_parameter("seed", L[3])
-		m.set_shader_parameter("height", L[4])
-		m.set_shader_parameter("fade", L[5])
+		m.set_shader_parameter("seed", R[2])
+		m.set_shader_parameter("height", R[3])
+		m.set_shader_parameter("fade", R[4])
+		m.set_shader_parameter("freq", R[5])
 		mi.material_override = m
-		mi.position = L[0] + Vector3(0, L[1].y * 0.5 - 2.0, 0)
-		mi.rotation_degrees.y = L[2]
+		mi.position = MOUNTAIN_CENTER + Vector3(0, -2.0, 0)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.extra_cull_margin = 50.0
 		add_child(mi)
+
+
+## 안쪽을 보는 원통 벽. UV.x는 한 바퀴 0→1, UV.y는 위 0 → 아래 1.
+func _ring_mesh(radius: float, h: float, seg: int) -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var norms := PackedVector3Array()
+	var idx := PackedInt32Array()
+	for i in seg + 1:
+		var a := TAU * float(i) / float(seg)
+		var d := Vector3(cos(a), 0.0, sin(a))
+		verts.append(d * radius + Vector3(0, h, 0))
+		verts.append(d * radius)
+		uvs.append(Vector2(float(i) / float(seg), 0.0))
+		uvs.append(Vector2(float(i) / float(seg), 1.0))
+		norms.append(-d)
+		norms.append(-d)
+	for i in seg:
+		var t0 := i * 2
+		idx.append_array([t0, t0 + 2, t0 + 1, t0 + 1, t0 + 2, t0 + 3])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_TEX_UV] = uvs
+	arr[Mesh.ARRAY_NORMAL] = norms
+	arr[Mesh.ARRAY_INDEX] = idx
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return mesh
 
 
 # ---------- 공통 ----------
@@ -261,7 +309,7 @@ func _build_zhao_camp() -> void:
 	sm.radial_segments = 6
 	stakes.mesh = sm
 	var pts := []
-	var ring_r := 17.0
+	var ring_r := RING_R
 	var n := int(TAU * ring_r / 0.55)
 	for i in n:
 		var a := TAU * i / n

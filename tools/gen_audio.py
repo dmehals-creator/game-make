@@ -279,6 +279,44 @@ def music_battle():
     return reverb(out, 0.18, 1.2)[: int(d * SR)]
 
 
+def music_chase():
+    """추격: 빠른 큰북(150박), 4마디마다 올라가는 퉁김, 높게 깔리는 울림. 25.6초 되풀이"""
+    beat = 0.4
+    bars = 16
+    d = beat * 4 * bars
+    out = np.zeros(int(d * SR))
+    base = 110.0  # A2
+    drum_lo = pitch_sine(0.7, 95, 60, 5) * env(int(0.7 * SR), 0.003, 0.45, curve=4)
+    drum_hi = pitch_sine(0.3, 200, 120, 8) * env(int(0.3 * SR), 0.002, 0.15, curve=5) * 0.5
+    rim = bandpass(noise(0.05), 900, 6000) * env(int(0.05 * SR), 0.001, 0.03) * 0.28
+    pattern = [1, 0, 0.6, 0.4, 1, 0, 0.6, 0.4, 1, 0.5, 0.6, 0.4, 1, 0.7, 1, 0.8]
+    for bar in range(bars):
+        for k, v in enumerate(pattern):
+            at = bar * beat * 4 + k * beat / 4
+            if v >= 1:
+                place(out, drum_lo * 0.95, at)
+            elif v > 0:
+                place(out, drum_hi * v, at)
+            if k % 2 == 1:
+                place(out, rim * (0.6 if k % 4 == 1 else 1.0), at)
+        if bar % 4 == 0:
+            place(out, bell(note(base * 4, 0), 2.0) * 0.12, bar * beat * 4)
+    ost = [0, 2, 3, 4, 3, 2, 4, 5]
+    for bar in range(bars):
+        lift = [0, 0, 2, 3][bar % 4]
+        for k, deg in enumerate(ost):
+            at = bar * beat * 4 + k * beat / 2
+            place(out, pluck(note(base * 2, deg + lift), 0.4, 0.6, 0.992) * 0.3, at)
+    t = t_(d)
+    chord = [note(base / 2, 0), note(base / 2, 2), note(base / 2, 4), note(base, 0)]
+    horn = np.zeros_like(t)
+    for f in chord:
+        horn += 2 * ((t * f) % 1.0) - 1
+    horn = lowpass(horn, 700) * (0.5 + 0.5 * np.sin(2 * np.pi * t / 6.4) ** 2) * 0.14
+    out += horn
+    return reverb(out, 0.16, 1.0)[: int(d * SR)]
+
+
 def music_victory():
     d = 6.0
     out = np.zeros(int(d * SR))
@@ -292,9 +330,13 @@ def music_victory():
 
 
 if __name__ == "__main__":
-    sfx()
+    # 인자 없이: 전부 다시 만든다. 이름을 주면 그 곡만(예: python3 tools/gen_audio.py chase)
+    import sys
+    only = set(sys.argv[1:])
     M = os.path.join(ROOT, "music")
-    write(os.path.join(M, "title.wav"), music_title())
-    write(os.path.join(M, "battle.wav"), music_battle())
-    write(os.path.join(M, "victory.wav"), music_victory())
+    if not only:
+        sfx()
+    for name, fn in [("title", music_title), ("battle", music_battle), ("victory", music_victory), ("chase", music_chase)]:
+        if not only or name in only:
+            write(os.path.join(M, name + ".wav"), fn())
     print("소리를 만들었다:", ROOT)

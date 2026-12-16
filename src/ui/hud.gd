@@ -188,9 +188,11 @@ func _draw_officer(S: Vector2) -> void:
 
 
 func _draw_hints(S: Vector2) -> void:
-	var s := "%s 약공격 · %s 강공격 · %s 회피 · %s 막기 · %s 돌격 · %s 지켜라" % [
+	var vcd: float = battle.han_volley_cd
+	var s := "%s 약공격 · %s 강공격 · %s 회피 · %s 막기 · %s 돌격 · %s 지켜라 · %s 쇠뇌%s" % [
 		Game.button_name("light"), Game.button_name("heavy"), Game.button_name("dodge"),
-		Game.button_name("guard"), Game.button_name("cmd_charge"), Game.button_name("cmd_hold")]
+		Game.button_name("guard"), Game.button_name("cmd_charge"), Game.button_name("cmd_hold"),
+		Game.button_name("cmd_volley"), "" if vcd <= 0.0 else " %d초" % ceili(vcd)]
 	if battle.hint != "":
 		s = battle.hint
 	_t(Vector2(0, S.y - 22), s, 20, Game.INK3, Game.font_body, HORIZONTAL_ALIGNMENT_CENTER, S.x, 6)

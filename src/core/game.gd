@@ -20,7 +20,9 @@ var font_title: FontVariation
 var font_brush: FontFile
 
 var args := PackedStringArray()
-var settings := {"blood": true, "shake": true, "volume": 0.8}
+var settings := {"blood": true, "shake": true, "volume": 0.8, "difficulty": 1}
+const DIFFICULTY_NAMES := ["쉬움", "보통", "어려움"]
+const SETTINGS_PATH := "user://settings.cfg"
 var hero_id := "hanxin"
 var last_result := {}
 var pad := false
@@ -32,10 +34,12 @@ var _sfx: Dictionary = {}
 var _players: Array = []
 var _music: AudioStreamPlayer
 var _music_name := ""
+var _fade_tw: Tween
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	get_tree().set_auto_accept_quit(false)
 	args = OS.get_cmdline_user_args()
 	var noto: FontFile = load("res://assets/fonts/NotoSerifKR-VF.ttf")
 	font_body = _weight(noto, 500)
@@ -44,6 +48,7 @@ func _ready() -> void:
 	font_brush = load("res://assets/fonts/NanumBrushScript-Regular.ttf")
 	_setup_input()
 	_load_sfx()
+	load_settings()
 	_music = AudioStreamPlayer.new()
 	add_child(_music)
 	for i in 24:
@@ -193,6 +198,61 @@ func _load_sfx() -> void:
 				_sfx[key] = load("res://assets/audio/sfx/" + base)
 
 
+# ---------- 설정: 바꾸면 바로 저장하고, 다음에 켤 때 불러온다 ----------
+func load_settings() -> void:
+	var cf := ConfigFile.new()
+	if cf.load(SETTINGS_PATH) == OK:
+		for k in settings.keys():
+			var v = cf.get_value("settings", k, settings[k])
+			if typeof(v) == typeof(settings[k]):
+				settings[k] = v
+	settings.difficulty = clampi(int(settings.difficulty), 0, 2)
+	settings.volume = clampf(float(settings.volume), 0.0, 1.0)
+	apply_volume()
+
+
+func save_settings() -> void:
+	var cf := ConfigFile.new()
+	for k in settings.keys():
+		cf.set_value("settings", k, settings[k])
+	cf.save(SETTINGS_PATH)
+
+
+## 소리 크기는 전체(Master) 버스에 건다
+func apply_volume() -> void:
+	var v: float = settings.volume
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(v, 0.0001)))
+	AudioServer.set_bus_mute(0, v <= 0.001)
+
+
+## 난이도에 따라 받는 피해 배율
+func damage_taken_mult() -> float:
+	return [0.6, 1.0, 1.45][int(settings.difficulty)]
+
+
+## 끝내기. 재생 중인 소리를 먼저 멈추고 두 프레임 뒤에 끝내야 엔진이 "아직 쓰는 자원" 오류를 찍지 않는다.
+func quit(code: int = 0) -> void:
+	for p in _players:
+		var ap: AudioStreamPlayer = p
+		ap.stop()
+		ap.stream = null
+	if _music != null:
+		_music.stop()
+		_music.stream = null
+	_music_name = ""
+	get_tree().paused = false
+	await get_tree().process_frame
+	# 소리 스레드가 멈춘 소리를 치울 시간(실제 시간). 빨리 돌리는 자동 시험에서도 필요하다.
+	OS.delay_msec(250)
+	await get_tree().process_frame
+	get_tree().quit(code)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		quit(0)
+
+
 ## 효과음. name은 파일 이름(확장자 빼고). 같은 이름_1, _2 … 가 있으면 무작위로 고른다.
 func sfx(name: String, vol_db: float = 0.0, pitch: float = 1.0) -> void:
 	var cands := []
@@ -206,7 +266,7 @@ func sfx(name: String, vol_db: float = 0.0, pitch: float = 1.0) -> void:
 		var ap: AudioStreamPlayer = p
 		if not ap.playing:
 			ap.stream = stream
-			ap.volume_db = vol_db + linear_to_db(maxf(0.001, settings.volume))
+			ap.volume_db = vol_db
 			ap.pitch_scale = pitch * randf_range(0.94, 1.06)
 			ap.play()
 			return
@@ -216,6 +276,8 @@ func sfx(name: String, vol_db: float = 0.0, pitch: float = 1.0) -> void:
 func music(name: String, vol_db: float = -6.0, loop: bool = true) -> void:
 	if name == _music_name and _music.playing:
 		return
+	if _fade_tw != null and _fade_tw.is_valid():
+		_fade_tw.kill()
 	_music_name = name
 	if name == "":
 		_music.stop()
@@ -230,5 +292,17 @@ func music(name: String, vol_db: float = -6.0, loop: bool = true) -> void:
 		else:
 			w.loop_mode = AudioStreamWAV.LOOP_DISABLED
 	_music.stream = st
-	_music.volume_db = vol_db + linear_to_db(maxf(0.001, settings.volume))
+	_music.volume_db = vol_db
 	_music.play()
+
+
+## 음악을 천천히 줄이다 멈춘다
+func music_fade(sec: float = 0.8) -> void:
+	if not _music.playing:
+		return
+	_music_name = ""
+	if _fade_tw != null and _fade_tw.is_valid():
+		_fade_tw.kill()
+	_fade_tw = create_tween().set_ignore_time_scale(true)
+	_fade_tw.tween_property(_music, "volume_db", -40.0, sec)
+	_fade_tw.tween_callback(_music.stop)
