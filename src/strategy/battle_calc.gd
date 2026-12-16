@@ -13,6 +13,14 @@ const ROAD_ATTACK := {"old": 0.85, "plank": 0.85, "mountain": 0.9, "ford": 0.9, 
 const TERRAIN_DEF := {"pass": 1.2, "mountain": 1.1}
 ## 싸움마다 한 번 굴리는 운(바람·사기·우연). 힘이 비슷하면 결과가 갈리고, 크게 앞서면 거의 이긴다.
 const FORTUNE := 0.12
+## 영웅(한신)이 공을 쌓으면 직접 싸울 때 세진다: [필요한 공, 열쇠, 알림]
+const HERO_PERKS := [[8, "hp", "체력 +15%"], [18, "momentum", "기세가 더 빨리 찬다"], [30, "heavy", "강공격이 더 아프다(+20%)"],
+	[44, "volley", "쇠뇌 일제사격을 더 자주 쏜다"], [60, "hp2", "체력 +15% 더"]]
+
+
+## 이 공으로 얻은 힘들: [[필요한 공, 열쇠, 알림], ...]
+static func hero_perks(merit: int) -> Array:
+	return HERO_PERKS.filter(func(p): return merit >= int(p[0]))
 
 
 ## 장수가 군사를 부리는 솜씨(통솔): 무력보다 지략을 조금 더 본다
@@ -202,6 +210,11 @@ static func apply_direct(w: World, a: Dictionary, result: Dictionary) -> Diction
 		"att_left": int(float(a.troops) * clampf(float(result.get("ally_left", 0.5)), 0.0, 1.0)),
 		"def_left": int(float(def.troops) * clampf(float(result.get("enemy_left", 0.5)), 0.0, 1.0))}
 	apply(w, a, r, def)
+	# 직접 싸워 이기면 영웅에게 공 +4 더
+	if r.win and a.get("faction", "") == w.player:
+		for cid in [a.get("leader", "")] + Array(a.get("lieuts", [])):
+			if cid != "" and w.chars.has(cid) and w.chars[cid].get("hero", false):
+				_merit(w, cid, 4)
 	return r
 
 
@@ -264,9 +277,9 @@ static func apply(w: World, a: Dictionary, r: Dictionary, def: Dictionary) -> vo
 			if dfid == "yong":
 				w.flags["yong_beaten"] = true
 			w.chu = clampi(w.chu + chu_gain(pid), 0, 100)
+			w.say("%s %s 빼앗았다! (우리 잃음 %s · 적 잃음 %s)" % [World.i_ga(leader_name), World.eul(w.pname(pid)), Rules.fmt(r.att_loss), Rules.fmt(r.def_loss)], "win")
 			for cid in party:
 				_merit(w, cid, 6)
-			w.say("%s %s 빼앗았다! (우리 잃음 %s · 적 잃음 %s)" % [World.i_ga(leader_name), World.eul(w.pname(pid)), Rules.fmt(r.att_loss), Rules.fmt(r.def_loss)], "win")
 		elif dfid == w.player:
 			w.stats.lost_provs += 1
 			for cid in w.chars_of(w.player):
@@ -301,9 +314,9 @@ static func apply(w: World, a: Dictionary, r: Dictionary, def: Dictionary) -> vo
 			w.say("%s 치다가 물러났다. (우리 잃음 %s · 적 잃음 %s)" % [World.eul(w.pname(pid)), Rules.fmt(r.att_loss), Rules.fmt(r.def_loss)], "lose")
 		elif dfid == w.player:
 			w.stats.won += 1
+			w.say("%s군이 %s 쳤으나 막아 냈다. (우리 잃음 %s · 적 잃음 %s)" % [w.fname(afid), World.eul(w.pname(pid)), Rules.fmt(r.def_loss), Rules.fmt(r.att_loss)], "win")
 			for cid in w.chars_at(pid, w.player):
 				_merit(w, cid, 4)
-			w.say("%s군이 %s 쳤으나 막아 냈다. (우리 잃음 %s · 적 잃음 %s)" % [w.fname(afid), World.eul(w.pname(pid)), Rules.fmt(r.def_loss), Rules.fmt(r.att_loss)], "win")
 
 
 ## 땅 주인이 바뀔 때: 그 땅에 잡혀 있던 새 주인 편 장수는 풀려난다
@@ -355,8 +368,21 @@ static func chu_gain(pid: String) -> int:
 
 static func _merit(w: World, cid: String, n: int) -> void:
 	var c: Dictionary = w.chars[cid]
-	c.merit = int(c.merit) + n
+	var old := int(c.merit)
+	c.merit = old + n
 	c.loyalty = mini(100, int(c.loyalty) + n / 2 + 2)
+	if c.faction != w.player:
+		return
+	# 공 6마다(싸움에 한 번 이길 때쯤) 잘하는 쪽(무용·지략) 능력이 2 오른다
+	if int(c.merit) / 6 > old / 6:
+		var key := "str" if int(c["str"]) >= int(c["int"]) else "int"
+		if int(c[key]) < 100:
+			c[key] = mini(100, int(c[key]) + 2)
+			w.say("%s의 %s 올랐다 (+2, 지금 %d)" % [w.cname(cid), "무용이" if key == "str" else "지략이", int(c[key])], "win")
+	if c.get("hero", false):
+		for p in HERO_PERKS:
+			if old < int(p[0]) and int(c.merit) >= int(p[0]):
+				w.say("%s 공을 쌓아 더 강해졌다 — 직접 싸울 때 %s" % [World.i_ga(w.cname(cid)), p[2]], "win")
 
 
 ## 적이 사로잡은 우리 장수: 충성이 낮으면 넘어가고, 아니면 붙잡아 둔다(그 땅을 되찾으면 풀려난다)

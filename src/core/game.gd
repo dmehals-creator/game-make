@@ -152,12 +152,15 @@ func _setup_input() -> void:
 		"ultimate": [KEY_Q], "command": [KEY_TAB], "lock": [KEY_F], "interact": [KEY_E],
 		"cmd_charge": [KEY_1], "cmd_hold": [KEY_2], "cmd_follow": [KEY_3], "cmd_volley": [KEY_4],
 		"pause": [KEY_ESCAPE], "ui_ok": [KEY_ENTER],
+		# 천하 지도: 땅 고르기(왼쪽·오른쪽 차례), 달을 넘기기
+		"map_prev": [KEY_Q], "map_next": [KEY_E], "map_end": [KEY_N],
 	}
 	var pads := {
 		"light": [JOY_BUTTON_X], "heavy": [JOY_BUTTON_Y], "dodge": [JOY_BUTTON_A], "guard": [JOY_BUTTON_B],
 		"ultimate": [JOY_BUTTON_RIGHT_SHOULDER], "interact": [JOY_BUTTON_LEFT_SHOULDER], "lock": [JOY_BUTTON_RIGHT_STICK],
 		"cmd_charge": [JOY_BUTTON_DPAD_UP], "cmd_hold": [JOY_BUTTON_DPAD_DOWN], "cmd_follow": [JOY_BUTTON_DPAD_LEFT],
 		"cmd_volley": [JOY_BUTTON_DPAD_RIGHT], "pause": [JOY_BUTTON_START],
+		"map_prev": [JOY_BUTTON_LEFT_SHOULDER], "map_next": [JOY_BUTTON_RIGHT_SHOULDER], "map_end": [JOY_BUTTON_BACK],
 	}
 	var axes := {
 		"move_left": [JOY_AXIS_LEFT_X, -1.0], "move_right": [JOY_AXIS_LEFT_X, 1.0],

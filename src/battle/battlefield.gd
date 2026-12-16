@@ -118,9 +118,11 @@ func ground_material() -> ShaderMaterial:
 	if _ground_mat == null:
 		_ground_mat = ShaderMaterial.new()
 		_ground_mat.shader = load("res://src/render/ground.gdshader")
-		_ground_mat.set_shader_parameter("river_z", RIVER_Z)
-		_ground_mat.set_shader_parameter("zhao_camp", Vector2(ZHAO_CAMP.x, ZHAO_CAMP.z))
-		_ground_mat.set_shader_parameter("han_camp", Vector2(HAN_CAMP.x, HAN_CAMP.z))
+		# 강·진영이 없는 전장(공성·지키기·산길)에는 그 자리의 흙자국도 없앤다
+		var far := Vector2(9999.0, 9999.0)
+		_ground_mat.set_shader_parameter("river_z", 9999.0 if layout == "ambush" else RIVER_Z)
+		_ground_mat.set_shader_parameter("zhao_camp", Vector2(ZHAO_CAMP.x, ZHAO_CAMP.z) if has_camp() else far)
+		_ground_mat.set_shader_parameter("han_camp", far if layout == "ambush" else Vector2(HAN_CAMP.x, HAN_CAMP.z))
 		var dir := "res://assets/textures/ground/"
 		for pair in [["dry", "withered_grass"], ["grass", "grass_ground"], ["dirt", "dry_mud_field_001"], ["mud", "brown_mud_02"]]:
 			_ground_mat.set_shader_parameter("t_" + pair[0], load(dir + pair[1] + "_diff_1k.jpg"))
@@ -138,7 +140,9 @@ func _build_ground() -> void:
 	var m := ground_material()
 	g.material_override = m
 	add_child(g)
-	# 조나라 진 언덕
+	# 조나라 진 언덕(진이 있는 전장에만. 공성·지키기에는 없다)
+	if not has_camp():
+		return
 	var mound := MeshInstance3D.new()
 	var sp := SphereMesh.new()
 	sp.radius = 1.0

@@ -34,6 +34,8 @@ var sel := ""
 ## 지도에서 땅을 고르는 중: "attack" (우리 땅 → 칠 땅), "attack_from" (칠 땅 ← 우리 땅), "move"
 var pick_mode := ""
 var pick_from := ""
+## 키보드·패드로 고르기 모드에서 가리키는 땅
+var pick_cursor := ""
 ## 달 넘기기 단계: "orders"(우리 차례) · "defend"(쳐들어온 싸움 처리 중)
 var phase := "orders"
 var _dlg: Control = null
@@ -459,6 +461,7 @@ func _side_overview() -> void:
 		side.add_child(_rich("[b]등용할 수 있는 사람[/b]\n[color=#6B645B]%s[/color]" % ", ".join(PackedStringArray(names)), 22))
 	_gap(side, 8)
 	side.add_child(_lbl("땅을 누르면 자세히 보고 명령을 내립니다.", 22, Game.INK3, null, SIDE_W - 60))
+	side.add_child(_lbl("키보드 Q·E / 패드 LB·RB: 땅 고르기 · N / Back: 달을 넘긴다", 20, Game.INK3, null, SIDE_W - 60))
 
 
 func _side_province(pid: String) -> void:
@@ -709,22 +712,48 @@ func _start_pick(mode: String, pid: String) -> void:
 	match mode:
 		"attack":
 			view.targets = _attack_targets(pid)
-			_hint("칠 땅을 고르세요 — %s에서 출병 (Esc: 그만두기)" % w.pname(pid))
+			_hint("칠 땅을 고르세요 — %s에서 출병 (Q·E 옮기기 · Enter 고르기 · Esc 그만두기)" % w.pname(pid))
 		"attack_from":
 			var froms := []
 			for q in w.neighbors(pid):
 				if w.is_mine(q) and Orders.can_attack(w, q, pid) == "":
 					froms.append(q)
 			view.targets = froms
-			_hint("어느 땅에서 군사를 낼까요 — %s 치기 (Esc: 그만두기)" % w.pname(pid))
+			_hint("어느 땅에서 군사를 낼까요 — %s 치기 (Q·E 옮기기 · Enter 고르기 · Esc 그만두기)" % w.pname(pid))
 		"move":
 			view.targets = _move_targets(pid)
-			_hint("옮겨 갈 우리 땅을 고르세요 — %s에서 (Esc: 그만두기)" % w.pname(pid))
+			_hint("옮겨 갈 우리 땅을 고르세요 — %s에서 (Q·E 옮기기 · Enter 고르기 · Esc 그만두기)" % w.pname(pid))
+	# 키보드·패드: 고를 수 있는 첫 땅을 가리키고, 버튼에서 초점을 뺀다(Enter·A가 땅 고르기로 가게)
+	pick_cursor = view.targets[0] if not view.targets.is_empty() else ""
+	view.hover = pick_cursor
+	get_viewport().gui_release_focus()
 	view.queue_redraw()
+
+
+## 키보드 Q·E / 패드 LB·RB: 땅을 지도 왼쪽→오른쪽 차례로 고른다(고르기 모드면 고를 수 있는 땅만)
+func _cycle(dir: int) -> void:
+	var ids: Array = view.targets.duplicate() if pick_mode != "" else w.provs.keys()
+	if ids.is_empty():
+		return
+	ids.sort_custom(func(a, b): return view.prov_px(a).x < view.prov_px(b).x)
+	var cur := pick_cursor if pick_mode != "" else sel
+	var k := ids.find(cur)
+	k = (k + dir + ids.size()) % ids.size() if k >= 0 else (0 if dir > 0 else ids.size() - 1)
+	var pid: String = ids[k]
+	Game.sfx("swing_0", -18.0, 1.6)
+	if pick_mode != "":
+		pick_cursor = pid
+		view.hover = pid
+		view.queue_redraw()
+	else:
+		_select(pid)
+		_focus_first.call_deferred(side)
 
 
 func _cancel_pick() -> void:
 	pick_mode = ""
+	pick_cursor = ""
+	view.hover = ""
 	view.targets = []
 	_hint("")
 	view.queue_redraw()
@@ -758,6 +787,18 @@ func _on_province(pid: String) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _dlg == null and (event.is_action_pressed("map_prev") or event.is_action_pressed("map_next")):
+		_cycle(1 if event.is_action_pressed("map_next") else -1)
+		get_viewport().set_input_as_handled()
+		return
+	if _dlg == null and pick_mode != "" and pick_cursor != "" and (event.is_action_pressed("ui_accept") or event.is_action_pressed("ui_ok")):
+		_on_province(pick_cursor)
+		get_viewport().set_input_as_handled()
+		return
+	if _dlg == null and pick_mode == "" and event.is_action_pressed("map_end") and phase == "orders" and w.ended == "":
+		_end_month()
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause"):
 		if pick_mode != "":
 			_cancel_pick()
@@ -1357,6 +1398,13 @@ func demo(kind: String, pid: String) -> void:
 			_pump()
 		"pick":
 			_start_pick("attack", at)
+		"cycle":
+			# 키보드·패드 고르기: 오른쪽으로 두 번
+			_cycle(1)
+			_cycle(1)
+		"pickcycle":
+			_start_pick("attack", at)
+			_cycle(1)
 
 
 # ---------- 이동 ----------

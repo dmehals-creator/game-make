@@ -73,6 +73,11 @@ var wave_cd := 0.0
 var thrusts: Array = []
 var thrust_cd := 5.0
 var _shield_tip := false
+## 영웅이 지도에서 쌓은 공으로 얻은 힘(직접 싸움)
+var perk_heavy := 1.0
+var perk_momentum := 1.0
+var perk_volley := 1.0
+var perk_text := ""
 var _guard_tip := false
 ## 지도 싸움의 적장 버릇(이름으로 정함). 없으면 이름에서 셋 가운데 하나를 고른다.
 const LEADER_STYLE := {"장한": "guard", "장평": "guard", "조분": "fierce", "사마흔": "spear", "동예": "spear", "신양": "guard",
@@ -127,6 +132,8 @@ func _ready() -> void:
 	hero.position = Vector3(0, 0, 8.0)
 	hero.yaw = PI
 	hero.died.connect(_on_hero_died)
+	if campaign:
+		_apply_perks()
 	crowd.hero = hero
 	fx = Fx.new()
 	add_child(fx)
@@ -222,6 +229,36 @@ func enemy_color() -> Color:
 
 
 ## 지도에서 들어온 싸움: 우리 앞줄 8분대와 뒤의 예비(병력이 많을수록 많다). 적은 힘의 비율만큼 여러 물결로 나온다.
+## 지도에서 쌓은 공에 따라 영웅이 세진다(BattleCalc.HERO_PERKS)
+func _apply_perks() -> void:
+	var w: World = Game.world
+	if w == null:
+		return
+	var merit := -1
+	for cid in w.chars:
+		var c: Dictionary = w.chars[cid]
+		if c.get("hero", false) and c.faction == w.player:
+			merit = int(c.merit)
+	if merit < 0:
+		return
+	var names := []
+	for p in BattleCalc.hero_perks(merit):
+		match String(p[1]):
+			"hp", "hp2":
+				hero.max_hp *= 1.15
+			"momentum":
+				perk_momentum = 1.3
+			"heavy":
+				perk_heavy = 1.2
+			"volley":
+				perk_volley = 0.75
+		names.append(String(p[2]))
+	hero.hp = hero.max_hp
+	if not names.is_empty():
+		perk_text = "공 %d — %s" % [merit, " · ".join(PackedStringArray(names))]
+		print("[성장] %s · 체력 %d" % [perk_text, int(hero.max_hp)])
+
+
 func _spawn_campaign() -> void:
 	var us := float(cfg.get("us_troops", 10000)) * (0.6 + float(cfg.get("us_train", 50.0)) / 100.0)
 	var them := float(cfg.get("them_troops", 10000)) * (0.6 + float(cfg.get("them_train", 50.0)) / 100.0)
@@ -385,6 +422,8 @@ func _set_phase(p: String) -> void:
 			if campaign:
 				var place := String(cfg.get("place", ""))
 				objective = ("%s 지켜라" % World.eul(place)) if cfg.get("defending", false) else "%s군을 무너뜨려라" % enemy_name
+				if perk_text != "":
+					hud.pop(perk_text, true)
 				meter_label = "적의 남은 힘"
 				meter = 100.0
 			Game.sfx("drum", 0.0)
@@ -696,11 +735,11 @@ func strike(src, shape: String, rng: float, half: float, dmg: float, knock: floa
 				if blocked <= 2:
 					fx.splash(gpos(crowd.pos[j] - kdir * 0.35, 1.35), Vector3(-kdir.x, 0.4, -kdir.y), false)
 				continue
-			var killed: bool = crowd.damage(j, dmg, kdir, knock, lift, true)
+			var killed: bool = crowd.damage(j, dmg * (perk_heavy if heavy else 1.0), kdir, knock, lift, true)
 			n += 1
 			if killed:
 				hero.kills += 1
-				hero.momentum = minf(100.0, hero.momentum + 0.5)
+				hero.momentum = minf(100.0, hero.momentum + 0.5 * perk_momentum)
 				if phase == "hold":
 					meter = minf(100.0, meter + 0.015)
 			if n <= 6:
@@ -901,7 +940,7 @@ func command(name: String) -> void:
 			if han_volley_cd > 0.0:
 				hud.pop("쇠뇌를 다시 메기는 중 · %d초" % ceili(han_volley_cd), false)
 				return
-			han_volley_cd = HAN_VOLLEY_CD
+			han_volley_cd = HAN_VOLLEY_CD * perk_volley
 			var aim: Vector2 = clamp_hero(hero.pos2() + hero.forward2() * 11.0)
 			fx.volley_mark(gpos(aim, 0.0), HAN_VOLLEY_R, 1.0, Color(0.12, 0.11, 0.1))
 			han_volleys.append({"pos": aim, "t": 1.0})

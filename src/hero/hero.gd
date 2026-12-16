@@ -312,7 +312,7 @@ func _run_action(delta: float, wish: Vector2) -> void:
 			var n: int = battle.strike(self, String(h[1]), float(h[2]), float(h[3]), float(h[4]), float(h[5]), float(h[6]), act.get("heavy", false), String(act["name"]))
 			if n > 0:
 				hits_landed += n
-				momentum = minf(100.0, momentum + n * 0.3)
+				momentum = minf(100.0, momentum + n * 0.3 * float(battle.perk_momentum))
 	act["done"] = done
 	# 다음 입력으로 끊고 이어 가기
 	var cancel: float = act.get("cancel", 0.7)

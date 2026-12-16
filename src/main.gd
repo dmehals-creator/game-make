@@ -46,6 +46,13 @@ func _ready() -> void:
 		if Game.has_arg("--trip"):
 			# 왕복 시험: 지도 → 직접 싸움(봇) → 지도
 			start_campaign(false)
+			# --merit N: 한신의 공을 N으로 두고 간다(성장 효과 시험)
+			var mt := int(Game.arg_value("--merit", "-1"))
+			if mt >= 0:
+				for cid in Game.world.chars:
+					var c: Dictionary = Game.world.chars[cid]
+					if c.get("hero", false) and c.faction == Game.world.player:
+						c.merit = mt
 			var why: String = map_ui.trip_direct()
 			if why != "":
 				print("[왕복] 실패: " + why)
@@ -224,7 +231,7 @@ func _trip_back(result: Dictionary) -> void:
 	var mine := w.is_mine(to)
 	var left := int(w.provs[to].troops) if mine else -1
 	var last: String = str(w.chronicle.back().get("text", "")) if not w.chronicle.is_empty() else ""
-	print("[왕복] 지도로 돌아옴: %s 주인 %s · 그 땅 병사 %d(보낸 %d) · 연대기 「%s」" % [w.pname(to), w.fname(w.provs[to].owner), left, sent, last])
+	print("[왕복] 지도로 돌아옴: %s 주인 %s · 그 땅 병사 %d(보낸 %d) · 연대기: %s" % [w.pname(to), w.fname(w.provs[to].owner), left, sent, last])
 	var ok := mine == bool(result.get("win", false))
 	if mine:
 		ok = ok and absi(left - int(sent * clampf(float(result.get("ally_left", 0.5)), 0.0, 1.0))) <= 1
