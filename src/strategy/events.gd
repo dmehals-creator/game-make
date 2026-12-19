@@ -264,6 +264,7 @@ static func join(w: World, cid: String, loyalty: int) -> void:
 		c.at = home
 	w.stats.recruited += 1
 	w.say("%s 한에 들었다." % World.i_ga(c.name), "good")
+	w.on_join(cid)
 
 
 ## 한 세력이 땅·병사·장수를 들고 통째로 들어온다(항복·귀순)
@@ -276,6 +277,7 @@ static func faction_join(w: World, fid: String, loyalty: int) -> void:
 		var c: Dictionary = w.chars[cid]
 		c.faction = w.player
 		c.loyalty = loyalty if cid == w.factions[fid].lord else mini(100, loyalty + 15)
+		w.on_join(cid)
 	var f: Dictionary = w.factions[fid]
 	var pf: Dictionary = w.factions[w.player]
 	pf.gold = int(pf.gold) + int(f.gold)

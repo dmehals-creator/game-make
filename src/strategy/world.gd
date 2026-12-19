@@ -4,7 +4,7 @@
 class_name World
 extends RefCounted
 
-const SAVE_VERSION := 1
+const SAVE_VERSION := 2
 const SCEN_DIR := "res://data/scenarios/"
 const SAVE_DIR := "user://saves/"
 
@@ -36,6 +36,10 @@ var schemes: Array = []
 ## 연대기: [{t: 날짜 키, text, kind}]
 var chronicle: Array = []
 var ended := ""
+## 지난달 살림 보고(지도 위 숫자·'이번 달 소식'): Rules.month_economy가 채운다
+var report: Dictionary = {}
+## 이번 달 새로 들어온 장수(합류 장면을 띄우고 비운다)
+var joined: Array = []
 var stats: Dictionary = {"won": 0, "lost": 0, "taken": 0, "lost_provs": 0, "betrayals": 0, "recruited": 0, "schemes_ok": 0, "schemes_fail": 0}
 var rng := RandomNumberGenerator.new()
 
@@ -81,9 +85,10 @@ func _init_from(id: String, d: Dictionary, seed_value: int) -> void:
 		var s: Dictionary = d.provinces[pid]
 		provs[pid] = {"name": s.name, "owner": s.owner, "pos": s.pos, "terrain": s.get("terrain", "plain"),
 			"capital": s.get("capital", false), "riverside": s.get("riverside", false), "offmap": s.get("offmap", false),
-			"pop": float(s.pop), "agri": float(s.agri), "comm": float(s.comm), "wall": float(s.wall),
+			"pop": float(s.pop), "wall": float(s.wall),
 			"troops": int(s.troops), "train": float(s.train), "support": float(s.support),
-			"policy": s.get("policy", "agri"), "governor": s.get("governor", ""), "taken": 0}
+			"slots": int(s.get("slots", 3)), "builds": (s.get("builds", []) as Array).duplicate(), "project": {},
+			"governor": s.get("governor", ""), "taken": 0}
 	for r in d.roads:
 		roads.append({"a": r.a, "b": r.b, "kind": r.get("kind", "plain"), "name": r.get("name", ""), "state": "open"})
 	for cid in d.chars:
@@ -96,7 +101,7 @@ func _init_from(id: String, d: Dictionary, seed_value: int) -> void:
 			"gi": int(s.get("gi", 50)), "amb": int(s.get("amb", 30)), "skill": s.get("skill", ""),
 			"title": s.get("title", ""), "loyalty": int(s.get("loyalty", 100 if lord else 80)),
 			"merit": 0, "idle": 0, "away": 0, "captor": "", "acted": false, "hero": s.get("hero", false),
-			"lead_after": s.get("lead_after", "")}
+			"lead_after": s.get("lead_after", ""), "from": (s.get("from", []) as Array).duplicate()}
 
 
 # ---------- 저장 ----------
@@ -105,7 +110,7 @@ func to_dict() -> Dictionary:
 		"orders_left": orders_left, "orders_bonus": orders_bonus, "chu": chu,
 		"factions": factions, "provs": provs, "roads": roads, "chars": chars, "flags": flags, "fired": fired,
 		"queue": queue, "incoming": incoming, "chu_army": chu_army, "schemes": schemes, "chronicle": chronicle,
-		"ended": ended, "stats": stats, "rng_seed": rng.seed, "rng_state": rng.state}
+		"ended": ended, "stats": stats, "report": report, "joined": joined, "rng_seed": rng.seed, "rng_state": rng.state}
 
 
 static func from_dict(d: Dictionary) -> World:
@@ -120,7 +125,7 @@ static func from_dict(d: Dictionary) -> World:
 	w.scen = sd
 	for k in ["player", "year", "month", "orders_left", "orders_bonus", "chu", "ended"]:
 		w.set(k, d[k])
-	for k in ["factions", "provs", "roads", "chars", "flags", "fired", "queue", "incoming", "chu_army", "schemes", "chronicle", "stats"]:
+	for k in ["factions", "provs", "roads", "chars", "flags", "fired", "queue", "incoming", "chu_army", "schemes", "chronicle", "stats", "report", "joined"]:
 		w.set(k, d[k].duplicate(true))
 	w.rng.seed = d.rng_seed
 	w.rng.state = d.rng_state
@@ -285,6 +290,30 @@ func troops_of(fid: String) -> int:
 		if provs[pid].owner == fid:
 			t += int(provs[pid].troops)
 	return t
+
+
+## 장수가 플레이어 편에 들었을 때(등용·사건·귀순·회유 모두 여기를 지난다):
+## 합류 장면에 올리고, 무리를 데려오는 특기(판순 용사·의병)면 병사를 그 땅에 넣는다.
+func on_join(cid: String) -> void:
+	if not chars.has(cid):
+		return
+	var c: Dictionary = chars[cid]
+	if not joined.has(cid):
+		joined.append(cid)
+	if c.skill in ["bayu", "band"] and not c.get("brought", false) and provs.has(c.at) and is_mine(c.at):
+		c.brought = true
+		var p: Dictionary = provs[c.at]
+		var t0 := int(p.troops)
+		var tr := 55.0 if c.skill == "bayu" else 45.0
+		p.train = (t0 * float(p.train) + 3000 * tr) / float(t0 + 3000)
+		p.troops = t0 + 3000
+		var who := "종(賨) 용사" if c.skill == "bayu" else "무리"
+		say("%s 데려온 %s 3,000명이 %s에 들었다." % [i_ga(c.name), who, pname(c.at)], "good")
+
+
+## 배신하지 않는 장수(충절·의병)
+static func steadfast(c: Dictionary) -> bool:
+	return c.get("skill", "") in ["loyal", "band"]
 
 
 ## 자리를 떠났거나 잡히거나 죽은 태수를 치운다(명령·싸움·사건 뒤마다)

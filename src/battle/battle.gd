@@ -73,6 +73,9 @@ var wave_cd := 0.0
 var thrusts: Array = []
 var thrust_cd := 5.0
 var _shield_tip := false
+## 방패병이 잇달아 막은 횟수: {병사 번호: [횟수, 시각]}. 1.5초 안에 두 번 막으면 다음 한 방은 뚫린다.
+var _shield_hits := {}
+const SHIELD_BREAK_AFTER := 2
 ## 영웅이 지도에서 쌓은 공으로 얻은 힘(직접 싸움)
 var perk_heavy := 1.0
 var perk_momentum := 1.0
@@ -234,14 +237,17 @@ func _apply_perks() -> void:
 	var w: World = Game.world
 	if w == null:
 		return
+	var names := []
+	if cfg.get("crossbow", false):
+		perk_volley *= 0.8
+		names.append("쇠뇌 부장 — 일제사격이 잦다")
 	var merit := -1
 	for cid in w.chars:
 		var c: Dictionary = w.chars[cid]
 		if c.get("hero", false) and c.faction == w.player:
 			merit = int(c.merit)
 	if merit < 0:
-		return
-	var names := []
+		merit = 0
 	for p in BattleCalc.hero_perks(merit):
 		match String(p[1]):
 			"hp", "hp2":
@@ -251,7 +257,7 @@ func _apply_perks() -> void:
 			"heavy":
 				perk_heavy = 1.2
 			"volley":
-				perk_volley = 0.75
+				perk_volley *= 0.75
 		names.append(String(p[2]))
 	hero.hp = hero.max_hp
 	if not names.is_empty():
@@ -732,6 +738,7 @@ func strike(src, shape: String, rng: float, half: float, dmg: float, knock: floa
 			if _shield_blocks(j, d, heavy, name):
 				crowd.block(j, kdir)
 				blocked += 1
+				hero.momentum = minf(100.0, hero.momentum + 0.15 * perk_momentum)
 				if blocked <= 2:
 					fx.splash(gpos(crowd.pos[j] - kdir * 0.35, 1.35), Vector3(-kdir.x, 0.4, -kdir.y), false)
 				continue
@@ -739,7 +746,7 @@ func strike(src, shape: String, rng: float, half: float, dmg: float, knock: floa
 			n += 1
 			if killed:
 				hero.kills += 1
-				hero.momentum = minf(100.0, hero.momentum + 0.5 * perk_momentum)
+				hero.momentum = minf(100.0, hero.momentum + 0.65 * perk_momentum)
 				if phase == "hold":
 					meter = minf(100.0, meter + 0.015)
 			if n <= 6:
@@ -770,6 +777,11 @@ func strike(src, shape: String, rng: float, half: float, dmg: float, knock: floa
 		Game.hitstop(0.075 if heavy else 0.04)
 		Game.add_shake(0.8 if heavy else 0.3)
 		Game.sfx("hit_heavy" if heavy else "hit", -1.0)
+	if name == "ult" and n > 0:
+		# 필살기가 맞는 순간: 날아가는 적을 느리게 보여 준다
+		Game.hitstop(0.12)
+		Game.slowmo(0.3, 0.6)
+		Game.add_shake(1.6)
 	if blocked > 0:
 		hit_stats["shield_block"] = int(hit_stats.get("shield_block", 0)) + blocked
 		Game.sfx("clang", -9.0 if n > 0 else -5.0, 1.35)
@@ -777,13 +789,14 @@ func strike(src, shape: String, rng: float, half: float, dmg: float, knock: floa
 			Game.hitstop(0.03)
 		if not _shield_tip:
 			_shield_tip = true
-			hud.pop("방패에 막혔다 — 강공격이나 옆·뒤로!", false)
+			hud.pop("방패에 막혔다 — 거듭 치거나 강공격·옆·뒤로!", false)
 	return n
 
 
-## 검방패병은 앞에서 오는 약공격을 방패로 막는다(강공격·대기술·옆·뒤에서는 못 막음)
+## 검방패병은 앞에서 오는 약공격을 방패로 막는다(강공격·대기술·연타 마무리·옆·뒤에서는 못 막음).
+## 잇달아 두 번 막은 방패병은 밀려서, 세 번째 약공격에는 뚫린다.
 func _shield_blocks(j: int, d: Vector2, heavy: bool, name: String) -> bool:
-	if heavy or name == "ult" or crowd.kind[j] != 1 or crowd.team[j] != Crowd.ZHAO:
+	if heavy or name == "ult" or name == "l4" or crowd.kind[j] != 1 or crowd.team[j] != Crowd.ZHAO:
 		return false
 	var st: int = crowd.state[j]
 	if st == Crowd.S_HIT or st == Crowd.S_ROUT or st == Crowd.S_FLY or st == Crowd.S_DEAD:
@@ -791,7 +804,17 @@ func _shield_blocks(j: int, d: Vector2, heavy: bool, name: String) -> bool:
 	if d.length() < 0.05:
 		return false
 	var fwd := Vector2(sin(crowd.face[j]), cos(crowd.face[j]))
-	return fwd.dot(-d.normalized()) > 0.35
+	if fwd.dot(-d.normalized()) <= 0.35:
+		return false
+	var rec: Array = _shield_hits.get(j, [0, -9.0])
+	if time - float(rec[1]) > 1.5:
+		rec = [0, time]
+	if int(rec[0]) >= SHIELD_BREAK_AFTER:
+		_shield_hits.erase(j)
+		hit_stats["shield_break"] = int(hit_stats.get("shield_break", 0)) + 1
+		return false
+	_shield_hits[j] = [int(rec[0]) + 1, time]
+	return true
 
 
 # ---------- 극병의 긴 찌르기 ----------

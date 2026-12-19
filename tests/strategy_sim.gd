@@ -8,6 +8,7 @@ var bot := "history"
 var seeds: Array = [1]
 var verbose := false
 var save_test := false
+var econ := false
 var errors := 0
 
 
@@ -23,6 +24,8 @@ func _init() -> void:
 				verbose = true
 			"--save-test":
 				save_test = true
+			"--econ":
+				econ = true
 	var rows := []
 	for s in seeds:
 		rows.append(_play(int(s)))
@@ -69,6 +72,15 @@ func _play(seed_value: int) -> Dictionary:
 			w = _roundtrip(w, seed_value)
 		Turn.next_month(w)
 		_invariants(w, seed_value)
+		if econ:
+			var fb := 0
+			var nb := 0
+			for pid in w.provs_of(w.player):
+				fb += w.provs[pid].builds.size()
+				nb += int(w.provs[pid].slots)
+			print("  %s 땅 %d 돈 %d(+%d) 곡식 %s(+%s −%s) 병사 %s(+%s/달) 시설 %d/%d 장수 %d" % [w.date_text(), w.provs_of(w.player).size(), w.gold(),
+				Rules.income_of(w, w.player), Rules.fmt(w.grain()), Rules.fmt(Rules.grain_income_of(w, w.player)), Rules.fmt(Rules.grain_use(w, w.player)),
+				Rules.fmt(w.troops_of(w.player)), Rules.fmt(Rules.troop_income_of(w, w.player)), fb, nb, w.chars_of(w.player).size()])
 		max_chu = maxi(max_chu, w.chu)
 		invaded = invaded or not w.chu_army.is_empty()
 		months += 1
@@ -137,7 +149,7 @@ func _resolve(w: World, rng: RandomNumberGenerator) -> void:
 # ---------- 생각하는 봇 ----------
 func _think(w: World, rng: RandomNumberGenerator, history: bool) -> void:
 	_governors(w)
-	_policies(w)
+	_builds(w)
 	var guard := 0
 	while w.orders_left > 0 and guard < 12 and w.ended == "":
 		guard += 1
@@ -176,7 +188,20 @@ func _one_order(w: World, rng: RandomNumberGenerator, history: bool) -> bool:
 			if who != "":
 				Orders.search(w, who, pid)
 				return true
-	# 6) 앞으로 병사 모으기
+	# 6) 앞쪽 땅에서 징병(곡식과 민심이 넉넉할 때)
+	for pid in w.provs_of(w.player):
+		if _is_front(w, pid) and float(w.provs[pid].support) > 45.0 and w.gold() > 400 and w.grain() > w.troops_of(w.player) * 2 \
+				and Orders.can_draft(w, pid) == "":
+			Orders.draft(w, pid)
+			return true
+	# 7) 떠도는 인재 찾기(숨은 사람이 없는 땅에서)
+	if not Orders.wanderers(w).is_empty() and not w.flags.has("_bot_wander_%d" % w.now()):
+		w.flags["_bot_wander_%d" % w.now()] = true
+		var who := _searcher(w)
+		if who != "" and w.chars[who].at in w.provs_of(w.player) and not _has_hidden(w, w.chars[who].at):
+			Orders.search(w, who, w.chars[who].at)
+			return true
+	# 8) 앞으로 병사 모으기
 	if _push_front(w):
 		return true
 	# 7) 충성이 낮은 장수에게 상
@@ -215,22 +240,37 @@ func _governors(w: World) -> void:
 				Orders.set_governor(w, pid, best)
 
 
-func _policies(w: World) -> void:
+## 시설: 앞쪽 땅은 병영·대장간, 객사 하나, 나머지는 곡식이 모자라지 않게 논밭과 시장
+func _builds(w: World) -> void:
 	for pid in w.provs_of(w.player):
 		var p: Dictionary = w.provs[pid]
-		var front := _is_front(w, pid)
-		var pol := "agri"
-		if front and float(p.train) < 60.0:
-			pol = "train"
-		elif front and float(p.support) > 45.0 and w.gold() > 300 and w.grain() > w.troops_of(w.player) * 2:
-			pol = "draft"
-		elif float(p.support) < 35.0 and w.gold() > 200:
-			pol = "soothe"
-		elif float(p.train) < 50.0 and int(p.troops) > 4000:
-			pol = "train"
-		elif float(p.comm) < float(p.agri):
-			pol = "comm"
-		Orders.set_policy(w, pid, pol)
+		if not p.project.is_empty():
+			continue
+		if Rules.free_slots(p) <= 0:
+			if w.gold() > Rules.build_cost(w, pid, "expand") + 1200:
+				Orders.build(w, pid, "expand")
+			continue
+		var want := _want_build(w, pid)
+		if want == "" or w.gold() - int(Rules.fac(w, want).cost) < 350:
+			continue
+		Orders.build(w, pid, want)
+
+
+func _want_build(w: World, pid: String) -> String:
+	var p: Dictionary = w.provs[pid]
+	if _is_front(w, pid):
+		if Rules.count(p, "barracks") == 0:
+			return "barracks"
+		if Rules.count(p, "forge") == 0:
+			return "forge"
+	var inn := false
+	for q in w.provs_of(w.player):
+		inn = inn or Rules.count(w.provs[q], "inn") > 0 or (not w.provs[q].project.is_empty() and w.provs[q].project.kind == "inn")
+	if not inn and not _is_front(w, pid):
+		return "inn"
+	if Rules.grain_income_of(w, w.player) < Rules.grain_use(w, w.player) * 1.2 or Rules.count(p, "farm") <= Rules.count(p, "market"):
+		return "farm"
+	return "market"
 
 
 func _is_front(w: World, pid: String) -> bool:
@@ -408,9 +448,17 @@ func _discord_target(w: World) -> String:
 
 # ---------- 아무렇게나 하는 봇 ----------
 func _random(w: World, rng: RandomNumberGenerator) -> void:
-	var pols := ["agri", "comm", "draft", "train", "wall", "soothe"]
+	var facs: Array = Rules.FAC_ORDER
 	for pid in w.provs_of(w.player):
-		Orders.set_policy(w, pid, pols[rng.randi_range(0, pols.size() - 1)])
+		match rng.randi_range(0, 5):
+			0, 1:
+				Orders.build(w, pid, facs[rng.randi_range(0, facs.size() - 1)] if rng.randf() < 0.85 else "expand")
+			2:
+				Orders.demolish(w, pid, rng.randi_range(-1, 5))
+			3:
+				Orders.cancel_build(w, pid)
+			4:
+				Orders.draft(w, pid)
 		var cs := w.chars_at(pid, w.player)
 		if not cs.is_empty() and rng.randf() < 0.3:
 			Orders.set_governor(w, pid, cs[rng.randi_range(0, cs.size() - 1)])
@@ -465,9 +513,16 @@ func _invariants(w: World, seed_value: int) -> void:
 			_err(seed_value, "%s 병사가 음수 %d" % [pid, int(p.troops)])
 		if not w.factions.has(p.owner):
 			_err(seed_value, "%s 주인이 없는 세력 %s" % [pid, p.owner])
-		for k in ["agri", "comm", "wall", "train", "support"]:
+		for k in ["wall", "train", "support"]:
 			if float(p[k]) < 0.0 or float(p[k]) > 100.0:
 				_err(seed_value, "%s %s 범위 밖 %s" % [pid, k, str(p[k])])
+		if p.builds.size() > int(p.slots) or Rules.free_slots(p) < 0 or int(p.slots) > Rules.SLOTS_MAX:
+			_err(seed_value, "%s 시설이 칸보다 많음 %s" % [pid, str(p.builds)])
+		for b in p.builds:
+			if Rules.fac(w, b).is_empty():
+				_err(seed_value, "%s 없는 시설 %s" % [pid, b])
+		if not p.project.is_empty() and (Rules.fac(w, p.project.kind).is_empty() or int(p.project.left) < 1):
+			_err(seed_value, "%s 공사 이상 %s" % [pid, str(p.project)])
 		if float(p.pop) <= 0.0:
 			_err(seed_value, "%s 인구 0" % pid)
 		var g: String = p.governor
@@ -478,7 +533,7 @@ func _invariants(w: World, seed_value: int) -> void:
 			_err(seed_value, "%s 돈·곡식 음수" % fid)
 	for cid in w.chars:
 		var c: Dictionary = w.chars[cid]
-		if not (c.status in ["active", "hidden", "free", "away", "captive", "dead", "offmap"]):
+		if not (c.status in ["active", "hidden", "free", "away", "captive", "dead", "offmap", "wander"]):
 			_err(seed_value, "%s 상태 이상 %s" % [cid, c.status])
 		if int(c.loyalty) < 0 or int(c.loyalty) > 100:
 			_err(seed_value, "%s 충성 범위 밖" % cid)

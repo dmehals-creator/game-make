@@ -1,4 +1,4 @@
-## 플레이어 명령. 한 달에 할 일(orders_left)을 하나씩 쓰고 바로 결과가 난다. 태수·방침 바꾸기는 공짜.
+## 플레이어 명령. 한 달에 할 일(orders_left)을 하나씩 쓰고 바로 결과가 난다. 태수 바꾸기와 시설 짓기·헐기는 할 일을 쓰지 않는다(짓기는 돈만).
 ## 모든 명령은 {ok, msg, ...}를 돌려준다. can_*()는 못 하는 까닭(빈 글자면 할 수 있음)을 돌려 화면이 단추를 끄게 한다.
 class_name Orders
 extends RefCounted
@@ -25,14 +25,96 @@ static func _use(w: World, cids: Array) -> void:
 			w.chars[cid].acted = true
 
 
-# ---------- 내정: 공짜 ----------
-static func set_policy(w: World, pid: String, policy: String) -> Dictionary:
+# ---------- 내정: 시설(돈만 들고 할 일은 쓰지 않는다) ----------
+static func can_build(w: World, pid: String, kind: String) -> String:
+	if not w.is_mine(pid):
+		return "우리 땅이 아님"
+	var f := Rules.fac(w, kind)
+	if f.is_empty():
+		return "없는 시설"
+	var p: Dictionary = w.provs[pid]
+	if not p.project.is_empty():
+		return "이미 %s 하는 중" % World.eul(Rules.fac(w, p.project.kind).get("name", ""))
+	if kind == "expand":
+		if int(p.slots) >= Rules.SLOTS_MAX:
+			return "더 넓힐 수 없다(%d칸)" % Rules.SLOTS_MAX
+	elif Rules.free_slots(p) <= 0:
+		return "빈 칸이 없다(시설을 헐거나 땅을 넓히면 칸이 생긴다)"
+	var cost := Rules.build_cost(w, pid, kind)
+	if w.gold() < cost:
+		return "돈이 모자란다(%d금)" % cost
+	return ""
+
+
+static func build(w: World, pid: String, kind: String) -> Dictionary:
+	var why := can_build(w, pid, kind)
+	if why != "":
+		return _fail(why)
+	var f := Rules.fac(w, kind)
+	var cost := Rules.build_cost(w, pid, kind)
+	w.factions[w.player].gold = w.gold() - cost
+	w.provs[pid].project = {"kind": kind, "left": int(f.months), "cost": cost, "since": w.now()}
+	var when := "다음 달" if int(f.months) <= 1 else "%d달 뒤" % int(f.months)
+	return {"ok": true, "msg": "%s에서 %s 시작 — %s 끝남" % [w.pname(pid), f.name, when]}
+
+
+## 짓던 것을 그만둔다: 이번 달에 시작했으면 돈을 다, 아니면 절반 돌려받는다
+static func cancel_build(w: World, pid: String) -> Dictionary:
+	if not w.is_mine(pid) or w.provs[pid].project.is_empty():
+		return _fail("짓는 것이 없다")
+	var pr: Dictionary = w.provs[pid].project
+	var back := int(pr.get("cost", 0))
+	if int(pr.get("since", -1)) != w.now():
+		back /= 2
+	w.factions[w.player].gold = w.gold() + back
+	w.provs[pid].project = {}
+	return {"ok": true, "msg": "짓기를 그만두었다(돈 %d금 돌려받음)" % back}
+
+
+## 시설 하나를 헐어 칸을 비운다(돈은 돌려받지 못한다)
+static func demolish(w: World, pid: String, idx: int) -> Dictionary:
 	if not w.is_mine(pid):
 		return _fail("우리 땅이 아님")
-	if not w.scen.get("policies", {}).has(policy):
-		return _fail("없는 방침")
-	w.provs[pid].policy = policy
-	return {"ok": true, "msg": "%s 방침: %s" % [w.pname(pid), w.scen.policies[policy].name]}
+	var p: Dictionary = w.provs[pid]
+	if idx < 0 or idx >= p.builds.size():
+		return _fail("없는 시설")
+	var kind: String = p.builds[idx]
+	p.builds.remove_at(idx)
+	if kind == "wall":
+		p.wall = maxf(0.0, float(p.wall) - Rules.WALL_ADD)
+	var nm: String = Rules.fac(w, kind).get("name", kind)
+	w.say("%s의 %s 헐었다." % [w.pname(pid), World.eul(nm)], "")
+	return {"ok": true, "msg": "%s 헐었다" % World.eul(nm)}
+
+
+# ---------- 징병: 할 일 하나 ----------
+static func can_draft(w: World, pid: String) -> String:
+	if w.orders_left <= 0:
+		return "이번 달 할 일을 다 썼다"
+	if not w.is_mine(pid):
+		return "우리 땅이 아님"
+	var p: Dictionary = w.provs[pid]
+	if int(p.get("drafted", -1)) == w.now():
+		return "이번 달 이미 징병했다"
+	if float(p.support) < 20.0:
+		return "민심이 너무 낮다(20 아래)"
+	var n := Rules.draft_amount(w, pid)
+	if n <= 0:
+		return "모을 사람이 없다"
+	if w.gold() < Rules.draft_price(n):
+		return "돈이 모자란다(%d금)" % Rules.draft_price(n)
+	return ""
+
+
+static func draft(w: World, pid: String) -> Dictionary:
+	var why := can_draft(w, pid)
+	if why != "":
+		return _fail(why)
+	var n := Rules.do_draft(w, pid)
+	w.provs[pid].drafted = w.now()
+	w.orders_left -= 1
+	w.say("%s에서 병사 %s명을 모았다. (민심 −%d)" % [w.pname(pid), Rules.fmt(n), int(Rules.DRAFT_SUPPORT)], "")
+	return {"ok": true, "msg": "병사 %s명" % Rules.fmt(n), "troops": n}
 
 
 static func set_governor(w: World, pid: String, cid: String) -> Dictionary:
@@ -72,7 +154,8 @@ static func make_attack(w: World, from: String, to: String, leader: String, lieu
 	# 기습은 장한이 속아서 진창의 군사를 폐구로 옮긴 뒤에만(명수잔도 → 다음 달)
 	var surprise: bool = to == "chencang" and r.get("kind", "") == "old" and w.flags.has("plank_ruse") and w.flags.has("ruse_moved")
 	return {"faction": w.player, "from": from, "to": to, "troops": troops, "train": float(w.provs[from].train),
-		"leader": leader, "lieuts": lieuts.slice(0, BattleCalc.MAX_LIEUTS), "road": r.get("kind", ""), "surprise": surprise}
+		"leader": leader, "lieuts": lieuts.slice(0, BattleCalc.MAX_LIEUTS), "road": r.get("kind", ""), "surprise": surprise,
+		"forge": Rules.count(w.provs[from], "forge") > 0}
 
 
 ## 출병. mode "auto"면 맡겨서 바로 끝나고, "direct"면 전장 설정(setup)을 돌려준다(전투가 끝나면 finish_direct).
@@ -155,7 +238,30 @@ static func move(w: World, from: String, to: String, cids: Array, troops: int) -
 
 
 # ---------- 인재 ----------
+## 떠돌던 인재 중 지금 나타날 수 있는 사람(때가 된 사람)
+static func wanderers(w: World) -> Array:
+	var out := []
+	for cid in w.chars:
+		var c: Dictionary = w.chars[cid]
+		if c.status != "wander":
+			continue
+		var fr: Array = c.get("from", [])
+		if fr.size() == 2 and w.now() < World.key(int(fr[0]), int(fr[1])):
+			continue
+		out.append(cid)
+	return out
+
+
+static func search_chance(w: World, cid: String, pid: String) -> float:
+	var c: Dictionary = w.chars[cid]
+	var p := 0.35 + float(int(c["int"]) + int(c.cha)) / 400.0
+	if w.provs.has(pid) and Rules.count(w.provs[pid], "inn") > 0:
+		p += Rules.INN_SEARCH
+	return clampf(p, 0.05, 0.95)
+
+
 ## 인재 찾기: 장수 한 명을 우리 땅으로 보내 숨은 사람(과 재물)을 찾는다. 장수는 그 땅에 머문다.
+## 그 땅에 숨은 사람이 없으면 떠돌던 인재를 만나기도 한다(객사가 있으면 더 잘 된다).
 static func search(w: World, cid: String, pid: String) -> Dictionary:
 	if w.orders_left <= 0:
 		return _fail("이번 달 할 일을 다 썼다")
@@ -179,13 +285,20 @@ static func search(w: World, cid: String, pid: String) -> Dictionary:
 	for hid in w.chars:
 		if w.chars[hid].status == "hidden" and w.chars[hid].at == pid:
 			hidden.append(hid)
-	var p := 0.35 + float(int(c["int"]) + int(c.cha)) / 400.0
+	var p := search_chance(w, cid, pid)
 	if not hidden.is_empty() and w.roll(p):
 		var hid: String = w.pick(hidden)
 		w.chars[hid].status = "free"
 		var txt: String = w.scen.chars[hid].get("found", "")
 		w.say("%s %s에서 %s 찾았다. %s" % [World.i_ga(c.name), w.pname(pid), World.eul(w.cname(hid)), txt], "good")
 		return {"ok": true, "msg": "%s 찾았다" % World.eul(w.cname(hid)), "found": hid}
+	var wd := wanderers(w)
+	if hidden.is_empty() and not wd.is_empty() and w.roll(p * 0.8):
+		var hid: String = w.pick(wd)
+		w.chars[hid].status = "free"
+		w.chars[hid].at = pid
+		w.say("%s %s에서 떠돌던 %s 만났다." % [World.i_ga(c.name), w.pname(pid), World.eul(w.cname(hid))], "good")
+		return {"ok": true, "msg": "%s 만났다" % World.eul(w.cname(hid)), "found": hid}
 	if w.roll(0.3):
 		var g := w.rand_i(SEARCH_GOLD.x, SEARCH_GOLD.y)
 		w.factions[w.player].gold = w.gold() + g
@@ -225,8 +338,11 @@ static func recruit_chance(w: World, cid: String, target: String) -> float:
 			p -= 0.5
 	else:
 		p -= maxf(0.0, float(t.gi) - 70.0) / 200.0
-		if w.scen.chars[target].has("found"):
+		# 숨어 있다 찾아낸 사람·떠돌다 찾아온 사람은 쉽게 마음을 연다
+		if w.scen.chars[target].has("found") or w.scen.chars[target].has("from"):
 			p += 0.25
+		if w.provs.has(t.at) and Rules.count(w.provs[t.at], "inn") > 0:
+			p += Rules.INN_RECRUIT
 	if c.at != t.at:
 		p -= 0.10
 	return clampf(p, 0.02, 0.95)
@@ -253,12 +369,7 @@ static func recruit(w: World, cid: String, target: String) -> Dictionary:
 			t.at = w.chars[cid].at
 		w.stats.recruited += 1
 		w.say("%s %s 설득했다. %s 한에 들었다." % [World.i_ga(w.cname(cid)), World.eul(t.name), World.i_ga(t.name)], "good")
-		if t.skill == "bayu":
-			var p2: Dictionary = w.provs[t.at]
-			var t0 := int(p2.troops)
-			p2.train = (t0 * float(p2.train) + 3000 * 55.0) / float(t0 + 3000)
-			p2.troops = t0 + 3000
-			w.say("%s 데려온 종(賨) 용사 3,000명이 %s에 들었다." % [World.i_ga(t.name), w.pname(t.at)], "good")
+		w.on_join(target)
 		return {"ok": true, "msg": "등용했다", "joined": target}
 	w.say("%s %s 설득했으나 거절당했다." % [World.i_ga(w.cname(cid)), World.eul(t.name)], "")
 	return {"ok": true, "msg": "거절당했다"}
@@ -506,3 +617,4 @@ static func _lure(w: World, cid: String, target: String) -> void:
 			p.governor = BattleCalc.best_governor(w, pid, old)
 		w.say("계략 「회유」 — %s 몰래 빠져나와 한에 들었다." % World.i_ga(t.name), "good")
 	w.stats.recruited += 1
+	w.on_join(target)

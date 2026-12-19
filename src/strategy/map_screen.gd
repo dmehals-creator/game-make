@@ -16,8 +16,7 @@ const AUTO_SLOT := "auto"
 const SAVE_SLOT := "save1"
 ## 세력 기록 줄 색
 const KIND_COL := {"good": "#2F6F62", "win": "#B3261E", "lose": "#8E1B14", "betray": "#8E1B14", "warn": "#9A6B12",
-	"event": "#1E1C1A", "choice": "#3A3632", "end": "#B3261E", "world": "#6B645B", "econ": "#6B645B"}
-const POLICY_ORDER := ["agri", "comm", "draft", "train", "wall", "soothe"]
+	"event": "#1E1C1A", "choice": "#3A3632", "end": "#B3261E", "world": "#6B645B", "econ": "#6B645B", "build": "#2F6F62"}
 const SCHEME_ORDER := ["discord", "lure", "rumor", "plank", "bluff", "flood"]
 const ROAD_NAMES := {"plain": "큰길", "mountain": "산길", "old": "옛길", "plank": "잔도", "ford": "나루", "river": "물길", "pass": "관문", "long": "먼 길"}
 const TERRAIN_NAMES := {"basin": "분지", "river": "강가", "pass": "길목", "plain": "들판", "city": "큰 성", "mountain": "산"}
@@ -42,6 +41,10 @@ var _dlg: Control = null
 var _chron_full := false
 ## 시험·사진용: 창을 열지 않고 바로 지나가기
 var quiet := false
+## 이번 달 소식에 모을 연대기의 첫 자리(달을 넘길 때 잡는다)
+var _chron_mark := 0
+## 새 달이 막 시작됨: 지난달 일을 '이번 달 소식' 한 장에 보여 줄 차례
+var _news_month := false
 
 
 func setup(world: World) -> void:
@@ -127,6 +130,8 @@ func _ready() -> void:
 
 ## 처음 들어올 때(새 게임·이어 하기): 이번 달 사건부터
 func begin() -> void:
+	_chron_mark = w.chronicle.size()
+	_news_month = false
 	_show_banner()
 	_pump()
 
@@ -333,16 +338,21 @@ func _top_bar() -> void:
 	top.add_child(date)
 	var inc := Rules.income_of(w, w.player)
 	var use := Rules.grain_use(w, w.player)
+	var gin := Rules.grain_income_of(w, w.player)
 	var g := _lbl("돈 %s +%s" % [Rules.fmt(w.gold()), Rules.fmt(inc)], 24, Game.PAPER, Game.font_body)
-	g.tooltip_text = "매달 땅의 상업·인구·민심만큼 들어온다."
+	g.tooltip_text = "매달 들어오는 돈: 땅마다 사람 수와 민심만큼, 시장마다 더."
 	g.mouse_filter = Control.MOUSE_FILTER_PASS
 	top.add_child(g)
-	var months := int(float(w.grain()) / maxf(1.0, float(use)))
-	var gr := _lbl("곡식 %s −%s" % [Rules.fmt(w.grain()), Rules.fmt(use)], 24, Game.PAPER if months >= 4 else Color("#F0B24A"), Game.font_body)
-	gr.tooltip_text = "병사가 한 달에 한 명당 0.2석을 먹는다. 9월에 거둔다(올해 가을 +%s석 예상). 지금 곡식으로 약 %d달." % [Rules.fmt(Rules.harvest_of(w, w.player)), months]
+	var net := gin - use
+	var gr := _lbl("곡식 %s %s%s" % [Rules.fmt(w.grain()), "+" if net >= 0 else "−", Rules.fmt(absi(net))], 24, Game.PAPER if net >= 0 else Color("#F0B24A"), Game.font_body)
+	gr.tooltip_text = "매달 논밭과 땅에서 +%s, 병사가 −%s 먹는다(한 명당 0.2석). 9월 가을걷이에는 논밭마다 석 달 치를 더 거둔다(+%s)." % [Rules.fmt(gin), Rules.fmt(use), Rules.fmt(Rules.grain_income_of(w, w.player, true) - gin)]
 	gr.mouse_filter = Control.MOUSE_FILTER_PASS
 	top.add_child(gr)
-	top.add_child(_lbl("병사 %s" % Rules.fmt(w.troops_of(w.player)), 24, Game.PAPER, Game.font_body))
+	var tin := Rules.troop_income_of(w, w.player)
+	var tl := _lbl("병사 %s%s" % [Rules.fmt(w.troops_of(w.player)), (" +" + Rules.fmt(tin)) if tin > 0 else ""], 24, Game.PAPER, Game.font_body)
+	tl.tooltip_text = "병영이 매달 병사를 모은다. 급할 때는 땅을 골라 '징병'(할 일 하나)."
+	tl.mouse_filter = Control.MOUSE_FILTER_PASS
+	top.add_child(tl)
 	# 할 일 점
 	var od := HBoxContainer.new()
 	od.add_theme_constant_override("separation", 6)
@@ -351,7 +361,7 @@ func _top_bar() -> void:
 	for i in maxi(total, w.orders_left):
 		var on := i < w.orders_left
 		od.add_child(_lbl("●" if on else "○", 28, Color("#F0B24A") if on else Color(Game.PAPER, 0.5), Game.font_body))
-	od.tooltip_text = "한 달에 할 수 있는 명령. 태수·방침 바꾸기는 공짜."
+	od.tooltip_text = "한 달에 할 수 있는 명령(출병·이동·인재·계략·징병…). 태수 바꾸기와 시설 짓기는 할 일을 쓰지 않는다."
 	od.mouse_filter = Control.MOUSE_FILTER_PASS
 	top.add_child(od)
 	var sp := Control.new()
@@ -439,14 +449,18 @@ func _side_overview() -> void:
 	var dl: Array = w.scen.get("deadline", [-204, 6])
 	side.add_child(_rich("[b]목표[/b]  삼진의 도읍을 차지한다\n%s\n[color=#6B645B]기한 %s · 남정을 잃으면 진다[/color]" % ["   ".join(PackedStringArray(goal)), World.key_text(World.key(int(dl[0]), int(dl[1])))], 24))
 	_hline(side)
+	side.add_child(_rich(_monthly_all(), 24))
 	side.add_child(_lbl("우리 땅", 26, Game.INK, Game.font_bold))
+	var empty := 0
 	for pid in w.provs_of(w.player):
 		var p: Dictionary = w.provs[pid]
-		var gov: String = w.cname(p.governor) if p.governor != "" else "태수 없음"
+		empty += maxi(0, Rules.free_slots(p))
 		var pick: String = pid
-		var b := _btn("%s   병 %s · %s" % [p.name, Rules.fmt(int(p.troops)), gov], func() -> void: _select(pick))
+		var b := _btn("%s   병 %s   %s" % [p.name, Rules.fmt(int(p.troops)), _fac_glyphs(p)], func() -> void: _select(pick))
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		side.add_child(b)
+	if empty > 0:
+		side.add_child(_lbl("빈 칸 %d — 땅을 눌러 시설을 지으세요. 짓기는 할 일을 쓰지 않습니다." % empty, 22, Color("#2F6F62"), null, SIDE_W - 60))
 	_hline(side)
 	var idle := []
 	for cid in w.chars_of(w.player):
@@ -459,9 +473,51 @@ func _side_overview() -> void:
 		for cid in caps:
 			names.append(w.cname(cid) + ("(포로)" if w.chars[cid].status == "captive" else "(재야)"))
 		side.add_child(_rich("[b]등용할 수 있는 사람[/b]\n[color=#6B645B]%s[/color]" % ", ".join(PackedStringArray(names)), 22))
+	var rc := _roster_count()
+	side.add_child(_btn("인재 명부 — 모인 사람 %d / %d" % [rc[0], rc[1]], func() -> void: _dlg_roster(), SIDE_W - 60))
 	_gap(side, 8)
 	side.add_child(_lbl("땅을 누르면 자세히 보고 명령을 내립니다.", 22, Game.INK3, null, SIDE_W - 60))
 	side.add_child(_lbl("키보드 Q·E / 패드 LB·RB: 땅 고르기 · N / Back: 달을 넘긴다", 20, Game.INK3, null, SIDE_W - 60))
+
+
+## 땅 하나의 시설을 한 줄 글자로: 지은 것 한자, 짓는 중 工, 빈 칸 □
+func _fac_glyphs(p: Dictionary) -> String:
+	var s := ""
+	for b in p.builds:
+		s += String(Rules.fac(w, b).get("seal", "?"))
+	if not p.project.is_empty() and p.project.kind != "expand":
+		s += "工"
+	for i in maxi(0, Rules.free_slots(p)):
+		s += "□"
+	return s
+
+
+## 우리 세력 전체가 한 달에 얻고 쓰는 것
+func _monthly_all() -> String:
+	var gi := Rules.income_of(w, w.player)
+	var gr := Rules.grain_income_of(w, w.player)
+	var use := Rules.grain_use(w, w.player)
+	var tr := Rules.troop_income_of(w, w.player)
+	var t := "[b]매달[/b]  돈 [color=#9A6B12][b]+%s[/b][/color] · 곡식 [color=#2F6F62][b]+%s[/b][/color] [color=#6B645B](병사가 −%s 먹음)[/color]" % [Rules.fmt(gi), Rules.fmt(gr), Rules.fmt(use)]
+	if tr > 0:
+		t += " · 병사 [color=#B3261E][b]+%s[/b][/color]" % Rules.fmt(tr)
+	return t
+
+
+## 땅 하나가 한 달에 내는 것
+func _monthly_line(pid: String) -> String:
+	var p: Dictionary = w.provs[pid]
+	var t := "[b]매달[/b]  돈 [color=#9A6B12][b]+%d[/b][/color] · 곡식 [color=#2F6F62][b]+%s[/b][/color]" % [Rules.gold_income(w, pid), Rules.fmt(Rules.grain_income(w, pid))]
+	var tr := Rules.troop_income(w, pid)
+	if tr > 0:
+		t += " · 병사 [color=#B3261E][b]+%s[/b][/color]" % Rules.fmt(tr)
+	elif Rules.count(p, "barracks") > 0:
+		t += " · [color=#9A6B12]병영이 쉰다(민심 20 아래)[/color]"
+	var farms := Rules.count(p, "farm")
+	if farms > 0:
+		var extra := int(farms * Rules.farm_unit(w, pid) * Rules.HARVEST_X)
+		t += "\n[color=#6B645B]가을걷이(9월)에는 곡식 +%s 더[/color]" % Rules.fmt(extra)
+	return t
 
 
 func _side_province(pid: String) -> void:
@@ -478,21 +534,21 @@ func _side_province(pid: String) -> void:
 		sub.append("도읍")
 	if p.riverside:
 		sub.append("강가")
+	sub.append("인구 %d만" % int(p.pop))
 	side.add_child(_lbl(" · ".join(PackedStringArray(sub)), 22, Game.INK3))
 	if p.offmap:
 		side.add_child(_lbl("멀리 동쪽 — 이번 이야기에서는 칠 수 없다.", 22, Game.INK3, null, SIDE_W - 60))
 	_hline(side)
 	var g := GridContainer.new()
-	g.columns = 4
-	g.add_theme_constant_override("h_separation", 16)
+	g.columns = 8
+	g.add_theme_constant_override("h_separation", 10)
 	g.add_theme_constant_override("v_separation", 2)
 	side.add_child(g)
-	for kv in [["병사", Rules.fmt(int(p.troops))], ["훈련", str(int(p.train))], ["성벽", str(int(p.wall))], ["민심", str(int(p.support))],
-			["인구", "%d만" % int(p.pop)], ["농업", str(int(p.agri))], ["상업", str(int(p.comm))], ["", ""]]:
+	for kv in [["병사", Rules.fmt(int(p.troops))], ["훈련", str(int(p.train))], ["성벽", str(int(p.wall))], ["민심", str(int(p.support))]]:
 		g.add_child(_lbl(kv[0], 22, Game.INK3))
 		g.add_child(_lbl(kv[1], 26, Game.INK, Game.font_bold))
 	if mine:
-		side.add_child(_lbl("한 달 돈 +%d · 가을 곡식 +%s" % [Rules.gold_income(w, pid), Rules.fmt(Rules.harvest(w, pid))], 22, Game.INK3))
+		side.add_child(_rich(_monthly_line(pid), 23))
 	for s in w.schemes:
 		if s.target == pid:
 			var t := ""
@@ -506,9 +562,16 @@ func _side_province(pid: String) -> void:
 			if t != "":
 				side.add_child(_lbl(t, 22, Game.HAN, Game.font_bold, SIDE_W - 60))
 	_hline(side)
-	# 태수와 방침
+	# 시설
+	if not p.offmap:
+		_side_facilities(pid)
+		_hline(side)
+	# 태수
 	if mine:
-		side.add_child(_lbl("태수 (공짜로 바꿈)", 22, Game.INK3))
+		var gl := _lbl("태수 (공짜로 바꿈)", 22, Game.INK3)
+		gl.tooltip_text = "태수의 능력만큼 시설이 더 낸다: 정치 → 논밭·시장·성벽, 매력 → 병영·객사·징병, 무력 → 대장간. 태수가 없으면 ×%.1f." % Rules.NO_GOV
+		gl.mouse_filter = Control.MOUSE_FILTER_PASS
+		side.add_child(gl)
 		var gf := HFlowContainer.new()
 		gf.add_theme_constant_override("h_separation", 8)
 		gf.add_theme_constant_override("v_separation", 8)
@@ -517,25 +580,14 @@ func _side_province(pid: String) -> void:
 			if w.is_lord(cid):
 				continue
 			var c: String = cid
-			gf.add_child(_chip(w.cname(cid), p.governor == cid, func() -> void: _do(Orders.set_governor(w, pid, c), false)))
+			var chip := _chip(w.cname(cid), p.governor == cid, func() -> void: _do(Orders.set_governor(w, pid, c), false))
+			chip.tooltip_text = "정치 %d · 매력 %d · 무력 %d" % [int(w.chars[cid].pol), int(w.chars[cid].cha), int(w.chars[cid]["str"])]
+			gf.add_child(chip)
 		gf.add_child(_chip("없음", p.governor == "", func() -> void: _do(Orders.set_governor(w, pid, ""), false)))
-		side.add_child(_lbl("방침 (매달 실행 · 공짜로 바꿈)", 22, Game.INK3))
-		var pg := GridContainer.new()
-		pg.columns = 3
-		pg.add_theme_constant_override("h_separation", 8)
-		pg.add_theme_constant_override("v_separation", 8)
-		side.add_child(pg)
-		var pols: Dictionary = w.scen.get("policies", {})
-		for k in POLICY_ORDER:
-			var kk: String = k
-			var cb := _chip(pols[k].name, p.policy == k, func() -> void: _do(Orders.set_policy(w, pid, kk), false))
-			cb.custom_minimum_size = Vector2(140, 44)
-			cb.tooltip_text = pols[k].desc
-			pg.add_child(cb)
-		side.add_child(_lbl(_policy_preview(pid), 22, Game.INK2, null, SIDE_W - 60))
+		side.add_child(_rich("[color=#6B645B]솜씨[/color]  논밭·시장 [b]×%.2f[/b] · 병영 [b]×%.2f[/b] · 대장간 [b]×%.2f[/b]" % [Rules.gov_mult(w, pid, "farm"), Rules.gov_mult(w, pid, "barracks"), Rules.gov_mult(w, pid, "forge")], 21))
 	else:
 		var gname := w.cname(p.governor) if p.governor != "" else "없음"
-		side.add_child(_lbl("태수 %s · 방침 %s" % [gname, w.scen.policies[p.policy].name], 24, Game.INK2))
+		side.add_child(_lbl("태수 %s" % gname, 24, Game.INK2))
 	_hline(side)
 	# 장수
 	var cs := w.chars_at(pid, p.owner)
@@ -556,6 +608,13 @@ func _side_province(pid: String) -> void:
 			free.append(w.cname(cid))
 	if not free.is_empty():
 		side.add_child(_lbl("재야: " + ", ".join(PackedStringArray(free)), 22, Color("#2F6F62")))
+	# 숨은 사람 소문(우리 땅이면 인재 찾기로 찾는다)
+	var hidden := 0
+	for cid in w.chars:
+		if w.chars[cid].status == "hidden" and w.chars[cid].at == pid:
+			hidden += 1
+	if hidden > 0:
+		side.add_child(_lbl("소문: 이 땅 어딘가에 숨어 사는 사람이 있다" + (" — 인재 찾기" if mine else " — 땅을 얻으면 찾을 수 있다"), 22, Color("#2F6F62"), null, SIDE_W - 60))
 	_hline(side)
 	# 명령
 	if mine:
@@ -564,6 +623,190 @@ func _side_province(pid: String) -> void:
 		_side_orders_enemy(pid)
 	_gap(side, 6)
 	side.add_child(_btn("닫기", func() -> void: _select("")))
+
+
+## 시설 칸: 우리 땅이면 누를 수 있다(빈 칸 → 짓기, 지은 칸 → 보기·헐기, 짓는 칸 → 그만두기)
+func _side_facilities(pid: String) -> void:
+	var p: Dictionary = w.provs[pid]
+	var mine := w.is_mine(pid)
+	var head := _hbox(side, 12)
+	head.add_child(_lbl("시설 %d/%d칸" % [p.builds.size(), int(p.slots)], 24, Game.INK, Game.font_bold))
+	if mine:
+		head.add_child(_lbl("짓기는 할 일을 쓰지 않는다", 20, Game.INK3))
+	if p.builds.is_empty() and not mine:
+		side.add_child(_lbl("시설 없음", 22, Game.INK3))
+		return
+	var grid := GridContainer.new()
+	grid.columns = 5
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	side.add_child(grid)
+	for i in p.builds.size():
+		var kind: String = p.builds[i]
+		var fd := Rules.fac(w, kind)
+		var idx: int = i
+		var cb := (func() -> void: _dlg_facility(pid, idx)) if mine else (func() -> void: pass)
+		grid.add_child(_fac_cell(fd.get("seal", "?"), fd.get("name", kind), "built", cb, Rules.fac_effect(w, pid, kind)))
+	if not mine:
+		return
+	if not p.project.is_empty() and p.project.kind != "expand":
+		var pd := Rules.fac(w, p.project.kind)
+		grid.add_child(_fac_cell("工", "%s %d달" % [pd.get("name", ""), int(p.project.left)], "project", func() -> void: _dlg_project(pid),
+			"%s 짓는 중 — %d달 뒤 끝남" % [pd.get("name", ""), int(p.project.left)]))
+	for i in maxi(0, Rules.free_slots(p)):
+		grid.add_child(_fac_cell("+", "짓기", "empty", func() -> void: _dlg_build(pid), "빈 칸 — 눌러서 시설을 짓는다"))
+	if not p.project.is_empty() and p.project.kind == "expand":
+		side.add_child(_lbl("땅을 넓히는 중 — %d달 뒤 칸 +1" % int(p.project.left), 22, Game.HAN, Game.font_bold))
+	elif Rules.free_slots(p) <= 0 and p.project.is_empty():
+		var why := Orders.can_build(w, pid, "expand")
+		side.add_child(_btn("땅 넓히기 (+1칸 · %d금 · 2달)" % Rules.build_cost(w, pid, "expand"), func() -> void: _dlg_build(pid), 0.0, why))
+
+
+## 시설 칸 단추: 큰 한자와 작은 이름
+func _fac_cell(glyph: String, name: String, kind: String, cb: Callable, tip: String = "") -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(86, 84)
+	b.focus_mode = Control.FOCUS_ALL
+	b.tooltip_text = tip
+	var bg := Game.INK
+	var fg := Game.PAPER
+	var border := Game.INK
+	if kind == "project":
+		bg = Color(Game.PAPER, 0.95)
+		fg = Game.HAN
+		border = Game.HAN
+	elif kind == "empty":
+		bg = Color(Game.PAPER, 0.55)
+		fg = Game.INK3
+		border = Game.INK4
+	b.add_theme_stylebox_override("normal", _flat(bg, border, 2, 2, 2))
+	b.add_theme_stylebox_override("hover", _flat(bg.lerp(Game.HAN, 0.45), Game.HAN, 3, 2, 2))
+	b.add_theme_stylebox_override("pressed", _flat(Game.HAN, Game.HAN, 3, 2, 2))
+	b.add_theme_stylebox_override("focus", _flat(Color(0, 0, 0, 0), Game.HAN, 3, 2, 2))
+	var v := VBoxContainer.new()
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", -6)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(v)
+	var gl := _lbl(glyph, 38, fg, Game.font_title, 0.0, HORIZONTAL_ALIGNMENT_CENTER)
+	gl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(gl)
+	var nl := _lbl(name, 18, fg, Game.font_bold, 0.0, HORIZONTAL_ALIGNMENT_CENTER)
+	nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(nl)
+	b.pressed.connect(func() -> void:
+		Game.sfx("ui_ok", -6.0)
+		cb.call())
+	return b
+
+
+## 지으면 이 땅의 숫자가 어떻게 바뀌나(지금 → 지은 뒤)
+func _build_preview(pid: String, kind: String) -> String:
+	var p: Dictionary = w.provs[pid]
+	match kind:
+		"farm":
+			var u := int(Rules.farm_unit(w, pid))
+			var now := Rules.grain_income(w, pid)
+			return "곡식 %s → [b]%s[/b]/달 (+%s) · 가을걷이에 +%s 더" % [Rules.fmt(now), Rules.fmt(now + u), Rules.fmt(u), Rules.fmt(u * Rules.HARVEST_X)]
+		"market":
+			var u := int(Rules.market_unit(w, pid))
+			var now := Rules.gold_income(w, pid)
+			return "돈 %d → [b]%d[/b]/달 (+%d)" % [now, now + u, u]
+		"barracks":
+			var now := Rules.troop_income(w, pid)
+			var add := int(round(Rules.barracks_unit(w, pid) / 100.0) * 100)
+			var t := "병사 %s → [b]%s[/b]/달 · 훈련 +%d/달" % [Rules.fmt(now), Rules.fmt(now + add), int(Rules.BARRACKS_TRAIN)]
+			if float(p.support) < 20.0:
+				t += " [color=#9A6B12](민심 20 아래에서는 병사가 모이지 않는다)[/color]"
+			return t
+		"wall":
+			return "성벽 %d → [b]%d[/b] · 그 뒤 매달 +%d 고침 · 지킬 때 강하다" % [int(p.wall), mini(100, int(p.wall + Rules.WALL_ADD)), int(Rules.WALL_FIX)]
+		"inn":
+			var n := 0
+			for q in w.provs_of(w.player):
+				n += Rules.count(w.provs[q], "inn")
+			var ch := minf(0.6, Rules.INN_VISIT * (n + 1))
+			return "떠돌던 인재가 찾아옴(한 달 %s) · 이 땅 인재 찾기 +%d%% · 등용 +%d%%" % [_pct(ch), int(Rules.INN_SEARCH * 100), int(Rules.INN_RECRUIT * 100)]
+		"forge":
+			return "이 땅 군대 힘 [b]+%d%%[/b](치든 지키든) · 훈련 +%d/달" % [int(Rules.FORGE_POWER * 100), int(Rules.FORGE_TRAIN)]
+		"expand":
+			return "칸 %d → [b]%d[/b]" % [int(p.slots), mini(Rules.SLOTS_MAX, int(p.slots) + 1)]
+	return ""
+
+
+func _dlg_build(pid: String) -> void:
+	var p: Dictionary = w.provs[pid]
+	var v := _dialog("짓기 — " + p.name, 1180, _close_dialog)
+	v.add_child(_rich("빈 칸 [b]%d[/b] · 돈 [b]%s[/b]금   [color=#6B645B]짓기는 할 일을 쓰지 않는다. 한 땅에 한 번에 하나씩.[/color]" % [maxi(0, Rules.free_slots(p)), Rules.fmt(w.gold())], 24))
+	_hline(v)
+	var sv := _scroll(v, 640)
+	for k in Rules.FAC_ORDER:
+		_build_row(sv, pid, k)
+	_hline(sv, 0.2)
+	_build_row(sv, pid, "expand")
+	v.add_child(_btn("그만둔다", _close_dialog, 200))
+	_focus_first(v)
+
+
+func _build_row(parent: Control, pid: String, kind: String) -> void:
+	var p: Dictionary = w.provs[pid]
+	var fd := Rules.fac(w, kind)
+	var h := _hbox(parent, 16)
+	var seal := _lbl(fd.get("seal", "?"), 40, Game.PAPER, Game.font_title)
+	seal.add_theme_stylebox_override("normal", _flat(Game.INK, Game.INK, 0, 10, 2))
+	seal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(seal)
+	var mid := VBoxContainer.new()
+	mid.add_theme_constant_override("separation", 0)
+	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(mid)
+	var months := int(fd.get("months", 1))
+	var have := Rules.count(p, kind)
+	var head := "[b]%s[/b]   [color=#6B645B]%d금 · %s[/color]" % [fd.get("name", kind), Rules.build_cost(w, pid, kind), "다음 달 끝남" if months <= 1 else "%d달 걸림" % months]
+	if have > 0:
+		head += "   [color=#6B645B]이 땅에 %d개[/color]" % have
+	mid.add_child(_rich(head, 26))
+	mid.add_child(_rich("[color=#2F6F62]%s[/color]" % _build_preview(pid, kind), 22))
+	mid.add_child(_lbl(fd.get("desc", ""), 20, Game.INK3, null, 800))
+	var why := Orders.can_build(w, pid, kind)
+	var bb := _btn("넓힌다" if kind == "expand" else "짓는다", func() -> void: _do(Orders.build(w, pid, kind)), 150, why)
+	bb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(bb)
+
+
+## 지은 시설 하나: 효과 보기·헐기
+func _dlg_facility(pid: String, idx: int) -> void:
+	var p: Dictionary = w.provs[pid]
+	if idx < 0 or idx >= p.builds.size():
+		return
+	var kind: String = p.builds[idx]
+	var fd := Rules.fac(w, kind)
+	var v := _dialog("%s — %s" % [fd.get("name", kind), p.name], 900, _close_dialog)
+	v.add_child(_rich("[color=#2F6F62][b]%s[/b][/color]" % Rules.fac_effect(w, pid, kind), 28))
+	v.add_child(_lbl(fd.get("desc", ""), 22, Game.INK2, null, 820))
+	var h := _hbox(v, 14)
+	h.add_child(_btn("닫기", _close_dialog, 200))
+	h.add_child(_btn("헐기 (돈은 돌아오지 않는다)", func() -> void: _do(Orders.demolish(w, pid, idx))))
+	_focus_first(v)
+
+
+## 짓는 중인 시설: 남은 달·그만두기
+func _dlg_project(pid: String) -> void:
+	var p: Dictionary = w.provs[pid]
+	if p.project.is_empty():
+		return
+	var kind: String = p.project.kind
+	var fd := Rules.fac(w, kind)
+	var v := _dialog("짓는 중 — %s" % fd.get("name", kind), 900, _close_dialog)
+	v.add_child(_rich("%d달 뒤 끝남 → [color=#2F6F62]%s[/color]" % [int(p.project.left), _build_preview(pid, kind)], 26, 820))
+	var back := int(p.project.get("cost", 0))
+	if int(p.project.get("since", -1)) != w.now():
+		back /= 2
+	var h := _hbox(v, 14)
+	h.add_child(_btn("닫기", _close_dialog, 200))
+	h.add_child(_btn("그만두기 (%d금 돌려받음)" % back, func() -> void: _do(Orders.cancel_build(w, pid))))
+	_focus_first(v)
 
 
 func _char_row(cid: String) -> Control:
@@ -592,27 +835,6 @@ func _char_row(cid: String) -> Control:
 		v.tooltip_text = w.scen.skills[c.skill].desc
 		v.mouse_filter = Control.MOUSE_FILTER_PASS
 	return v
-
-
-## 지금 방침을 이번 달 끝에 실행하면 무엇이 얼마나 바뀌나(대략)
-func _policy_preview(pid: String) -> String:
-	var p: Dictionary = w.provs[pid]
-	var g := Rules.gov_skill(w, pid, p.policy)
-	match p.policy:
-		"agri":
-			return "다음 달 농업 약 +%.1f (가을 추수가 는다)" % ((1.0 + 2.0 * g) * (1.0 - float(p.agri) / 120.0))
-		"comm":
-			return "다음 달 상업 약 +%.1f (매달 돈이 는다)" % ((1.0 + 2.0 * g) * (1.0 - float(p.comm) / 120.0))
-		"draft":
-			var add := int(float(p.pop) * (60.0 + 90.0 * g))
-			return "다음 달 병사 약 +%s (돈 %d · 민심 −3 · 새 병사는 훈련 20)" % [Rules.fmt(add), int(add / 1000.0 * Rules.DRAFT_GOLD)]
-		"train":
-			return "다음 달 훈련 약 +%.1f" % ((2.0 + 5.0 * g) * (1.0 - float(p.train) / 110.0))
-		"wall":
-			return "다음 달 성벽 약 +%.1f (돈 40)" % ((1.0 + 3.0 * g) * (1.0 - float(p.wall) / 110.0))
-		"soothe":
-			return "다음 달 민심 약 +%.1f (돈 50)" % (3.0 + 6.0 * g)
-	return ""
 
 
 func _ready_chars_at(pid: String) -> Array:
@@ -661,6 +883,11 @@ func _side_orders_mine(pid: String) -> void:
 	g.add_child(_btn("등용", func() -> void: _dlg_recruit(), bw, why_r))
 	g.add_child(_btn("계략", func() -> void: _dlg_scheme(pid), bw, none))
 	g.add_child(_btn("상 주기", func() -> void: _dlg_reward(), bw, none if w.gold() >= 100 or none != "" else "돈이 모자란다(100금)"))
+	var n := Rules.draft_amount(w, pid)
+	var db := _btn("징병 +%s" % Rules.fmt(n), func() -> void: _do(Orders.draft(w, pid)), bw, Orders.can_draft(w, pid))
+	if not db.disabled:
+		db.tooltip_text = "병사 +%s명(새 병사는 훈련 %d) · 돈 −%d · 민심 −%d · 할 일 하나" % [Rules.fmt(n), int(Rules.RECRUIT_TRAIN), Rules.draft_price(n), int(Rules.DRAFT_SUPPORT)]
+	g.add_child(db)
 
 
 func _side_orders_enemy(pid: String) -> void:
@@ -897,9 +1124,16 @@ func _show_banner() -> void:
 	tw.tween_property(banner, "modulate:a", 0.0, 0.7)
 
 
-# ---------- 흐름: 사건 → 쳐들어온 싸움 → 새 달 ----------
+# ---------- 흐름: 소식 한 장 → 새 동료 → 고를 사건 → 쳐들어온 싸움 → 새 달 ----------
 func _pump() -> void:
 	refresh()
+	# 알림 사건과 지난달 일은 '이번 달 소식' 한 장에 모아 한 번에 치운다
+	if _news_due():
+		_dlg_news()
+		return
+	if not w.joined.is_empty() and w.ended == "":
+		_dlg_join()
+		return
 	if not w.queue.is_empty():
 		var q: Dictionary = w.queue[0]
 		if w.ended == "" or not q.choose:
@@ -918,7 +1152,588 @@ func _pump() -> void:
 		if w.ended == "":
 			w.save(AUTO_SLOT)
 		_show_banner()
+		_month_fx()
+		_news_month = true
+		# 다음 창(소식·새 동료·사건·끝)이 있으면 지도 위 쪽지를 잠깐 먼저 보여 준다
+		if not quiet and (w.ended != "" or not w.joined.is_empty() or not w.queue.is_empty() or _news_due()):
+			refresh()
+			_after_fx(1.6)
+		else:
+			_pump()
+
+
+## 달이 바뀐 직후: secs초 동안 지도 위 쪽지·도장을 보여 주고(누르면 바로 넘어감) 다음 창으로
+func _after_fx(secs: float) -> void:
+	_close_dialog()
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_STOP
+	dlg_layer.add_child(root)
+	_dlg = root
+	var go := func() -> void:
+		if _dlg == root:
+			_close_dialog()
+			_pump()
+	root.set_meta("cancel", go)
+	root.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.pressed:
+			go.call())
+	get_tree().create_timer(secs).timeout.connect(go)
+
+
+## 소식 한 장을 띄울까: 알림 사건이 있거나, 새 달이 막 시작됐고 알릴 만한 일이 있으면
+func _news_due() -> bool:
+	for q in w.queue:
+		if not q.choose:
+			return true
+	if not _news_month:
+		return false
+	for e in _news_lines():
+		if e.get("kind", "") in ["warn", "betray", "lose", "world", "good", "win", "end"]:
+			return true
+	_news_month = false
+	return false
+
+
+## 달을 넘긴 뒤 쌓인 연대기(사건 제목·고른 것은 빼고)
+func _news_lines() -> Array:
+	var out := []
+	for i in range(clampi(_chron_mark, 0, w.chronicle.size()), w.chronicle.size()):
+		var e: Dictionary = w.chronicle[i]
+		var k: String = e.get("kind", "")
+		if k == "choice" or (k == "event" and String(e.text).begins_with("「")):
+			continue
+		out.append(e)
+	return out
+
+
+## 지난달 살림 한 줄(w.report)
+func _report_text() -> String:
+	var r: Dictionary = w.report
+	if r.is_empty():
+		return ""
+	var gold := 0
+	var grain := 0
+	var troops := 0
+	for pid in r.get("gold", {}):
+		gold += int(r.gold[pid])
+	for pid in r.get("grain", {}):
+		grain += int(r.grain[pid])
+	for pid in r.get("troops", {}):
+		troops += int(r.troops[pid])
+	var t := "[b]지난달 살림[/b]   돈 [color=#9A6B12][b]+%s[/b][/color] · 곡식 [color=#2F6F62][b]+%s[/b][/color] [color=#6B645B](병사가 −%s 먹음)[/color]" % [Rules.fmt(gold), Rules.fmt(grain), Rules.fmt(int(r.get("use", 0)))]
+	if troops > 0:
+		t += " · 병사 [color=#B3261E][b]+%s[/b][/color]" % Rules.fmt(troops)
+	if r.get("harvest", false):
+		t += "\n[color=#2F6F62]가을걷이 — 논밭에서 석 달 치를 더 거두었다.[/color]"
+	if r.get("starve", false):
+		t += "\n[color=#B3261E]곡식이 떨어져 병사들이 굶었다! 논밭을 늘려라.[/color]"
+	return t
+
+
+## 이번 달 소식: 지난달 살림 · 알림 사건(글 전체) · 그동안의 일. '알겠다' 한 번으로 모두 치운다.
+func _dlg_news() -> void:
+	var infos := w.queue.filter(func(q): return not q.choose)
+	var month_start := _news_month
+	var lines := _news_lines() if month_start else []
+	_news_month = false
+	var v := _dialog("", 1180)
+	var head := _hbox(v, 18)
+	head.add_child(_lbl("이번 달 소식" if month_start else "소식", 54, Game.INK, Game.font_brush))
+	var dl := _lbl(w.date_text(), 24, Game.INK3)
+	dl.size_flags_vertical = Control.SIZE_SHRINK_END
+	head.add_child(dl)
+	_hline(v)
+	var sv := _scroll(v, 610)
+	if month_start and _report_text() != "":
+		sv.add_child(_rich(_report_text(), 24, 1080))
+	for q in infos:
+		var e := Events.find(w, q.id)
+		if e.is_empty():
+			continue
+		_gap(sv, 4)
+		var eh := _hbox(sv, 14)
+		var spk: String = e.get("speaker", "")
+		if spk != "" and w.chars.has(spk):
+			var hz: String = w.chars[spk].hanja
+			var seal := _lbl(hz if hz != "" else w.cname(spk), 28, Game.PAPER, Game.font_title)
+			seal.add_theme_stylebox_override("normal", _flat(Game.HAN, Game.HAN, 0, 8, 4))
+			seal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			eh.add_child(seal)
+		eh.add_child(_lbl(e.title, 40, Game.INK, Game.font_brush))
+		sv.add_child(_lbl(e.get("text", ""), 25, Game.INK, null, 1070))
+	if not lines.is_empty():
+		_gap(sv, 4)
+		_hline(sv, 0.2)
+		for e in lines:
+			var col: String = KIND_COL.get(e.get("kind", ""), "#3A3632")
+			sv.add_child(_rich("[color=%s]· %s[/color]" % [col, _esc(e.text)], 22, 1070))
+	var ok := _btn("알겠다", func() -> void:
+		for q in infos:
+			Events.ack(w, q.id)
+		_chron_mark = w.chronicle.size()
+		_close_dialog()
+		_pump(), 260)
+	v.add_child(ok)
+	ok.call_deferred("grab_focus")
+	Game.sfx("gong", -14.0)
+
+
+## 달이 바뀐 뒤: 우리 땅마다 쪽지(들어온 돈·곡식·병사, 완공, 객사 손님)를 띄우고, 다 지은 칸에 도장을 찍는다
+func _month_fx() -> void:
+	var r: Dictionary = w.report
+	if r.is_empty():
+		return
+	var done: Array = r.get("done", [])
+	var visits: Array = r.get("visits", [])
+	var i := 0
+	for pid in w.provs_of(w.player):
+		if w.provs[pid].offmap:
+			continue
+		var lines := []
+		var g := int(r.get("gold", {}).get(pid, 0))
+		var gr := int(r.get("grain", {}).get(pid, 0))
+		var tr := int(r.get("troops", {}).get(pid, 0))
+		if g > 0:
+			lines.append(["돈 +%s" % Rules.fmt(g), Color("#9A6B12")])
+		if gr > 0:
+			lines.append(["곡식 +%s" % Rules.fmt(gr), Color("#2F6F62")])
+		if tr > 0:
+			lines.append(["병사 +%s" % Rules.fmt(tr), Game.HAN])
+		for dn in done:
+			if dn[0] != pid:
+				continue
+			var kind: String = dn[1]
+			var fd := Rules.fac(w, kind)
+			lines.append(["%s %s" % [fd.get("seal", "工"), "땅을 넓혔다" if kind == "expand" else fd.get("name", "") + " 완공"], Game.INK])
+			var idx: int = int(w.provs[pid].slots) - 1 if kind == "expand" else (w.provs[pid].builds as Array).rfind(kind)
+			if idx >= 0:
+				view.stamp(pid, fd.get("seal", "工"), idx, 0.4 + 0.15 * i)
+		for vs in visits:
+			if vs[1] == pid and w.chars.has(vs[0]):
+				lines.append(["館 손님: %s" % w.cname(vs[0]), Game.INK])
+		if not lines.is_empty():
+			view.note(pid, lines, 0.15 * i)
+			i += 1
+	if not done.is_empty():
+		Game.sfx("drum_1", -10.0)
+
+
+## 새 동료: 이름·소개·능력·특기·쓸모를 크게. 한꺼번에 여럿이면 한 장에.
+func _dlg_join() -> void:
+	var ids: Array = w.joined.duplicate()
+	var v := _dialog("", 1140)
+	if ids.size() == 1:
+		_join_block(v, ids[0], true)
+	else:
+		v.add_child(_lbl("새 동료 %d명" % ids.size(), 54, Game.INK, Game.font_brush))
+		var sv := _scroll(v, 660)
+		for cid in ids:
+			_join_block(sv, cid, false)
+			_hline(sv, 0.2)
+	var rc := _roster_count()
+	var row := _hbox(v, 16)
+	var cl := _rich("인재 명부  모인 사람 [b][color=#B3261E]%d[/color][/b] / %d" % [rc[0], rc[1]], 24)
+	cl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(cl)
+	var ok := _btn("반갑다", func() -> void:
+		w.joined.clear()
+		_close_dialog()
+		_pump(), 260)
+	row.add_child(ok)
+	ok.call_deferred("grab_focus")
+	Game.sfx("gong", -9.0)
+
+
+func _join_block(parent: Control, cid: String, big: bool, found: bool = false) -> void:
+	if not w.chars.has(cid):
+		return
+	var c: Dictionary = w.chars[cid]
+	var h := _hbox(parent, 22)
+	var hz: String = c.hanja if c.hanja != "" else c.name
+	var seal := _lbl(hz, 46 if big else 32, Game.PAPER, Game.font_title)
+	seal.add_theme_stylebox_override("normal", _flat(Game.HAN, Game.HAN, 0, 14, 10))
+	seal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(seal)
+	var tv := VBoxContainer.new()
+	tv.add_theme_constant_override("separation", 2)
+	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(tv)
+	tv.add_child(_lbl("%s 한에 들다" % c.name if big else c.name, 66 if big else 44, Game.INK, Game.font_brush))
+	var where := " · %s에 있다" % w.pname(c.at) if w.provs.has(c.at) else ""
+	var role: String = c.get("title", "") if c.get("title", "") != "" else ("재야" if found else "새 동료")
+	tv.add_child(_lbl("%s%s" % [role, where], 22, Game.INK3))
+	var intro: String = w.scen.chars.get(cid, {}).get("intro", "")
+	if found and w.scen.chars.get(cid, {}).has("found"):
+		intro = w.scen.chars[cid].found
+	if intro != "":
+		parent.add_child(_lbl(intro, 25 if big else 22, Game.INK2, null, 1060))
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 40)
+	g.add_theme_constant_override("v_separation", 4)
+	parent.add_child(g)
+	for kv in [["무력", "str"], ["지략", "int"], ["정치", "pol"], ["매력", "cha"]]:
+		g.add_child(_stat_bar(kv[0], int(c[kv[1]])))
+	var sk: Dictionary = w.scen.skills.get(c.skill, {}) if c.skill != "" else {}
+	if not sk.is_empty():
+		parent.add_child(_rich("특기 [b][color=#2F6F62]%s[/color][/b] — %s" % [sk.get("name", ""), sk.get("desc", "")], 23, 1060))
+	var use := _join_use(cid)
+	if use != "" and not found:
+		parent.add_child(_rich("[color=#B3261E][b]쓸모[/b][/color]  %s" % use, 23, 1060))
+
+
+## 숨은 사람·떠돌이를 찾았을 때: 얼굴이 드러나고, 곧바로 등용하러 갈 수 있다
+func _dlg_found(hid: String) -> void:
+	if not w.chars.has(hid):
 		_pump()
+		return
+	var v := _dialog("", 1140)
+	v.add_child(_lbl("인재를 찾았다", 30, Game.HAN, Game.font_bold))
+	_join_block(v, hid, false, true)
+	var h := _hbox(v, 14)
+	var why := "이번 달 할 일을 다 썼다 — 다음 달에 등용하자" if w.orders_left <= 0 else ""
+	if why == "" and _ready_chars().is_empty():
+		why = "이번 달 움직일 장수가 없다 — 다음 달에 등용하자"
+	var go := _btn("등용하러 간다", func() -> void:
+		_close_dialog()
+		_dlg_recruit(), 300, why)
+	h.add_child(go)
+	h.add_child(_btn("나중에", func() -> void:
+		_close_dialog()
+		_pump(), 200))
+	v.add_child(_lbl("찾은 사람은 그 땅에 머문다. 등용하지 않아도 떠나지 않는다.", 21, Game.INK3))
+	_focus_first(h)
+	Game.sfx("gong", -12.0)
+
+
+## 능력 막대 하나: 이름 · 막대 · 숫자
+func _stat_bar(label: String, v: int, bw: float = 300.0) -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 12)
+	h.add_child(_lbl(label, 22, Game.INK3))
+	var bar := Control.new()
+	bar.custom_minimum_size = Vector2(bw, 26)
+	var col := Game.HAN if v >= 80 else (Game.INK2 if v >= 60 else Game.INK4)
+	bar.draw.connect(func() -> void:
+		bar.draw_rect(Rect2(Vector2(0, 8), Vector2(bw, 12)), Color(Game.INK, 0.12))
+		bar.draw_rect(Rect2(Vector2(0, 8), Vector2(bw * v / 100.0, 12)), col))
+	h.add_child(bar)
+	h.add_child(_lbl(str(v), 26, Game.INK, Game.font_bold))
+	return h
+
+
+## 새 동료를 어디에 쓰면 좋은가(능력과 특기로)
+func _join_use(cid: String) -> String:
+	var c: Dictionary = w.chars[cid]
+	var tips := []
+	match String(c.skill):
+		"band", "bayu":
+			tips.append("데려온 무리 3,000명이 %s에 있다" % w.pname(c.at))
+		"crossbow":
+			tips.append("출병 때 부장으로 데려가면 힘 +5%, 직접 싸우면 쇠뇌 일제사격이 잦아진다")
+		"scholar":
+			tips.append("태수로 두면 그 땅 민심이 매달 +3, 객사 손님이 잦아진다")
+		"persuade":
+			tips.append("등용·회유에 보내면 잘 넘어온다")
+		"supply":
+			tips.append("태수로 두면 그 땅 논밭 곡식 +25%")
+	if int(c.pol) >= 70:
+		tips.append("태수로 두면 논밭·시장 ×%.2f" % (0.7 + float(c.pol) / 200.0))
+	if int(c.cha) >= 70:
+		tips.append("태수로 두면 병영 ×%.2f" % (0.7 + float(c.cha) / 200.0))
+	if int(c["int"]) >= 80:
+		tips.append("계략을 맡겨라")
+	if int(c["str"]) >= 74:
+		tips.append("부장으로 데려가면 싸움 힘이 오른다")
+	return " · ".join(PackedStringArray(tips.slice(0, 3)))
+
+
+## ---------- 인재 명부 ----------
+## 사람 하나가 명부의 어느 칸에 드는가: ours(우리) · near(얻을 수 있음) · foe(남의 장수) · gone(죽음)
+func _roster_group(cid: String) -> String:
+	var c: Dictionary = w.chars[cid]
+	if c.status == "dead":
+		return "gone"
+	if c.faction == w.player and c.status in ["active", "away"]:
+		return "ours"
+	if c.status in ["free", "hidden", "wander", "offmap"] or (c.status == "captive" and c.captor == w.player):
+		return "near"
+	return "foe"
+
+
+func _roster_count() -> Array:
+	var n := 0
+	for cid in w.chars:
+		if _roster_group(cid) == "ours":
+			n += 1
+	return [n, w.chars.size()]
+
+
+## 아직 얼굴을 모르는 사람(숨은 사람, 아직 찾아오지 않은 떠돌이, 먼 곳 사람)
+func _roster_unknown(cid: String) -> bool:
+	var c: Dictionary = w.chars[cid]
+	return c.status in ["hidden", "wander", "offmap"]
+
+
+## 지금 손쓸 수 있는가(우리 땅에 숨은 사람, 때가 된 떠돌이, 우리 땅의 재야, 우리 포로)
+func _roster_ready(cid: String) -> bool:
+	var c: Dictionary = w.chars[cid]
+	match String(c.status):
+		"hidden", "free":
+			return w.is_mine(c.at)
+		"wander":
+			return Orders.wanderers(w).has(cid)
+		"captive":
+			return c.captor == w.player
+	return false
+
+
+## 얼굴 모르는 사람의 이름 대신 부르는 말
+func _roster_alias(cid: String) -> String:
+	var c: Dictionary = w.chars[cid]
+	if c.status == "hidden":
+		return "숨은 인재"
+	if c.status == "offmap":
+		return "먼 곳 사람"
+	match String(c.skill):
+		"band":
+			return "떠도는 호걸"
+		"persuade", "scholar":
+			return "떠도는 선비"
+		"crossbow":
+			return "떠도는 무사"
+	return "떠도는 사람"
+
+
+## 이 사람을 어떻게 얻는가(우리 사람이면 지금 무엇을 하는가)
+func _roster_hint(cid: String) -> String:
+	var c: Dictionary = w.chars[cid]
+	var inns := 0
+	for pid in w.provs_of(w.player):
+		inns += Rules.count(w.provs[pid], "inn")
+	match String(c.status):
+		"dead":
+			return "세상을 떠났다."
+		"away":
+			return "잠시 한을 떠나 있다 — %s 무렵 돌아온다." % World.key_text(int(c.away))
+		"hidden":
+			if w.is_mine(c.at):
+				return "%s 어딘가에 숨어 사는 사람이 있다는 소문이 돈다. 그 땅에서 [b]인재 찾기[/b]를 해 보라." % w.pname(c.at)
+			return "%s 어딘가에 숨어 사는 사람이 있다는 소문이 돈다. 그 땅을 얻은 뒤 [b]인재 찾기[/b]를 해 보라." % w.pname(c.at)
+		"wander":
+			var fr: Array = c.get("from", [])
+			if fr.size() == 2 and w.now() < World.key(int(fr[0]), int(fr[1])):
+				return "아직 소식이 없다. 때가 되면 객사를 찾아올지 모른다."
+			if inns == 0:
+				return "천하를 떠돌고 있다. [b]객사[/b]를 지어 두면 찾아와 묵는다. 인재 찾기 중에 만나기도 한다."
+			return "천하를 떠돌고 있다. 객사(%d곳)에 찾아올 날을 기다리거나, 인재 찾기로 만나 보라." % inns
+		"offmap":
+			return "먼 곳에 있다. 때가 되면 소식이 온다."
+		"free":
+			if w.is_mine(c.at):
+				return "%s에 머물고 있다 — [b]등용[/b]해 보라." % w.pname(c.at)
+			return "%s에 머물고 있다. 그 땅을 얻으면 등용할 수 있다." % w.pname(c.at)
+		"captive":
+			if c.captor == w.player:
+				return "우리가 사로잡았다 — [b]등용[/b]해 보라. 마음을 얻지 못하면 풀어 주거나 벤다."
+			return "%s에 사로잡혀 있다." % w.fname(c.captor)
+	if c.faction == w.player:
+		var where := w.pname(c.at) if w.provs.has(c.at) else ""
+		var gov := ""
+		if w.provs.has(c.at) and w.provs[c.at].governor == cid:
+			gov = " 태수"
+		return "%s%s · 충성 %d" % [where, gov, int(c.loyalty)]
+	if w.is_lord(cid):
+		return "%s의 왕. 그 나라를 무너뜨리면 길이 열린다." % w.fname(c.faction)
+	if c.faction == "chu":
+		return "초의 장수. 아직 손이 닿지 않는 먼 동쪽에 있다."
+	var t := "%s의 장수(%s). 싸워 이기면 사로잡을 수 있고, 사로잡으면 등용해 볼 수 있다." % [w.fname(c.faction), w.pname(c.at) if w.provs.has(c.at) else "?"]
+	if World.steadfast(c):
+		t += " 충절이 굳어 좀처럼 넘어오지 않는다."
+	elif int(c.loyalty) < 70:
+		t += " 충성이 낮아 [b]회유[/b]도 통할 만하다."
+	return t
+
+
+## 명부 한 칸: 인장과 이름
+func _roster_cell(cid: String, cb: Callable) -> Button:
+	var c: Dictionary = w.chars[cid]
+	var grp := _roster_group(cid)
+	var unk := _roster_unknown(cid)
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(112, 112)
+	b.focus_mode = Control.FOCUS_ALL
+	var bg := Game.HAN
+	var fg := Game.PAPER
+	var border := Game.HAN
+	if unk:
+		bg = Color(Game.PAPER, 0.5)
+		fg = Game.INK3
+		border = Game.INK4
+		if _roster_ready(cid):
+			bg = Color(Game.PAPER, 0.9)
+			fg = Game.HAN
+			border = Game.HAN
+	elif grp == "near":
+		bg = Color(Game.PAPER, 0.95)
+		fg = Game.HAN
+		border = Game.HAN
+	elif grp == "foe":
+		var fc := Color(w.factions[c.faction].color) if w.factions.has(c.faction) else Game.INK2
+		bg = fc.lerp(Game.PAPER, 0.35)
+		fg = Game.PAPER if fc.get_luminance() < 0.5 else Game.INK
+		border = fc
+	elif grp == "gone":
+		bg = Color(Game.INK4, 0.5)
+		fg = Game.PAPER
+		border = Game.INK4
+	elif c.status == "away":
+		bg = Game.HAN.lerp(Game.PAPER, 0.45)
+	b.add_theme_stylebox_override("normal", _flat(bg, border, 2, 4, 2))
+	b.add_theme_stylebox_override("hover", _flat(bg.lerp(Game.GOLD, 0.25), Game.GOLD, 3, 4, 2))
+	b.add_theme_stylebox_override("pressed", _flat(bg.lerp(Game.GOLD, 0.35), Game.GOLD, 3, 4, 2))
+	b.add_theme_stylebox_override("focus", _flat(Color(0, 0, 0, 0), Game.GOLD, 4, 4, 2))
+	var v := VBoxContainer.new()
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", -4)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(v)
+	var hz: String = "?" if unk else (c.hanja if c.hanja != "" else c.name)
+	var gsz := 40 if hz.length() <= 2 else (30 if hz.length() == 3 else 24)
+	var gl := _lbl(hz, gsz, fg, Game.font_title, 0.0, HORIZONTAL_ALIGNMENT_CENTER)
+	gl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(gl)
+	var nl := _lbl(_roster_alias(cid) if unk else c.name, 19, fg, Game.font_bold, 0.0, HORIZONTAL_ALIGNMENT_CENTER)
+	nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(nl)
+	b.pressed.connect(func() -> void:
+		Game.sfx("ui_move", -10.0)
+		cb.call())
+	b.focus_entered.connect(cb)
+	b.mouse_entered.connect(cb)
+	return b
+
+
+## 오른쪽 자세히 보기
+func _roster_detail(box: VBoxContainer, cid: String) -> void:
+	for ch in box.get_children():
+		ch.queue_free()
+	if cid == "" or not w.chars.has(cid):
+		box.add_child(_lbl("사람을 누르면 여기에 자세히 나온다.", 23, Game.INK3, null, 540))
+		return
+	var c: Dictionary = w.chars[cid]
+	var unk := _roster_unknown(cid)
+	var grp := _roster_group(cid)
+	var h := _hbox(box, 16)
+	var hz: String = "?" if unk else (c.hanja if c.hanja != "" else c.name)
+	var seal := _lbl(hz, 40, Game.PAPER, Game.font_title)
+	var sc := Game.INK4 if unk else (Game.HAN if grp == "ours" or grp == "near" else (Color(w.factions[c.faction].color) if w.factions.has(c.faction) else Game.INK3))
+	seal.add_theme_stylebox_override("normal", _flat(sc, sc, 0, 12, 8))
+	seal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(seal)
+	var tv := VBoxContainer.new()
+	tv.add_theme_constant_override("separation", 0)
+	h.add_child(tv)
+	tv.add_child(_lbl(_roster_alias(cid) if unk else c.name, 50, Game.INK, Game.font_brush))
+	var sub := []
+	if not unk:
+		if c.get("title", "") != "":
+			sub.append(c.title)
+		if c.faction != "" and w.factions.has(c.faction):
+			sub.append(w.fname(c.faction))
+		elif c.status == "free":
+			sub.append("재야")
+		elif c.status == "captive":
+			sub.append("포로")
+	if not sub.is_empty():
+		tv.add_child(_lbl(" · ".join(PackedStringArray(sub)), 22, Game.INK3))
+	box.add_child(_rich(_roster_hint(cid), 23, 540))
+	if unk:
+		return
+	var intro: String = w.scen.chars.get(cid, {}).get("intro", "")
+	if intro != "":
+		box.add_child(_lbl(intro, 21, Game.INK2, null, 540))
+	for kv in [["무력", "str"], ["지략", "int"], ["정치", "pol"], ["매력", "cha"]]:
+		box.add_child(_stat_bar(kv[0], int(c[kv[1]]), 330.0))
+	var sk: Dictionary = w.scen.skills.get(c.skill, {}) if c.skill != "" else {}
+	if not sk.is_empty():
+		box.add_child(_rich("특기 [b][color=#2F6F62]%s[/color][/b] — %s" % [sk.get("name", ""), sk.get("desc", "")], 21, 540))
+	if grp == "ours" and c.status == "active":
+		var use := _join_use(cid)
+		if use != "":
+			box.add_child(_rich("[color=#B3261E][b]쓸모[/b][/color]  %s" % use, 21, 540))
+
+
+func _dlg_roster(focus: String = "") -> void:
+	var v := _dialog("", 1600, _close_dialog)
+	var groups := {"ours": [], "near": [], "foe": [], "gone": []}
+	for cid in w.chars:
+		groups[_roster_group(cid)].append(cid)
+	# 우리 사람은 왕 → 처음부터 있던 사람 → 새로 든 사람 차례, 남의 장수는 세력별
+	var lord := w.lord(w.player)
+	var order: Array = w.chars.keys()
+	var rank := func(cid: String) -> int:
+		var r := 2
+		if cid == lord:
+			r = 0
+		elif w.chars[cid].orig == w.player:
+			r = 1
+		return r * 1000 + order.find(cid)
+	groups.ours.sort_custom(func(a, b2): return int(rank.call(a)) < int(rank.call(b2)))
+	var frank := func(cid: String) -> String:
+		return "%s%04d" % [String(w.chars[cid].faction), order.find(cid)]
+	groups.foe.sort_custom(func(a, b2): return String(frank.call(a)) < String(frank.call(b2)))
+	var cnt := _roster_count()
+	var head := _hbox(v, 18)
+	head.add_child(_lbl("인재 명부", 56, Game.INK, Game.font_brush))
+	var cl := _rich("모인 사람 [b][color=#B3261E]%d[/color][/b] / %d" % [cnt[0], cnt[1]], 28, 360)
+	cl.size_flags_vertical = Control.SIZE_SHRINK_END
+	cl.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	head.add_child(cl)
+	_hline(v)
+	var body := _hbox(v, 28)
+	var sv := _scroll(body, 660)
+	var sc_box := sv.get_parent() as ScrollContainer
+	sc_box.custom_minimum_size.x = 960
+	var detail := VBoxContainer.new()
+	detail.add_theme_constant_override("separation", 6)
+	detail.custom_minimum_size = Vector2(560, 0)
+	body.add_child(detail)
+	var first: Button = null
+	var heads := {"ours": "한의 사람들", "near": "만날 수 있는 사람", "foe": "남의 장수", "gone": "세상을 떠난 사람"}
+	var tips := {"ours": "", "near": "숨은 사람은 인재 찾기로, 떠도는 사람은 객사로, 재야와 포로는 등용으로 얻는다.",
+		"foe": "싸워 이기면 사로잡는다. 충성이 낮은 장수는 회유도 통한다.", "gone": ""}
+	for gk in ["ours", "near", "foe", "gone"]:
+		var ids: Array = groups[gk]
+		if ids.is_empty():
+			continue
+		var hh := _hbox(sv, 12)
+		hh.add_child(_lbl(heads[gk], 30, Game.INK, Game.font_bold))
+		var nlb := _lbl("%d명" % ids.size(), 24, Game.INK3)
+		nlb.size_flags_vertical = Control.SIZE_SHRINK_END
+		hh.add_child(nlb)
+		if tips[gk] != "":
+			sv.add_child(_lbl(tips[gk], 20, Game.INK3, null, 920))
+		var fl := HFlowContainer.new()
+		fl.add_theme_constant_override("h_separation", 8)
+		fl.add_theme_constant_override("v_separation", 8)
+		fl.custom_minimum_size.x = 930
+		sv.add_child(fl)
+		for cid in ids:
+			var who: String = cid
+			var cell := _roster_cell(who, func() -> void: _roster_detail(detail, who))
+			fl.add_child(cell)
+			if first == null or who == focus:
+				first = cell
+		_gap(sv, 6)
+	_roster_detail(detail, focus if w.chars.has(focus) else "")
+	var row := _hbox(v, 12)
+	row.alignment = BoxContainer.ALIGNMENT_END
+	row.add_child(_btn("닫기", _close_dialog, 220))
+	if first != null:
+		first.call_deferred("grab_focus")
 
 
 func _end_month() -> void:
@@ -928,21 +1743,12 @@ func _end_month() -> void:
 	if Events.pending_choice(w):
 		_pump()
 		return
-	if w.orders_left > 0 and not quiet:
-		var v := _dialog("달을 넘길까", 820, _close_dialog)
-		v.add_child(_lbl("아직 할 일이 %d번 남았습니다. 남은 할 일은 다음 달로 넘어가지 않습니다." % w.orders_left, 26, Game.INK2, null, 740))
-		var h := _hbox(v, 16)
-		var yes := _btn("넘긴다", func() -> void:
-			_close_dialog()
-			_go_month(), 240)
-		h.add_child(yes)
-		h.add_child(_btn("더 한다", _close_dialog, 240))
-		yes.call_deferred("grab_focus")
-		return
+	# 남은 할 일이 있어도 묻지 않는다(위 띠의 할 일 점으로 보인다)
 	_go_month()
 
 
 func _go_month() -> void:
+	_chron_mark = w.chronicle.size()
 	Turn.end_month(w)
 	phase = "defend"
 	_pump()
@@ -1286,7 +2092,18 @@ func _scene_setup(a: Dictionary, defending: bool) -> Dictionary:
 	var them_leader: String = a.get("leader", "") if defending else s.enemy_leader
 	var f: Dictionary = w.factions[them_f]
 	var hero := _hero_char()
-	return {"place": p.name, "prov": a.to, "kind": s.kind, "terrain": p.terrain, "defending": defending,
+	# 쇠뇌 특기 장수가 함께 싸우면 한군 쇠뇌 일제사격이 잦아진다
+	var party: Array = []
+	if defending:
+		var ds := BattleCalc.defender_side(w, a.to)
+		party = [ds.leader] + Array(ds.lieuts)
+	else:
+		party = [a.get("leader", "")] + Array(a.get("lieuts", []))
+	var xbow := false
+	for cid in party:
+		if cid != "" and w.chars.has(cid) and w.chars[cid].skill == "crossbow":
+			xbow = true
+	return {"place": p.name, "prov": a.to, "kind": s.kind, "terrain": p.terrain, "defending": defending, "crossbow": xbow,
 		"us_troops": int(p.troops) if defending else int(a.troops), "them_troops": int(a.troops) if defending else int(s.def_troops),
 		"us_train": float(p.train) if defending else float(a.train), "them_train": float(a.train) if defending else float(s.def_train),
 		"wall": float(p.wall), "surprise": a.get("surprise", false),
@@ -1324,6 +2141,23 @@ func trip_direct() -> String:
 					return ""
 		Turn.next_month(w)
 	return "열여덟 달 동안 칠 곳이 없었다"
+## 고를 사건만 역사대로 고른다(알림 사건은 소식 한 장에 남겨 둔다)
+func _auto_choices() -> void:
+	var guard := 0
+	while guard < 20:
+		guard += 1
+		var qs := w.queue.filter(func(q): return q.choose)
+		if qs.is_empty():
+			return
+		var e := Events.find(w, qs[0].id)
+		var cs: Array = e.get("choices", [])
+		var idx := 0
+		for i in cs.size():
+			if cs[i].get("history", false):
+				idx = i
+		Events.choose(w, qs[0].id, idx)
+
+
 ## 쌓인 사건을 역사대로 고르고 치운다
 func _auto_events() -> void:
 	var guard := 0
@@ -1405,6 +2239,47 @@ func demo(kind: String, pid: String) -> void:
 		"pickcycle":
 			_start_pick("attack", at)
 			_cycle(1)
+		"build":
+			_dlg_build(at)
+		"roster":
+			_dlg_roster(Game.arg_value("--join", ""))
+		"found":
+			var cid := Game.arg_value("--join", "fanmu")
+			if w.chars.has(cid):
+				w.chars[cid].status = "free"
+				if not w.is_mine(w.chars[cid].at):
+					w.chars[cid].at = at
+				_dlg_found(cid)
+		"endmonth":
+			# 실제로 '달을 넘긴다'를 누른 것처럼(쪽지 → 소식 순서 확인용)
+			quiet = false
+			sel = ""
+			_end_month()
+		"facility":
+			if not w.provs[at].builds.is_empty():
+				_dlg_facility(at, 0)
+		"join":
+			# 떠돌던 인재 하나가 들어온다(--join 사람id, 없으면 왕릉)
+			var cid := Game.arg_value("--join", "wangling")
+			if w.chars.has(cid):
+				w.chars[cid].at = at
+				Events.join(w, cid, 70)
+			_pump()
+		"news", "fx":
+			# 한 달을 넘긴다: 지을 수 있는 곳에 시설 하나씩 짓고, 소식 한 장(news) 또는 지도 위 숫자·도장(fx)
+			for q in w.provs_of(w.player):
+				for k in ["inn", "farm", "market"]:
+					if Orders.can_build(w, q, k) == "":
+						Orders.build(w, q, k)
+						break
+			_chron_mark = w.chronicle.size()
+			Turn.end_month(w)
+			Turn.finish_month(w)
+			_auto_choices()
+			_month_fx()
+			_news_month = kind == "news"
+			sel = ""
+			_pump()
 
 
 # ---------- 이동 ----------
@@ -1466,7 +2341,13 @@ func _dlg_search(pid: String) -> void:
 		var p := clampf(0.35 + float(int(c["int"]) + int(c.cha)) / 400.0, 0.0, 1.0)
 		var h := _hbox(sv, 12)
 		var who: String = cid
-		var b := _btn("%s 보낸다" % c.name, func() -> void: _do(Orders.search(w, who, pid)), 260)
+		var b := _btn("%s 보낸다" % c.name, func() -> void:
+			var res := Orders.search(w, who, pid)
+			if res.get("ok", false) and res.has("found"):
+				_close_dialog()
+				_dlg_found(String(res.found))
+			else:
+				_do(res), 260)
 		h.add_child(b)
 		var away := "" if c.at == pid else " · 지금 %s" % w.pname(c.at)
 		h.add_child(_lbl("지%d 매%d · 찾는 솜씨 %s%s" % [int(c["int"]), int(c.cha), _pct(p), away], 22, Game.INK2))
@@ -1663,6 +2544,7 @@ func _menu() -> void:
 		return
 	var v := _dialog("멈춤", 700, _close_dialog)
 	v.add_child(_btn("이어 하기", _close_dialog, 600))
+	v.add_child(_btn("인재 명부", func() -> void: _dlg_roster(), 600))
 	v.add_child(_btn("저장하기", func() -> void:
 		var ok := w.save(SAVE_SLOT)
 		_close_dialog()

@@ -72,6 +72,10 @@ static func power(w: World, side: Dictionary, troops: float) -> float:
 		m *= 1.10
 	if ls == "many":
 		m *= 1.0 + clampf((troops - 10000.0) / 10000.0 * 0.05, 0.0, 0.25)
+	if "crossbow" in sk:
+		m *= 1.05
+	if side.get("forge", false):
+		m *= 1.0 + Rules.FORGE_POWER
 	if not attacking:
 		if side.get("surprise", false):
 			m *= 0.7
@@ -155,14 +159,14 @@ static func defender_side(w: World, pid: String, surprise: bool = false) -> Dict
 	rest.sort_custom(func(a, b): return w.chars[a]["str"] > w.chars[b]["str"])
 	return {"faction": p.owner, "troops": int(p.troops), "train": float(p.train), "leader": leader,
 		"lieuts": rest.slice(0, MAX_LIEUTS), "attacking": false, "terrain": p.terrain, "wall": float(p.wall),
-		"surprise": surprise}
+		"surprise": surprise, "forge": Rules.count(p, "forge") > 0}
 
 
 static func attacker_side(w: World, a: Dictionary) -> Dictionary:
 	var p: Dictionary = w.provs[a.to]
 	return {"faction": a.faction, "troops": int(a.troops), "train": float(a.train), "leader": a.get("leader", ""),
 		"lieuts": a.get("lieuts", []), "attacking": true, "terrain": p.terrain, "road": a.get("road", ""),
-		"surprise": a.get("surprise", false)}
+		"surprise": a.get("surprise", false), "forge": a.get("forge", false)}
 
 
 ## 미리 굴려 본 이길 가능성(0~1). 게임의 주사위는 건드리지 않는다.
@@ -324,6 +328,7 @@ static func change_owner(w: World, pid: String, fid: String) -> void:
 	var p: Dictionary = w.provs[pid]
 	p.owner = fid
 	p.taken = w.now()
+	p.project = {}
 	for cid in w.chars:
 		var c: Dictionary = w.chars[cid]
 		if c.status == "captive" and c.at == pid and c.faction == fid:
@@ -391,7 +396,7 @@ static func _ai_captives(w: World, caps: Array, captor: String) -> void:
 		var c: Dictionary = w.chars[cid]
 		if w.is_lord(cid):
 			continue
-		if int(c.loyalty) < 45 and c.skill != "loyal" and w.roll(0.5):
+		if int(c.loyalty) < 45 and not World.steadfast(c) and w.roll(0.5):
 			c.status = "active"
 			c.faction = captor
 			c.captor = ""

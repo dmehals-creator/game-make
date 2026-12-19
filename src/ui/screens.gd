@@ -160,7 +160,7 @@ func show_title() -> void:
 	leg.disabled = true
 	box.add_child(leg)
 	box.add_child(_button("끝내기", func() -> void: quit_game.emit(), 520))
-	var foot := _label("시험판 M3 · 천하 지도(한중) · 지도는 마우스, 싸움은 키보드·마우스와 패드", 22, Game.INK3, Game.font_body, HORIZONTAL_ALIGNMENT_LEFT)
+	var foot := _label("시험판 M3-2 · 천하 지도(한중) · 지도는 마우스·키보드·패드, 싸움은 키보드·마우스와 패드", 22, Game.INK3, Game.font_body, HORIZONTAL_ALIGNMENT_LEFT)
 	foot.position = Vector2(150, 1010)
 	foot.size = Vector2(1200, 40)
 	root.add_child(foot)

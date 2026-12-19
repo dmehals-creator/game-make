@@ -1,4 +1,5 @@
-## 천하 지도 그림: 종이 위에 먹으로 그린 두루마리 지도. 땅(세력 색 번짐) · 산 · 강 · 길 · 성.
+## 천하 지도 그림: 종이 위에 먹으로 그린 두루마리 지도. 땅(세력 색 번짐) · 산 · 강 · 길 · 성 · 시설 칸.
+## 달이 바뀌면 땅마다 쪽지(note)에 들어온 돈·곡식·병사가 뜨고, 시설이 다 지어지면 새 칸에 도장이 찍힌다(stamp).
 ## 좌표는 시나리오의 pos(0~1)를 이 컨트롤 크기에 맞춰 펼친다. 성을 누르면 province_clicked.
 extends Control
 
@@ -14,8 +15,19 @@ var _terr_key := ""
 var _paper_tex: ImageTexture
 var _mountains: Array = []
 var _t := 0.0
+## 달이 바뀐 뒤 땅마다 뜨는 쪽지: [{pid, lines:[[글, 색]], t0, pos(왼쪽 위), size}]
+var _notes: Array = []
+## 완공 도장: [{pid, glyph, idx(칸 번호), t0}]
+var _stamps: Array = []
+var _note_box := StyleBoxFlat.new()
 
 const NODE_R := 26.0
+## 땅 아래 시설 칸 한 칸의 크기
+const CELL := 21.0
+const NOTE_LIFE := 3.0
+const NOTE_FONT := 25
+const NOTE_LINE := 31.0
+const STAMP_LIFE := 2.6
 ## 강(정규 좌표): 위수·황하·한수·장강
 const RIVERS := [
 	[[0.04, 0.47], [0.13, 0.45], [0.21, 0.44], [0.30, 0.46], [0.37, 0.48], [0.44, 0.45], [0.52, 0.43], [0.60, 0.45], [0.63, 0.46]],
@@ -39,8 +51,84 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
-	if not targets.is_empty() or selected != "":
+	if not _notes.is_empty():
+		_notes = _notes.filter(func(n): return _t - float(n.t0) < NOTE_LIFE)
+	if not _stamps.is_empty():
+		_stamps = _stamps.filter(func(s): return _t - float(s.t0) < STAMP_LIFE)
+	if not targets.is_empty() or selected != "" or not _notes.is_empty() or not _stamps.is_empty():
 		queue_redraw()
+
+
+## 땅 곁에 쪽지 한 장을 띄운다(달이 바뀔 때: 돈·곡식·병사·완공). lines = [[글, 색], ...]
+## 놓을 자리는 위·오른쪽·왼쪽·아래 가운데 다른 땅 이름·병사·시설 칸과 덜 겹치는 곳.
+func note(pid: String, lines: Array, delay: float = 0.0) -> void:
+	if w == null or not w.provs.has(pid) or lines.is_empty():
+		return
+	var f: Font = Game.font_bold
+	var bw := 0.0
+	for ln in lines:
+		bw = maxf(bw, f.get_string_size(String(ln[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, NOTE_FONT).x)
+	var sz := Vector2(bw + 24.0, lines.size() * NOTE_LINE + 12.0)
+	_notes.append({"pid": pid, "lines": lines, "t0": _t + delay, "pos": _note_place(pid, sz), "size": sz})
+	queue_redraw()
+
+
+## 다 지은 시설 칸(idx번째)에 도장을 찍는다
+func stamp(pid: String, glyph: String, idx: int, delay: float = 0.0) -> void:
+	if w == null or not w.provs.has(pid):
+		return
+	_stamps.append({"pid": pid, "glyph": glyph, "idx": idx, "t0": _t + delay})
+	queue_redraw()
+
+
+## 떠 있는 쪽지와 도장을 모두 치운다(시험 사진용)
+func clear_fx() -> void:
+	_notes.clear()
+	_stamps.clear()
+	queue_redraw()
+
+
+## 땅 하나가 지도에서 차지하는 자리(이름·인장·병사·시설 칸)
+func _footprint(pid: String) -> Rect2:
+	var c := prov_px(pid)
+	var p: Dictionary = w.provs[pid]
+	var n := maxi(int(p.slots), 4)
+	var half := maxf(62.0, (n * (CELL + 2.0)) / 2.0 + 6.0)
+	return Rect2(Vector2(c.x - half, c.y - NODE_R - 58.0), Vector2(half * 2.0, NODE_R * 2.0 + 58.0 + 40.0 + CELL + 6.0))
+
+
+func _note_place(pid: String, sz: Vector2) -> Vector2:
+	var c := prov_px(pid)
+	var cands := [
+		Vector2(c.x - sz.x / 2.0, c.y - NODE_R - 64.0 - sz.y),          # 위
+		Vector2(c.x + NODE_R + 64.0, c.y - sz.y / 2.0),                  # 오른쪽
+		Vector2(c.x - NODE_R - 64.0 - sz.x, c.y - sz.y / 2.0),           # 왼쪽
+		Vector2(c.x + NODE_R + 30.0, c.y - NODE_R - 50.0 - sz.y),        # 오른쪽 위
+		Vector2(c.x - NODE_R - 30.0 - sz.x, c.y - NODE_R - 50.0 - sz.y), # 왼쪽 위
+		Vector2(c.x - sz.x / 2.0, c.y + NODE_R + 40.0 + CELL + 12.0),    # 아래
+	]
+	var bounds := Rect2(Vector2(8, 8), size - Vector2(16, 16))
+	var best := Vector2.ZERO
+	var best_cost := INF
+	for i in cands.size():
+		var r := Rect2(cands[i], sz)
+		var cost := float(i) * 40.0
+		var inside := r.intersection(bounds)
+		cost += (r.get_area() - (inside.get_area() if r.intersects(bounds) else 0.0)) * 4.0
+		for q in w.provs:
+			if w.provs[q].offmap and q != pid:
+				continue
+			var fp := _footprint(q)
+			if r.intersects(fp):
+				cost += r.intersection(fp).get_area() * (3.0 if q == pid else 1.0)
+		for nt in _notes:
+			var r2 := Rect2(nt.pos, nt.size)
+			if r.intersects(r2):
+				cost += r.intersection(r2).get_area() * 2.0
+		if cost < best_cost:
+			best_cost = cost
+			best = cands[i]
+	return best
 
 
 func to_px(pos) -> Vector2:
@@ -119,7 +207,7 @@ func _clear_of_marks(p: Vector2) -> bool:
 		var q: Array = w.provs[pid].pos
 		var c := Vector2(q[0], q[1]) * asp
 		# 성과 그 위 이름, 아래 병사 수
-		if absf(pp.x - c.x) < 80.0 and pp.y > c.y - 60.0 and pp.y < c.y + 120.0:
+		if absf(pp.x - c.x) < 90.0 and pp.y > c.y - 60.0 and pp.y < c.y + 140.0:
 			return false
 	for r in w.roads:
 		var a: Array = w.provs[r.a].pos
@@ -198,6 +286,8 @@ func _draw() -> void:
 	for pid in w.provs:
 		_draw_node(pid)
 	_draw_chu_army()
+	_draw_stamps()
+	_draw_notes()
 
 
 func _draw_rivers() -> void:
@@ -250,24 +340,24 @@ func _draw_roads() -> void:
 					var m := (a + b) / 2
 					draw_line(m + Vector2(-12, -12), m + Vector2(12, 12), Game.HAN, 5.0, true)
 					draw_line(m + Vector2(-12, 12), m + Vector2(12, -12), Game.HAN, 5.0, true)
-					_text(m + Vector2(16, -10), "잔도 끊김", 20, Game.HAN)
+					_text(m + Vector2(16, -10), "잔도 끊김", 23, Game.HAN)
 				else:
-					_text((a + b) / 2 + Vector2(12, -8), "잔도", 20, Color(0.45, 0.30, 0.18))
+					_text((a + b) / 2 + Vector2(12, -8), "잔도", 23, Color(0.45, 0.30, 0.18))
 			"old":
 				_dashes(a, b, col, 3.0, 4.0, 9.0)
-				_text((a + b) / 2 + Vector2(-56, 0), "옛길", 20, Game.INK3)
+				_text((a + b) / 2 + Vector2(-56, 0), "옛길", 23, Game.INK3)
 			"mountain":
 				_dashes(a, b, col, 3.0, 14.0, 8.0)
 			"long":
 				_dashes(a, b, Color(Game.INK3, 0.7), 2.5, 20.0, 12.0)
 			"ford", "river":
 				draw_line(a, b, col, 3.0, true)
-				_text((a + b) / 2 + Vector2(8, -6), "나루" if r.kind == "ford" else "물길", 18, Game.INK3)
+				_text((a + b) / 2 + Vector2(8, -6), "나루" if r.kind == "ford" else "물길", 22, Game.INK3)
 			"pass":
 				draw_line(a, b, col, 3.5, true)
 				var m := (a + b) / 2
 				draw_rect(Rect2(m - Vector2(10, 7), Vector2(20, 14)), Game.INK2)
-				_text(m + Vector2(14, -8), "함곡관", 20, Game.INK2)
+				_text(m + Vector2(14, -8), "함곡관", 23, Game.INK2)
 			_:
 				draw_line(a, b, col, 3.5, true)
 
@@ -315,6 +405,12 @@ func _draw_node(pid: String) -> void:
 	draw_rect(Rect2(c - Vector2(r, r), Vector2(r, r) * 2), Game.INK, false, 3.0)
 	if p.capital:
 		draw_rect(Rect2(c - Vector2(r + 6, r + 6), Vector2(r + 6, r + 6) * 2), Game.INK, false, 2.0)
+	# 성벽 시설이 있으면 인장 위에 성가퀴
+	if Rules.count(p, "wall") > 0:
+		var top := c.y - r - (6.0 if p.capital else 0.0)
+		for k in 5:
+			var x := c.x - r + 2.0 + k * (2.0 * r - 4.0) / 4.0
+			draw_rect(Rect2(Vector2(x - 4.0, top - 8.0), Vector2(8.0, 8.0)), Game.INK)
 	var seal: String = w.factions[p.owner].seal
 	var f: Font = Game.font_title
 	var ts := f.get_string_size(seal, HORIZONTAL_ALIGNMENT_LEFT, -1, 30)
@@ -327,6 +423,120 @@ func _draw_node(pid: String) -> void:
 	_ctext(c + Vector2(0, r + 30), "병 " + tt, 24, Game.HAN if mine else Game.INK2)
 	if p.offmap:
 		_ctext(c + Vector2(0, r + 56), "(멀리)", 20, Game.INK3)
+	else:
+		_draw_facilities(pid, c, c.y + r + 38.0)
+
+
+## 땅 아래 시설 칸: 지은 것은 먹 바탕에 한자, 짓는 중은 붉은 테두리 工, 빈 칸은 점선 테두리(우리 땅만)
+## 남의 땅은 지은 것만, 고르거나 가리킬 때만 보인다.
+func _draw_facilities(pid: String, c: Vector2, y0: float) -> void:
+	var p: Dictionary = w.provs[pid]
+	var mine: bool = p.owner == w.player
+	if not mine and pid != selected and pid != hover:
+		return
+	var builds: Array = p.builds
+	var building: bool = not p.project.is_empty() and p.project.kind != "expand"
+	var n: int = int(p.slots) if mine else builds.size()
+	if n <= 0:
+		return
+	var gap := 2.0
+	var x0 := c.x - (n * CELL + (n - 1) * gap) / 2.0
+	var facs: Dictionary = w.scen.get("facilities", {})
+	var f: Font = Game.font_title
+	for i in n:
+		var r := Rect2(Vector2(x0 + i * (CELL + gap), y0), Vector2(CELL, CELL))
+		var glyph := ""
+		var gcol := Game.PAPER
+		if i < builds.size():
+			draw_rect(r, Color(Game.INK, 0.9) if mine else Color(Game.INK2, 0.75))
+			glyph = facs.get(builds[i], {}).get("seal", "?")
+		elif i == builds.size() and building:
+			draw_rect(r, Color(Game.PAPER, 0.95))
+			draw_rect(r, Game.HAN, false, 2.0)
+			glyph = "工"
+			gcol = Game.HAN
+		else:
+			draw_rect(r, Color(Game.PAPER, 0.6))
+			_dashed_rect(r, Color(Game.INK, 0.55))
+		if glyph != "":
+			var ts := f.get_string_size(glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, 17)
+			draw_string(f, Vector2(r.position.x + (CELL - ts.x) / 2.0, r.position.y + CELL - 4.0), glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, gcol)
+	# 땅을 넓히는 중이면 칸 줄 오른쪽 끝에 '拓'
+	if mine and not p.project.is_empty() and p.project.kind == "expand":
+		var r2 := Rect2(Vector2(x0 + n * (CELL + gap) + 2.0, y0), Vector2(CELL, CELL))
+		draw_rect(r2, Color(Game.PAPER, 0.95))
+		draw_rect(r2, Game.HAN, false, 2.0)
+		var ts2 := f.get_string_size("拓", HORIZONTAL_ALIGNMENT_LEFT, -1, 17)
+		draw_string(f, Vector2(r2.position.x + (CELL - ts2.x) / 2.0, r2.position.y + CELL - 4.0), "拓", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Game.HAN)
+
+
+func _dashed_rect(r: Rect2, col: Color) -> void:
+	var pts := [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y), r.position]
+	for i in 4:
+		_dashes(pts[i], pts[i + 1], col, 1.5, 4.0, 3.0)
+
+
+## 쪽지: 살짝 떠오르며 나타났다가 흐려진다. 종이 바탕이라 겹쳐도 글이 섞이지 않는다.
+func _draw_notes() -> void:
+	var f: Font = Game.font_bold
+	for nt in _notes:
+		var age: float = _t - float(nt.t0)
+		if age < 0.0 or not w.provs.has(nt.pid):
+			continue
+		var a := clampf(age / 0.2, 0.0, 1.0) * clampf((NOTE_LIFE - age) / 0.6, 0.0, 1.0)
+		var rise := 14.0 * (1.0 - pow(1.0 - clampf(age / 0.5, 0.0, 1.0), 2.0))
+		var r := Rect2(Vector2(nt.pos) + Vector2(0, 10.0 - rise), nt.size)
+		# 땅에서 쪽지로 가는 가는 먹줄
+		var c := prov_px(nt.pid)
+		var tip := Vector2(clampf(c.x, r.position.x + 10.0, r.end.x - 10.0), clampf(c.y, r.position.y + 6.0, r.end.y - 6.0))
+		draw_line(c, tip, Color(Game.INK, 0.35 * a), 2.0, true)
+		_note_box.bg_color = Color(Game.PAPER, 0.94 * a)
+		_note_box.border_color = Color(Game.INK, 0.75 * a)
+		_note_box.set_border_width_all(2)
+		_note_box.set_corner_radius_all(6)
+		_note_box.shadow_color = Color(0, 0, 0, 0.18 * a)
+		_note_box.shadow_size = 6
+		draw_style_box(_note_box, r)
+		var y := r.position.y + 6.0 + NOTE_LINE - 8.0
+		for ln in nt.lines:
+			var col: Color = ln[1]
+			draw_string(f, Vector2(r.position.x + 12.0, y), String(ln[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, NOTE_FONT, Color(col, a))
+			y += NOTE_LINE
+
+
+## 시설 칸 idx의 자리(_draw_facilities와 같은 배치)
+func _cell_rect(pid: String, idx: int) -> Rect2:
+	var p: Dictionary = w.provs[pid]
+	var c := prov_px(pid)
+	var n: int = int(p.slots) if p.owner == w.player else (p.builds as Array).size()
+	var gap := 2.0
+	var x0 := c.x - (n * CELL + (n - 1) * gap) / 2.0
+	return Rect2(Vector2(x0 + idx * (CELL + gap), c.y + NODE_R + 38.0), Vector2(CELL, CELL))
+
+
+## 완공 도장: 크게 내려와 새 칸에 찍히고, 금빛 테두리가 잠시 번진다
+func _draw_stamps() -> void:
+	var f: Font = Game.font_title
+	for st in _stamps:
+		var age: float = _t - float(st.t0)
+		if age < 0.0 or not w.provs.has(st.pid):
+			continue
+		var cell := _cell_rect(st.pid, int(st.idx))
+		var cc := cell.get_center()
+		var land := clampf(age / 0.3, 0.0, 1.0)
+		var s := 1.0 + 3.2 * pow(1.0 - land, 2.0)
+		var a := clampf(age / 0.06, 0.0, 1.0) * clampf((STAMP_LIFE - age) / 0.8, 0.0, 1.0)
+		if land >= 1.0:
+			# 찍힌 뒤: 금빛 고리가 퍼지며 옅어진다
+			var k := clampf((age - 0.3) / 1.2, 0.0, 1.0)
+			draw_rect(cell.grow(3.0 + 10.0 * k), Color(Game.GOLD, 0.9 * (1.0 - k)), false, 3.0)
+		var hr := CELL * 0.5 * s + 2.0
+		var rr := Rect2(cc - Vector2(hr, hr), Vector2(hr, hr) * 2.0)
+		draw_rect(rr, Color(Game.HAN, 0.95 * a))
+		draw_rect(rr.grow(-2.0 * s), Color(Game.PAPER, 0.8 * a), false, maxf(1.0, 1.4 * s))
+		var sz := int(17.0 * s)
+		var ts := f.get_string_size(st.glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, sz)
+		draw_string(f, cc + Vector2(-ts.x / 2.0, sz * 0.36), st.glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, Color(Game.PAPER, a))
 
 
 func _draw_chu_army() -> void:

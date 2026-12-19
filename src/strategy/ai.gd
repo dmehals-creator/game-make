@@ -1,4 +1,4 @@
-## 컴퓨터 세력: 방침을 고르고, 위협받는 곳에 병사를 모으고, 이길 만하면 친다.
+## 컴퓨터 세력: 시설을 짓고, 위협받는 곳에서 징병하고 병사를 모으고, 이길 만하면 친다.
 ## 초는 땅을 다스리지 않고 두 가지만 한다: 경계가 60을 넘으면 범증의 첩자, 85를 넘으면 항우의 군대(events.gd가 만듦).
 class_name AI
 extends RefCounted
@@ -6,6 +6,8 @@ extends RefCounted
 ## 이만큼 힘이 앞서야 친다(지킬 땅이 있는 세력은 조심스럽다)
 const ATTACK_NEED := {"defensive": 1.8, "neutral": 2.2}
 const CHU_ARMY_MONTHS := 8
+## 짓고 나서도 이만큼은 남긴다(징병·상 주기 몫)
+const AI_KEEP_GOLD := 250
 
 
 static func run_all(w: World) -> void:
@@ -16,7 +18,7 @@ static func run_all(w: World) -> void:
 		if kind == "chu" or w.provs_of(fid).is_empty():
 			continue
 		_governors(w, fid)
-		_policies(w, fid)
+		_build(w, fid)
 		if fid == "yong":
 			_ruse(w)
 		_reinforce(w, fid)
@@ -47,25 +49,28 @@ static func _governors(w: World, fid: String) -> void:
 			p.governor = BattleCalc.best_governor(w, pid, fid)
 
 
-static func _policies(w: World, fid: String) -> void:
+## 위협받는 땅은 징병하고(병영이 없는 땅만, 한 달에 한 번), 돈이 남으면 빈 칸에 시설을 짓는다.
+## 적은 병영을 새로 짓지 않는다(처음부터 있는 것만) — 병사는 징병으로, 시설은 살림과 성벽으로.
+static func _build(w: World, fid: String) -> void:
 	var f: Dictionary = w.factions[fid]
 	for pid in w.provs_of(fid):
 		var p: Dictionary = w.provs[pid]
 		if p.offmap:
 			continue
 		var th := threat(w, pid, fid)
-		var pol := "agri"
-		if th > float(p.troops) * 0.9 and float(p.support) > 30.0 and int(f.gold) > 150:
-			pol = "draft"
-		elif float(p.train) < 65.0:
-			pol = "train"
-		elif th > 0.0 and float(p.wall) < 80.0 and int(f.gold) > 250:
-			pol = "wall"
-		elif float(p.support) < 40.0 and int(f.gold) > 250:
-			pol = "soothe"
-		elif float(p.agri) > float(p.comm):
-			pol = "comm"
-		p.policy = pol
+		if th > float(p.troops) * 0.9 and float(p.support) > 30.0 and Rules.count(p, "barracks") == 0 \
+				and int(f.gold) > Rules.draft_price(Rules.draft_amount(w, pid)) + 50:
+			Rules.do_draft(w, pid)
+		if not p.project.is_empty() or Rules.free_slots(p) <= 0:
+			continue
+		var want := "farm" if Rules.count(p, "farm") <= Rules.count(p, "market") else "market"
+		if th > float(p.troops) * 0.5 and Rules.count(p, "wall") == 0 and float(p.wall) < 70.0:
+			want = "wall"
+		var cost := int(Rules.fac(w, want).get("cost", 9999))
+		if int(f.gold) - cost < AI_KEEP_GOLD:
+			continue
+		f.gold = int(f.gold) - cost
+		p.project = {"kind": want, "left": int(Rules.fac(w, want).get("months", 1))}
 
 
 ## 명수잔도에 속으면 진창의 군사를 폐구로 옮긴다(한 번)
@@ -183,7 +188,7 @@ static func _chu(w: World) -> void:
 		var cands := []
 		for cid in w.chars_of(w.player):
 			var c: Dictionary = w.chars[cid]
-			if not w.is_lord(cid) and c.skill != "loyal" and int(c.loyalty) < 85 and int(c.amb) >= 40:
+			if not w.is_lord(cid) and not World.steadfast(c) and int(c.loyalty) < 85 and int(c.amb) >= 40:
 				cands.append(cid)
 		var t = w.pick(cands)
 		if t != null:

@@ -1,7 +1,7 @@
 ## 한 달의 흐름: 플레이어 명령(orders.gd) → 달 넘기기
 ##   end_month: 적의 차례(우리 땅을 치러 오면 w.incoming에 쌓임)
 ##   defend: 쳐들어온 싸움을 하나씩(직접 싸우거나 맡김)
-##   finish_month: 살림 → 방침 → 충성 → 배신 → 계략 시간 → 날짜 → 사건
+##   finish_month: 살림(시설) → 공사 → 객사 손님 → 충성 → 배신 → 계략 시간 → 날짜 → 사건
 class_name Turn
 extends RefCounted
 
@@ -61,7 +61,8 @@ static func finish_month(w: World) -> void:
 	if w.ended != "":
 		return
 	Rules.month_economy(w)
-	Rules.month_policies(w)
+	Rules.month_builds(w)
+	Rules.month_visits(w)
 	_loyalty(w)
 	_betrayals(w)
 	_timers(w)
@@ -95,7 +96,7 @@ static func _loyalty(w: World) -> void:
 			l -= 1.5
 		if c.faction == w.player and w.chu >= 60 and int(c.amb) > 60:
 			l -= 1.0
-		if c.skill == "loyal":
+		if World.steadfast(c):
 			l = maxf(l, 90.0)
 		c.loyalty = clampi(int(round(l)), 0, 100)
 
@@ -103,7 +104,7 @@ static func _loyalty(w: World) -> void:
 static func betray_chance(c: Dictionary) -> float:
 	var l := int(c.loyalty)
 	var amb := int(c.amb)
-	if l >= BETRAY_LOYALTY or amb <= 50 or c.skill == "loyal":
+	if l >= BETRAY_LOYALTY or amb <= 50 or World.steadfast(c):
 		return 0.0
 	return float(BETRAY_LOYALTY - l) * float(amb) / 1500.0
 
@@ -111,7 +112,7 @@ static func betray_chance(c: Dictionary) -> float:
 static func _betrayals(w: World) -> void:
 	for cid in w.chars.keys():
 		var c: Dictionary = w.chars[cid]
-		if c.status != "active" or c.faction == "" or w.is_lord(cid) or c.skill == "loyal":
+		if c.status != "active" or c.faction == "" or w.is_lord(cid) or World.steadfast(c):
 			continue
 		if c.faction == w.player:
 			if w.roll(betray_chance(c)):
@@ -183,6 +184,7 @@ static func _defect(w: World, cid: String) -> void:
 		c.at = near if near != "" else Events.capital(w, w.player)
 		w.stats.recruited += 1
 		w.say("%s %s 버리고 한으로 넘어왔다!" % [World.i_ga(c.name), World.eul(w.fname(old))], "good")
+		w.on_join(cid)
 	else:
 		c.faction = ""
 		c.status = "free"
