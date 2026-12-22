@@ -36,6 +36,7 @@ func _ready() -> void:
 	hero_face.live = true
 	hero_face.frame_col = Game.INK
 	hero_face.frame_w = 2
+	hero_face.visible = false      # 자리를 잡기 전(시작하자마자 멈춤)에는 숨긴다
 	canvas.add_child(hero_face)
 	foe_face = Portrait.make("", Vector2(84, 84), Portrait.FACE)
 	foe_face.live = true

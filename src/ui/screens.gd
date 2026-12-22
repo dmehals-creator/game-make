@@ -16,7 +16,7 @@ signal to_map(auto: bool)
 const HEROES := [
 	{"id": "hanxin", "hanja": "韓信", "name": "한신", "line": "가랑이 밑에서 국사무쌍으로", "stage": "정형 · 배수진", "open": true},
 	{"id": "xiangyu", "hanja": "項羽", "name": "항우", "line": "힘은 산을 뽑고 기개는 세상을 덮었다", "stage": "거록 · 파부침주", "open": false},
-	{"id": "liubang", "hanja": "劉邦", "name": "유방", "line": "건달에서 황제로, 사람을 쓸 줄 알았다", "stage": "홍문연", "open": false},
+	{"id": "liubang", "hanja": "劉邦", "name": "유방", "line": "건달에서 황제로, 사람을 얻은 왕", "stage": "홍문연", "open": false},
 	{"id": "yuji", "hanja": "虞姬", "name": "우희", "line": "패왕 곁을 지킨 검무 (가상 각색)", "stage": "해하의 밤", "open": false},
 ]
 const LEGENDS := ["을지문덕", "이순신", "계백", "척준경", "관우", "제갈량", "여포", "사마의", "백기", "곽거병", "악비", "조운", "미나모토노 요시쓰네", "다케다 신겐", "우에스기 겐신", "오다 노부나가", "한니발"]

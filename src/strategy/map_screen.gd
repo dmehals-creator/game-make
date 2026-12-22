@@ -430,6 +430,19 @@ func _ack(cid: String) -> void:
 func _toast_say(cid: String, text: String, sub: String = "") -> void:
 	if _say_node != null and is_instance_valid(_say_node):
 		_say_node.queue_free()
+	var pc := _say_panel(cid, text, sub)
+	add_child(pc)
+	pc.position = Vector2(24, size.y - CHRON_H - 160)
+	_say_node = pc
+	var tw := pc.create_tween()
+	pc.modulate.a = 0.0
+	tw.tween_property(pc, "modulate:a", 1.0, 0.12)
+	tw.tween_interval(2.6)
+	tw.tween_property(pc, "modulate:a", 0.0, 0.5)
+	tw.tween_callback(pc.queue_free)
+
+
+func _say_panel(cid: String, text: String, sub: String = "") -> PanelContainer:
 	var pc := PanelContainer.new()
 	pc.add_theme_stylebox_override("panel", _flat(Color(Game.PAPER, 0.97), Game.INK, 2, 10, 8))
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -447,18 +460,74 @@ func _toast_say(cid: String, text: String, sub: String = "") -> void:
 	v.add_child(_lbl("“%s”" % text, 27, Game.INK, Game.font_bold))
 	if sub != "":
 		v.add_child(_lbl(sub, 21, Game.INK3))
-	add_child(pc)
-	pc.position = Vector2(24, size.y - CHRON_H - 140)
-	_say_node = pc
-	var tw := pc.create_tween()
-	pc.modulate.a = 0.0
-	tw.tween_property(pc, "modulate:a", 1.0, 0.12)
-	tw.tween_interval(2.6)
-	tw.tween_property(pc, "modulate:a", 0.0, 0.5)
-	tw.tween_callback(pc.queue_free)
+	return pc
 
 
 var _say_node: Control = null
+
+
+# ---------- 첫 달 길잡이 ----------
+## 새 이야기의 첫 두 달만, 소하가 다음에 할 것을 한 줄로 알려 준다. 누를 것은 없고, 하면 저절로 다음으로 넘어간다.
+const GUIDE := [
+	["guide_city", "누르면 카메라가 내려갑니다 · 휠로 당기고, 오른쪽 단추로 돌아옵니다"],
+	["guide_build", "오른쪽 창의 빈 칸(+)이나 도시의 빈 터 · 짓기는 할 일을 쓰지 않습니다"],
+	["guide_month", "할 일 세 번은 다 쓰지 않아도 됩니다 · N 키나 오른쪽 위 단추"],
+	["guide_people", "오른쪽 창 아래 「인재 명부」 · 붉은 테는 지금 얻을 수 있는 사람"],
+]
+var _guide_node: Control = null
+var _guide_at := -1
+
+
+## 지금 알려 줄 것(-1 = 없음). 한 일은 세상(flags)에 적어 저장해도 이어진다.
+func _guide_step() -> int:
+	var st: Array = w.scen.get("start", [-206, 4])
+	var past := w.now() - World.key(int(st[0]), int(st[1]))
+	if past > 1 or w.ended != "" or not w.chars.has("xiaohe") or w.chars["xiaohe"].get("faction", "") != w.player:
+		return -1
+	var g := int(w.flags.get("guide", 0))
+	if past == 1:
+		return 3 if g < 4 else -1
+	if g == 0 and sel != "" and w.provs[sel].owner == w.player:
+		g = 1
+	if g == 1:
+		for pid in w.provs_of(w.player):
+			if not (w.provs[pid].project as Dictionary).is_empty():
+				g = 2
+	w.flags["guide"] = g
+	return mini(g, 2)
+
+
+func _guide() -> void:
+	if quiet:
+		return
+	var k := _guide_step()
+	if k == _guide_at and (k < 0 or is_instance_valid(_guide_node)):
+		return
+	_guide_at = k
+	if is_instance_valid(_guide_node):
+		_guide_node.queue_free()
+	_guide_node = null
+	if k < 0:
+		return
+	_guide_node = _say_panel("xiaohe", Game.voice_text("xiaohe", GUIDE[k][0]), GUIDE[k][1])
+	_guide_node.modulate.a = 0.0
+	_guide_node.set_meta("said", false)
+	add_child(_guide_node)
+	move_child(_guide_node, dlg_layer.get_index())
+
+
+## 창이 열려 있거나 땅을 고르는 중, 다른 사람이 말하는 중에는 길잡이를 잠깐 숨긴다
+func _process(delta: float) -> void:
+	if not is_instance_valid(_guide_node):
+		return
+	var on: bool = _dlg == null and pick_mode == "" and phase == "orders" and not view.touring() and banner.modulate.a < 0.05 \
+		and not (_say_node != null and is_instance_valid(_say_node))
+	_guide_node.modulate.a = move_toward(_guide_node.modulate.a, 1.0 if on else 0.0, delta * 4.0)
+	# 우리 땅(왼쪽 아래)을 가리지 않게 지도의 오른쪽 아래에
+	_guide_node.position = Vector2(size.x - SIDE_W - _guide_node.size.x - 24.0, size.y - CHRON_H - _guide_node.size.y - 24.0)
+	if on and _guide_node.modulate.a > 0.9 and not _guide_node.get_meta("said"):
+		_guide_node.set_meta("said", true)
+		Game.voice("xiaohe", GUIDE[_guide_at][0], 1)
 
 
 ## 내용이 적으면 그만큼만, 많으면 h까지 자라고 그 뒤로는 굴린다
@@ -502,6 +571,7 @@ func refresh() -> void:
 	_chronicle()
 	view.selected = sel
 	view.sync()
+	_guide()
 
 
 func _top_bar() -> void:
@@ -2022,6 +2092,8 @@ func _roster_detail(box: VBoxContainer, cid: String) -> void:
 
 
 func _dlg_roster(focus: String = "") -> void:
+	if _guide_at == 3:
+		w.flags["guide"] = 4        # 길잡이의 마지막(명부를 열어 봄)
 	var v := _dialog("", 1600, _close_dialog)
 	var groups := {"ours": [], "near": [], "foe": [], "gone": []}
 	for cid in w.chars:
@@ -2703,6 +2775,10 @@ func demo(kind: String, pid: String) -> void:
 				if not w.is_mine(w.chars[cid].at):
 					w.chars[cid].at = at
 				_dlg_found(cid)
+		"guide":
+			# 첫 달 길잡이(--map-sel이면 다음 단계, --map-months 1이면 마지막)
+			quiet = false
+			_guide()
 		"persuade":
 			# 설득 장면(--join 사람id, --won 0이면 거절)
 			var cid := Game.arg_value("--join", "chenping")

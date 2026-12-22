@@ -301,5 +301,11 @@ func _shot_later(path: String, frames: int) -> void:
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
 	img.save_png(path)
+	# 그리는 양(실제 화면 속도는 여기서 못 재므로 이것으로 어림한다)
+	print("그리기: 물체 %d · 부름 %d · 삼각형 %d · 그림 기억 %dMB" % [
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME),
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576])
 	print("사진 저장: ", path)
 	Game.quit(0)

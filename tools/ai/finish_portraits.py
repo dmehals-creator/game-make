@@ -90,6 +90,16 @@ def finish_alt(cid, a, f, surf, fx, box, out):
     x, y, w, h = r
     b = cv2.resize(cv2.imread(a), (w, h), interpolation=cv2.INTER_AREA).astype(np.float32) / 255.0
     o = f[y:y + h, x:x + w]
+    # 자리 맞추기: 다시 그리며 조금 밀리거나 커진 것을 원본에 겹친다
+    ga, gb = [cv2.GaussianBlur(v.mean(2), (0, 0), 2.0) for v in (o, b)]
+    m = np.eye(2, 3, dtype=np.float32)
+    try:
+        cc, m = cv2.findTransformECC(ga, gb, m, cv2.MOTION_AFFINE, (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 80, 1e-5), None, 5)
+        b = cv2.warpAffine(b, m, (w, h), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REPLICATE)
+        if cc < 0.9 or abs(m[0, 2]) > 14 or abs(m[1, 2]) > 14:
+            print("자리가 많이 다름:", cid, round(float(cc), 3), m[:, 2].round(1))
+    except cv2.error as e:
+        print("자리를 못 맞춤:", cid, str(e)[:80])
     # 색 맞추기: 눈·입이 아닌 곳의 평균과 퍼짐을 원본에 맞춘다
     d = np.abs(cv2.GaussianBlur(b, (0, 0), 3) - cv2.GaussianBlur(o, (0, 0), 3)).max(2)
     same = d < np.percentile(d, 55)
