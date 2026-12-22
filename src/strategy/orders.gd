@@ -320,6 +320,16 @@ static func recruitable(w: World) -> Array:
 	return out
 
 
+## 벗이 가면 가장 잘 통한다: 한신과 종리매, 장량과 항백, 이필과 낙갑(근거는 docs/history.md 16절).
+## 매력 98인 유방이 가는 것(한신보다 36%p 높음)보다도 벗이 나아야 보내는 보람이 있다.
+const BONDS := {"zhonglimei": "hanxin", "xiangbo": "zhangliang", "luojia": "libi", "libi": "luojia"}
+const BOND_RECRUIT := 0.40
+
+
+static func is_bond(cid: String, target: String) -> bool:
+	return cid != "" and BONDS.get(target, "") == cid
+
+
 static func recruit_chance(w: World, cid: String, target: String) -> float:
 	var c: Dictionary = w.chars[cid]
 	var t: Dictionary = w.chars[target]
@@ -345,6 +355,8 @@ static func recruit_chance(w: World, cid: String, target: String) -> float:
 			p += Rules.INN_RECRUIT
 	if c.at != t.at:
 		p -= 0.10
+	if is_bond(cid, target):
+		p += BOND_RECRUIT
 	return clampf(p, 0.02, 0.95)
 
 

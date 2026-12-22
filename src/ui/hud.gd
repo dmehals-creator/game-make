@@ -215,7 +215,7 @@ func _draw_allies() -> void:
 		var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.009)
 		var sk := "%s 「%s」" % [Game.button_name("ally_%d" % (k + 1)), a.skill.get("name", "")]
 		_t(Vector2(tx, r.position.y + 25), sk, 21 if full else 19, Game.HAN if full else Color(Game.INK3, 0.75), Game.font_bold, HORIZONTAL_ALIGNMENT_RIGHT, w)
-		_bar(Rect2(tx, r.position.y + 36, w, 11), a.hp / a.max_hp, Color(0.35, 0.33, 0.3))
+		_bar(Rect2(tx, r.position.y + 36, w, 11), a.hp / a.max_hp, Game.HAN)
 		_bar(Rect2(tx, r.position.y + 53, w, 11), a.gauge / 100.0, Game.GOLD if not full else Color(0.85, 0.7, 0.2).lerp(Game.HAN, beat))
 		if full:
 			canvas.draw_rect(r.grow(2.0 + beat * 2.0), Color(Game.HAN, 0.55 + 0.45 * beat), false, 3.0)
@@ -224,7 +224,7 @@ func _draw_allies() -> void:
 			canvas.draw_rect(r.grow(4.0 + (1.0 - g) * 26.0), Color(Game.HAN, g * 0.8), false, 4.0)
 
 
-## 동료의 머리 위 이름(멀거나 뒤에 있으면 그리지 않는다)
+## 동료의 머리 위 이름(멀거나 뒤에 있거나, 화면 가장자리·왼쪽 카드에 걸리면 그리지 않는다)
 func _draw_ally_tags() -> void:
 	var cam: Camera3D = battle.cam
 	for a in battle.allies:
@@ -232,6 +232,8 @@ func _draw_ally_tags() -> void:
 		if cam.is_position_behind(at) or cam.global_position.distance_to(at) > 34.0:
 			continue
 		var p := cam.unproject_position(at)
+		if p.x < 60.0 or p.x > canvas.size.x - 60.0 or (p.x < 440.0 and p.y > canvas.size.y - 340.0):
+			continue
 		_t(p - Vector2(80, 0), a.title, 24, Game.HAN if a.up() else Game.INK3, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, 160.0, 5)
 
 
@@ -349,21 +351,23 @@ func _draw_kills(S: Vector2) -> void:
 	var x := S.x - 270.0
 	var y := S.y - 170.0
 	var sc := 1.0 + kill_flash * 0.15
-	_t(Vector2(x, y + 30), "처치", 26, Game.INK3, Game.font_bold, HORIZONTAL_ALIGNMENT_RIGHT, 240.0)
-	_t(Vector2(x - 40, y + 120), str(h.kills), int(96 * sc), Game.HAN if kill_flash > 0.5 else Game.INK, Game.font_brush, HORIZONTAL_ALIGNMENT_RIGHT, 280.0, 10)
+	_panel(Rect2(x + 26, y + 6, 226, 126))
+	_t(Vector2(x + 42, y + 42), "처치", 24, Game.INK2, Game.font_bold)
+	_t(Vector2(x - 40, y + 118), str(h.kills), int(92 * sc), Game.HAN if kill_flash > 0.5 else Game.INK, Game.font_brush, HORIZONTAL_ALIGNMENT_RIGHT, 280.0, 10)
 	# 이어 베기: 열 명부터. 밑줄이 줄어드는 동안 또 베면 이어진다
 	if battle.streak >= 10:
 		var big := int(44 + streak_flash * 26)
-		_t(Vector2(x - 160, y - 8), "%d 연속" % battle.streak, big, Game.HAN, Game.font_brush, HORIZONTAL_ALIGNMENT_RIGHT, 400.0, 10)
+		_t(Vector2(x - 160, y - 24), "%d 연속" % battle.streak, big, Game.HAN, Game.font_brush, HORIZONTAL_ALIGNMENT_RIGHT, 400.0, 12)
 		var bw := 170.0 * clampf(battle.streak_t / battle.STREAK_SEC, 0.0, 1.0)
-		canvas.draw_rect(Rect2(x + 240.0 - bw, y + 2, bw, 5), Game.HAN)
+		canvas.draw_rect(Rect2(x + 240.0 - bw - 2.0, y - 10, bw + 4.0, 9), Color(0.937, 0.902, 0.824, 0.9))
+		canvas.draw_rect(Rect2(x + 240.0 - bw, y - 8, bw, 5), Game.HAN)
 	if not feat.is_empty():
 		var k := clampf(float(feat.t) / 0.14, 0.0, 1.0)
 		var a := clampf((2.4 - float(feat.t)) / 0.4, 0.0, 1.0)
 		var n: int = String(feat.hanja).length()
 		var fs := 58.0 * lerpf(2.1, 1.0, k * k)
 		var sz := Vector2(fs * n + fs * 0.7, fs * 1.62)
-		var o := Vector2(x + 240.0 - (58.0 * n + 40.0) * 0.5, y - 118.0)
+		var o := Vector2(x + 240.0 - (58.0 * n + 40.0) * 0.5, y - 140.0)
 		canvas.draw_set_transform(o, -0.06, Vector2.ONE)
 		canvas.draw_rect(Rect2(-sz * 0.5, sz), Color(Game.HAN, a * k))
 		canvas.draw_rect(Rect2(-sz * 0.5 + Vector2(5, 5), sz - Vector2(10, 10)), Color(0.96, 0.92, 0.84, a * k), false, 2.5)

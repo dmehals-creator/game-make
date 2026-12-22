@@ -44,6 +44,12 @@ static func _ensure() -> void:
 			_info = d
 
 
+## 초상표(data/portraits.json): 사람 → 얼굴 자리
+static func table() -> Dictionary:
+	_ensure()
+	return _info
+
+
 static func has_pic(id: String) -> bool:
 	return id != "" and ResourceLoader.exists(DIR + id + ".webp")
 
@@ -54,6 +60,8 @@ static func preload_all() -> void:
 	for id in _info:
 		if has_pic(id):
 			ResourceLoader.load_threaded_request(DIR + id + ".webp")
+			if _info[id].has("alt"):
+				ResourceLoader.load_threaded_request(DIR + id + "_t.webp")
 
 
 ## 얼굴 한 장(정사각형 칸이면 얼굴이 가득). bust = 가슴까지

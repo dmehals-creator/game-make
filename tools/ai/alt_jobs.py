@@ -11,6 +11,12 @@ W, H, OUT = 640, 832, 448
 PROMPT = ("Edit this ink wash portrait. Keep everything exactly the same: the same person, same head position and angle, same outlines, "
           "same beard, same hair, same clothes, same colors, same paper background, same framing. Change only two things: "
           "both eyes are gently closed with calm lowered eyelids, and the mouth is open in the middle of speaking, showing the dark inside of the mouth.")
+# 수염이 없는 사람: '같은 수염'이라고 하면 없던 수염을 그려 넣는다
+BARE = ("zhangliang", "baizhi", "yuji")
+PROMPT_BARE = PROMPT.replace("same beard, same hair", "same smooth hairless chin and upper lip with no beard and no moustache, same hair")
+# 콧수염만 있는 사람
+LIP = ("guanying",)
+PROMPT_LIP = PROMPT.replace("same beard, same hair", "same thin moustache above the lip, same smooth hairless chin and cheeks with no beard, same hair")
 
 
 def main(src, out, who):
@@ -24,7 +30,7 @@ def main(src, out, who):
         x = int(round(min(max(cx - s * 0.5, 0), W - s))); y = int(round(min(max(cy - s * 0.47, 0), H - s)))
         cv2.imwrite(os.path.join(out, "ref", cid + ".png"), cv2.resize(im[y:y + s, x:x + s], (OUT, OUT), interpolation=cv2.INTER_CUBIC))
         json.dump({"rect": [x, y, s, s]}, open(os.path.join(out, cid + ".json"), "w"))
-        jobs.append({"id": cid, "seed": 5, "prompt": PROMPT, "w": OUT, "h": OUT, "steps": 4, "ref": os.path.abspath(os.path.join(out, "ref", cid + ".png"))})
+        jobs.append({"id": cid, "seed": 5, "prompt": PROMPT_BARE if cid in BARE else PROMPT_LIP if cid in LIP else PROMPT, "w": OUT, "h": OUT, "steps": 4, "ref": os.path.abspath(os.path.join(out, "ref", cid + ".png"))})
     json.dump(jobs, open(os.path.join(out, "jobs.json"), "w"), ensure_ascii=False, indent=1)
     print("주문", len(jobs))
 

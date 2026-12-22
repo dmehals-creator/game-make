@@ -68,6 +68,12 @@ func _init() -> void:
 			_no("얼굴 없는 사람 %s" % id)
 		if not voices.has(id):
 			_no("목소리 없는 사람 %s" % id)
+			continue
+		# 누구를 보내도 제 말로 설득하고, 다른 편이던 사람은 누구나 대답이 있어야 한다
+		var need := ["recruit"] if sc.chars[id].get("faction", "") == "han" else ["recruit", "join", "refuse"]
+		for k in need:
+			if not voices[id].lines.has(k):
+				_no("%s의 말이 없음: %s" % [id, k])
 	print("시나리오 사람 %d명 확인 · 문제 %d" % [ids.size(), bad])
 	quit(1 if bad > 0 else 0)
 

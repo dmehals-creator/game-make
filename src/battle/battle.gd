@@ -113,7 +113,9 @@ var _feat := 0
 var _ally_volleys: Array = []
 var _charge_back: Array = []
 var _charge_t := 0.0
-var _say_cd := 0.0
+## 같은 외침은 이만큼(초) 지나야 다시 한다
+const SAY_AGAIN := 9.0
+var _said: Dictionary = {}
 
 
 func _ready() -> void:
@@ -232,6 +234,10 @@ func say(who: String, key: String, rank: int = 1, wait: float = 0.0) -> void:
 			if is_inside_tree():
 				say(who, key, rank))
 		return
+	# 명령을 잇달아 내려도 같은 외침을 되풀이하지 않는다
+	if rank <= 2 and time - float(_said.get(who + key, -99.0)) < SAY_AGAIN:
+		return
+	_said[who + key] = time
 	var t := Game.voice(who, key, rank)
 	if t == "":
 		return

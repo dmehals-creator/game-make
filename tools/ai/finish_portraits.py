@@ -37,6 +37,33 @@ def background(im):
     return bg, np.clip(surf, 0.4, 1.0)
 
 
+def rub_out(f, bg, surf, rects):
+    """낙관·글씨가 있던 네모를 바탕으로 지운다. 옷자락에 걸친 곳은 뚝 잘리지 않고, 붓이 마른 듯 들쭉날쭉 스러지게"""
+    if not rects:
+        return f, bg
+    m = np.zeros((H, W), np.uint8)
+    for x, y, w, h in rects:
+        m[y:y + h, x:x + w] = 1
+    rng = np.random.default_rng(3)
+    wavy, hair = [(v - v.mean()) / v.std() for v in (cv2.GaussianBlur(rng.random((H, W)).astype(np.float32), (0, 0), sx, sigmaY=sy) for sx, sy in ((9, 9), (1.2, 7)))]
+    d = cv2.distanceTransform(1 - m, cv2.DIST_L2, 5)                # 네모에서 밖으로 떨어진 거리
+    a = np.where(m > 0, 1.0, np.clip((17 + 9 * wavy + 4 * hair - d) / 15, 0, 1)).astype(np.float32)[..., None]
+    return f * (1 - a) + surf * a, bg | (a[..., 0] > 0.97)
+
+
+def face_box(det, gray, fx, cid):
+    """얼굴 자리 [x, y, 너비, 높이]. portrait_fix.json에 적어 둔 것이 먼저"""
+    if "face" in fx:
+        return fx["face"]
+    for c in det:
+        for nb in (6, 3, 1):
+            r = [b for b in c.detectMultiScale(gray, 1.05, nb, minSize=(110, 110), maxSize=(420, 420)) if b[1] < 380]
+            if r:
+                return [int(v) for v in max(r, key=lambda b: b[2])]
+    print("얼굴을 못 찾음:", cid)
+    return [150, 145, 240, 240]
+
+
 def main(src, alt, haar):
     out = os.path.join(ROOT, "assets", "portraits")
     os.makedirs(out, exist_ok=True)
@@ -51,9 +78,11 @@ def main(src, alt, haar):
         fx = BLANK.get(cid, {})
         bg, surf = background(im)
         f = im.astype(np.float32) / 255.0
-        for x, y, w, h in fx.get("blank", []):
-            f[y:y + h, x:x + w] = surf[y:y + h, x:x + w]
-            bg[y:y + h, x:x + w] = True
+        f, bg = rub_out(f, bg, surf, fx.get("blank", []))
+        box = face_box(det, cv2.cvtColor(im, cv2.COLOR_BGR2GRAY), fx, cid)
+        # 살결이 아주 흰 얼굴은 바탕과 이어져 보인다 → 얼굴 자리는 바탕에서 뺀다
+        yy, xx = np.mgrid[0:H, 0:W]
+        bg &= ((xx - box[0] - box[2] * 0.46) / (box[2] * 0.36)) ** 2 + ((yy - box[1] - box[3] * 0.50) / (box[3] * 0.56)) ** 2 > 1.0
         g = np.clip(f / surf, 0, 1)
         soft = cv2.GaussianBlur(cv2.erode(bg.astype(np.float32), np.ones((3, 3), np.uint8)), (0, 0), 1.2)[..., None]
         lift = np.clip((g - 0.86) / 0.10, 0, 1)          # 바탕의 종이 얼룩은 흰색으로
@@ -61,16 +90,6 @@ def main(src, alt, haar):
         g = g * (1 - soft) + white * soft
         cv2.imwrite(os.path.join(out, cid + ".webp"), np.uint8(np.clip(g, 0, 1) * 255 + 0.5), [cv2.IMWRITE_WEBP_QUALITY, 90])
         gray = cv2.cvtColor(im, cv2.COLOR_BGR2GRAY)
-        box = fx.get("face")
-        if box is None:
-            for c in det:
-                for nb in (6, 3, 1):
-                    r = [b for b in c.detectMultiScale(gray, 1.05, nb, minSize=(110, 110), maxSize=(420, 420)) if b[1] < 380]
-                    if r and box is None:
-                        box = [int(v) for v in max(r, key=lambda b: b[2])]
-        if box is None:
-            print("얼굴을 못 찾음:", cid)
-            box = [150, 145, 240, 240]
         x, y, w, h = box
         es = eye.detectMultiScale(gray[y:y + int(h * .6), x:x + w], 1.03, 3, minSize=(int(w * .14),) * 2, maxSize=(int(w * .36),) * 2)
         ink = np.where((cv2.GaussianBlur(g.mean(2), (0, 0), 2)[:, 60:-60] < 0.72).sum(1) >= 6)[0]     # 머리 꼭대기(갓·상투·비녀)
@@ -82,6 +101,23 @@ def main(src, alt, haar):
     json.dump({k: {a: b for a, b in v.items() if a not in ("box", "eyes_n")} for k, v in info.items()},
               open(os.path.join(ROOT, "data", "portraits.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=0)
     print("그림", len(info), {k: v["box"] for k, v in info.items() if v["eyes_n"] < 2})
+
+
+def changed(diff, x, y, zone, grow, bw):
+    """zone(원본 픽셀) 안에서 크게 달라진 덩어리들을 감싸는 타원 [가운데 x, y, 반지름 x, y]. 없으면 None"""
+    zx, zy, zw, zh = [int(v) for v in zone]
+    x0, y0, x1, y1 = max(0, zx - x), max(0, zy - y), min(diff.shape[1], zx - x + zw), min(diff.shape[0], zy - y + zh)
+    if x1 - x0 < 8 or y1 - y0 < 8:
+        return None
+    d = diff[y0:y1, x0:x1]
+    on = (d > max(0.10, d.max() * 0.42)).astype(np.uint8)
+    n, lab, st, _ = cv2.connectedComponentsWithStats(cv2.dilate(on, np.ones((3, 3), np.uint8)), connectivity=8)
+    big = [st[i] for i in range(1, n) if st[i][4] >= (bw * 0.035) ** 2]
+    if not big:
+        return None
+    l, t = min(q[0] for q in big), min(q[1] for q in big)
+    r, u = max(q[0] + q[2] for q in big), max(q[1] + q[3] for q in big)
+    return [x + x0 + (l + r) / 2, y + y0 + (t + u) / 2, max(bw * 0.10, (r - l) / 2 * grow[0]), max(bw * 0.06, (u - t) / 2 * grow[1])]
 
 
 def finish_alt(cid, a, f, surf, fx, box, out):
@@ -106,11 +142,15 @@ def finish_alt(cid, a, f, surf, fx, box, out):
     for c in range(3):
         mb, sb, mo, so = b[..., c][same].mean(), b[..., c][same].std() + 1e-4, o[..., c][same].mean(), o[..., c][same].std() + 1e-4
         b[..., c] = np.clip((b[..., c] - mb) * np.clip(so / sb, 0.8, 1.25) + mo, 0, 1)
+    # 눈·입 자리: 원본과 가장 크게 달라진 곳을 찾아 넉넉한 타원으로(얼굴이 비스듬해도 맞게)
+    diff = np.abs(cv2.GaussianBlur(b, (0, 0), 2.2) - cv2.GaussianBlur(o, (0, 0), 2.2)).max(2)
+    bx, by, bw, bh = box
+    e = fx.get("eyes") or changed(diff, x, y, [bx + bw * 0.02, by + bh * 0.20, bw * 0.90, bh * 0.34], (1.50, 2.0), bw)
+    m = fx.get("mouth") or changed(diff, x, y, [bx + bw * 0.06, by + bh * 0.62, bw * 0.78, bh * 0.44], (1.65, 1.65), bw)
+    e = e or [bx + bw * 0.42, by + bh * 0.37, bw * 0.40, bh * 0.14]                  # 가운데 x, y, 반지름 x, y
+    m = m or [bx + bw * 0.44, by + bh * 0.80, bw * 0.26, bh * 0.15]
     b = np.clip(b / surf[y:y + h, x:x + w], 0, 1)
     cv2.imwrite(os.path.join(out, cid + "_t.webp"), np.uint8(b * 255 + 0.5), [cv2.IMWRITE_WEBP_QUALITY, 88])
-    bx, by, bw, bh = box
-    e = fx.get("eyes", [bx + bw * 0.42, by + bh * 0.37, bw * 0.40, bh * 0.14])      # 가운데 x, y, 반지름 x, y
-    m = fx.get("mouth", [bx + bw * 0.44, by + bh * 0.80, bw * 0.26, bh * 0.15])
     return {"alt": [round(x / W, 4), round(y / H, 4), round(w / W, 4), round(h / H, 4)],
             "eyes": [round(e[0] / W, 4), round(e[1] / H, 4), round(e[2] / W, 4), round(e[3] / H, 4)],
             "mouth": [round(m[0] / W, 4), round(m[1] / H, 4), round(m[2] / W, 4), round(m[3] / H, 4)]}

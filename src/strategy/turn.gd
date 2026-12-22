@@ -105,7 +105,7 @@ static func ahead(w: World) -> Array:
 			out.append(["build", "%s 땅이 넓어진다" % w.pname(pid) if pr.kind == "expand" else "%s에 %s 선다" % [w.pname(pid), World.i_ga(fname)], pid])
 	var left := Rules.HARVEST_MONTH - w.month
 	if left >= 1 and left <= 3:
-		out.append(["soon", "가을걷이까지 %d달" % (left + 1), ""])
+		out.append(["soon", "%d월 가을걷이에 곡식 +%s쯤" % [Rules.HARVEST_MONTH, Rules.fmt(Rules.grain_income_of(w, w.player, true))], ""])
 	for cid in w.chars:
 		if w.chars[cid].hero and w.active(cid) and w.chars[cid].faction == w.player:
 			for p in BattleCalc.HERO_PERKS:

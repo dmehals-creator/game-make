@@ -55,14 +55,19 @@ jobs:
 
       - name: 자원 가져오기
         run: |
-          "$GODOT" --headless --path . --editor --quit > build_import.log 2>&1 || true
+          # 가끔 파일을 여럿 한꺼번에 읽다 죽는 일이 있어(12/22 이 환경에서 한 번), 끝까지 될 때까지 세 번 해 본다
+          for i in 1 2 3; do
+            if "$GODOT" --headless --path . --import > build_import.log 2>&1; then echo "가져오기 끝($i번째)"; break; fi
+            echo "가져오기가 도중에 멈춤($i번째)"
+          done
           tail -3 build_import.log
 
-      - name: 얼굴·목소리 자료와 서장 시험
+      - name: 얼굴·목소리 자료, 서장, 다시 하기 시험
         run: |
           set -o pipefail
           "$GODOT" --headless --path . --script tests/people_check.gd 2>&1 | grep -E "목소리|초상|시나리오|문제"
           timeout 300 "$GODOT" --headless --path . --fixed-fps 60 -- --autotest --prologue 2>&1 | grep "서장"
+          timeout 600 "$GODOT" --headless --path . --fixed-fps 60 -- --autotest --seed 4 --campaign field --allies guanying,fankuai --again 1 2>&1 | grep -E "다시|끝"
 
       - name: 봇 시험 (3판)
         run: OUT=build/bot tools/bot_runs.sh "$GODOT" 3 2
@@ -90,6 +95,8 @@ jobs:
         run: |
           set -o pipefail
           timeout 1200 build/linux/BackToTheRiver.x86_64 --headless --fixed-fps 60 -- --autotest --seed 7 2>&1 | tee build/exported_run.log | grep -E "봇|결과|승리"
+          # 서장을 끝까지 틀면서, 내보낸 파일 안에 얼굴과 목소리가 빠짐없이 들어 있는지
+          timeout 300 build/linux/BackToTheRiver.x86_64 --headless --fixed-fps 60 -- --autotest --prologue 2>&1 | tee -a build/exported_run.log | grep "서장"
 
       - name: 묶기
         run: |

@@ -53,9 +53,16 @@ var _fps_acc := 0.0
 var _fade_tw: Tween
 
 
+## 줄을 바꿀 때 낱말 가운데를 끊지 않는다("이/리 오게"가 아니라 "/이리 오게"). ICU의 한국어 줄바꿈 규칙(lw=phrase)
+func _keep_words(n: Node) -> void:
+	if n is Label or n is RichTextLabel:
+		n.language = "ko@lw=phrase"
+
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	get_tree().set_auto_accept_quit(false)
+	get_tree().node_added.connect(_keep_words)
 	args = OS.get_cmdline_user_args()
 	var noto: FontFile = load("res://assets/fonts/NotoSerifKR-VF.ttf")
 	font_body = _weight(noto, 500)
@@ -68,6 +75,11 @@ func _ready() -> void:
 		AudioServer.add_bus()
 		AudioServer.set_bus_name(AudioServer.bus_count - 1, bn)
 		AudioServer.set_bus_send(AudioServer.bus_count - 1, "Master")
+	# 큰 소리가 한꺼번에 겹쳐도 깨지지 않게(12/22 싸움 소리를 녹음해 재 보니 큰 타격이 겹칠 때 넘침)
+	var lim := AudioEffectHardLimiter.new()
+	lim.ceiling_db = -0.6
+	lim.release = 0.15
+	AudioServer.add_bus_effect(0, lim)
 	load_settings()
 	_music = AudioStreamPlayer.new()
 	_music.bus = "Music"
@@ -372,13 +384,18 @@ signal voice_ended(who: String)
 
 
 func voice_text(who: String, key: String) -> String:
+	return String(voice_table().get(who, {}).get("lines", {}).get(key, ""))
+
+
+## 대사표(data/voices.json): 사람 → {lines: {말 이름: 글}}
+func voice_table() -> Dictionary:
 	if _voices.is_empty():
 		var f := FileAccess.open("res://data/voices.json", FileAccess.READ)
 		if f != null:
 			var d = JSON.parse_string(f.get_as_text())
 			if d is Dictionary:
 				_voices = d
-	return String(_voices.get(who, {}).get("lines", {}).get(key, ""))
+	return _voices
 
 
 ## 말하기. rank가 지금 말하는 대사보다 낮으면 끼어들지 않는다. 대사 글을 돌려준다(없으면 "").

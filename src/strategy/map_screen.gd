@@ -1793,7 +1793,7 @@ var _just_said := ""
 
 ## 그 사람을 대표하는 한마디
 func _sig(cid: String) -> String:
-	for k in ["join", "hello", "enter"]:
+	for k in ["join2", "join", "hello", "enter"]:
 		if Game.voice_text(cid, k) != "":
 			return k
 	return ""
@@ -2787,6 +2787,10 @@ func quiet_select(pid: String) -> void:
 ## 사진용: 사건을 역사대로 넘기고(--map-months N이면 N달을 맡겨 흘려 보내고) 창 하나를 열어 둔다
 func demo(kind: String, pid: String) -> void:
 	quiet = true
+	if is_instance_valid(_guide_node):
+		_guide_node.queue_free()
+	_guide_node = null
+	_guide_at = -1
 	if kind == "event":
 		begin()
 		return
@@ -2798,6 +2802,13 @@ func demo(kind: String, pid: String) -> void:
 			break
 	if pid != "" and w.provs.has(pid):
 		sel = pid
+		# 사진용: 이 땅에 시설을 세워 둔다(--map-fac farm,farm,market…, --map-wall 78)
+		var fac := Game.arg_value("--map-fac", "")
+		if fac != "":
+			w.provs[pid].builds = Array(fac.split(",", false))
+			w.provs[pid].slots = clampi(w.provs[pid].builds.size() + 1, 5, Rules.SLOTS_MAX)
+			w.provs[pid].wall = float(Game.arg_value("--map-wall", str(w.provs[pid].wall)))
+			w.provs[pid].pop = float(Game.arg_value("--map-pop", str(w.provs[pid].pop)))
 	refresh()
 	if sel != "":
 		view.focus(sel)
@@ -2822,7 +2833,13 @@ func demo(kind: String, pid: String) -> void:
 		"scheme":
 			_dlg_scheme(sel)
 		"recruit":
-			_dlg_recruit()
+			# 사진용: --join 사람id,id 는 옥에 있는 포로로, --asker 는 설득하러 갈 사람
+			for cid in Game.arg_value("--join", "").split(",", false):
+				if w.chars.has(cid):
+					w.chars[cid].at = at
+					w.chars[cid].status = "captive"
+					w.chars[cid].captor = w.player
+			_dlg_recruit(Game.arg_value("--asker", ""))
 		"reward":
 			_dlg_reward()
 		"chronicle":
@@ -3026,11 +3043,18 @@ func _dlg_recruit(recruiter: String = "") -> void:
 		var sk: String = w.scen.skills.get(c.skill, {}).get("name", "") if c.skill != "" else ""
 		if sk != "":
 			box.add_child(_lbl("특기 %s — %s" % [sk, w.scen.skills[c.skill].desc], 20, Color("#2F6F62"), null, 820))
+		var pal: String = Orders.BONDS.get(t, "")
+		if pal in ready:
+			box.add_child(_lbl("%s의 벗 — %s 가면 마음이 크게 움직인다(+%s)" % [w.cname(pal), World.i_ga(w.cname(pal)), _pct(Orders.BOND_RECRUIT)], 20, Game.HAN, null, 820))
 		var h := _hbox(box, 10)
 		var tt: String = t
 		if recruiter != "":
 			var p := Orders.recruit_chance(w, recruiter, t)
-			h.add_child(_btn("등용한다 (%s)" % _pct(p), func() -> void: _persuade(recruiter, tt, p), 240, "이번 달 할 일을 다 썼다" if w.orders_left <= 0 else ""))
+			var full := "이번 달 할 일을 다 썼다" if w.orders_left <= 0 else ""
+			h.add_child(_btn("등용한다 (%s)" % _pct(p), func() -> void: _persuade(recruiter, tt, p), 240, full))
+			if pal in ready and pal != recruiter:
+				var pp := Orders.recruit_chance(w, pal, t)
+				h.add_child(_btn("벗 %s 간다 (%s)" % [World.i_ga(w.cname(pal)), _pct(pp)], func() -> void: _persuade(pal, tt, pp), 280, full))
 		if c.status == "captive":
 			h.add_child(_btn("풀어 준다", func() -> void: _do(Orders.release(w, tt)), 180))
 			h.add_child(_btn("벤다", func() -> void: _do(Orders.execute(w, tt)), 140))
@@ -3086,7 +3110,7 @@ func _dlg_persuade(recruiter: String, target: String, chance: float, won: bool, 
 			return
 		st.open = true
 		wait.queue_free()
-		_persuade_answer(ans, tb, target, won, was_captive)
+		_persuade_answer(ans, tb, recruiter, target, won, was_captive)
 		ok.text = "반갑다" if won else "다음에 다시"
 	ok.pressed.connect(func() -> void:
 		if not st.open:
@@ -3109,17 +3133,26 @@ var _after_voice := Callable()
 
 
 func _ask_key(recruiter: String, target: String) -> String:
+	if Orders.is_bond(recruiter, target) and Game.voice_text(recruiter, "recruit_friend") != "":
+		return "recruit_friend"
 	# 유방은 두 가지 말을 번갈아
 	if recruiter == "liubang" and hash(target) % 2 == 1:
 		return "recruit2"
 	return "recruit"
 
 
-func _persuade_answer(ans: VBoxContainer, tb: Control, target: String, won: bool, was_captive: bool) -> void:
+func _persuade_answer(ans: VBoxContainer, tb: Control, recruiter: String, target: String, won: bool, was_captive: bool) -> void:
 	var key := "join" if won else "refuse"
-	_quote(ans, target, key, 32, 680)
+	# 벗에게만 하는 대답이 있는 사람(종리매)은, 다른 사람이 오면 다르게 말한다
+	if not Orders.is_bond(recruiter, target) and Game.voice_text(target, key + "2") != "":
+		key += "2"
+	# 대답을 따로 써 두지 않은 사람(적에게 넘어갔다 돌아온 우리 장수 등): 들면 늘 하던 말, 아니면 말없이
+	if Game.voice_text(target, key) == "":
+		key = _sig(target) if won else ""
+	_quote(ans, target, key, 32, 680, "……" if key == "" else "")
 	_say_now = [target, key]
-	Game.voice(target, key, 3)
+	if key != "":
+		Game.voice(target, key, 3)
 	_mark_bars()
 	if won:
 		var c: Dictionary = w.chars[target]
@@ -3136,7 +3169,11 @@ func _persuade_answer(ans: VBoxContainer, tb: Control, target: String, won: bool
 		_stamp_on(tb, "登用")
 		Game.sfx("gong", -8.0)
 	else:
-		ans.add_child(_rich("[color=#6B645B]거절당했다. %s[/color]" % ("옥에 두고 다음 달에 다시 권할 수 있다." if was_captive else "매력이 높은 사람을 보내면 더 잘 통한다. 다음 달에 다시 권할 수 있다."), 23, 680))
+		var pal: String = Orders.BONDS.get(target, "")
+		var hint := "옥에 두고 다음 달에 다시 권할 수 있다." if was_captive else "매력이 높은 사람을 보내면 더 잘 통한다. 다음 달에 다시 권할 수 있다."
+		if pal != "" and pal != recruiter and w.chars.has(pal) and w.chars[pal].faction == w.player:
+			hint = "벗인 %s 가면 마음이 크게 움직인다. 다음 달에 다시 권할 수 있다." % World.i_ga(w.cname(pal))
+		ans.add_child(_rich("[color=#6B645B]거절당했다. %s[/color]" % hint, 23, 680))
 		Game.sfx("drum_0", -12.0)
 
 

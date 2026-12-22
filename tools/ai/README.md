@@ -6,8 +6,8 @@
 | --- | --- |
 | `portraits.py` | 인물마다 그림 주문(얼굴 생김·옷·머리). 고증 근거는 `docs/history.md` 12절 |
 | `portrait_fix.json` | 원본에 멋대로 그려진 낙관·글씨를 지울 자리 |
-| `alt_jobs.py` | 초상을 본으로 '눈 감은 얼굴'·'입 벌린 얼굴' 주문을 만듦(눈 깜박임과 말할 때 입). 결과 PNG는 `finish_portraits.py`의 둘째 인자 폴더에 |
-| `finish_portraits.py` | 원본 PNG → `assets/portraits/<인물>.webp`(흰 바탕) + `data/portraits.json`(얼굴·눈·입 자리) |
+| `alt_jobs.py` | 초상의 얼굴 자리를 잘라 본으로 주고 '눈 감고 입 벌린 같은 얼굴' 주문을 만듦(눈 깜박임과 말할 때 입). 수염 없는 사람은 `BARE`, 콧수염만 있는 사람은 `LIP`에 적어야 없던 수염이 생기지 않음. 결과 PNG는 `finish_portraits.py`의 둘째 인자 폴더에 |
+| `finish_portraits.py` | 원본 PNG → `assets/portraits/<인물>.webp`(흰 바탕) + 눈·입 조각 `<인물>_t.webp` + `data/portraits.json`(얼굴·눈·입 자리 — 눈·입은 원본과 달라진 곳을 찾아 정함) |
 | `voices_src.py` | 목소리 주문표(나이·높낮이·소리결…)와 대사 → `data/voices.json` |
 | `voice/` | 녹음 도구. `castjobs.py` 후보 주문 → `design.py` 목소리 디자인 → `check.py` 재기 → `pick.py` 고르기 → `clone.py` 모든 대사 녹음 → `check.py` 다시 재기 |
 | `voice_refs/` | 고른 **본 목소리**(인물마다 한 개)와 그 글 `refs.json`. 나중에 대사를 더할 때 같은 목소리로 이어 녹음하는 데 씀 |

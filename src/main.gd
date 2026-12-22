@@ -16,6 +16,7 @@ const SCENARIO := "hanzhong"
 var current: Node
 var screens: CanvasLayer
 var bot = null
+var _again := 0          # 시험: 다시 싸울 판 수
 var mode := ""
 var _back_t := 0.0
 var map_ui = null
@@ -38,11 +39,15 @@ func _ready() -> void:
 	screens.prologue.connect(func() -> void: show_prologue(show_title))
 	screens.campaign_continue.connect(func() -> void: start_campaign(true))
 	screens.to_map.connect(_back_to_map)
+	# 소리 시험(--write-movie로 섞인 소리를 녹음할 때): 입체 그림을 끄면 훨씬 빠르다
+	if Game.has_arg("--no3d"):
+		get_viewport().disable_3d = true
 	# 시험: --campaign field|siege|ambush|defend 이면 지도 싸움의 본보기 설정으로 전투를 연다
 	var camp := Game.arg_value("--campaign", "")
 	if camp != "":
 		Game.battle_setup = sample_setup(camp)
 	if Game.has_arg("--autotest"):
+		_again = int(Game.arg_value("--again", "0"))
 		bot = Autotest.new()
 		bot.main = self
 		add_child(bot)
@@ -50,10 +55,12 @@ func _ready() -> void:
 			# 서장 시험: 처음부터 끝까지 저절로 흘러가는지(장면마다 한 번씩은 그려 봄)
 			bot.queue_free()
 			bot = null
+			# 내보낸 실행 파일에서도 돌려, 얼굴과 목소리가 빠짐없이 들어 있는지 함께 본다
 			var t0 := Time.get_ticks_msec()
+			var lost := _lost_files()
 			show_prologue(func() -> void:
-				print("[서장] 끝까지 흘렀음 · 게임 시간 %.0f초 · 실제 %.0f초" % [get_tree().get_frame() / 60.0, (Time.get_ticks_msec() - t0) / 1000.0])
-				Game.quit(0))
+				print("[서장] 끝까지 흘렀음 · 게임 시간 %.0f초 · 실제 %.0f초 · 빠진 얼굴·목소리 %d" % [get_tree().get_frame() / 60.0, (Time.get_ticks_msec() - t0) / 1000.0, lost])
+				Game.quit(0 if lost == 0 else 1))
 		elif Game.has_arg("--trip"):
 			# 왕복 시험: 지도 → 직접 싸움(봇) → 지도
 			start_campaign(false)
@@ -101,6 +108,23 @@ func _ready() -> void:
 	var shot := Game.arg_value("--shot", "")
 	if shot != "":
 		_shot_later(shot, int(Game.arg_value("--shot-frames", "12")))
+
+
+## 시험: 대사표와 초상표에 적힌 파일 가운데 없는 것의 수
+func _lost_files() -> int:
+	var n := 0
+	var lost := 0
+	for who in Game.voice_table():
+		for key in Game.voice_table()[who].get("lines", {}):
+			n += 1
+			if not ResourceLoader.exists("res://assets/voice/%s/%s.ogg" % [who, key]):
+				lost += 1
+	for id in Portrait.table():
+		n += 1
+		if not Portrait.has_pic(id) or Portrait.table()[id].has("alt") and not ResourceLoader.exists(Portrait.DIR + id + "_t.webp"):
+			lost += 1
+	print("[서장] 얼굴·목소리 파일 %d개 가운데 없는 것 %d" % [n, lost])
+	return lost
 
 
 ## 지도 싸움 본보기(시험·사진용): 진창 싸움
@@ -163,7 +187,7 @@ func show_title() -> void:
 	_backdrop()
 	mode = "title"
 	screens.show_title()
-	Game.music("title", -9.5)
+	Game.music("title", -6.5)
 
 
 # ---------- 서장 ----------
@@ -222,7 +246,7 @@ func show_map(ctx: Dictionary = {}, result: Dictionary = {}) -> void:
 	m.direct_battle.connect(_on_direct_battle)
 	m.to_title.connect(func() -> void: show_title())
 	m.restart.connect(func() -> void: start_campaign(false))
-	Game.music("map", -9.5)
+	Game.music("map", -6.5)
 	if not ctx.is_empty():
 		m.resume_battle(ctx, result)
 		return
@@ -294,11 +318,34 @@ func _trip_back(result: Dictionary) -> void:
 	Game.quit(0 if ok else 1)
 
 
+## 시험(--again N): 결과 화면을 띄우고 '다시 하기'로 N번 더 싸운다(사이에 멈춤도 한 번)
+func _play_again(result: Dictionary) -> void:
+	_again -= 1
+	print("[다시] 첫 판 이김 %s · %d초 · 처치 %d → 다시 하기" % [str(result.get("win", false)), int(result.get("time", 0)), int(result.get("kills", 0))])
+	screens.show_results(result)
+	for i in 40:
+		await get_tree().process_frame
+	bot.queue_free()
+	bot = Autotest.new()
+	bot.main = self
+	add_child(bot)
+	screens.retry.emit()
+	for i in 60:
+		await get_tree().process_frame
+	_set_paused(true)
+	for i in 20:
+		await get_tree().process_frame
+	_set_paused(false)
+
+
 func _on_battle_finished(result: Dictionary) -> void:
 	Game.last_result = result
 	if bot != null:
 		if Game.has_arg("--trip") and not _battle_ctx.is_empty():
 			_trip_back(result)
+			return
+		if _again > 0:
+			_play_again(result)
 			return
 		bot.on_finished(result)
 		return

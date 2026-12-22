@@ -217,6 +217,7 @@ func _shots() -> void:
 		"04c_rout": ph == "flags" and pt > 7.3,
 		"05_officer": ph == "chase" and battle.officer != null and pt > 9.0,
 		"03c_thrust": ph == "hold" and _thrust_showing(),
+		"07_melee": _in_the_thick(),
 	}
 	# --shots-want 이름: 그 사진 한 장만 찍고 끝낸다
 	var only := Game.arg_value("--shots-want", "")
@@ -229,6 +230,23 @@ func _shots() -> void:
 			if only != "":
 				Game.quit(0)
 			return
+
+
+## 한창 싸우는 순간: 한신의 큰 기술이 막 들어갔고 둘레에 적이 많다. --shots-after 초 뒤부터 본다.
+## --no3d를 함께 주면 그 시간 직전까지는 입체 그림 없이 빨리 흘려 보낸다
+func _in_the_thick() -> bool:
+	var after := float(Game.arg_value("--shots-after", "20"))
+	if get_viewport().disable_3d and battle.time > after - 1.5:
+		get_viewport().disable_3d = false
+	if not battle.phase in ["hold", "chase"] or battle.time < after:
+		return false
+	var h = battle.hero
+	var near := 0
+	for i in battle.crowd.count:
+		if battle.crowd.team[i] == 1 and battle.crowd.hp[i] > 0.0 and battle.crowd.pos[i].distance_to(h.pos2()) < 7.0:
+			near += 1
+	var act_name := String(h.act.get("name", "")) if h.state == "action" else ""
+	return near >= 14 and act_name in ["h2", "h3", "h4", "ult"] and float(h.act_t) > 0.2
 
 
 ## 극병 찌르기 예고가 한신 가까이에서 반쯤 차올랐는가
