@@ -6,7 +6,7 @@ extends Control
 
 const DIR := "res://assets/portraits/"
 const PIC := Vector2(640, 832)
-enum { FACE, BUST }
+enum { FACE, BUST, EYES }          # 얼굴 · 가슴까지 · 눈매만(가로로 긴 칸)
 
 static var _info: Dictionary = {}
 static var _loaded := false
@@ -142,6 +142,12 @@ func _layout() -> void:
 		var sz := Vector2(hw * 2.0, hw * 2.0 / asp) if asp <= 1.0 else Vector2(hw * 2.0 * asp, hw * 2.0)
 		var c := Vector2(float(fc[0]) * PIC.x + hw * 0.10, float(fc[1]) * PIC.y - hw * 0.10)
 		r = Rect2(c - sz * 0.5, sz)
+	elif mode == EYES:
+		# 눈매: 눈 높이를 가운데로, 얼굴 너비보다 조금 넓게
+		var ey: Array = inf.get("eyes", [float(fc[0]), float(fc[1]) - 0.035, 0.0, 0.0])
+		var sw: float = float(fc[2]) * PIC.x * 1.75
+		var sz := Vector2(sw, sw / asp)
+		r = Rect2(Vector2(float(fc[0]) * PIC.x + 14.0, float(ey[1]) * PIC.y) - sz * 0.5, sz)
 	else:
 		# 가슴까지: 칸에 가득 차게(가운데는 얼굴 쪽으로)
 		var pa := PIC.x / PIC.y
@@ -151,7 +157,9 @@ func _layout() -> void:
 		else:
 			sz.x = PIC.y * asp
 		var cx := clampf(float(fc[0]) * PIC.x + 30.0, sz.x * 0.5, PIC.x - sz.x * 0.5)
-		r = Rect2(Vector2(cx - sz.x * 0.5, 0.0), sz)
+		# 가로로 긴 칸이면 얼굴이 가운데 오게 내린다
+		var cy := clampf(float(fc[1]) * PIC.y - sz.y * 0.5, 0.0, PIC.y - sz.y) if asp > pa else 0.0
+		r = Rect2(Vector2(cx - sz.x * 0.5, cy), sz)
 	_mat.set_shader_parameter("crop", Vector4(r.position.x / PIC.x, r.position.y / PIC.y, r.size.x / PIC.x, r.size.y / PIC.y))
 
 

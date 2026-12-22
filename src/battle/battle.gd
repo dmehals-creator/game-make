@@ -93,7 +93,13 @@ const THRUST_DMG := 14.0
 var enemy_hp := 4.0
 ## 적의 남은 힘(%)이 이 아래면 무너진다
 const ROUT_AT := 30.0
-const TAUNTS := ["「물러서지 마라!」", "「한나라 졸개가 감히!」", "「여기서 막는다!」", "「한신의 목을 가져오라!」"]
+## 이름 없는 적장의 목소리 둘 가운데 하나
+var foe_voice := "foe_a"
+## 적장의 인물 이름(그림·목소리). 이름 없는 장수면 foe_voice
+var foe_id := ""
+var _low_said := false
+var _ult_n := 0
+var _say_cd := 0.0
 
 
 func _ready() -> void:
@@ -109,6 +115,10 @@ func _ready() -> void:
 		lay = "defend" if cfg.get("defending", false) else String(cfg.get("kind", "field"))
 		if not lay in ["siege", "ambush", "defend"]:
 			lay = "field"
+		foe_id = String(cfg.get("them_id", ""))
+	else:
+		foe_id = "chenyu"
+	foe_voice = ["foe_a", "foe_b"][randi() % 2]
 	Battlefield.layout = lay
 	field = Battlefield.new()
 	add_child(field)
@@ -169,13 +179,70 @@ func _ready() -> void:
 				crowd.sq_morale[s] = -1.0
 		_set_phase("chase")
 		phase_t = 5.9
+	elif jp == "ult":
+		# 사진용: 곧바로 대기술
+		_set_phase("hold")
+		hero.momentum = 100.0
+		get_tree().create_timer(0.3).timeout.connect(func() -> void: hero._start("ult", Vector2.ZERO); on_ultimate(hero))
 	if not Game.has_arg("--autotest") and not Game.has_arg("--shot"):
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 func _exit_tree() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if not _ended:
+		Game.voice_stop()
 	Game.reset_time()
+
+
+# ---------- 말과 목소리 ----------
+## 말 한마디: 목소리(녹음이 있으면)와 자막. rank가 낮은 말은 높은 말에 끼어들지 못한다. wait는 실제 시간(초).
+func say(who: String, key: String, rank: int = 1, wait: float = 0.0) -> void:
+	if wait > 0.0:
+		get_tree().create_timer(wait, false, false, true).timeout.connect(func() -> void:
+			if is_inside_tree():
+				say(who, key, rank))
+		return
+	var t := Game.voice(who, key, rank)
+	if t == "":
+		return
+	var sec := clampf(1.1 + t.length() * 0.085, 1.5, 4.5)
+	if Game.voice_who == who:
+		sec = Game.voice_len() + 0.35
+	hud.faces.speak(who, _who_name(who), t, sec, rank)
+
+
+func _who_name(who: String) -> String:
+	match who:
+		"hanxin":
+			return "한신"
+		"chenyu":
+			return "진여"
+		"foe_a", "foe_b":
+			return "%s군 장수" % enemy_name
+	if Game.world != null and Game.world.chars.has(who):
+		return Game.world.cname(who)
+	return String(cfg.get("them_leader", "적장"))
+
+
+## 적장의 목소리 이름: 대사가 있는 인물이면 그 사람, 아니면 이름 없는 장수
+func _foe_who(key: String) -> String:
+	if foe_id != "" and Game.voice_text(foe_id, key) != "":
+		return foe_id
+	return foe_voice
+
+
+## 싸움을 시작하는 한마디
+func _start_key() -> String:
+	if not campaign:
+		return "b_start_jx"
+	if cfg.get("defending", false):
+		return "b_start_defend"
+	if cfg.get("surprise", false):
+		return "b_start_ambush"
+	if cfg.get("kind", "") == "siege":
+		return "b_start_siege"
+	return "b_start"
 
 
 ## 한군: 강을 등진 선봉(배수진, 사기가 30 밑으로 떨어지지 않음).
@@ -392,7 +459,8 @@ func _han_reserve_tick(delta: float) -> void:
 func _assault() -> void:
 	assault_done = true
 	_spawn_zhao(9, -46.0, 74.0)
-	hud.banner("조군이 진을 비우고 쏟아져 나온다", "「한신을 사로잡아라!」", false, 2.8)
+	hud.banner("조군이 진을 비우고 쏟아져 나온다", "", false, 2.8)
+	say("chenyu", "sally", 3, 0.2)
 	Game.sfx("drum", 0.0, 0.7)
 	Game.sfx("officer_shout", -4.0, 0.9)
 	Game.add_shake(0.4)
@@ -417,6 +485,7 @@ func _set_phase(p: String) -> void:
 				hud.banner(String(cfg.get("place", "")) + " 싸움", _campaign_intro_sub(), true, 3.0)
 			else:
 				hud.banner("배수진", "면만수 강가 · 물러날 곳이 없다", true, 3.0)
+			say("hanxin", _start_key(), 3, 0.7)
 			cine_cam = true
 		"hold":
 			show_hud = true
@@ -437,6 +506,7 @@ func _set_phase(p: String) -> void:
 			objective = "조의 진이 비었다!"
 			meter = 100.0
 			hud.banner("조의 진이 비었다", "숨은 기병에게 신호를 보내라", true, 2.6)
+			say("hanxin", "b_signal", 3, 0.5)
 			Game.sfx("gong", -2.0)
 		"flags":
 			show_hud = false
@@ -455,6 +525,7 @@ func _set_phase(p: String) -> void:
 			hero.control = true
 			objective = ("무너지는 %s군을 쫓아라" % enemy_name) if campaign else "무너지는 조군을 쫓아라"
 			meter_label = ""
+			say("hanxin", "b_chase", 2, 0.9)
 		"victory":
 			objective = "승리"
 			Game.slowmo(0.25, 1.2)
@@ -463,6 +534,8 @@ func _set_phase(p: String) -> void:
 				hud.banner(("%s 지켜 냈다" if cfg.get("defending", false) else "%s 얻었다") % World.eul(place), "", true, 3.5)
 			else:
 				hud.banner("오늘 조를 깨뜨렸다", "모여서 밥을 먹자", true, 3.5)
+			# 적장의 마지막 말이 끝난 뒤에 이긴 말
+			say("hanxin", "b_win" if campaign else "b_win_jx", 4, 2.6)
 			Game.sfx("gong", 0.0)
 			_finish(true)
 		"defeat":
@@ -518,7 +591,8 @@ func _phase_tick(delta: float) -> void:
 				if flags_done % 6 == 0:
 					Game.sfx("drum", -4.0, randf_range(0.9, 1.1))
 			if phase_t >= 4.4 and phase_t - delta < 4.4:
-				hud.banner("조의 진에 붉은 깃발이 섰다!", "「한이 이미 조왕과 장수들을 사로잡았다!」", true, 3.2)
+				hud.banner("조의 진에 붉은 깃발이 섰다!", "", true, 3.2)
+				say("hanxin", "b_flags", 3, 0.3)
 				Game.sfx("gong", 0.0)
 				_post_flash = 0.6
 			# 강가로 장면을 돌린다: 싸우던 모두가 멈추고 진을 돌아본다
@@ -582,11 +656,27 @@ func _spawn_officer() -> void:
 		officer.title = ("%s 대장 %s" % [enemy_name, ln]) if ln != "" else "%s군 부장" % enemy_name
 		objective = "%s 베어라" % World.eul(ln if ln != "" else "적장")
 		var tip: String = {"fierce": "쉼 없이 몰아친다", "spear": "긴 극으로 세 번 찌른다", "guard": "막는 자세 — 강공격으로 깨뜨려라"}.get(officer.style, "")
-		hud.banner(ln if ln != "" else "%s군 부장" % enemy_name, TAUNTS[randi() % TAUNTS.size()] + ("   ·   " + tip if tip != "" else ""), false, 2.8)
+		_officer_enter(ln if ln != "" else "%s군 부장" % enemy_name, "%s의 대장" % enemy_name if ln != "" else "적장이 나타났다", tip)
 	else:
-		objective = "조나라 부장을 베어라"
-		hud.banner("조나라 부장", "「한나라 졸개가 감히!」", false, 2.4)
-	Game.sfx("officer_shout", 0.0)
+		officer.title = "성안군 진여"
+		objective = "성안군 진여를 베어라"
+		_officer_enter("진여", "조의 성안군", "")
+
+
+## 적장이 나타나는 장면: 종이 띠에 큰 얼굴과 한마디, 그동안 싸움은 아주 느리게 흐른다
+func _officer_enter(name: String, side: String, tip: String) -> void:
+	var who := _foe_who("enter")
+	hud.foe_face.set_who(foe_id if Portrait.has_pic(foe_id) else "")
+	var line := Game.voice(who, "enter", 5)
+	var sec := maxf(2.6, Game.voice_len() + 0.5 if Game.voice_who == who else 0.0)
+	hud.faces.hide_speech()
+	hud.faces.officer_cut(foe_id, name, side, line, tip, enemy_seal, enemy_color().darkened(0.25) if campaign else Game.INK3, sec)
+	Game.slowmo(0.12, minf(sec - 0.5, 2.2))
+	Game.add_shake(0.5)
+	if Game.voice_who != who:
+		Game.sfx("officer_shout", 0.0)
+	Game.sfx("gong", -6.0, 0.8)
+	say("hanxin", "b_duel", 3, sec + 0.3)
 
 
 func _finish(win: bool) -> void:
@@ -612,7 +702,7 @@ func _finish(win: bool) -> void:
 			result["ally_left"] = clampf(us_frac * 0.6 + 0.1, 0.1, 0.7)
 			result["enemy_left"] = clampf(0.5 + en_frac * 0.5, 0.3, 1.0)
 	var tw := create_tween()
-	tw.tween_interval(3.0 if win else 2.6)
+	tw.tween_interval(3.6 if win else 2.6)
 	tw.tween_callback(func() -> void: finished.emit(result))
 
 
@@ -768,7 +858,8 @@ func strike(src, shape: String, rng: float, half: float, dmg: float, knock: floa
 			if died:
 				hero.kills += 1
 				Game.slowmo(0.2, 1.0)
-				hud.banner("부장을 베었다", "", true, 2.0)
+				hud.banner("적장을 베었다", officer.title, true, 2.0)
+				say(_foe_who("fall"), "fall", 5, 0.15)
 	if shape == "ring":
 		fx.ring(src.global_position, rng, name == "ult")
 		if name == "h3" or name == "ult":
@@ -937,6 +1028,9 @@ func _resolve_hero_hit(dmg: float, from: Vector2, attacker) -> String:
 			Game.sfx("clang", -6.0, 1.2)
 			Game.add_shake(0.2)
 		"hit":
+			if not _low_said and hero.hp > 0.0 and hero.hp < hero.max_hp * 0.3:
+				_low_said = true
+				say("hanxin", "b_low", 2, 0.35)
 			hud.hurt_flash = 1.0
 			Game.add_shake(0.5)
 			Game.sfx("hurt", -2.0)
@@ -952,12 +1046,14 @@ func command(name: String) -> void:
 	match name:
 		"charge":
 			crowd.set_mode(Crowd.HAN, Crowd.M_CHARGE, Vector2(0, -12.0))
-			hud.pop("돌격하라!", true)
+			hud.pop("돌격", true)
+			say("hanxin", "b_charge", 2)
 			Game.sfx("roar", -3.0)
 			crowd.add_morale(Crowd.HAN, 6.0)
 		"hold":
 			crowd.set_mode(Crowd.HAN, Crowd.M_HOLD)
-			hud.pop("물러서지 마라, 지켜라!", false)
+			hud.pop("지켜라", false)
+			say("hanxin", "b_hold", 2)
 			Game.sfx("drum", -2.0)
 		"volley":
 			if han_volley_cd > 0.0:
@@ -967,7 +1063,8 @@ func command(name: String) -> void:
 			var aim: Vector2 = clamp_hero(hero.pos2() + hero.forward2() * 11.0)
 			fx.volley_mark(gpos(aim, 0.0), HAN_VOLLEY_R, 1.0, Color(0.12, 0.11, 0.1))
 			han_volleys.append({"pos": aim, "t": 1.0})
-			hud.pop("쇠뇌, 쏘아라!", true)
+			hud.pop("쇠뇌", true)
+			say("hanxin", "b_volley", 2)
 			Game.sfx("bow", 0.0, 0.85)
 
 
@@ -978,7 +1075,9 @@ func interact() -> void:
 
 
 func on_ultimate(_h) -> void:
-	hud.banner("배수일격", "背水一擊", true, 1.6)
+	hud.faces.ult_cut("hanxin", "배수일격", "背水一擊")
+	_ult_n += 1
+	say("hanxin", "b_ult" if _ult_n % 2 == 1 else "b_ult2", 4)
 	Game.slowmo(0.3, 0.7)
 	_post_flash = 0.45
 	crowd.add_morale(Crowd.HAN, 15.0)
@@ -1001,6 +1100,7 @@ func _on_killed(idx: int, team: int, by_hero: bool) -> void:
 
 func _on_hero_died() -> void:
 	hud.banner("한신이 쓰러졌다", "", false, 2.5)
+	say("hanxin", "b_lose", 5, 0.5)
 	var tw := create_tween()
 	tw.tween_property(hero.doll, "rotation:x", -1.4, 0.6)
 	_set_phase("defeat")

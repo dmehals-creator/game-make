@@ -407,6 +407,30 @@ func voice_stop() -> void:
 		_voice.stream = null
 
 
+## 목소리 크기 단추: 100 → 60 → 30 → 끔 → 100. 새 글자를 돌려준다(한마디 들려줌).
+func next_voice_volume() -> String:
+	var steps := [1.0, 0.6, 0.3, 0.0]
+	var k := 0
+	for i in steps.size():
+		if absf(float(settings.voice) - float(steps[i])) < 0.08:
+			k = i
+	settings.voice = steps[(k + 1) % steps.size()]
+	apply_volume()
+	save_settings()
+	voice("hanxin", "ok", 9)
+	return voice_volume_text()
+
+
+func voice_volume_text() -> String:
+	var v := int(roundf(float(settings.voice) * 100.0))
+	return "목소리: " + ("끔" if v <= 0 else "%d%%" % v)
+
+
+## 지금 나는 목소리의 길이(초). 없으면 0
+func voice_len() -> float:
+	return _voice.stream.get_length() if voice_playing() and _voice.stream != null else 0.0
+
+
 func voice_playing() -> bool:
 	return _voice != null and _voice.playing
 

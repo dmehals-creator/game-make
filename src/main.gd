@@ -88,7 +88,16 @@ static func sample_setup(kind: String) -> Dictionary:
 	return {"place": "진창", "prov": "chencang", "kind": "ambush" if kind == "ambush" else ("siege" if kind == "siege" else "field"),
 		"terrain": "pass", "defending": kind == "defend", "us_troops": 15000, "them_troops": 12000, "us_train": 50.0,
 		"them_train": 55.0, "wall": 45.0, "surprise": kind == "ambush", "them_name": "옹", "them_color": "#2b2927",
-		"them_seal": "雍", "them_leader": Game.arg_value("--leader", "조분"), "odds": 0.5, "hero": "한신"}
+		"them_seal": "雍", "them_leader": Game.arg_value("--leader", "조분"), "them_id": _id_of(Game.arg_value("--leader", "조분")), "odds": 0.5, "hero": "한신"}
+
+
+## 이름 → 인물 id(시험용)
+static func _id_of(name: String) -> String:
+	var w := World.new_game("hanzhong", 1)
+	for cid in w.chars:
+		if w.chars[cid].name == name:
+			return cid
+	return ""
 
 
 func _swap(n: Node) -> void:

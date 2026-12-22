@@ -12,6 +12,12 @@ var letterbox_target := 0.0
 var hurt_flash := 0.0
 var _last_kills := 0
 var panel_sb: StyleBoxFlat
+## 얼굴들: 한신(왼쪽 아래)·적장(체력 줄)·말 한마디와 등장 띠
+const Faces = preload("res://src/ui/battle_faces.gd")
+var faces: Control
+var hero_face: Portrait
+var foe_face: Portrait
+const FACE_PX := 114.0
 
 
 func _ready() -> void:
@@ -26,6 +32,19 @@ func _ready() -> void:
 	panel_sb.set_corner_radius_all(4)
 	panel_sb.border_color = Color(0.12, 0.11, 0.1, 0.9)
 	panel_sb.set_border_width_all(2)
+	hero_face = Portrait.make("hanxin", Vector2(FACE_PX, FACE_PX), Portrait.FACE, "韓信")
+	hero_face.live = true
+	hero_face.frame_col = Game.INK
+	hero_face.frame_w = 2
+	canvas.add_child(hero_face)
+	foe_face = Portrait.make("", Vector2(84, 84), Portrait.FACE)
+	foe_face.live = true
+	foe_face.frame_col = Game.INK
+	foe_face.frame_w = 2
+	foe_face.visible = false
+	canvas.add_child(foe_face)
+	faces = Faces.new()
+	add_child(faces)
 
 
 func banner(title: String, sub: String = "", red: bool = false, life: float = 3.2) -> void:
@@ -53,12 +72,30 @@ func _process(delta: float) -> void:
 	kill_flash = maxf(0.0, kill_flash - real * 3.0)
 	hurt_flash = maxf(0.0, hurt_flash - real * 2.0)
 	letterbox = move_toward(letterbox, letterbox_target, real * 2.5)
+	faces.lift = canvas.size.y * 0.11 * letterbox - 40.0 * minf(1.0, letterbox)
+	_place_faces()
 	if battle != null and battle.hero != null:
 		var k: int = battle.hero.kills
 		if k != _last_kills:
 			kill_flash = 1.0
 			_last_kills = k
 	canvas.queue_redraw()
+
+
+## 얼굴의 자리와 빛깔(다치면 붉게 흔들리고, 쓰러지면 색이 빠진다)
+func _place_faces() -> void:
+	var on: bool = battle != null and battle.show_hud and letterbox <= 0.01 and battle.hero != null
+	hero_face.visible = on
+	if on:
+		var h = battle.hero
+		hero_face.position = Vector2(30, canvas.size.y - 144.0) + Vector2(sin(hurt_flash * 40.0) * 7.0 * hurt_flash, 0)
+		hero_face.modulate = Color.WHITE.lerp(Color(1.0, 0.45, 0.4), hurt_flash * 0.8)
+		if h.hp <= 0.0:
+			hero_face.modulate = Color(0.6, 0.58, 0.55)
+	var o = battle.officer if battle != null else null
+	foe_face.visible = on and o != null and not o.dead and Portrait.has_pic(foe_face.cid)
+	if foe_face.visible:
+		foe_face.position = Vector2(canvas.size.x * 0.5 - 320.0, 122.0)
 
 
 # ---------- 그리기 도우미 ----------
@@ -155,10 +192,11 @@ func _draw_hero(S: Vector2) -> void:
 	var h = battle.hero
 	var x := 24.0
 	var y := S.y - 150.0
-	_panel(Rect2(x, y, 470, 126))
+	_panel(Rect2(x, y, 470 + FACE_PX + 6.0, 126))
+	x += FACE_PX + 6.0
 	_t(Vector2(x + 18, y + 42), "韓信", 36, Game.HAN, Game.font_title)
 	_t(Vector2(x + 110, y + 38), "한신 · 대장", 24, Game.INK, Game.font_bold)
-	_t(Vector2(x + 452, y + 38), "%d / %d" % [ceili(h.hp), int(h.max_hp)], 22, Game.INK, Game.font_bold, HORIZONTAL_ALIGNMENT_RIGHT, -1.0)
+	_t(Vector2(x + 252, y + 38), "%d / %d" % [ceili(h.hp), int(h.max_hp)], 22, Game.INK, Game.font_bold, HORIZONTAL_ALIGNMENT_RIGHT, 200.0)
 	_bar(Rect2(x + 18, y + 54, 434, 20), h.hp / h.max_hp, Game.HAN)
 	var full: bool = h.momentum >= 100.0
 	var gc := Game.GOLD if not full else Color(0.85, 0.7, 0.2).lerp(Game.HAN, 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.012))
@@ -179,12 +217,13 @@ func _draw_officer(S: Vector2) -> void:
 	var o = battle.officer
 	if o == null or o.dead:
 		return
-	var w := 560.0
+	var w := 640.0
 	var x := S.x * 0.5 - w * 0.5
-	var y := 124.0
-	_panel(Rect2(x, y, w, 62))
-	_t(Vector2(x + 18, y + 30), o.title, 24, Game.INK, Game.font_bold)
-	_bar(Rect2(x + 18, y + 38, w - 36, 14), o.hp / o.max_hp, Color(0.35, 0.33, 0.3))
+	var y := 122.0
+	var fw := 84.0 if Portrait.has_pic(foe_face.cid) else 0.0
+	_panel(Rect2(x, y, w, 84.0 if fw > 0.0 else 66.0))
+	_t(Vector2(x + fw + 18, y + (38.0 if fw > 0.0 else 32.0)), o.title, 26, Game.INK, Game.font_bold)
+	_bar(Rect2(x + fw + 18, y + (52.0 if fw > 0.0 else 42.0), w - fw - 36, 15), o.hp / o.max_hp, Color(0.55, 0.13, 0.1))
 
 
 func _draw_hints(S: Vector2) -> void:

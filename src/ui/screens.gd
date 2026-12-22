@@ -123,6 +123,31 @@ func _seal(text: String, size: int) -> PanelContainer:
 # ---------- 처음 화면 ----------
 func show_title() -> void:
 	clear()
+	# 오른쪽 안개 속의 한신
+	var fog := TextureRect.new()
+	var gt := GradientTexture2D.new()
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(0.5, 0.0)
+	gt.width = 512
+	gt.height = 512
+	var gr := Gradient.new()
+	gr.offsets = PackedFloat32Array([0.0, 0.62, 1.0])
+	gr.colors = PackedColorArray([Color(Game.PAPER, 0.97), Color(Game.PAPER, 0.9), Color(Game.PAPER, 0.0)])
+	gt.gradient = gr
+	fog.texture = gt
+	fog.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	fog.position = Vector2(910, -120)
+	fog.size = Vector2(1180, 1420)
+	fog.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(fog)
+	var pic := Portrait.make("hanxin", Vector2(780, 1014), Portrait.BUST)
+	pic.on_paper = true
+	pic.live = true
+	pic.edge = 0.10
+	pic.position = Vector2(1090, 66)
+	pic.reveal(1.6)
+	root.add_child(pic)
 	var box := VBoxContainer.new()
 	box.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	box.position = Vector2(150, 120)
@@ -137,7 +162,10 @@ func show_title() -> void:
 	row.add_theme_constant_override("separation", 22)
 	row.add_child(_seal("背水陣", 58))
 	var sub := VBoxContainer.new()
-	sub.add_child(_label("BACK TO THE RIVER", 30, Game.INK, Game.font_bold, HORIZONTAL_ALIGNMENT_LEFT))
+	var en := _label("BACK TO THE RIVER", 30, Game.INK, Game.font_bold, HORIZONTAL_ALIGNMENT_LEFT)
+	en.add_theme_constant_override("outline_size", 8)
+	en.add_theme_color_override("font_outline_color", Color(Game.PAPER, 0.8))
+	sub.add_child(en)
 	var sl := _label("초한지 액션 시뮬레이션 RPG", 26, Game.INK2, Game.font_body, HORIZONTAL_ALIGNMENT_LEFT)
 	# 뒤의 산 그림 위에서도 읽히게 옅은 종이빛 테두리
 	sl.add_theme_constant_override("outline_size", 8)
@@ -148,22 +176,27 @@ func show_title() -> void:
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 60)
 	box.add_child(gap)
-	var first := _button("천하 — 한중에서 (새 이야기)", func() -> void: campaign_new.emit(), 520)
+	var first := _button("천하 — 한중에서 (새 이야기)", func() -> void: campaign_new.emit(), 600)
 	box.add_child(first)
 	var cont_date := _auto_save_date()
 	if cont_date != "":
-		var cont := _button("이어 하기 — " + cont_date, func() -> void: campaign_continue.emit(), 520)
+		var cont := _button("이어 하기 — " + cont_date, func() -> void: campaign_continue.emit(), 600)
 		box.add_child(cont)
 		first = cont
-	box.add_child(_button("전장 연습 — 정형 배수진", func() -> void: start_pressed.emit(), 520))
-	var leg := _button("천하영웅전 (두루마리가 아직 열리지 않았다)", func() -> void: pass, 520)
+	box.add_child(_button("전장 연습 — 정형 배수진", func() -> void: start_pressed.emit(), 600))
+	var leg := _button("천하영웅전 (두루마리가 아직 열리지 않았다)", func() -> void: pass, 600)
 	leg.disabled = true
 	box.add_child(leg)
-	box.add_child(_button("끝내기", func() -> void: quit_game.emit(), 520))
-	var foot := _label("시험판 M3-2 · 천하 지도(한중) · 지도는 마우스·키보드·패드, 싸움은 키보드·마우스와 패드", 22, Game.INK3, Game.font_body, HORIZONTAL_ALIGNMENT_LEFT)
+	box.add_child(_button("끝내기", func() -> void: quit_game.emit(), 600))
+	var foot := _label("시험판 M3-3 · 얼굴과 목소리, 자라는 도시 · 지도는 마우스·키보드·패드, 싸움은 키보드·마우스와 패드", 22, Game.INK3, Game.font_body, HORIZONTAL_ALIGNMENT_LEFT)
+	foot.add_theme_constant_override("outline_size", 6)
+	foot.add_theme_color_override("font_outline_color", Color(Game.PAPER, 0.7))
 	foot.position = Vector2(150, 1010)
 	foot.size = Vector2(1200, 40)
 	root.add_child(foot)
+	for b in box.get_children():
+		if b is Button:
+			b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	first.call_deferred("grab_focus")
 
 
@@ -185,9 +218,9 @@ func show_select() -> void:
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.add_child(dim)
 	var v := VBoxContainer.new()
-	v.position = Vector2(110, 70)
-	v.size = Vector2(1700, 940)
-	v.add_theme_constant_override("separation", 18)
+	v.position = Vector2(110, 40)
+	v.size = Vector2(1700, 980)
+	v.add_theme_constant_override("separation", 12)
 	root.add_child(v)
 	v.add_child(_label("열전 列傳", 96, Game.INK, Game.font_brush, HORIZONTAL_ALIGNMENT_LEFT))
 	v.add_child(_label("누구의 이야기를 따라갈 것인가. 고른 영웅의 이야기로 진행합니다.", 28, Game.INK2, Game.font_body, HORIZONTAL_ALIGNMENT_LEFT))
@@ -197,22 +230,35 @@ func show_select() -> void:
 	var first: Button = null
 	for h in HEROES:
 		var card := Button.new()
-		card.custom_minimum_size = Vector2(395, 380)
+		card.custom_minimum_size = Vector2(395, 520)
 		card.focus_mode = Control.FOCUS_ALL
 		card.disabled = not h.open
 		card.text = ""
 		var inner := VBoxContainer.new()
 		inner.set_anchors_preset(Control.PRESET_FULL_RECT)
 		inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		inner.add_theme_constant_override("separation", 6)
+		inner.add_theme_constant_override("separation", 2)
 		card.add_child(inner)
-		var col := Game.HAN if h.open else Game.INK4
-		var hz := _label(h.hanja, 110, col, Game.font_title)
-		hz.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		inner.add_child(hz)
-		var nm := _label(h.name, 40, Game.INK if h.open else Game.INK3, Game.font_bold)
+		# 큰 그림: 아직 열리지 않은 사람은 먹빛으로 가라앉는다
+		var pic := Portrait.make(h.id, Vector2(391, 340), Portrait.BUST, h.hanja)
+		pic.live = h.open
+		pic.edge = 0.04
+		pic.gray = 0.0 if h.open else 1.0
+		if not h.open:
+			pic.modulate = Color(1, 1, 1, 0.72)
+		pic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		inner.add_child(pic)
+		var nr := HBoxContainer.new()
+		nr.alignment = BoxContainer.ALIGNMENT_CENTER
+		nr.add_theme_constant_override("separation", 14)
+		nr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner.add_child(nr)
+		var nm := _label(h.name, 60, Game.INK if h.open else Game.INK3, Game.font_brush)
 		nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		inner.add_child(nm)
+		nr.add_child(nm)
+		var hz := _label(h.hanja, 34, Game.HAN if h.open else Game.INK4, Game.font_title)
+		hz.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		nr.add_child(hz)
 		var ln := _label(h.line, 24, Game.INK2 if h.open else Game.INK4, Game.font_body, HORIZONTAL_ALIGNMENT_CENTER, 360.0)
 		ln.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		inner.add_child(ln)
@@ -224,7 +270,9 @@ func show_select() -> void:
 			Game.sfx("ui_ok", -4.0)
 			_chosen = hid
 			hero_chosen.emit(hid))
-		card.focus_entered.connect(func() -> void: Game.sfx("ui_move", -10.0))
+		card.focus_entered.connect(func() -> void:
+			Game.sfx("ui_move", -10.0)
+			Game.voice(hid, "hello", 1))
 		row.add_child(card)
 		if h.open and first == null:
 			first = card
@@ -248,6 +296,7 @@ func show_select() -> void:
 		chip.add_child(_label(n, 24, Game.INK3, Game.font_body))
 		flow.add_child(chip)
 	var back := _button("돌아가기", func() -> void: to_title.emit(), 300)
+	back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	v.add_child(back)
 	if first != null:
 		first.call_deferred("grab_focus")
@@ -267,11 +316,9 @@ func show_results(r: Dictionary) -> void:
 	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.add_child(cc)
 	var pc := PanelContainer.new()
-	pc.custom_minimum_size = Vector2(1100, 0)
+	pc.custom_minimum_size = Vector2(1400, 0)
 	cc.add_child(pc)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 14)
-	pc.add_child(v)
+	var v := _result_side(pc, "b_win_jx" if r.get("win", false) else "b_lose")
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 30)
 	top.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -302,6 +349,32 @@ func show_results(r: Dictionary) -> void:
 	again.call_deferred("grab_focus")
 
 
+## 결과 창의 왼쪽: 한신의 큰 그림과 싸움이 끝난 뒤의 한마디. 오른쪽 칸을 돌려준다.
+func _result_side(pc: PanelContainer, key: String) -> VBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 34)
+	pc.add_child(h)
+	var lv := VBoxContainer.new()
+	lv.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_child(lv)
+	var p := Portrait.make("hanxin", Vector2(330, 429), Portrait.BUST, "韓信")
+	p.on_paper = true
+	p.live = true
+	p.edge = 0.09
+	p.flip = true
+	p.reveal(0.7)
+	lv.add_child(p)
+	var q := Game.voice_text("hanxin", key)
+	if q != "":
+		lv.add_child(_label("“%s”" % q, 25, Game.HAN, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, 330.0))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 14)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_child(v)
+	return v
+
+
 ## 지도에서 들어온 싸움의 결과: 남은 병사를 지도에 넣고 돌아간다
 func _campaign_results(r: Dictionary) -> void:
 	var dim := ColorRect.new()
@@ -312,12 +385,10 @@ func _campaign_results(r: Dictionary) -> void:
 	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.add_child(cc)
 	var pc := PanelContainer.new()
-	pc.custom_minimum_size = Vector2(1100, 0)
+	pc.custom_minimum_size = Vector2(1400, 0)
 	cc.add_child(pc)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 14)
-	pc.add_child(v)
 	var win: bool = r.get("win", false)
+	var v := _result_side(pc, "b_win" if win else "b_lose")
 	var cfg: Dictionary = r.get("cfg", {})
 	var place: String = cfg.get("place", "")
 	var head := ("%s 지켜 냈다" % World.eul(place) if cfg.get("defending", false) else "%s 얻었다" % World.eul(place)) if win else "물러났다"
@@ -418,6 +489,10 @@ func show_pause(campaign: bool = false) -> void:
 		vol_b.text = _volume_text())
 	vol_b.text = _volume_text()
 	v.add_child(vol_b)
+	var voice_b := _button("", func() -> void: pass, 520)
+	voice_b.pressed.connect(func() -> void: voice_b.text = Game.next_voice_volume())
+	voice_b.text = Game.voice_volume_text()
+	v.add_child(voice_b)
 	if campaign:
 		v.add_child(_button("싸움을 맡기고 지도로", func() -> void: to_map.emit(true), 520))
 	else:

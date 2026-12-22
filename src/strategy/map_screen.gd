@@ -3159,8 +3159,28 @@ func _menu() -> void:
 	v.add_child(_btn("저장한 곳 불러오기", go_load, 600, "" if has_save else "저장한 것이 없다"))
 	var auto_ok := FileAccess.file_exists(World.SAVE_DIR + AUTO_SLOT + ".sav")
 	v.add_child(_lbl("매달 처음에 저절로 저장한다(처음 화면의 '이어 하기')." if auto_ok else "", 21, Game.INK3))
+	var vh := _hbox(v, 12)
+	var vol_b := _btn("", func() -> void: pass, 294)
+	vol_b.pressed.connect(func() -> void:
+		# 100 → 80 → … → 끔 → 100
+		var cur := int(roundf(float(Game.settings.volume) * 5.0))
+		Game.settings.volume = (5 if cur <= 0 else cur - 1) / 5.0
+		Game.apply_volume()
+		Game.save_settings()
+		vol_b.text = _vol_text())
+	vol_b.text = _vol_text()
+	vh.add_child(vol_b)
+	var voice_b := _btn("", func() -> void: pass, 294)
+	voice_b.pressed.connect(func() -> void: voice_b.text = Game.next_voice_volume())
+	voice_b.text = Game.voice_volume_text()
+	vh.add_child(voice_b)
 	v.add_child(_btn("처음 화면으로", func() -> void: to_title.emit(), 600))
 	_focus_first(v)
+
+
+func _vol_text() -> String:
+	var v := int(roundf(float(Game.settings.volume) * 100.0))
+	return "소리: " + ("끔" if v <= 0 else "%d%%" % v)
 
 
 func _show_chronicle() -> void:
