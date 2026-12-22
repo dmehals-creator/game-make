@@ -1,6 +1,6 @@
 // 영웅·장수 몸(Godot 스킨으로 움직임). 메시: COLOR = (바탕색 sRGB, a = 편 색 비율), CUSTOM0 = (쉬는 자세 위치, 무늬 번호)
 shader_type spatial;
-render_mode diffuse_toon, specular_disabled, cull_disabled;
+render_mode diffuse_lambert_wrap, specular_disabled, cull_disabled;
 
 #include "res://src/render/body_pattern.gdshaderinc"
 
@@ -20,5 +20,5 @@ void fragment() {
 	vec3 col = body_pattern(base, v_rest, v_pat, 1.0);
 	ALBEDO = mix(col, vec3(1.0, 0.96, 0.88), flash * 0.5);
 	EMISSION = vec3(1.0, 0.95, 0.85) * flash * 0.8;
-	ROUGHNESS = 1.0;
+	ROUGHNESS = 0.8;
 }

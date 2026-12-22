@@ -67,6 +67,8 @@ func _ready() -> void:
 	view.offset_right = -SIDE_W
 	view.offset_bottom = -CHRON_H
 	view.province_clicked.connect(_on_province)
+	view.lot_clicked.connect(_on_lot)
+	view.back_clicked.connect(_back)
 	add_child(view)
 	# 위 띠
 	var tp := PanelContainer.new()
@@ -320,7 +322,7 @@ func refresh() -> void:
 	_side()
 	_chronicle()
 	view.selected = sel
-	view.queue_redraw()
+	view.sync()
 
 
 func _top_bar() -> void:
@@ -770,9 +772,22 @@ func _build_row(parent: Control, pid: String, kind: String) -> void:
 	mid.add_child(_rich("[color=#2F6F62]%s[/color]" % _build_preview(pid, kind), 22))
 	mid.add_child(_lbl(fd.get("desc", ""), 20, Game.INK3, null, 800))
 	var why := Orders.can_build(w, pid, kind)
-	var bb := _btn("넓힌다" if kind == "expand" else "짓는다", func() -> void: _do(Orders.build(w, pid, kind)), 150, why)
+	var bb := _btn("넓힌다" if kind == "expand" else "짓는다", func() -> void: _build_now(pid, kind), 150, why)
 	bb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(bb)
+
+
+## 짓기 시작: 그 도시로 내려가 비계가 서는 것을 보여 준다
+func _build_now(pid: String, kind: String) -> void:
+	var res := Orders.build(w, pid, kind)
+	_do(res)
+	if res.get("ok", false) and _dlg == null:
+		if sel != pid:
+			_select(pid)
+		else:
+			view.focus(pid)
+		view.pop_site(pid)
+		Game.sfx("drum_0", -14.0, 1.4)
 
 
 ## 지은 시설 하나: 효과 보기·헐기
@@ -931,6 +946,35 @@ func _move_targets(from: String) -> Array:
 func _select(pid: String) -> void:
 	sel = pid
 	refresh()
+	if pid == "":
+		view.overview()
+	else:
+		view.focus(pid)
+
+
+## 가까이 본 도시의 터를 눌렀을 때: 빈 터 → 짓기, 짓는 중 → 그만두기, 지은 것 → 보기
+func _on_lot(pid: String, idx: int) -> void:
+	if _dlg != null or not w.is_mine(pid):
+		return
+	var p: Dictionary = w.provs[pid]
+	if idx < p.builds.size():
+		_dlg_facility(pid, idx)
+	elif not p.project.is_empty() and p.project.kind != "expand" and idx == p.builds.size():
+		_dlg_project(pid)
+	else:
+		_dlg_build(pid)
+
+
+## 오른쪽 단추: 고르기를 그만두거나 도시에서 물러난다
+func _back() -> void:
+	if _dlg != null:
+		return
+	if pick_mode != "":
+		_cancel_pick()
+	elif sel != "":
+		_select("")
+	else:
+		view.overview()
 
 
 func _start_pick(mode: String, pid: String) -> void:
@@ -953,6 +997,7 @@ func _start_pick(mode: String, pid: String) -> void:
 	# 키보드·패드: 고를 수 있는 첫 땅을 가리키고, 버튼에서 초점을 뺀다(Enter·A가 땅 고르기로 가게)
 	pick_cursor = view.targets[0] if not view.targets.is_empty() else ""
 	view.hover = pick_cursor
+	view.frame(view.targets + [pid])
 	get_viewport().gui_release_focus()
 	view.queue_redraw()
 
@@ -983,6 +1028,10 @@ func _cancel_pick() -> void:
 	view.hover = ""
 	view.targets = []
 	_hint("")
+	if sel != "":
+		view.focus(sel)
+	else:
+		view.overview()
 	view.queue_redraw()
 
 
@@ -1038,10 +1087,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_menu()
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
-		if pick_mode != "":
-			_cancel_pick()
-		elif _dlg == null and sel != "":
-			_select("")
+		_back()
 
 
 # ---------- 창 ----------
@@ -1157,7 +1203,7 @@ func _pump() -> void:
 		# 다음 창(소식·새 동료·사건·끝)이 있으면 지도 위 쪽지를 잠깐 먼저 보여 준다
 		if not quiet and (w.ended != "" or not w.joined.is_empty() or not w.queue.is_empty() or _news_due()):
 			refresh()
-			_after_fx(1.6)
+			_after_fx(maxf(1.6, view.tour_time() + 0.25))
 		else:
 			_pump()
 
@@ -1172,6 +1218,7 @@ func _after_fx(secs: float) -> void:
 	_dlg = root
 	var go := func() -> void:
 		if _dlg == root:
+			view.stop_tour()
 			_close_dialog()
 			_pump()
 	root.set_meta("cancel", go)
@@ -1286,6 +1333,12 @@ func _month_fx() -> void:
 		return
 	var done: Array = r.get("done", [])
 	var visits: Array = r.get("visits", [])
+	var stops := []
+	for dn in done:
+		if w.is_mine(dn[0]) and not stops.any(func(s): return s[0] == dn[0]) and stops.size() < 2:
+			stops.append([dn[0], 1.5])
+	if not stops.is_empty() and not quiet:
+		view.tour(stops)
 	var i := 0
 	for pid in w.provs_of(w.player):
 		if w.provs[pid].offmap:
@@ -2197,6 +2250,11 @@ func demo(kind: String, pid: String) -> void:
 	if pid != "" and w.provs.has(pid):
 		sel = pid
 	refresh()
+	if sel != "":
+		view.focus(sel)
+	if Game.arg_value("--map-zoom", "") != "":
+		view.goal_d = float(Game.arg_value("--map-zoom"))
+	view.snap()
 	var at := sel if sel != "" and w.is_mine(sel) else "nanzheng"
 	if kind.begins_with("event:"):
 		var eid := kind.substr(6)
@@ -2558,10 +2616,9 @@ func _menu() -> void:
 			return
 		w = nw
 		Game.world = nw
-		view.w = nw
 		sel = ""
 		phase = "orders"
-		view._terr_key = ""
+		view.reset(nw)
 		_toast("불러왔다 (%s)" % w.date_text())
 		_pump()
 	v.add_child(_btn("저장한 곳 불러오기", go_load, 600, "" if has_save else "저장한 것이 없다"))

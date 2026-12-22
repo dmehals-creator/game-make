@@ -8,14 +8,16 @@ uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
 uniform sampler2D nr_tex : hint_normal_roughness_texture, filter_nearest;
 uniform vec4 paper : source_color = vec4(0.937, 0.902, 0.824, 1.0);
 uniform vec4 ink : source_color = vec4(0.118, 0.110, 0.102, 1.0);
-uniform float line_px = 2.2;
-uniform float depth_sens = 0.04;
-uniform float normal_sens = 0.5;
+uniform float line_px = 1.7;
+uniform float edge_near = 0.10;     // 코앞에서 윤곽으로 치는 튐(미터)
+uniform float edge_grow = 0.022;    // 멀어질수록 더 크게 튀어야 윤곽
+uniform float inner = 0.55;         // 면이 꺾이는 안쪽 선
+uniform float inner_far = 22.0;
+uniform float line_mid = 26.0;      // 여기부터 선이 옅어지고
+uniform float line_far = 95.0;      // 여기서 사라진다
+uniform float line_k = 0.86;
 uniform float grain = 0.045;
 uniform float tone_mix = 0.8;
-uniform float line_far = 120.0;
-uniform float inner_near = 14.0;
-uniform float inner_far = 30.0;
 uniform float flash = 0.0;
 
 void vertex() {
@@ -37,37 +39,35 @@ float vnoise(vec2 p) {
 	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 
-float lin_depth(vec2 uv, mat4 ip) {
-	float d = texture(depth_tex, uv).r;
-	vec4 v = ip * vec4(uv * 2.0 - 1.0, d, 1.0);
-	return -v.z / v.w;
-}
-
-// x = 윤곽(깊이 차), y = 안쪽 선(면이 꺾이는 곳)
-vec2 edge_at(vec2 uv, vec2 o, float d0, vec3 n0, mat4 ip) {
-	float d1 = lin_depth(uv + o, ip);
-	vec3 n1 = texture(nr_tex, uv + o).xyz * 2.0 - 1.0;
-	float ed = smoothstep(depth_sens, depth_sens * 2.5, abs(d1 - d0) / max(d0, 0.1));
-	float en = smoothstep(normal_sens, normal_sens + 0.35, 1.0 - dot(n0, n1));
-	return vec2(ed, en);
-}
-
 void fragment() {
 	vec2 uv = SCREEN_UV;
 	vec2 px = 1.0 / VIEWPORT_SIZE;
-	// 붓 떨림: 선 굵기가 자리마다 조금씩 다르다
+	// 깊이 값은 평평한 면에서 화면을 따라 곧게 변한다 → 이웃과의 꺾임이 곧 윤곽·모서리
+	float ka = INV_PROJECTION_MATRIX[2][3];
+	float kb = INV_PROJECTION_MATRIX[3][3];
+	float d0 = texture(depth_tex, uv).r;
+	float z = 1.0 / max(ka * d0 + kb, 0.00001);
+	// 붓 떨림: 선 굵기가 자리마다 조금씩 다르고, 멀수록 가늘다
 	float wob = vnoise(uv * VIEWPORT_SIZE / 7.0);
-	float w = line_px * (0.55 + 0.9 * wob) * (VIEWPORT_SIZE.y / 1080.0 * 0.6 + 0.4);
-	float d0 = lin_depth(uv, INV_PROJECTION_MATRIX);
-	vec3 n0 = texture(nr_tex, uv).xyz * 2.0 - 1.0;
-	vec2 ee = vec2(0.0);
-	ee = max(ee, edge_at(uv, vec2(px.x * w, 0.0), d0, n0, INV_PROJECTION_MATRIX));
-	ee = max(ee, edge_at(uv, vec2(-px.x * w, 0.0), d0, n0, INV_PROJECTION_MATRIX));
-	ee = max(ee, edge_at(uv, vec2(0.0, px.y * w), d0, n0, INV_PROJECTION_MATRIX));
-	ee = max(ee, edge_at(uv, vec2(0.0, -px.y * w), d0, n0, INV_PROJECTION_MATRIX));
-	// 멀리 있는 작은 사람은 붓을 적게 댄다: 안쪽 선은 일찍 흐려지고 윤곽만 남는다
-	float e = max(ee.x, ee.y * (1.0 - smoothstep(inner_near, inner_far, d0)));
-	e *= 1.0 - smoothstep(line_far * 0.5, line_far, d0);
+	float w = line_px * (0.6 + 0.8 * wob) * (VIEWPORT_SIZE.y / 1080.0 * 0.6 + 0.4) * mix(1.0, 0.6, smoothstep(8.0, 40.0, z));
+	w = max(w, 1.0);
+	float dl = texture(depth_tex, uv - vec2(px.x * w, 0.0)).r;
+	float dr = texture(depth_tex, uv + vec2(px.x * w, 0.0)).r;
+	float du = texture(depth_tex, uv - vec2(0.0, px.y * w)).r;
+	float dd = texture(depth_tex, uv + vec2(0.0, px.y * w)).r;
+	float bend = max(abs(dl + dr - 2.0 * d0), abs(du + dd - 2.0 * d0)) * abs(ka) * z * z;
+	float foot = z * 2.0 * px.y * w / max(PROJECTION_MATRIX[1][1], 0.001);
+	float th = edge_near + z * edge_grow;
+	float e1 = smoothstep(th, th * 2.4, bend);
+	float e2 = smoothstep(1.0, 2.6, bend / max(foot, 0.0001)) * inner * (1.0 - smoothstep(inner_far * 0.5, inner_far, z));
+	float e = max(e1, e2);
+	// 풀·갈대는 선을 긋지 않는다(grass.gdshader가 거칠기 0.25로 표시해 둠)
+	float rough = texture(nr_tex, uv).a;
+	float rough2 = min(texture(nr_tex, uv + vec2(0.0, px.y * w)).a, texture(nr_tex, uv - vec2(px.x * w, 0.0)).a);
+	e *= smoothstep(0.35, 0.6, min(rough, rough2));
+	e *= mix(1.0, 0.45, smoothstep(line_mid * 0.4, line_mid, z)) * (1.0 - smoothstep(line_mid, line_far, z));
+	vec2 bd = min(uv, 1.0 - uv) * VIEWPORT_SIZE;
+	e *= step(w + 1.0, min(bd.x, bd.y));
 
 	vec3 col = texture(screen_tex, uv).rgb;
 	float lum = dot(col, vec3(0.299, 0.587, 0.114));
@@ -80,13 +80,16 @@ void fragment() {
 	float soft = mix(band, l, 0.4);
 	vec3 tone = mix(ink.rgb, paper.rgb, soft);
 	// 채도가 높은 곳(붉은 깃발, 한의 망토, 피)은 색을 남긴다
-	vec3 accent = mix(tone, col * 1.05, smoothstep(0.28, 0.62, sat));
+	// 밝은 붉은색이 형광처럼 튀지 않게 주홍 안료의 밝기로 눌러 준다
+	vec3 pig = col * (0.60 + max(mx - 0.60, 0.0) * 0.42) / max(mx, 0.60);
+	pig = mix(vec3(dot(pig, vec3(0.299, 0.587, 0.114))), pig, 0.92);
+	vec3 accent = mix(tone, pig, smoothstep(0.28, 0.62, sat));
 	vec3 outc = mix(col, accent, tone_mix);
 	// 종이 결
 	float g = vnoise(uv * VIEWPORT_SIZE / 2.2) * 0.55 + vnoise(uv * VIEWPORT_SIZE / 16.0) * 0.45;
 	outc *= 1.0 - grain * (g - 0.5) * 2.0;
 	// 먹선
-	outc = mix(outc, ink.rgb, clamp(e, 0.0, 1.0) * 0.88);
+	outc = mix(outc, ink.rgb, clamp(e, 0.0, 1.0) * line_k);
 	// 가장자리를 살짝 어둡게
 	vec2 c = uv - 0.5;
 	outc *= 1.0 - dot(c, c) * 0.32;

@@ -7,7 +7,7 @@
 // clip2[동작] = (끝 비율, 타격 때(동작 비율), 타격 때(게임 비율), -) — 한 번 하는 동작을 게임 시간에 맞춰 늘이고 줄임
 // UV = (무늬 번호, 무기면 1: 달아날 때 버림)
 shader_type spatial;
-render_mode diffuse_toon, specular_disabled, cull_disabled;
+render_mode diffuse_lambert_wrap, specular_disabled, cull_disabled;
 
 #include "res://src/render/body_pattern.gdshaderinc"
 
@@ -120,5 +120,5 @@ void fragment() {
 		col = body_pattern(v_col, v_rest, v_pat, plate_scale);
 	}
 	ALBEDO = mix(col, flash_col.rgb, v_flash);
-	ROUGHNESS = 1.0;
+	ROUGHNESS = 0.8;
 }

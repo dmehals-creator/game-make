@@ -5,6 +5,20 @@ float bp_hash(vec2 v) {
 	return fract(sin(dot(v, vec2(127.1, 311.7))) * 43758.5453);
 }
 
+float bp_noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(bp_hash(i), bp_hash(i + vec2(1.0, 0.0)), f.x), mix(bp_hash(i + vec2(0.0, 1.0)), bp_hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+// 옷 주름: 몸을 따라 내려 그은 먹 번짐
+vec3 cloth_folds(vec3 base, vec3 p) {
+	float a = atan(p.x, p.z + 0.01);
+	float k = bp_noise(vec2(a * 5.5, p.y * 2.6)) * 0.62 + bp_noise(vec2(a * 13.0 + 3.0, p.y * 5.0)) * 0.38;
+	return base * mix(0.52, 1.10, smoothstep(0.26, 0.68, k));
+}
+
 vec3 bp_srgb(vec3 c) {
 	return pow(max(c, vec3(0.0)), vec3(2.2));
 }
@@ -62,6 +76,9 @@ vec3 body_pattern(vec3 base, vec3 p, float pat, float plate_scale) {
 	}
 	if (pat > 4.5 && pat < 5.5) {
 		return base * 1.25;
+	}
+	if (pat < 0.5) {
+		return cloth_folds(base, p);
 	}
 	return base;
 }

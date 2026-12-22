@@ -165,8 +165,8 @@ func _make_cape(torso: Node3D, c: Color) -> void:
 	cape = MeshInstance3D.new()
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(0.56, 1.1)
-	pm.subdivide_width = 3
-	pm.subdivide_depth = 8
+	pm.subdivide_width = 11
+	pm.subdivide_depth = 12
 	pm.orientation = PlaneMesh.FACE_Z
 	pm.center_offset = Vector3(0, -0.55, 0)
 	cape.mesh = pm
@@ -174,17 +174,39 @@ func _make_cape(torso: Node3D, c: Color) -> void:
 	var sh := Shader.new()
 	sh.code = """
 shader_type spatial;
-render_mode cull_disabled, diffuse_toon, specular_disabled;
+render_mode cull_disabled, diffuse_lambert_wrap, specular_disabled;
 uniform vec4 col : source_color = vec4(0.7, 0.15, 0.12, 1.0);
 uniform float swing = 0.0;
 uniform float speed = 0.0;
+varying float fold;
+float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vn(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y);
+}
 void vertex() {
 	float d = clamp(-VERTEX.y / 1.1, 0.0, 1.0);
+	// 세로 주름: 아래로 갈수록 깊다
+	float ph = VERTEX.x * 24.0 + sin(d * 2.4 + TIME * 1.7) * 0.9;
+	fold = sin(ph);
+	VERTEX.z += fold * 0.030 * (0.25 + d);
+	NORMAL = normalize(vec3(-cos(ph) * 0.62 * (0.25 + d), 0.0, 1.0));
 	VERTEX.z -= d * d * (0.25 + speed * 0.5) + sin(TIME * 6.0 + d * 4.0) * 0.05 * d * (0.3 + speed);
 	VERTEX.x += sin(TIME * 4.3 + d * 3.0) * 0.03 * d + swing * d * d * 0.4;
 	VERTEX.x *= 1.0 + d * 0.35;
+	// 아래 끝은 고르지 않게
+	VERTEX.y += (h(vec2(floor(VERTEX.x * 9.0), 1.0)) - 0.5) * 0.05 * step(0.96, d);
 }
-void fragment() { ALBEDO = col.rgb * (0.8 + 0.2 * UV.y); ROUGHNESS = 1.0; }
+void fragment() {
+	float wash = vn(vec2(UV.x * 7.0, UV.y * 3.0)) * 0.6 + vn(vec2(UV.x * 19.0, UV.y * 9.0)) * 0.4;
+	vec3 c = col.rgb * mix(0.55, 1.06, smoothstep(-0.9, 0.7, fold)) * mix(0.82, 1.08, wash);
+	c *= mix(1.0, 0.72, smoothstep(0.55, 1.0, UV.y));
+	// 끝단: 짙은 띠와 금실 한 줄
+	c = mix(c, col.rgb * 0.30, smoothstep(0.925, 0.935, UV.y));
+	c = mix(c, vec3(0.62, 0.43, 0.12), smoothstep(0.006, 0.002, abs(UV.y - 0.925)));
+	ALBEDO = c;
+	ROUGHNESS = 0.8;
+}
 """
 	cape_mat.shader = sh
 	cape_mat.set_shader_parameter("col", c)

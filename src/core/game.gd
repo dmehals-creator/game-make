@@ -36,6 +36,8 @@ var last_result := {}
 var world: World = null
 ## 지도에서 직접 싸우러 들어간 전투의 설정(비어 있으면 정형 전장 연습)
 var battle_setup: Dictionary = {}
+## 천하 지도의 3D 그림이 다 만들어졌는가(시험 사진용)
+var map_ready := false
 var pad := false
 var shake := 0.0
 var _hitstop := 0.0
@@ -87,7 +89,8 @@ func _ready() -> void:
 func _weight(base: FontFile, w: int) -> FontVariation:
 	var f := FontVariation.new()
 	f.base_font = base
-	f.variation_opentype = {"wght": w}
+	# 이름("wght")을 그대로 쓰면 조용히 무시되어 가장 가는 획(200)으로 나온다 → 숫자 꼬리표로
+	f.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): w}
 	return f
 
 

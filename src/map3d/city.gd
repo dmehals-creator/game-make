@@ -1,0 +1,530 @@
+class_name CityModel
+extends Node3D
+## 도시 하나의 모형. 땅의 상태(시설·짓는 일·성벽·민심·인구·주인)를 보고 지어진 만큼 보여 준다.
+## 앞(+z)이 성문. 성 안에는 관아와 민가·시설 터, 성 밖에는 논밭. 단위는 미터, 지도에는 SC배로 줄여 놓는다.
+## 시설이 새로 생기면 show_build()가 비계에서 집이 솟아오르는 모습을 보여 준다.
+
+const SC := 0.152
+const IN_X := 25.0         # 성 안 반너비
+const IN_Z := 20.0
+## 성 안 시설 터(가운데 자리). 앞쪽부터 눈에 잘 띄는 순서
+const LOTS := [Vector3(-15.6, 0, 9.6), Vector3(15.6, 0, 9.6), Vector3(-15.6, 0, -3.6), Vector3(15.6, 0, -3.6),
+	Vector3(-16.0, 0, -15.0), Vector3(16.0, 0, -15.0), Vector3(-37.0, 0, -13.0), Vector3(37.0, 0, -13.0)]
+## 논밭 터(성 밖)
+const FIELDS := [Vector3(-16.0, 0, 30.5), Vector3(16.0, 0, 30.5), Vector3(-36.0, 0, 6.0), Vector3(36.0, 0, 6.0),
+	Vector3(-33.0, 0, 21.0), Vector3(33.0, 0, 21.0), Vector3(-30.5, 0, 35.0), Vector3(30.5, 0, 35.0)]
+## 민가 자리(성 안 골목): 앞뒤 두 줄 골목과 관아 옆, 성 밖 길가
+const FOLK_ROBES := [Color(0.72, 0.62, 0.46), Color(0.42, 0.44, 0.48), Color(0.58, 0.34, 0.22), Color(0.36, 0.45, 0.40), Color(0.82, 0.77, 0.66), Color(0.30, 0.36, 0.50)]
+
+var w: World
+var pid := ""
+var near := false                 # 가까이 볼 때만 사람·연기
+var _key_base := ""
+var _key_lots := {}
+var _slots := {}                  # 칸 번호 → {node, kind, pos}
+var _base: Node3D
+var _folk: Node3D
+var _fires: Array = []
+var _smokes: Array = []
+var _site: Node3D
+var _houses := 0
+
+
+static func place_of(p: Dictionary, idx: int) -> Vector3:
+	## 칸 번호 → 터. 논밭은 성 밖 자리를, 나머지는 성 안 자리를 차례로 쓴다(짓는 중인 것도 같은 규칙)
+	var kinds: Array = (p.builds as Array).duplicate()
+	if not p.project.is_empty() and p.project.kind != "expand":
+		kinds.append(p.project.kind)
+	var f := 0
+	var l := 0
+	for i in kinds.size():
+		if kinds[i] == "farm":
+			if i == idx:
+				return FIELDS[f % FIELDS.size()]
+			f += 1
+		else:
+			if i == idx:
+				return LOTS[l % LOTS.size()]
+			l += 1
+	# 빈 칸: 남은 성 안 자리
+	return LOTS[(l + maxi(0, idx - kinds.size())) % LOTS.size()]
+
+
+func setup(world: World, province: String) -> void:
+	w = world
+	pid = province
+	scale = Vector3(SC, SC, SC)
+	rebuild()
+
+
+func prov() -> Dictionary:
+	return w.provs[pid]
+
+
+## 도시 크기 이름(보여 주기용)
+static func grade(p: Dictionary) -> int:
+	var s := (p.builds as Array).size() * 2 + int(float(p.pop) / 8.0) + (2 if p.get("capital", false) else 0)
+	return clampi(int(s / 3.0), 0, 4)
+
+
+static func grade_name(p: Dictionary) -> String:
+	return ["작은 마을", "마을", "고을", "큰 고을", "도성"][grade(p)]
+
+
+static func wall_level(p: Dictionary) -> int:
+	var v := float(p.wall)
+	var k := 0
+	if v >= 28.0:
+		k = 1
+	if v >= 48.0:
+		k = 2
+	if v >= 78.0:
+		k = 3
+	return k
+
+
+func _flag() -> Color:
+	return Color(w.factions[prov().owner].color).lightened(0.06)
+
+
+func _mi(mesh: Mesh, parent: Node3D, mat: Material = null) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.mesh = mesh
+	m.material_override = mat if mat != null else MapTerrain.kit_material()
+	parent.add_child(m)
+	return m
+
+
+## 상태가 바뀐 곳만 다시 만든다
+func rebuild() -> void:
+	var p := prov()
+	var hc := _house_count(p)
+	var key := "%s|%d|%d|%d|%s" % [p.owner, wall_level(p), hc, _fac_count(p, "farm"), str(p.get("capital", false))]
+	if key != _key_base:
+		_key_base = key
+		if _base != null:
+			_base.queue_free()
+		_base = Node3D.new()
+		add_child(_base)
+		_build_base(p, hc)
+	var kinds: Array = p.builds
+	var free := maxi(0, Rules.free_slots(p)) if p.owner == w.player else 0
+	var want := {}
+	for i in kinds.size():
+		want[i] = kinds[i]
+	var next: int = kinds.size()
+	if not p.project.is_empty() and p.project.kind != "expand":
+		want[next] = "site:%s:%d" % [p.project.kind, int(p.project.left)]
+		next += 1
+	for i in free:
+		want[next + i] = "empty"
+	for i in _slots.keys():
+		if not want.has(i) or _slots[i].kind != want[i] or _slots[i].pos != place_of(p, i) or _slots[i].flag != p.owner:
+			(_slots[i].node as Node3D).queue_free()
+			_slots.erase(i)
+	for i in want:
+		if not _slots.has(i):
+			_slots[i] = _make_slot(p, i, want[i])
+	_people(p)
+
+
+func _fac_count(p: Dictionary, kind: String) -> int:
+	return (p.builds as Array).count(kind)
+
+
+## 민가 수: 인구와 시설, 민심이 늘면 는다
+static func _house_count(p: Dictionary) -> int:
+	var n := 8.0 + float(p.pop) * 0.7 + (p.builds as Array).size() * 4.0 + float(p.support) * 0.08
+	return clampi(int(n), 8, 64)
+
+
+# ------------------------------------------------------------------ 바탕(성벽·관아·민가)
+func _build_base(p: Dictionary, hc: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(pid)
+	var flag := _flag()
+	var lv := wall_level(p)
+	# 땅바닥: 다진 흙 터와 길
+	_mi(_ground_mesh(p), _base, _ground_mat())
+	# 성벽: 앞은 가운데 성문을 비움
+	var k := Kit.new()
+	var wx := IN_X
+	var wz := IN_Z
+	var gw := 4.8 if lv > 0 else 2.4
+	k.wall_run(Vector3(-wx, 0, wz), Vector3(-gw, 0, wz), lv)
+	k.wall_run(Vector3(gw, 0, wz), Vector3(wx, 0, wz), lv)
+	k.wall_run(Vector3(-wx, 0, -wz), Vector3(wx, 0, -wz), lv)
+	k.wall_run(Vector3(-wx, 0, -wz), Vector3(-wx, 0, wz), lv)
+	k.wall_run(Vector3(wx, 0, -wz), Vector3(wx, 0, wz), lv)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			k.at(Vector3(sx * wx, 0, sz * wz))
+			k.corner_tower(lv, flag)
+	k.at(Vector3(0, 0, wz))
+	k.gate(lv, flag)
+	k.home()
+	# 해자의 다리 같은 앞길 장승 대신 깃발 두 줄(도읍)
+	if p.get("capital", false):
+		for i in 3:
+			for sx in [-1.0, 1.0]:
+				k.pole(Vector3(sx * 3.4, 0, wz + 4.0 + i * 3.4), 5.0, flag, 1.0, 2.0)
+	_mi(k.mesh(), _base)
+	# 관아
+	var h := Kit.new()
+	var gr := 2 if p.get("capital", false) else (1 if (p.builds as Array).size() >= 3 else 0)
+	h.at(Vector3(0, 0, -12.6))
+	h.hall(gr, flag)
+	for i in mini(4, _fac_count(p, "farm")):
+		h.at(Vector3(-5.6 + (i % 2) * 11.2, 0, -3.4 + int(i / 2.0) * -3.8) if gr < 2 else Vector3(-6.4 + (i % 2) * 12.8, 0, -2.0 - int(i / 2.0) * 3.6), 0.0, 0.85)
+		h.granary()
+	_mi(h.mesh(), _base)
+	# 민가
+	var spots := _house_spots(rng)
+	var tiled := clampf(0.10 + (p.builds as Array).size() * 0.10 + float(p.pop) * 0.006, 0.0, 0.85)
+	var hk := Kit.new()
+	_houses = mini(hc, spots.size())
+	for i in _houses:
+		var s: Array = spots[i]
+		var kind := 0
+		if rng.randf() < tiled:
+			kind = 1
+		hk.at(s[0], s[1], s[2])
+		hk.house(kind, 4.3 + rng.randf() * 1.0, 3.5 + rng.randf() * 0.7, 2.1 + rng.randf() * 0.5)
+	_mi(hk.mesh(), _base)
+	_smokes = []
+
+
+func _house_spots(rng: RandomNumberGenerator) -> Array:
+	var out := []
+	# 큰길 양쪽(가로길 z=3 언저리는 비운다). 지붕이 서로 붙지 않게 사이를 둔다
+	for z in [15.8, 10.0, -2.6, -8.0]:
+		for sx in [-1.0, 1.0]:
+			out.append([Vector3(sx * (5.4 if z > 0.0 else 6.6), 0, z), -sx * PI * 0.5, 0.78])
+	# 성벽 안쪽 가장자리
+	for i in 4:
+		for sx in [-1.0, 1.0]:
+			out.append([Vector3(sx * (9.4 + i * 4.9), 0, 17.0), PI, 0.70])
+	for sx in [-1.0, 1.0]:
+		out.append([Vector3(sx * 22.6, 0, 3.0), -sx * PI * 0.5, 0.72])
+		out.append([Vector3(sx * 9.6, 0, 2.7), 0.0, 0.68])
+		out.append([Vector3(sx * 14.6, 0, 3.0), 0.0, 0.68])
+		out.append([Vector3(sx * 11.0, 0, -9.7), 0.0, 0.68])
+		out.append([Vector3(sx * 16.0, 0, -9.4), 0.0, 0.68])
+		out.append([Vector3(sx * 21.0, 0, -9.7), 0.0, 0.68])
+	# 성 밖 길가: 하나 걸러 박공이 길을 보게
+	for i in 4:
+		for sx in [-1.0, 1.0]:
+			var turn: float = -sx * PI * 0.5 if i % 2 == 0 else 0.0
+			out.append([Vector3(sx * (6.6 + rng.randf() * 0.9), 0, 25.4 + i * 5.5), turn, 0.76])
+	# 성벽 밖 들머리 마을
+	for i in 4:
+		for sx in [-1.0, 1.0]:
+			out.append([Vector3(sx * (30.5 + (i % 2) * 5.6 + rng.randf()), 0, -21.0 + int(i / 2.0) * -5.2), rng.randf() * 0.7 - 0.35, 0.74])
+			out.append([Vector3(sx * (29.0 + (i % 2) * 5.4), 0, -3.0 - i * 4.4), -sx * PI * 0.5 + rng.randf_range(-0.2, 0.2), 0.68])
+	for i in out.size():
+		out[i][0] = out[i][0] + Vector3(rng.randf_range(-0.3, 0.3), 0, rng.randf_range(-0.3, 0.3))
+	return out
+
+
+static var _gmat: ShaderMaterial = null
+
+
+static func _ground_mat() -> ShaderMaterial:
+	if _gmat == null:
+		_gmat = ShaderMaterial.new()
+		_gmat.shader = load("res://src/map3d/plaza.gdshader")
+	return _gmat
+
+
+## 땅바닥 한 장(길 무늬는 plaza.gdshader)
+func _ground_mesh(_p: Dictionary) -> Mesh:
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(104, 92)
+	pm.subdivide_width = 1
+	pm.subdivide_depth = 1
+	pm.center_offset = Vector3(0, 0.12, 4.0)
+	return pm
+
+
+# ------------------------------------------------------------------ 시설
+func _make_slot(p: Dictionary, i: int, kind: String) -> Dictionary:
+	var pos := place_of(p, i)
+	var n := Node3D.new()
+	n.position = pos
+	add_child(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(pid) + i * 77
+	var flag := _flag()
+	var k := Kit.new()
+	var out := pos.x < -IN_X or pos.x > IN_X
+	if kind == "empty":
+		k.empty_lot()
+	elif kind.begins_with("site:"):
+		var parts := kind.split(":")
+		var months := maxi(1, int(Rules.fac(w, parts[1]).get("months", 1)))
+		var left := int(parts[2])
+		var pr := clampf(1.0 - float(left) / (months + 0.5), 0.15, 0.9)
+		if parts[1] == "farm":
+			_field_site(k)
+		else:
+			k.scaffold(pr)
+	else:
+		match kind:
+			"farm":
+				k.field(rng)
+				k.at(Vector3(5.4 if pos.x < 0 else -5.4, 0.2, -4.0), 0.3, 0.72)
+				k.house(0, 4.0, 3.4, 2.0)
+				k.home()
+			"market":
+				k.market(rng, flag)
+			"barracks":
+				k.barracks(flag)
+			"wall":
+				k.beacon(flag)
+			"inn":
+				k.inn(flag)
+			"forge":
+				k.forge(flag)
+	var m := _mi(k.mesh(), n)
+	if out and kind != "farm" and kind != "empty":
+		m.scale = Vector3(0.95, 0.95, 0.95)
+	return {"node": n, "kind": kind, "pos": pos, "flag": p.owner}
+
+
+func _field_site(k: Kit) -> void:
+	k.box(Vector3(0, -0.15, 0), Vector3(13.4, 0.32, 10.4), Kit.EARTH_D, 1.0, Kit.EARTH_D.darkened(0.08))
+	for i in 7:
+		k.box(Vector3(-5.4 + i * 1.8, 0.15, 0), Vector3(0.5, 0.18, 9.4), Kit.EARTH_D.darkened(0.2))
+	k.box(Vector3(6.0, 0, 3.0), Vector3(1.6, 0.8, 1.2), Kit.THATCH, 0.7)
+
+
+## 칸 하나의 지금 모습 가운데 위(글자표를 띄울 자리, 세계 좌표)
+func slot_top(i: int) -> Vector3:
+	var pos := place_of(prov(), i)
+	return to_global(pos + Vector3(0, 8.2, 0))
+
+
+func slot_center(i: int) -> Vector3:
+	return to_global(place_of(prov(), i))
+
+
+# ------------------------------------------------------------------ 완공: 비계가 걷히고 집이 솟는다
+func show_build(i: int, delay: float = 0.0) -> void:
+	if not _slots.has(i):
+		return
+	var n: Node3D = _slots[i].node
+	if not is_instance_valid(n):
+		return
+	n.scale = Vector3(1.0, 0.02, 1.0)
+	var tw := n.create_tween()
+	if delay > 0.0:
+		tw.tween_interval(delay)
+	tw.tween_callback(func() -> void: _dust(n.position, 14))
+	tw.tween_property(n, "scale", Vector3(0.96, 1.18, 0.96), 0.34).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(n, "scale", Vector3(1.04, 0.93, 1.04), 0.12)
+	tw.tween_property(n, "scale", Vector3.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(func() -> void: _dust(n.position, 10))
+
+
+## 흙먼지: 작은 반투명 덩이가 퍼지며 사라진다
+func _dust(pos: Vector3, count: int) -> void:
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.amount = count
+	p.lifetime = 0.9
+	p.explosiveness = 0.95
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(6.0, 0.3, 4.6)
+	p.direction = Vector3(0, 1, 0)
+	p.spread = 70.0
+	p.initial_velocity_min = 3.0
+	p.initial_velocity_max = 8.0
+	p.gravity = Vector3(0, -3.0, 0)
+	p.scale_amount_min = 1.2
+	p.scale_amount_max = 3.0
+	p.local_coords = true
+	var c := Curve.new()
+	c.add_point(Vector2(0, 0.4))
+	c.add_point(Vector2(0.3, 1.0))
+	c.add_point(Vector2(1, 0.0))
+	p.scale_amount_curve = c
+	var sm := SphereMesh.new()
+	sm.radius = 0.5
+	sm.height = 0.9
+	sm.radial_segments = 7
+	sm.rings = 4
+	p.mesh = sm
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.86, 0.77, 0.60)
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	p.material_override = m
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.position = pos
+	add_child(p)
+	p.emitting = true
+	get_tree().create_timer(1.6).timeout.connect(p.queue_free)
+
+
+# ------------------------------------------------------------------ 사람·연기·불빛
+static var _folk_meshes: Array = []
+static var _folk_mat: ShaderMaterial = null
+
+
+func _people(p: Dictionary) -> void:
+	if _folk != null:
+		_folk.queue_free()
+	_folk = Node3D.new()
+	_folk.visible = near
+	add_child(_folk)
+	if _folk_meshes.is_empty():
+		_folk_meshes = [Kit.folk_mesh(0), Kit.folk_mesh(1), Kit.folk_mesh(2), Kit.cart_mesh()]
+		_folk_mat = ShaderMaterial.new()
+		_folk_mat.shader = load("res://src/map3d/folk.gdshader")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(pid) + 5
+	var sets := [[], [], [], []]
+	var busy := clampf(0.35 + float(p.support) / 120.0, 0.35, 1.1)
+	# 큰길과 골목을 오가는 백성
+	for i in int((10 + float(p.pop) * 0.5) * busy):
+		var side := rng.randf_range(-1.7, 1.7)
+		var dist := rng.randf_range(10.0, 30.0)
+		sets[0].append([Transform3D(Basis(), Vector3(side, 0.12, rng.randf_range(-2.0, 18.0))), _robe(rng), Color(dist, rng.randf_range(0.8, 1.6), rng.randf(), 1.0)])
+	for i in int((5 + float(p.pop) * 0.2) * busy):
+		sets[0].append([Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(rng.randf_range(-12.0, 12.0), 0.12, 3.0 + rng.randf_range(-0.6, 0.6) + (4.6 if rng.randf() < 0.3 else 0.0))), _robe(rng), Color(rng.randf_range(8.0, 22.0), rng.randf_range(0.7, 1.4), rng.randf(), 1.0)])
+	for i in 2 + int(p.pop / 10.0):
+		sets[3].append([Transform3D(Basis(Vector3.UP, PI), Vector3(rng.randf_range(-1.2, 1.2), 0.12, 24.0)), Color.WHITE, Color(rng.randf_range(30.0, 44.0), rng.randf_range(0.6, 0.9), rng.randf(), 1.0)])
+	var kinds: Array = p.builds
+	for i in kinds.size():
+		var c := place_of(p, i)
+		match String(kinds[i]):
+			"farm":
+				for k in 5:
+					sets[1].append([Transform3D(Basis(Vector3.UP, rng.randf() * TAU), c + Vector3(rng.randf_range(-5.6, 5.6), 0.25, rng.randf_range(-4.2, 4.2))), _robe(rng), Color(0, 1, rng.randf(), 0.0)])
+			"market":
+				for k in 10:
+					sets[0].append([Transform3D(Basis(Vector3.UP, rng.randf() * TAU), c + Vector3(rng.randf_range(-6.0, 6.0), 0.12, rng.randf_range(0.0, 6.0))), _robe(rng), Color(rng.randf_range(1.5, 4.0), rng.randf_range(0.5, 1.0), rng.randf(), 1.0)])
+			"barracks":
+				for r in 3:
+					for q in 5:
+						sets[2].append([Transform3D(Basis(), c + Vector3(1.2 + q * 1.15, 0.12, -1.4 + r * 1.5)), _flag().darkened(0.05), Color(0, 1, 0.02 * q, 2.0)])
+			"inn":
+				for k in 3:
+					sets[0].append([Transform3D(Basis(Vector3.UP, rng.randf() * TAU), c + Vector3(rng.randf_range(-3.0, 2.0), 0.12, rng.randf_range(1.0, 3.6))), _robe(rng), Color(1.5, 0.6, rng.randf(), 1.0)])
+			"forge":
+				for k in 3:
+					sets[0].append([Transform3D(Basis(Vector3.UP, rng.randf() * TAU), c + Vector3(-3.4 + k * 2.2, 0.12, 2.4)), Color(0.40, 0.30, 0.22), Color(0, 1, rng.randf(), 0.0)])
+	if not p.project.is_empty() and p.project.kind != "expand":
+		var c2 := place_of(p, kinds.size())
+		for k in 7:
+			sets[0].append([Transform3D(Basis(Vector3.UP, rng.randf() * TAU), c2 + Vector3(rng.randf_range(-5.0, 5.0), 0.5, rng.randf_range(-3.4, 5.4))), Color(0.66, 0.52, 0.34), Color(0, 1, rng.randf(), 0.0)])
+	# 성문과 성벽의 병사
+	for sx in [-1.0, 1.0]:
+		sets[2].append([Transform3D(Basis(), Vector3(sx * 2.6, 0.12, IN_Z + 2.8)), _flag().darkened(0.05), Color(0, 0, 0, 1.0)])
+	for i in 4:
+		if not sets[i].is_empty():
+			_batch(sets[i], _folk_meshes[i], 1.0 if i < 3 else 1.15)
+	# 연기와 가마 불빛
+	for i in kinds.size():
+		if kinds[i] == "forge":
+			var c3 := place_of(p, i)
+			_smoke(c3 + Vector3(3.6, 6.2, -2.2), 1.3)
+			var l := OmniLight3D.new()
+			l.light_color = Color(1.0, 0.55, 0.22)
+			l.light_energy = 1.6
+			l.omni_range = 7.0 * SC
+			l.position = c3 + Vector3(3.6, 1.4, 1.4)
+			_folk.add_child(l)
+	_smoke(Vector3(-5.3, 3.4, 5.6), 0.7)
+	_smoke(Vector3(20.6, 3.2, -9.6), 0.7)
+
+
+func _robe(rng: RandomNumberGenerator) -> Color:
+	return FOLK_ROBES[rng.randi() % FOLK_ROBES.size()]
+
+
+func _batch(list: Array, mesh: Mesh, s: float) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.use_custom_data = true
+	mm.mesh = mesh
+	mm.instance_count = list.size()
+	for i in list.size():
+		var t: Transform3D = list[i][0]
+		t.basis = t.basis.scaled(Vector3(s, s, s))
+		mm.set_instance_transform(i, t)
+		mm.set_instance_color(i, list[i][1])
+		mm.set_instance_custom_data(i, list[i][2])
+	mm.custom_aabb = AABB(Vector3(-60, 0, -50), Vector3(120, 8, 110))
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = _folk_mat
+	_folk.add_child(mi)
+
+
+func _smoke(pos: Vector3, s: float) -> void:
+	var p := CPUParticles3D.new()
+	p.amount = 14
+	p.lifetime = 5.0
+	p.preprocess = 5.0
+	p.direction = Vector3(0.25, 1, 0)
+	p.spread = 6.0
+	p.initial_velocity_min = 1.0
+	p.initial_velocity_max = 1.5
+	p.gravity = Vector3(0.12, 0.05, 0)
+	p.scale_amount_min = 0.45 * s
+	p.scale_amount_max = 0.8 * s
+	var c := Curve.new()
+	c.add_point(Vector2(0, 0.3))
+	c.add_point(Vector2(1, 1.6))
+	p.scale_amount_curve = c
+	var g := Gradient.new()
+	g.set_color(0, Color(0.72, 0.70, 0.66, 0.0))
+	g.add_point(0.15, Color(0.66, 0.64, 0.60, 0.17))
+	g.set_color(g.get_point_count() - 1, Color(0.86, 0.83, 0.76, 0.0))
+	p.color_ramp = g
+	var q := QuadMesh.new()
+	q.size = Vector2(1.6, 1.6)
+	p.mesh = q
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.vertex_color_use_as_albedo = true
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.albedo_texture = _puff()
+	m.render_priority = 10
+	p.material_override = m
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.position = pos
+	_folk.add_child(p)
+
+
+static var _puff_tex: ImageTexture = null
+
+
+static func _puff() -> ImageTexture:
+	if _puff_tex == null:
+		var img := Image.create(48, 48, false, Image.FORMAT_RGBA8)
+		for y in 48:
+			for x in 48:
+				var d := Vector2(x - 23.5, y - 23.5).length() / 23.5
+				img.set_pixel(x, y, Color(1, 1, 1, pow(clampf(1.0 - d, 0.0, 1.0), 1.6)))
+		_puff_tex = ImageTexture.create_from_image(img)
+	return _puff_tex
+
+
+func set_near(on: bool) -> void:
+	if near == on:
+		return
+	near = on
+	if _folk != null:
+		_folk.visible = on
+
+
+static func clear() -> void:
+	_folk_meshes = []
+	_folk_mat = null
+	_gmat = null
+	_puff_tex = null
+	MapTerrain._kit_mat = null
+	MapTerrain.clear()

@@ -28,5 +28,5 @@ void vertex() {
 void fragment() {
 	vec3 tip = mix(tip_col.rgb, green_col.rgb, v_tint);
 	ALBEDO = mix(root_col.rgb, tip, smoothstep(0.0, 1.0, v_h));
-	ROUGHNESS = 1.0;
+	ROUGHNESS = 0.25;   // 먹선을 긋지 말라는 표시(ink_post) — 반사는 없으므로 밝기는 그대로
 }
