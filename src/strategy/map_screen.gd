@@ -54,6 +54,8 @@ func setup(world: World) -> void:
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = make_theme()
+	Game.voice_ended.connect(_on_voice_ended)
+	Portrait.preload_all()
 	var bg := ColorRect.new()
 	bg.color = Game.PAPER
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -282,6 +284,183 @@ func _hbox(parent: Control, sep: int = 10) -> HBoxContainer:
 	return h
 
 
+# ---------- 얼굴과 목소리 ----------
+## 작은 얼굴(정사각형). 테두리 색을 주면 그 색으로 두른다.
+func _face(cid: String, px: float, border: Color = Game.INK, bw: float = 2.0) -> Portrait:
+	var hz: String = w.chars[cid].hanja if w.chars.has(cid) else ""
+	var p := Portrait.make(cid, Vector2(px, px), Portrait.FACE, hz)
+	p.frame_col = border
+	p.frame_w = bw
+	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return p
+
+
+## 가슴까지 나오는 큰 그림: 눈을 깜박이고, 말하면 입이 움직이고, 먹이 번지며 드러난다
+func _bust(cid: String, wd: float, ht: float, flip: bool = false) -> Portrait:
+	var hz: String = w.chars[cid].hanja if w.chars.has(cid) else ""
+	var p := Portrait.make(cid, Vector2(wd, ht), Portrait.BUST, hz)
+	p.live = true
+	p.on_paper = true
+	p.edge = 0.09
+	p.flip = flip
+	p.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	p.reveal(0.6)
+	return p
+
+
+## 큰 그림 아래에 이름표를 단다
+func _bust_named(cid: String, wd: float, ht: float, flip: bool = false, sub: String = "") -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
+	v.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	v.add_child(_bust(cid, wd, ht, flip))
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 10)
+	v.add_child(h)
+	h.add_child(_lbl(w.cname(cid), 34, Game.INK, Game.font_brush))
+	if sub == "" and w.chars.has(cid):
+		sub = w.chars[cid].get("title", "")
+	if sub != "":
+		var sl := _lbl(sub, 20, Game.INK3)
+		sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(sl)
+	return v
+
+
+## 말 한마디(따옴표): 지금 말하는 줄은 붉은 막대가 선다. 녹음이 없으면 글만.
+func _quote(parent: Control, cid: String, key: String, size: int, wrap_w: float, text: String = "") -> Control:
+	var t := text if text != "" else Game.voice_text(cid, key)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 14)
+	parent.add_child(h)
+	var bar := ColorRect.new()
+	bar.custom_minimum_size = Vector2(5, 0)
+	bar.color = Color(Game.INK, 0.25)
+	h.add_child(bar)
+	var r := _rich("[color=#B3261E][b]%s[/b][/color]\n“%s”" % [w.cname(cid), _esc(t)], size, wrap_w - 19.0)
+	h.add_child(r)
+	bar.set_meta("who", cid)
+	bar.set_meta("key", key)
+	_say_bars.append(bar)
+	return h
+
+
+var _say_bars: Array = []
+## 이 창에서 차례로 말할 대사 [[사람, 대사 이름], ...]
+var _say_q: Array = []
+var _say_now := []
+
+
+## 창이 열려 있는 동안 차례로 말한다. 창을 닫으면 바로 그친다.
+func _say_all(lines: Array, delay: float = 0.45) -> void:
+	_say_q = lines.duplicate()
+	_say_later(delay)
+
+
+func _say_later(delay: float) -> void:
+	if _say_q.is_empty():
+		return
+	var root := _dlg
+	get_tree().create_timer(delay).timeout.connect(func() -> void:
+		if root != _dlg or _dlg == null or _say_q.is_empty() or Game.voice_playing():
+			return
+		_say_now = _say_q.pop_front()
+		Game.voice(_say_now[0], _say_now[1], 3)
+		_mark_bars())
+
+
+func _on_voice_ended(_who: String) -> void:
+	_say_now = []
+	_mark_bars()
+	if _after_voice.is_valid():
+		var cb := _after_voice
+		_after_voice = Callable()
+		get_tree().create_timer(0.5).timeout.connect(cb)
+		return
+	_say_later(0.35)
+
+
+func _mark_bars() -> void:
+	_say_bars = _say_bars.filter(func(b): return is_instance_valid(b) and not b.is_queued_for_deletion())
+	for b in _say_bars:
+		var on: bool = not _say_now.is_empty() and b.get_meta("who") == _say_now[0] and b.get_meta("key") == _say_now[1] and Game.voice_playing()
+		(b as ColorRect).color = Game.HAN if on else Color(Game.INK, 0.25)
+
+
+## 사건에서 말하는 사람들 [[사람, 대사], ...] — 그 사람이 있을 때만
+func _cast_of(e: Dictionary) -> Array:
+	var out := []
+	for c in e.get("cast", []):
+		if w.chars.has(c[0]) and Game.voice_text(c[0], c[1]) != "":
+			out.append(c)
+	return out
+
+
+## 얼굴이 붙은 고르기 단추
+func _face_chip(cid: String, text: String, on: bool, cb: Callable, why: String = "") -> Button:
+	var b := _chip(text, on, cb, why)
+	if Portrait.has_pic(cid):
+		b.custom_minimum_size = Vector2(0, 58)
+		for st in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
+			# 아직 화면에 붙기 전이라 이 화면의 테마에서 바로 가져온다
+			if not theme.has_stylebox(st, "Button"):
+				continue
+			var sb := theme.get_stylebox(st, "Button").duplicate() as StyleBox
+			sb.content_margin_left = 66.0
+			b.add_theme_stylebox_override(st, sb)
+		var f := Portrait.make(cid, Vector2(54, 54), Portrait.FACE)
+		f.position = Vector2(2, 2)
+		b.add_child(f)
+		if why != "":
+			f.modulate.a = 0.5
+	return b
+
+
+## 명령을 받은 사람의 짧은 대답
+func _ack(cid: String) -> void:
+	if quiet or cid == "" or not w.chars.has(cid):
+		return
+	var t := Game.voice(cid, "ok", 1)
+	if t != "":
+		_toast_say(cid, t)
+
+
+## 얼굴과 말이 함께 뜨는 알림
+func _toast_say(cid: String, text: String, sub: String = "") -> void:
+	if _say_node != null and is_instance_valid(_say_node):
+		_say_node.queue_free()
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", _flat(Color(Game.PAPER, 0.97), Game.INK, 2, 10, 8))
+	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 14)
+	pc.add_child(h)
+	var f := _face(cid, 92.0)
+	f.live = true
+	h.add_child(f)
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 0)
+	h.add_child(v)
+	v.add_child(_lbl(w.cname(cid), 22, Game.HAN, Game.font_bold))
+	v.add_child(_lbl("“%s”" % text, 27, Game.INK, Game.font_bold))
+	if sub != "":
+		v.add_child(_lbl(sub, 21, Game.INK3))
+	add_child(pc)
+	pc.position = Vector2(24, size.y - CHRON_H - 140)
+	_say_node = pc
+	var tw := pc.create_tween()
+	pc.modulate.a = 0.0
+	tw.tween_property(pc, "modulate:a", 1.0, 0.12)
+	tw.tween_interval(2.6)
+	tw.tween_property(pc, "modulate:a", 0.0, 0.5)
+	tw.tween_callback(pc.queue_free)
+
+
+var _say_node: Control = null
+
+
 ## 내용이 적으면 그만큼만, 많으면 h까지 자라고 그 뒤로는 굴린다
 func _scroll(parent: Control, h: float) -> VBoxContainer:
 	var sc := ScrollContainer.new()
@@ -441,9 +620,16 @@ func _side() -> void:
 
 func _side_overview() -> void:
 	var f: Dictionary = w.factions[w.player]
-	side.add_child(_lbl(f.name + " " + f.seal, 60, Game.INK, Game.font_brush))
-	var lord: Dictionary = w.chars[w.lord(w.player)]
-	side.add_child(_lbl("%s %s" % [lord.get("title", ""), lord.name], 24, Game.INK3))
+	var lid := w.lord(w.player)
+	var lord: Dictionary = w.chars[lid]
+	var lh := _hbox(side, 16)
+	lh.add_child(_face(lid, 124, Color(f.color), 3))
+	var lv := VBoxContainer.new()
+	lv.add_theme_constant_override("separation", -4)
+	lv.alignment = BoxContainer.ALIGNMENT_CENTER
+	lh.add_child(lv)
+	lv.add_child(_lbl(f.name + " " + f.seal, 60, Game.INK, Game.font_brush))
+	lv.add_child(_lbl("%s %s" % [lord.get("title", ""), lord.name], 24, Game.INK3))
 	_hline(side)
 	var goal := []
 	for pid in w.scen.get("goal", {}).get("owns", []):
@@ -582,14 +768,19 @@ func _side_province(pid: String) -> void:
 			if w.is_lord(cid):
 				continue
 			var c: String = cid
-			var chip := _chip(w.cname(cid), p.governor == cid, func() -> void: _do(Orders.set_governor(w, pid, c), false))
+			var chip := _face_chip(cid, w.cname(cid), p.governor == cid, func() -> void: _do(Orders.set_governor(w, pid, c), false, c))
 			chip.tooltip_text = "정치 %d · 매력 %d · 무력 %d" % [int(w.chars[cid].pol), int(w.chars[cid].cha), int(w.chars[cid]["str"])]
 			gf.add_child(chip)
 		gf.add_child(_chip("없음", p.governor == "", func() -> void: _do(Orders.set_governor(w, pid, ""), false)))
 		side.add_child(_rich("[color=#6B645B]솜씨[/color]  논밭·시장 [b]×%.2f[/b] · 병영 [b]×%.2f[/b] · 대장간 [b]×%.2f[/b]" % [Rules.gov_mult(w, pid, "farm"), Rules.gov_mult(w, pid, "barracks"), Rules.gov_mult(w, pid, "forge")], 21))
 	else:
 		var gname := w.cname(p.governor) if p.governor != "" else "없음"
-		side.add_child(_lbl("태수 %s" % gname, 24, Game.INK2))
+		var gh := _hbox(side, 12)
+		if p.governor != "":
+			gh.add_child(_face(p.governor, 60))
+		var gn := _lbl("태수 %s" % gname, 24, Game.INK2)
+		gn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		gh.add_child(gn)
 	_hline(side)
 	# 장수
 	var cs := w.chars_at(pid, p.owner)
@@ -826,8 +1017,14 @@ func _dlg_project(pid: String) -> void:
 
 func _char_row(cid: String) -> Control:
 	var c: Dictionary = w.chars[cid]
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	row.add_child(_face(cid, 64, Color(w.factions[c.faction].color) if w.factions.has(c.faction) else Game.INK, 2))
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 0)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(v)
 	var h := _hbox(v, 10)
 	var nm: String = c.name
 	if c.title != "":
@@ -842,14 +1039,12 @@ func _char_row(cid: String) -> Control:
 	var line := "무%d 지%d 정%d 매%d" % [int(c["str"]), int(c["int"]), int(c.pol), int(c.cha)]
 	var loy := int(c.loyalty)
 	var t := "[color=#6B645B]%s[/color]  충성 [color=%s]%d[/color]" % [line, _col_hex(_loy_col(loy)), loy]
+	v.add_child(_rich(t, 20))
 	if sk != "":
-		t += "  [color=#2F6F62]%s[/color]" % sk
-	var r2 := _rich(t, 20)
-	v.add_child(r2)
-	if sk != "":
-		v.tooltip_text = w.scen.skills[c.skill].desc
-		v.mouse_filter = Control.MOUSE_FILTER_PASS
-	return v
+		h.add_child(_lbl(sk, 20, Color("#2F6F62"), Game.font_bold))
+		row.tooltip_text = w.scen.skills[c.skill].desc
+		row.mouse_filter = Control.MOUSE_FILTER_PASS
+	return row
 
 
 func _ready_chars_at(pid: String) -> Array:
@@ -1122,6 +1317,10 @@ func _close_dialog() -> void:
 	if _dlg != null:
 		_dlg.queue_free()
 		_dlg = null
+		_say_q.clear()
+		_say_now = []
+		_after_voice = Callable()
+		Game.voice_stop()
 
 
 func _focus_first(v: Control) -> void:
@@ -1132,7 +1331,7 @@ func _focus_first(v: Control) -> void:
 
 
 ## 명령 하나를 한 뒤: 결과 알림, 사건, 다시 그리기
-func _do(res: Dictionary, toast: bool = true) -> void:
+func _do(res: Dictionary, toast: bool = true, who: String = "") -> void:
 	if not res.get("ok", false):
 		_toast(res.get("msg", "할 수 없다"), true)
 		refresh()
@@ -1141,6 +1340,8 @@ func _do(res: Dictionary, toast: bool = true) -> void:
 		_toast(res.msg)
 	_close_dialog()
 	_pump()
+	if who != "" and _dlg == null:
+		_ack(who)
 
 
 var _toast_node: Control = null
@@ -1285,45 +1486,98 @@ func _dlg_news() -> void:
 	var lines := _news_lines() if month_start else []
 	_news_month = false
 	var v := _dialog("", 1180)
-	var head := _hbox(v, 18)
+	var row := _hbox(v, 26)
+	var lv := VBoxContainer.new()
+	lv.add_theme_constant_override("separation", 10)
+	lv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(lv)
+	# 알려 주는 사람: 소하(없으면 유방). 알림 사건이 있으면 그 사람이 말한다.
+	var says := []
+	for q in infos:
+		for c in _cast_of(Events.find(w, q.id)):
+			says.append(c)
+	var who := "xiaohe" if w.chars.has("xiaohe") and w.chars.xiaohe.status == "active" and w.chars.xiaohe.faction == w.player else w.lord(w.player)
+	var opener := _news_opener(lines)
+	if month_start and who == "xiaohe" and says.is_empty():
+		says.append([who, opener])
+	var face: String = says[0][0] if not says.is_empty() else who
+	var bust_box := VBoxContainer.new()
+	bust_box.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	row.add_child(bust_box)
+	bust_box.add_child(_bust_named(face, 320, 416))
+	var head := _hbox(lv, 18)
 	head.add_child(_lbl("이번 달 소식" if month_start else "소식", 54, Game.INK, Game.font_brush))
 	var dl := _lbl(w.date_text(), 24, Game.INK3)
 	dl.size_flags_vertical = Control.SIZE_SHRINK_END
 	head.add_child(dl)
-	_hline(v)
-	var sv := _scroll(v, 610)
+	_hline(lv)
+	var sv := _scroll(lv, 610)
+	if says.size() == 1 and says[0][0] == who and infos.is_empty():
+		_quote(sv, who, opener, 26, 800)
 	if month_start and _report_text() != "":
-		sv.add_child(_rich(_report_text(), 24, 1080))
+		sv.add_child(_rich(_report_text(), 24, 800))
 	for q in infos:
 		var e := Events.find(w, q.id)
 		if e.is_empty():
 			continue
 		_gap(sv, 4)
-		var eh := _hbox(sv, 14)
-		var spk: String = e.get("speaker", "")
-		if spk != "" and w.chars.has(spk):
-			var hz: String = w.chars[spk].hanja
-			var seal := _lbl(hz if hz != "" else w.cname(spk), 28, Game.PAPER, Game.font_title)
-			seal.add_theme_stylebox_override("normal", _flat(Game.HAN, Game.HAN, 0, 8, 4))
-			seal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			eh.add_child(seal)
-		eh.add_child(_lbl(e.title, 40, Game.INK, Game.font_brush))
-		sv.add_child(_lbl(e.get("text", ""), 25, Game.INK, null, 1070))
+		sv.add_child(_lbl(e.title, 42, Game.INK, Game.font_brush))
+		sv.add_child(_lbl(e.get("text", ""), 25, Game.INK, null, 800))
+		for c in _cast_of(e):
+			_quote(sv, c[0], c[1], 26, 800)
 	if not lines.is_empty():
 		_gap(sv, 4)
 		_hline(sv, 0.2)
 		for e in lines:
 			var col: String = KIND_COL.get(e.get("kind", ""), "#3A3632")
-			sv.add_child(_rich("[color=%s]· %s[/color]" % [col, _esc(e.text)], 22, 1070))
+			var tr: String = _betrayer(e)
+			if tr != "":
+				# 배신한 사람은 얼굴과 마지막 말을 함께
+				var bh := _hbox(sv, 14)
+				bh.add_child(_face(tr, 92, Color(Game.BLOOD), 3))
+				var bv := VBoxContainer.new()
+				bv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				bh.add_child(bv)
+				bv.add_child(_rich("[b][color=%s]%s[/color][/b]" % [col, _esc(e.text)], 22, 680))
+				var bt := Game.voice_text(tr, "betray")
+				if bt != "":
+					bv.add_child(_lbl("“%s”" % bt, 24, Game.INK, null, 680))
+					says.append([tr, "betray"])
+				continue
+			sv.add_child(_rich("[color=%s]· %s[/color]" % [col, _esc(e.text)], 22, 800))
 	var ok := _btn("알겠다", func() -> void:
 		for q in infos:
 			Events.ack(w, q.id)
 		_chron_mark = w.chronicle.size()
 		_close_dialog()
 		_pump(), 260)
-	v.add_child(ok)
+	lv.add_child(ok)
 	ok.call_deferred("grab_focus")
 	Game.sfx("gong", -14.0)
+	_say_all(says)
+
+
+## 소하가 어떤 말로 시작할까(지난달 일에 따라)
+func _news_opener(lines: Array) -> String:
+	for e in lines:
+		if String(e.text).begins_with("고향을 그리는"):
+			return "ev_homesick"
+	for e in lines:
+		if e.get("kind", "") in ["warn", "betray", "lose"]:
+			return "news_bad"
+	if w.report.get("harvest", false):
+		return "news_harvest"
+	return "news"
+
+
+## 연대기 한 줄이 배신이면 그 사람
+func _betrayer(e: Dictionary) -> String:
+	if e.get("kind", "") != "betray":
+		return ""
+	for cid in w.chars:
+		if String(e.text).begins_with(w.cname(cid)):
+			return cid
+	return ""
 
 
 ## 달이 바뀐 뒤: 우리 땅마다 쪽지(들어온 돈·곡식·병사, 완공, 객사 손님)를 띄우고, 다 지은 칸에 도장을 찍는다
@@ -1396,44 +1650,65 @@ func _dlg_join() -> void:
 	row.add_child(ok)
 	ok.call_deferred("grab_focus")
 	Game.sfx("gong", -9.0)
+	var says := []
+	for cid in ids:
+		if cid != _just_said and Game.voice_text(cid, _sig(cid)) != "":
+			says.append([cid, _sig(cid)])
+	_just_said = ""
+	_say_all(says.slice(0, 3), 0.7)
+
+
+## 방금 다른 창에서 합류 말을 한 사람(두 번 말하지 않게)
+var _just_said := ""
+
+
+## 그 사람을 대표하는 한마디
+func _sig(cid: String) -> String:
+	for k in ["join", "hello", "enter"]:
+		if Game.voice_text(cid, k) != "":
+			return k
+	return ""
 
 
 func _join_block(parent: Control, cid: String, big: bool, found: bool = false) -> void:
 	if not w.chars.has(cid):
 		return
 	var c: Dictionary = w.chars[cid]
-	var h := _hbox(parent, 22)
-	var hz: String = c.hanja if c.hanja != "" else c.name
-	var seal := _lbl(hz, 46 if big else 32, Game.PAPER, Game.font_title)
-	seal.add_theme_stylebox_override("normal", _flat(Game.HAN, Game.HAN, 0, 14, 10))
-	seal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	h.add_child(seal)
+	var h := _hbox(parent, 30)
+	var tw := 640.0 if big else 800.0
 	var tv := VBoxContainer.new()
-	tv.add_theme_constant_override("separation", 2)
+	tv.add_theme_constant_override("separation", 8)
 	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	h.add_child(tv)
-	tv.add_child(_lbl("%s 한에 들다" % c.name if big else c.name, 66 if big else 44, Game.INK, Game.font_brush))
+	if big:
+		h.add_child(tv)
+		h.add_child(_bust(cid, 420, 546))
+	else:
+		h.add_child(_bust(cid, 230, 299))
+		h.add_child(tv)
 	var where := " · %s에 있다" % w.pname(c.at) if w.provs.has(c.at) else ""
 	var role: String = c.get("title", "") if c.get("title", "") != "" else ("재야" if found else "새 동료")
-	tv.add_child(_lbl("%s%s" % [role, where], 22, Game.INK3))
+	tv.add_child(_lbl("%s %s%s" % [c.hanja, role, where], 24, Game.INK3))
+	tv.add_child(_lbl("%s 한에 들다" % World.i_ga(c.name) if big and not found else c.name, 72 if big else 50, Game.INK, Game.font_brush))
+	if not found and _sig(cid) != "":
+		_quote(tv, cid, _sig(cid), 30 if big else 25, tw)
 	var intro: String = w.scen.chars.get(cid, {}).get("intro", "")
 	if found and w.scen.chars.get(cid, {}).has("found"):
 		intro = w.scen.chars[cid].found
 	if intro != "":
-		parent.add_child(_lbl(intro, 25 if big else 22, Game.INK2, null, 1060))
+		tv.add_child(_lbl(intro, 24 if big else 22, Game.INK2, null, tw))
 	var g := GridContainer.new()
 	g.columns = 2
-	g.add_theme_constant_override("h_separation", 40)
+	g.add_theme_constant_override("h_separation", 26)
 	g.add_theme_constant_override("v_separation", 4)
-	parent.add_child(g)
+	tv.add_child(g)
 	for kv in [["무력", "str"], ["지략", "int"], ["정치", "pol"], ["매력", "cha"]]:
-		g.add_child(_stat_bar(kv[0], int(c[kv[1]])))
+		g.add_child(_stat_bar(kv[0], int(c[kv[1]]), 190.0 if big else 220.0))
 	var sk: Dictionary = w.scen.skills.get(c.skill, {}) if c.skill != "" else {}
 	if not sk.is_empty():
-		parent.add_child(_rich("특기 [b][color=#2F6F62]%s[/color][/b] — %s" % [sk.get("name", ""), sk.get("desc", "")], 23, 1060))
+		tv.add_child(_rich("특기 [b][color=#2F6F62]%s[/color][/b] — %s" % [sk.get("name", ""), sk.get("desc", "")], 23, tw))
 	var use := _join_use(cid)
 	if use != "" and not found:
-		parent.add_child(_rich("[color=#B3261E][b]쓸모[/b][/color]  %s" % use, 23, 1060))
+		tv.add_child(_rich("[color=#B3261E][b]쓸모[/b][/color]  %s" % use, 23, tw))
 
 
 ## 숨은 사람·떠돌이를 찾았을 때: 얼굴이 드러나고, 곧바로 등용하러 갈 수 있다
@@ -1443,7 +1718,7 @@ func _dlg_found(hid: String) -> void:
 		return
 	var v := _dialog("", 1140)
 	v.add_child(_lbl("인재를 찾았다", 30, Game.HAN, Game.font_bold))
-	_join_block(v, hid, false, true)
+	_join_block(v, hid, true, true)
 	var h := _hbox(v, 14)
 	var why := "이번 달 할 일을 다 썼다 — 다음 달에 등용하자" if w.orders_left <= 0 else ""
 	if why == "" and _ready_chars().is_empty():
@@ -1615,7 +1890,7 @@ func _roster_cell(cid: String, cb: Callable) -> Button:
 	var grp := _roster_group(cid)
 	var unk := _roster_unknown(cid)
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(112, 112)
+	b.custom_minimum_size = Vector2(116, 146)
 	b.focus_mode = Control.FOCUS_ALL
 	var bg := Game.HAN
 	var fg := Game.PAPER
@@ -1647,23 +1922,27 @@ func _roster_cell(cid: String, cb: Callable) -> Button:
 	b.add_theme_stylebox_override("hover", _flat(bg.lerp(Game.GOLD, 0.25), Game.GOLD, 3, 4, 2))
 	b.add_theme_stylebox_override("pressed", _flat(bg.lerp(Game.GOLD, 0.35), Game.GOLD, 3, 4, 2))
 	b.add_theme_stylebox_override("focus", _flat(Color(0, 0, 0, 0), Game.GOLD, 4, 4, 2))
-	var v := VBoxContainer.new()
-	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_theme_constant_override("separation", -4)
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(v)
-	var hz: String = "?" if unk else (c.hanja if c.hanja != "" else c.name)
-	var gsz := 40 if hz.length() <= 2 else (30 if hz.length() == 3 else 24)
-	var gl := _lbl(hz, gsz, fg, Game.font_title, 0.0, HORIZONTAL_ALIGNMENT_CENTER)
-	gl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(gl)
+	var f := Portrait.make(cid, Vector2(110, 110), Portrait.FACE, "?" if unk else c.hanja)
+	f.position = Vector2(3, 3)
+	if unk:
+		f.shade = 1.0
+	elif grp == "gone":
+		f.gray = 1.0
+	elif c.status == "away" or grp == "foe":
+		f.modulate = Color(1, 1, 1, 0.86)
+	b.add_child(f)
 	var nl := _lbl(_roster_alias(cid) if unk else c.name, 19, fg, Game.font_bold, 0.0, HORIZONTAL_ALIGNMENT_CENTER)
+	nl.position = Vector2(0, 114)
+	nl.size = Vector2(116, 28)
+	nl.clip_text = true
 	nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(nl)
+	b.add_child(nl)
 	b.pressed.connect(func() -> void:
 		Game.sfx("ui_move", -10.0)
-		cb.call())
+		cb.call()
+		# 누르면 한마디
+		if not unk and _sig(cid) != "" and Game.voice_who != cid:
+			Game.voice(cid, _sig(cid), 3))
 	b.focus_entered.connect(cb)
 	b.mouse_entered.connect(cb)
 	return b
@@ -1680,16 +1959,20 @@ func _roster_detail(box: VBoxContainer, cid: String) -> void:
 	var unk := _roster_unknown(cid)
 	var grp := _roster_group(cid)
 	var h := _hbox(box, 16)
-	var hz: String = "?" if unk else (c.hanja if c.hanja != "" else c.name)
-	var seal := _lbl(hz, 40, Game.PAPER, Game.font_title)
-	var sc := Game.INK4 if unk else (Game.HAN if grp == "ours" or grp == "near" else (Color(w.factions[c.faction].color) if w.factions.has(c.faction) else Game.INK3))
-	seal.add_theme_stylebox_override("normal", _flat(sc, sc, 0, 12, 8))
-	seal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	h.add_child(seal)
+	var pic := _bust(cid, 250, 325)
+	if unk:
+		pic.shade = 1.0
+		pic.live = false
+	elif grp == "gone":
+		pic.gray = 1.0
+		pic.live = false
+	h.add_child(pic)
 	var tv := VBoxContainer.new()
-	tv.add_theme_constant_override("separation", 0)
+	tv.add_theme_constant_override("separation", 4)
+	tv.alignment = BoxContainer.ALIGNMENT_END
 	h.add_child(tv)
-	tv.add_child(_lbl(_roster_alias(cid) if unk else c.name, 50, Game.INK, Game.font_brush))
+	tv.add_child(_lbl("" if unk else c.hanja, 26, Game.INK3, Game.font_title))
+	tv.add_child(_lbl(_roster_alias(cid) if unk else c.name, 54, Game.INK, Game.font_brush))
 	var sub := []
 	if not unk:
 		if c.get("title", "") != "":
@@ -1702,14 +1985,21 @@ func _roster_detail(box: VBoxContainer, cid: String) -> void:
 			sub.append("포로")
 	if not sub.is_empty():
 		tv.add_child(_lbl(" · ".join(PackedStringArray(sub)), 22, Game.INK3))
+	if not unk and grp != "gone" and _sig(cid) != "":
+		tv.add_child(_lbl("“%s”" % Game.voice_text(cid, _sig(cid)), 22, Game.INK, Game.font_bold, 270))
 	box.add_child(_rich(_roster_hint(cid), 23, 540))
 	if unk:
 		return
 	var intro: String = w.scen.chars.get(cid, {}).get("intro", "")
 	if intro != "":
 		box.add_child(_lbl(intro, 21, Game.INK2, null, 540))
+	var sg := GridContainer.new()
+	sg.columns = 2
+	sg.add_theme_constant_override("h_separation", 20)
+	sg.add_theme_constant_override("v_separation", 2)
+	box.add_child(sg)
 	for kv in [["무력", "str"], ["지략", "int"], ["정치", "pol"], ["매력", "cha"]]:
-		box.add_child(_stat_bar(kv[0], int(c[kv[1]]), 330.0))
+		sg.add_child(_stat_bar(kv[0], int(c[kv[1]]), 130.0))
 	var sk: Dictionary = w.scen.skills.get(c.skill, {}) if c.skill != "" else {}
 	if not sk.is_empty():
 		box.add_child(_rich("특기 [b][color=#2F6F62]%s[/color][/b] — %s" % [sk.get("name", ""), sk.get("desc", "")], 21, 540))
@@ -1813,32 +2103,33 @@ func _dlg_event(q: Dictionary) -> void:
 		Events.ack(w, q.id)
 		_pump()
 		return
+	var cast := _cast_of(e)
+	var two := cast.size() > 1
+	# 한 사람이면 글 옆에 크게, 두 사람이면 마주 보게
+	var bw := 300.0 if two else 380.0
+	var tw := 700.0 if two else (760.0 if not cast.is_empty() else 1030.0)
 	var v := _dialog("", 1120)
-	var head := _hbox(v, 20)
-	var spk: String = e.get("speaker", "")
-	if spk != "" and w.chars.has(spk):
-		var hz: String = w.chars[spk].hanja
-		var seal := _lbl(hz if hz != "" else w.cname(spk), 40, Game.PAPER, Game.font_title)
-		seal.add_theme_stylebox_override("normal", _flat(Game.HAN, Game.HAN, 0, 10, 6))
-		seal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		head.add_child(seal)
+	var row := _hbox(v, 28)
+	if two:
+		row.add_child(_bust_named(cast[0][0], bw, bw * 1.3, true))
 	var tv := VBoxContainer.new()
-	tv.add_theme_constant_override("separation", 0)
-	head.add_child(tv)
-	tv.add_child(_lbl(e.title, 58, Game.INK, Game.font_brush))
-	var who := w.date_text()
-	if spk != "" and w.chars.has(spk):
-		who += " · " + w.cname(spk)
-	tv.add_child(_lbl(who, 22, Game.INK3))
-	_hline(v)
+	tv.add_theme_constant_override("separation", 10)
+	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(tv)
+	if not cast.is_empty():
+		row.add_child(_bust_named(cast[1 if two else 0][0], bw, bw * 1.3))
+	tv.add_child(_lbl(w.date_text(), 22, Game.INK3))
+	tv.add_child(_lbl(e.title, 58, Game.INK, Game.font_brush, tw))
+	_hline(tv)
 	var txt: String = e.get("text", "")
-	var body := _lbl(txt, 26, Game.INK, null, 1030)
-	if txt.length() > 330:
-		var sv := _scroll(v, 430)
-		sv.add_child(body)
+	var body := _lbl(txt, 25, Game.INK, null, tw)
+	if txt.length() > 420:
+		_scroll(tv, 430).add_child(body)
 	else:
-		v.add_child(body)
-	_gap(v, 6)
+		tv.add_child(body)
+	for c in cast:
+		_quote(tv, c[0], c[1], 27, tw)
+	_gap(tv, 4)
 	if q.choose:
 		var cs: Array = e.get("choices", [])
 		for i in cs.size():
@@ -1851,37 +2142,50 @@ func _dlg_event(q: Dictionary) -> void:
 			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			if ch.get("history", false):
 				b.text = ch.label + "     — 역사대로"
-			v.add_child(b)
+			tv.add_child(b)
 			if ch.get("hint", "") != "":
-				v.add_child(_lbl("   " + ch.hint, 21, Game.INK3, null, 1030))
+				tv.add_child(_lbl("   " + ch.hint, 21, Game.INK3, null, tw))
 	else:
 		var ok := _btn("알겠다", func() -> void:
 			Events.ack(w, q.id)
 			_close_dialog()
 			_pump(), 260)
-		v.add_child(ok)
+		tv.add_child(ok)
 	_focus_first(v)
 	Game.sfx("gong", -14.0)
+	_say_all(cast)
 
 
 func _dlg_end() -> void:
 	var how := w.ended
 	var title: String = {"victory": "관중을 얻다", "defeat": "한중에서 스러지다", "timeout": "때를 놓치다"}.get(how, "끝")
-	var v := _dialog(title, 980)
+	var root_v := _dialog("", 1240)
+	var row := _hbox(root_v, 28)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(v)
+	var last := ["hanxin", "ev_victory"] if how == "victory" else ["liubang", "ev_defeat_nanzheng"]
+	if w.chars.has(last[0]):
+		row.add_child(_bust_named(last[0], 340, 442))
+	v.add_child(_lbl(title, 60, Game.INK, Game.font_brush))
+	if w.chars.has(last[0]):
+		_quote(v, last[0], last[1], 28, 780)
+		_say_all([last], 1.2)
 	var why := ""
 	for i in range(w.chronicle.size() - 1, -1, -1):
 		if w.chronicle[i].kind == "end":
 			why = w.chronicle[i].text
 			break
 	if why != "":
-		v.add_child(_lbl(why, 26, Game.INK2, null, 900))
+		v.add_child(_lbl(why, 26, Game.INK2, null, 780))
 	var st: Dictionary = w.stats
 	var months := w.now() - World.key(int(w.scen.start[0]), int(w.scen.start[1]))
-	v.add_child(_lbl("걸린 달 %d · 이긴 싸움 %d · 진 싸움 %d · 빼앗은 땅 %d · 잃은 땅 %d" % [months, int(st.won), int(st.lost), int(st.taken), int(st.lost_provs)], 24, Game.INK, Game.font_bold, 900))
-	v.add_child(_lbl("등용 %d명 · 계략 성공 %d / 실패 %d · 배신 %d번" % [int(st.recruited), int(st.schemes_ok), int(st.schemes_fail), int(st.betrayals)], 24, Game.INK, Game.font_bold, 900))
+	v.add_child(_lbl("걸린 달 %d · 이긴 싸움 %d · 진 싸움 %d · 빼앗은 땅 %d · 잃은 땅 %d" % [months, int(st.won), int(st.lost), int(st.taken), int(st.lost_provs)], 24, Game.INK, Game.font_bold, 780))
+	v.add_child(_lbl("등용 %d명 · 계략 성공 %d / 실패 %d · 배신 %d번" % [int(st.recruited), int(st.schemes_ok), int(st.schemes_fail), int(st.betrayals)], 24, Game.INK, Game.font_bold, 780))
 	if how == "victory":
-		v.add_child(_lbl("역사에서는 기원전 205년 6월에 폐구가 떨어졌다(장한 자결).", 22, Game.INK3, null, 900))
-	v.add_child(_lbl("느낀 점을 알려 주세요: 다시 하고 싶은 정도(0~10), 가장 짜릿했던 순간, 가장 답답했던 순간", 22, Game.HAN, null, 900))
+		v.add_child(_lbl("역사에서는 기원전 205년 6월에 폐구가 떨어졌다(장한 자결).", 22, Game.INK3, null, 780))
+	v.add_child(_lbl("느낀 점을 알려 주세요: 다시 하고 싶은 정도(0~10), 가장 짜릿했던 순간, 가장 답답했던 순간", 22, Game.HAN, null, 780))
 	var h := _hbox(v, 16)
 	h.add_child(_btn("처음부터 다시", func() -> void: restart.emit(), 280))
 	h.add_child(_btn("처음 화면", func() -> void: to_title.emit(), 280))
@@ -1927,9 +2231,21 @@ func _hero_char() -> String:
 func _attack_build(from: String, to: String, st: Dictionary, maxt: int) -> void:
 	var r := w.road(from, to)
 	var rk: String = r.get("kind", "plain")
-	var v := _dialog("출병", 1080, func() -> void:
+	var root_v := _dialog("", 1080, func() -> void:
 		_close_dialog())
 	var to_p: Dictionary = w.provs[to]
+	var foe_leader: String = BattleCalc.defender_side(w, to).leader
+	var fresh: bool = not st.has("shown") or st.shown != st.leader
+	st["shown"] = st.leader
+	var frow := _hbox(root_v, 26)
+	frow.add_child(_versus_side(st.leader, true, fresh, w.player))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	v.custom_minimum_size = Vector2(1000, 0)
+	frow.add_child(v)
+	frow.add_child(_versus_side(foe_leader, false, not st.has("foe_shown"), to_p.owner))
+	st["foe_shown"] = true
+	v.add_child(_lbl("출병", 56, Game.INK, Game.font_brush))
 	var who := w.fname(to_p.owner)
 	v.add_child(_rich("[b]%s[/b] → [b][color=#B3261E]%s[/color][/b] (%s, %s%s)" % [w.pname(from), to_p.name, who,
 		r.get("name", "") if r.get("name", "") != "" else ROAD_NAMES.get(rk, rk), "" if r.get("name", "") == "" else ""], 28))
@@ -1942,7 +2258,7 @@ func _attack_build(from: String, to: String, st: Dictionary, maxt: int) -> void:
 	for cid in ready:
 		var c: String = cid
 		var why := "" if w.can_lead(cid) else "대장군이 되기 전에는 부장까지만"
-		lf.add_child(_chip("%s (통솔 %d)" % [w.cname(cid), int(BattleCalc.lead(w.chars[cid]))], st.leader == cid, func() -> void:
+		lf.add_child(_face_chip(cid, "%s 통솔 %d" % [w.cname(cid), int(BattleCalc.lead(w.chars[cid]))], st.leader == cid, func() -> void:
 			st.leader = c
 			st.lieuts = st.lieuts.filter(func(x): return x != c)
 			_attack_build(from, to, st, maxt), why))
@@ -1956,7 +2272,7 @@ func _attack_build(from: String, to: String, st: Dictionary, maxt: int) -> void:
 			continue
 		var c: String = cid
 		var on: bool = cid in st.lieuts
-		pf.add_child(_chip(w.cname(cid), on, func() -> void:
+		pf.add_child(_face_chip(cid, w.cname(cid), on, func() -> void:
 			if c in st.lieuts:
 				st.lieuts.erase(c)
 			elif st.lieuts.size() < BattleCalc.MAX_LIEUTS:
@@ -2043,27 +2359,83 @@ func _attack_build(from: String, to: String, st: Dictionary, maxt: int) -> void:
 	_focus_first(h)
 
 
+## 마주 선 두 편의 한쪽: 큰 그림과 이름, 나라. 장수가 없으면 나라 글자만.
+func _versus_side(cid: String, flip: bool, anim: bool, fid: String) -> Control:
+	var v := VBoxContainer.new()
+	v.custom_minimum_size = Vector2(250, 0)
+	v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	var f: Dictionary = w.factions[fid]
+	if cid != "" and w.chars.has(cid):
+		var b := _bust(cid, 250, 325, flip)
+		if not anim:
+			b._reveal = -1.0
+		v.add_child(b)
+		v.add_child(_lbl(w.cname(cid), 36, Game.INK, Game.font_brush, 0.0, HORIZONTAL_ALIGNMENT_CENTER))
+	else:
+		var s := _lbl(f.seal, 120, Color(Color(f.color), 0.8), Game.font_title, 0.0, HORIZONTAL_ALIGNMENT_CENTER)
+		s.custom_minimum_size = Vector2(250, 260)
+		s.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		v.add_child(s)
+		v.add_child(_lbl("장수가 없다", 24, Game.INK3, null, 0.0, HORIZONTAL_ALIGNMENT_CENTER))
+	v.add_child(_lbl(f.name, 22, Color(f.color).darkened(0.1), Game.font_bold, 0.0, HORIZONTAL_ALIGNMENT_CENTER))
+	return v
+
+
+## 싸움 뒤 한 사람의 처지를 얼굴로: 사로잡음·죽음·달아남
+func _fate_cell(cid: String, what: String, col: Color, gray: bool) -> Control:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 2)
+	var f := _face(cid, 116, col, 3)
+	f.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	if gray:
+		f.gray = 1.0
+	v.add_child(f)
+	v.add_child(_lbl(w.cname(cid), 24, Game.INK, Game.font_bold, 0.0, HORIZONTAL_ALIGNMENT_CENTER))
+	v.add_child(_lbl(what, 21, col, Game.font_bold, 0.0, HORIZONTAL_ALIGNMENT_CENTER))
+	return v
+
+
 func _dlg_battle_report(r: Dictionary) -> void:
 	var win: bool = r.get("win", false)
 	var mine_att: bool = r.get("att_faction", "") == w.player
 	var good := win == mine_att
-	var v := _dialog(("이겼다" if good else "졌다") + " — " + w.pname(r.get("to", "")), 900)
+	var root_v := _dialog("", 1080)
+	var row := _hbox(root_v, 28)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(v)
+	# 말하는 사람: 이기면 진 적장, 지면 이긴 적장
+	var foe: String = r.get("def_leader" if mine_att else "att_leader", "")
+	var foe_key := "fall" if good else "enter"
+	if foe != "" and w.chars.has(foe):
+		row.add_child(_bust_named(foe, 300, 390, false, w.fname(r.get("def_faction" if mine_att else "att_faction", ""))))
+	v.add_child(_lbl(("이겼다" if good else "졌다") + " — " + w.pname(r.get("to", "")), 60, Game.HAN if good else Game.INK, Game.font_brush))
 	var us_s := int(r.att_start) if mine_att else int(r.def_start)
 	var us_l := int(r.att_left) if mine_att else int(r.def_left)
 	var en_s := int(r.def_start) if mine_att else int(r.att_start)
 	var en_l := int(r.def_left) if mine_att else int(r.att_left)
 	v.add_child(_lbl("우리 %s → %s   ·   적 %s → %s" % [Rules.fmt(us_s), Rules.fmt(us_l), Rules.fmt(en_s), Rules.fmt(en_l)], 28, Game.INK, Game.font_bold))
-	var lines := []
+	if foe != "" and Game.voice_text(foe, foe_key) != "" and good:
+		_quote(v, foe, foe_key, 26, 660)
+		_say_all([[foe, foe_key]], 0.6)
+	var fates := HFlowContainer.new()
+	fates.add_theme_constant_override("h_separation", 22)
+	fates.add_theme_constant_override("v_separation", 10)
 	for cid in r.get("captured", []):
-		lines.append("사로잡음: " + w.cname(cid) if w.chars[cid].captor == w.player else "잡혀감: " + w.cname(cid))
+		var ours: bool = w.chars[cid].captor == w.player
+		fates.add_child(_fate_cell(cid, "사로잡음" if ours else "잡혀감", Game.HAN if ours else Game.INK2, false))
 	for cid in r.get("killed", []):
-		lines.append("죽음: " + w.cname(cid))
+		fates.add_child(_fate_cell(cid, "죽음", Game.INK3, true))
 	for cid in r.get("fled", []):
-		lines.append("달아남: " + w.cname(cid))
-	if not lines.is_empty():
-		v.add_child(_lbl("\n".join(PackedStringArray(lines)), 24, Game.INK2, null, 820))
+		fates.add_child(_fate_cell(cid, "달아남", Game.INK3, false))
+	if fates.get_child_count() > 0:
+		v.add_child(fates)
+	else:
+		fates.free()
 	if good and mine_att and not r.get("captured", []).is_empty():
-		v.add_child(_lbl("포로는 '등용'에서 설득하거나 풀어 주거나 벨 수 있다.", 22, Game.INK3, null, 820))
+		v.add_child(_lbl("포로는 '등용'에서 설득하거나 풀어 주거나 벨 수 있다.", 22, Game.INK3, null, 660))
 	var ok := _btn("알겠다", func() -> void:
 		_close_dialog()
 		_pump(), 240)
@@ -2078,10 +2450,21 @@ func _dlg_defend(i: int) -> void:
 	var to: String = a.to
 	view.targets = [to]
 	_select(to)
-	var v := _dialog("적이 쳐들어온다", 1000)
+	var root_v := _dialog("", 1300)
+	var row := _hbox(root_v, 28)
+	var foe: String = a.get("leader", "")
+	row.add_child(_versus_side(foe, true, true, a.faction))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(v)
+	v.add_child(_lbl("적이 쳐들어온다", 60, Game.HAN, Game.font_brush))
+	if foe != "" and Game.voice_text(foe, "enter") != "":
+		_quote(v, foe, "enter", 28, 940)
+		_say_all([[foe, "enter"]], 0.5)
 	var lname := w.cname(a.get("leader", "")) if a.get("leader", "") != "" else w.fname(a.faction) + "군"
 	var src := (" " + w.pname(a.from) + "에서") if a.get("from", "") != "" else ""
-	v.add_child(_rich("[b]%s[/b]의 %s 병사 [b]%s[/b](훈련 %d)%s [b][color=#B3261E]%s[/color][/b] 친다." % [w.fname(a.faction), lname, Rules.fmt(int(a.troops)), int(a.train), src, World.eul(w.pname(to))], 28, 920))
+	v.add_child(_rich("[b]%s[/b]의 %s — 병사 [b]%s[/b](훈련 %d).%s [b][color=#B3261E]%s[/color][/b] 친다." % [w.fname(a.faction), lname, Rules.fmt(int(a.troops)), int(a.train), src, World.eul(w.pname(to))], 28, 920))
 	var p: Dictionary = w.provs[to]
 	var ds := BattleCalc.defender_side(w, to)
 	var dn := []
@@ -2161,7 +2544,7 @@ func _scene_setup(a: Dictionary, defending: bool) -> Dictionary:
 		"us_train": float(p.train) if defending else float(a.train), "them_train": float(a.train) if defending else float(s.def_train),
 		"wall": float(p.wall), "surprise": a.get("surprise", false),
 		"them_name": f.name, "them_color": f.color, "them_seal": f.seal,
-		"them_leader": w.cname(them_leader) if them_leader != "" else "",
+		"them_leader": w.cname(them_leader) if them_leader != "" else "", "them_id": them_leader,
 		"odds": (1.0 - float(s.odds)) if defending else float(s.odds),
 		"hero": w.cname(hero) if hero != "" else "한신"}
 
@@ -2308,6 +2691,19 @@ func demo(kind: String, pid: String) -> void:
 				if not w.is_mine(w.chars[cid].at):
 					w.chars[cid].at = at
 				_dlg_found(cid)
+		"persuade":
+			# 설득 장면(--join 사람id, --won 0이면 거절)
+			var cid := Game.arg_value("--join", "chenping")
+			var yes := Game.arg_value("--won", "1") == "1"
+			w.chars[cid].at = at
+			if yes:
+				w.chars[cid].faction = w.player
+				w.chars[cid].status = "active"
+				w.chars[cid].loyalty = 66
+			_dlg_persuade(Game.arg_value("--asker", "liubang"), cid, 0.62, yes, false)
+		"report":
+			_dlg_battle_report({"win": true, "att_faction": w.player, "def_faction": "yong", "to": "chencang", "att_start": 18000, "att_left": 14200,
+				"def_start": 12000, "def_left": 3100, "att_leader": "hanxin", "def_leader": "zhangping", "captured": ["zhangping"], "killed": ["neishibao"], "fled": ["zhaoben"]})
 		"endmonth":
 			# 실제로 '달을 넘긴다'를 누른 것처럼(쪽지 → 소식 순서 확인용)
 			quiet = false
@@ -2399,16 +2795,20 @@ func _dlg_search(pid: String) -> void:
 		var p := clampf(0.35 + float(int(c["int"]) + int(c.cha)) / 400.0, 0.0, 1.0)
 		var h := _hbox(sv, 12)
 		var who: String = cid
+		h.add_child(_face(cid, 64))
 		var b := _btn("%s 보낸다" % c.name, func() -> void:
 			var res := Orders.search(w, who, pid)
 			if res.get("ok", false) and res.has("found"):
 				_close_dialog()
 				_dlg_found(String(res.found))
 			else:
-				_do(res), 260)
+				_do(res, true, who), 260)
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		h.add_child(b)
 		var away := "" if c.at == pid else " · 지금 %s" % w.pname(c.at)
-		h.add_child(_lbl("지%d 매%d · 찾는 솜씨 %s%s" % [int(c["int"]), int(c.cha), _pct(p), away], 22, Game.INK2))
+		var il := _lbl("지%d 매%d · 찾는 솜씨 %s%s" % [int(c["int"]), int(c.cha), _pct(p), away], 22, Game.INK2)
+		il.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(il)
 	v.add_child(_lbl("숨은 사람이 있는지는 가 봐야 안다. 숨은 사람이 없으면 재물이라도 찾을 때가 있다.", 22, Game.INK3, null, 900))
 	v.add_child(_btn("그만둔다", _close_dialog, 200))
 	_focus_first(v)
@@ -2427,7 +2827,7 @@ func _dlg_recruit(recruiter: String = "") -> void:
 	v.add_child(rf)
 	for cid in ready:
 		var c: String = cid
-		rf.add_child(_chip("%s 매%d" % [w.cname(cid), int(w.chars[cid].cha)], cid == recruiter, func() -> void: _dlg_recruit(c)))
+		rf.add_child(_face_chip(cid, "%s 매%d" % [w.cname(cid), int(w.chars[cid].cha)], cid == recruiter, func() -> void: _dlg_recruit(c)))
 	if ready.is_empty():
 		rf.add_child(_lbl("이번 달 움직일 수 있는 장수가 없다 — 다음 달에 다시 오자.", 22, Game.INK3))
 	_hline(v)
@@ -2437,20 +2837,23 @@ func _dlg_recruit(recruiter: String = "") -> void:
 		sv.add_child(_lbl("지금 등용할 사람이 없다.\n인재 찾기로 숨은 사람을 찾거나, 싸움에서 적장을 사로잡으면 여기에 나온다.", 24, Game.INK3, null, 980))
 	for t in people:
 		var c: Dictionary = w.chars[t]
+		var trow := _hbox(sv, 20)
+		trow.add_child(_face(t, 132, Game.INK if c.status != "captive" else Game.HAN, 3))
 		var box := VBoxContainer.new()
 		box.add_theme_constant_override("separation", 4)
-		sv.add_child(box)
+		box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		trow.add_child(box)
 		var where := "포로 · %s" % w.pname(c.at) if c.status == "captive" else "재야 · %s" % w.pname(c.at)
 		var orig := (" · 옛 " + w.fname(c.orig)) if c.orig != "" and c.orig != w.player and w.factions.has(c.orig) else ""
 		box.add_child(_rich("[b]%s[/b] %s  [color=#6B645B]%s%s · 무%d 지%d 정%d 매%d · 의리 %d[/color]" % [c.name, c.hanja, where, orig, int(c["str"]), int(c["int"]), int(c.pol), int(c.cha), int(c.gi)], 24))
 		var sk: String = w.scen.skills.get(c.skill, {}).get("name", "") if c.skill != "" else ""
 		if sk != "":
-			box.add_child(_lbl("특기 %s — %s" % [sk, w.scen.skills[c.skill].desc], 20, Color("#2F6F62"), null, 960))
+			box.add_child(_lbl("특기 %s — %s" % [sk, w.scen.skills[c.skill].desc], 20, Color("#2F6F62"), null, 820))
 		var h := _hbox(box, 10)
 		var tt: String = t
 		if recruiter != "":
 			var p := Orders.recruit_chance(w, recruiter, t)
-			h.add_child(_btn("등용한다 (%s)" % _pct(p), func() -> void: _do(Orders.recruit(w, recruiter, tt)), 240, "이번 달 할 일을 다 썼다" if w.orders_left <= 0 else ""))
+			h.add_child(_btn("등용한다 (%s)" % _pct(p), func() -> void: _persuade(recruiter, tt, p), 240, "이번 달 할 일을 다 썼다" if w.orders_left <= 0 else ""))
 		if c.status == "captive":
 			h.add_child(_btn("풀어 준다", func() -> void: _do(Orders.release(w, tt)), 180))
 			h.add_child(_btn("벤다", func() -> void: _do(Orders.execute(w, tt)), 140))
@@ -2458,6 +2861,127 @@ func _dlg_recruit(recruiter: String = "") -> void:
 	v.add_child(_lbl("등용은 할 일 하나를 쓴다. 풀어 주기·베기는 공짜(풀어 주면 민심이 조금 오르고, 베면 의리 높은 장수들이 언짢아한다).", 21, Game.INK3, null, 1000))
 	v.add_child(_btn("닫기", _close_dialog, 200))
 	_focus_first(v)
+
+
+## 설득 장면: 왼쪽 우리 사람이 말을 걸고, 오른쪽 사람이 대답한다. 단추를 누르면 바로 대답을 듣는다.
+func _persuade(recruiter: String, target: String, chance: float) -> void:
+	var was_captive: bool = w.chars[target].status == "captive"
+	var res := Orders.recruit(w, recruiter, target)
+	if not res.get("ok", false):
+		_do(res)
+		return
+	var won: bool = res.get("joined", "") != ""
+	w.joined.erase(target)       # 이 창이 합류 장면을 대신한다
+	refresh()
+	_dlg_persuade(recruiter, target, chance, won, was_captive)
+
+
+func _dlg_persuade(recruiter: String, target: String, chance: float, won: bool, was_captive: bool) -> void:
+	var ask := _ask_key(recruiter, target)
+	var asker := recruiter if Game.voice_text(recruiter, ask) != "" else "liubang"
+	var v := _dialog("", 1500)
+	var row := _hbox(v, 26)
+	row.add_child(_bust_named(asker, 340, 442, true))
+	var mid := VBoxContainer.new()
+	mid.add_theme_constant_override("separation", 14)
+	mid.custom_minimum_size = Vector2(680, 442)
+	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(mid)
+	var tb := _bust_named(target, 340, 442)
+	row.add_child(tb)
+	mid.add_child(_lbl("%s에서 — %s 설득한다" % [w.pname(w.chars[target].at), World.eul(w.cname(target))], 24, Game.INK3))
+	_quote(mid, asker, ask, 30, 680)
+	var ans := VBoxContainer.new()
+	ans.add_theme_constant_override("separation", 12)
+	ans.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	mid.add_child(ans)
+	var wait := _lbl("%s 잠시 말이 없다…   (넘어올 가능성 %s)" % [World.i_ga(w.cname(target)), _pct(chance)], 24, Game.INK3)
+	ans.add_child(wait)
+	var foot := _hbox(v, 16)
+	foot.alignment = BoxContainer.ALIGNMENT_END
+	var ok := _btn("대답을 듣는다", func() -> void: pass, 280)
+	foot.add_child(ok)
+	ok.call_deferred("grab_focus")
+	var root := _dlg
+	var st := {"open": false}
+	var show_answer := func() -> void:
+		if st.open or root != _dlg or not is_instance_valid(ans):
+			return
+		st.open = true
+		wait.queue_free()
+		_persuade_answer(ans, tb, target, won, was_captive)
+		ok.text = "반갑다" if won else "다음에 다시"
+	ok.pressed.connect(func() -> void:
+		if not st.open:
+			Game.voice_stop()
+			show_answer.call()
+			return
+		_close_dialog()
+		_pump())
+	Game.voice(asker, ask, 3)
+	_say_now = [asker, ask]
+	_mark_bars()
+	if Game.voice_playing():
+		_after_voice = show_answer
+	else:
+		get_tree().create_timer(1.7).timeout.connect(show_answer)
+
+
+## 목소리가 끝나면 할 일(설득 장면의 대답)
+var _after_voice := Callable()
+
+
+func _ask_key(recruiter: String, target: String) -> String:
+	# 유방은 두 가지 말을 번갈아
+	if recruiter == "liubang" and hash(target) % 2 == 1:
+		return "recruit2"
+	return "recruit"
+
+
+func _persuade_answer(ans: VBoxContainer, tb: Control, target: String, won: bool, was_captive: bool) -> void:
+	var key := "join" if won else "refuse"
+	_quote(ans, target, key, 32, 680)
+	_say_now = [target, key]
+	Game.voice(target, key, 3)
+	_mark_bars()
+	if won:
+		var c: Dictionary = w.chars[target]
+		var rc := _roster_count()
+		var sk: Dictionary = w.scen.skills.get(c.skill, {}) if c.skill != "" else {}
+		var info := "[b][color=#B3261E]%s 한에 들었다![/color][/b]   모인 사람 [b]%d[/b] / %d" % [World.i_ga(c.name), rc[0], rc[1]]
+		info += "\n무력 [b]%d[/b] · 지략 [b]%d[/b] · 정치 [b]%d[/b] · 매력 [b]%d[/b] · 충성 [b]%d[/b]" % [int(c["str"]), int(c["int"]), int(c.pol), int(c.cha), int(c.loyalty)]
+		if not sk.is_empty():
+			info += "\n특기 [b][color=#2F6F62]%s[/color][/b] — %s" % [sk.get("name", ""), sk.get("desc", "")]
+		var use := _join_use(target)
+		if use != "":
+			info += "\n[color=#B3261E][b]쓸모[/b][/color]  " + use
+		ans.add_child(_rich(info, 23, 680))
+		_stamp_on(tb, "登用")
+		Game.sfx("gong", -8.0)
+	else:
+		ans.add_child(_rich("[color=#6B645B]거절당했다. %s[/color]" % ("옥에 두고 다음 달에 다시 권할 수 있다." if was_captive else "매력이 높은 사람을 보내면 더 잘 통한다. 다음 달에 다시 권할 수 있다."), 23, 680))
+		Game.sfx("drum_0", -12.0)
+
+
+## 그림 위에 붉은 도장을 쾅 찍는다
+func _stamp_on(host: Control, text: String) -> void:
+	var s := _lbl(text, 54, Game.PAPER, Game.font_title, 0.0, HORIZONTAL_ALIGNMENT_CENTER)
+	s.add_theme_stylebox_override("normal", _flat(Color(Game.HAN, 0.94), Color(Game.PAPER, 0.9), 3, 12, 2))
+	s.top_level = true
+	s.z_index = 5
+	host.add_child(s)
+	s.reset_size()
+	s.pivot_offset = s.size / 2.0
+	s.modulate.a = 0.0
+	var tw := s.create_tween()
+	tw.tween_interval(0.25)
+	tw.tween_callback(func() -> void:
+		s.global_position = host.global_position + Vector2(host.size.x - s.size.x - 6.0, 300.0)
+		s.rotation = -0.12
+		s.scale = Vector2(2.4, 2.4)
+		s.modulate.a = 1.0)
+	tw.tween_property(s, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_callback(func() -> void: Game.sfx("drum_1", -5.0))
 
 
 func _dlg_reward() -> void:
@@ -2472,9 +2996,14 @@ func _dlg_reward() -> void:
 		var c: Dictionary = w.chars[cid]
 		var h := _hbox(sv, 12)
 		var who: String = cid
-		h.add_child(_btn("상을 준다", func() -> void: _do(Orders.reward(w, who)), 180, "돈이 모자란다(100금)" if w.gold() < 100 else ""))
+		h.add_child(_face(cid, 64))
+		var rb := _btn("상을 준다", func() -> void: _do(Orders.reward(w, who), true, who), 180, "돈이 모자란다(100금)" if w.gold() < 100 else "")
+		rb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(rb)
 		var amb := "  야심 %d" % int(c.amb) if int(c.amb) > 50 else ""
-		h.add_child(_rich("[b]%s[/b]  충성 [color=%s]%d[/color][color=#6B645B]%s · %s[/color]" % [c.name, _col_hex(_loy_col(int(c.loyalty))), int(c.loyalty), amb, w.pname(c.at)], 24))
+		var rl := _rich("[b]%s[/b]  충성 [color=%s]%d[/color][color=#6B645B]%s · %s[/color]" % [c.name, _col_hex(_loy_col(int(c.loyalty))), int(c.loyalty), amb, w.pname(c.at)], 24)
+		rl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(rl)
 	v.add_child(_btn("닫기", _close_dialog, 200))
 	_focus_first(v)
 
@@ -2509,7 +3038,7 @@ func _dlg_scheme(ctx_pid: String, kind: String = "", plotter: String = "") -> vo
 		var c: String = cid
 		var sk: String = w.chars[cid].skill
 		var mark := " ★" if sk in ["divine", "discord", "persuade"] else ""
-		pf.add_child(_chip("%s 지%d%s" % [w.cname(cid), int(w.chars[cid]["int"]), mark], cid == plotter, func() -> void: _dlg_scheme(ctx_pid, kind, c)))
+		pf.add_child(_face_chip(cid, "%s 지%d%s" % [w.cname(cid), int(w.chars[cid]["int"]), mark], cid == plotter, func() -> void: _dlg_scheme(ctx_pid, kind, c)))
 	_hline(v)
 	var sv := _scroll(v, 400)
 	if plotter == "":
@@ -2524,8 +3053,14 @@ func _dlg_scheme(ctx_pid: String, kind: String = "", plotter: String = "") -> vo
 			var tt: String = t
 			var p := Orders.scheme_chance(w, kind, plotter, t) if why == "" or why.begins_with("돈") or why.begins_with("이번 달") else 0.0
 			var label := "쓴다 (%s)" % _pct(p) if why == "" else "쓸 수 없다"
-			h.add_child(_btn(label, func() -> void: _do(Orders.scheme(w, kind, plotter, tt)), 200, why))
-			h.add_child(_rich(_scheme_target_text(kind, t) + ("" if why == "" else "\n[color=#9A6B12]%s[/color]" % why), 23, 800))
+			if w.chars.has(t):
+				h.add_child(_face(t, 72))
+			var sb := _btn(label, func() -> void: _do(Orders.scheme(w, kind, plotter, tt), true, plotter), 200, why)
+			sb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			h.add_child(sb)
+			var sl := _rich(_scheme_target_text(kind, t) + ("" if why == "" else "\n[color=#9A6B12]%s[/color]" % why), 23, 720)
+			sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			h.add_child(sl)
 	v.add_child(_btn("닫기", _close_dialog, 200))
 	_focus_first(v)
 

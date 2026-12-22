@@ -1,11 +1,13 @@
 // 지도용 수묵 후처리: 모양이 튀는 곳(집·성벽·산등성이)에 먹선을 긋고, 색은 광물 안료처럼 가라앉히고, 종이 결을 입힌다.
-// 면 방향(법선) 그림은 그래픽카드마다 비어 있을 수 있어 쓰지 않는다. 깊이 값은 평평한 면에서 화면을 따라 곧게 변하므로
+// 면 방향(법선) 그림은 비어 있을 수 있어 선 긋기에 쓰지 않는다(거칠기 칸만, 비었으면 무시). 깊이 값은 평평한 면에서 화면을 따라 곧게 변하므로
 // (1/거리에 비례) 이웃과의 '꺾임'만 재면 윤곽과 모서리가 나온다.
 shader_type spatial;
 render_mode unshaded, fog_disabled, depth_test_disabled, depth_draw_never, cull_disabled, shadows_disabled;
 
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear;
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
+uniform sampler2D nr_tex : hint_normal_roughness_texture, filter_nearest;
+uniform float tree_k = 0.55;        // 나무에는 선을 이만큼 뺀다(거칠기 0.25로 표시해 둠)
 uniform vec4 paper : source_color = vec4(0.937, 0.902, 0.824, 1.0);
 uniform vec4 ink : source_color = vec4(0.118, 0.110, 0.102, 1.0);
 uniform float near_z = 4.0;         // 카메라 near(깊이 → 거리)
@@ -47,6 +49,9 @@ void fragment() {
 	// 화면 끝에서는 이웃 점이 없어 헛선이 생긴다
 	vec2 bd = min(uv, 1.0 - uv) * VIEWPORT_SIZE;
 	line *= step(w + 1.0, min(bd.x, bd.y));
+
+	float rough = texture(nr_tex, uv).a;
+	line *= 1.0 - tree_k * smoothstep(0.1, 0.2, rough) * (1.0 - smoothstep(0.35, 0.6, rough));
 
 	vec3 col = texture(screen_tex, uv).rgb;
 	float lum = dot(col, vec3(0.299, 0.587, 0.114));

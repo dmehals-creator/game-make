@@ -215,6 +215,7 @@ func _place_cam() -> void:
 	_post.set_shader_parameter("inner", lerpf(0.75, 0.0, clampf(k * 2.0, 0.0, 1.0)))
 	_post.set_shader_parameter("line_px", lerpf(1.5, 1.25, k))
 	_post.set_shader_parameter("line_k", lerpf(0.80, 0.62, k))
+	_post.set_shader_parameter("tree_k", lerpf(0.45, 0.92, k))
 	terrain.mat.set_shader_parameter("terr_mix", lerpf(0.30, 0.78, k))
 	sun.directional_shadow_max_distance = cam_d + 90.0
 	for pid in cities:

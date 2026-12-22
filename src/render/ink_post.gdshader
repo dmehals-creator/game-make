@@ -64,7 +64,8 @@ void fragment() {
 	// 풀·갈대는 선을 긋지 않는다(grass.gdshader가 거칠기 0.25로 표시해 둠)
 	float rough = texture(nr_tex, uv).a;
 	float rough2 = min(texture(nr_tex, uv + vec2(0.0, px.y * w)).a, texture(nr_tex, uv - vec2(px.x * w, 0.0)).a);
-	e *= smoothstep(0.35, 0.6, min(rough, rough2));
+	float rm = min(rough, rough2);
+	e *= 1.0 - smoothstep(0.1, 0.2, rm) * (1.0 - smoothstep(0.35, 0.6, rm));   // 0(그림이 비었을 때)은 무시
 	e *= mix(1.0, 0.45, smoothstep(line_mid * 0.4, line_mid, z)) * (1.0 - smoothstep(line_mid, line_far, z));
 	vec2 bd = min(uv, 1.0 - uv) * VIEWPORT_SIZE;
 	e *= step(w + 1.0, min(bd.x, bd.y));

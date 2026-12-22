@@ -45,7 +45,7 @@
     "nanzheng":  {"name": "남정", "owner": "han",  "pos": [0.25, 0.69], "terrain": "basin",    "capital": true,
                   "pop": 25, "slots": 5, "builds": ["farm", "farm", "market", "barracks"], "wall": 50, "troops": 22000, "train": 40, "support": 70, "governor": "xiaohe",
                   "desc": "한중 분지의 도읍. 사방이 산이라 지키기 쉽고 나가기 어렵다."},
-    "chengdu":   {"name": "성도", "owner": "han",  "pos": [0.1, 0.895], "terrain": "basin",
+    "chengdu":   {"name": "성도", "owner": "han",  "pos": [0.128, 0.893], "terrain": "basin",
                   "pop": 30, "slots": 5, "builds": ["farm", "farm", "market", "market"], "wall": 40, "troops": 5000, "train": 30, "support": 62, "governor": "luwan",
                   "desc": "촉의 기름진 들. 곡식과 돈이 나지만 관중까지는 멀다."},
     "jiangzhou": {"name": "강주", "owner": "han",  "pos": [0.36, 0.9], "terrain": "river",
@@ -75,7 +75,7 @@
     "pingyang":  {"name": "평양", "owner": "wei",  "pos": [0.71, 0.22], "terrain": "plain", "capital": true,
                   "pop": 16, "slots": 4, "builds": ["farm", "market", "barracks"], "wall": 55, "troops": 12000, "train": 45, "support": 55, "governor": "weibao",
                   "desc": "황하 동쪽, 서위왕 위표의 도읍."},
-    "pengcheng": {"name": "팽성", "owner": "chu",  "pos": [0.93, 0.53], "terrain": "city", "capital": true, "offmap": true,
+    "pengcheng": {"name": "팽성", "owner": "chu",  "pos": [0.918, 0.53], "terrain": "city", "capital": true, "offmap": true,
                   "pop": 40, "slots": 6, "builds": ["farm", "farm", "market", "market", "barracks", "forge"], "wall": 80, "troops": 60000, "train": 85, "support": 75, "governor": "xiangyu",
                   "desc": "서초패왕 항우의 도읍. 동쪽 멀리."}
   },
@@ -161,7 +161,8 @@
 
     {"id": "plank", "cond": {"on": [-206, 4]}, "order": 1, "speaker": "zhangliang",
      "title": "잔도를 불태울까",
-     "text": "장량이 포중까지 배웅하며 말한다.\n\n“왕께서는 어찌 지나온 잔도를 불태워 끊지 않으십니까. 천하에 동쪽으로 돌아갈 뜻이 없음을 보이시면 항왕의 마음이 놓일 것입니다.”\n\n장량은 이 일을 마치면 옛 한(韓)나라 왕에게 돌아가야 한다.",
+     "cast": [["zhangliang", "ev_plank"]],
+     "text": "장량이 포중까지 배웅하며 조용히 말한다. 잔도는 한중과 관중을 잇는 벼랑길이다.\n\n장량은 이 일을 마치면 옛 한(韓)나라 왕에게 돌아가야 한다.",
      "choices": [
        {"label": "잔도를 불태운다", "hint": "초의 경계 −15 · 잔도가 끊김 · 옹이 남정을 바로 칠 길도 끊김", "history": true,
         "effects": [{"chu": -15}, {"road": ["nanzheng", "feiqiu"], "state": "burned"}, {"flag": "plank_burned"}, {"char_status": "zhangliang", "status": "away", "months": 7}]},
@@ -171,11 +172,13 @@
 
     {"id": "homesick", "cond": {"from": [-206, 5], "no_flags": ["general_named"]}, "repeat": true, "silent": true,
      "title": "고향 노래",
+     "cast": [["xiaohe", "ev_homesick"]],
      "effects": [{"prov_all_mul": "troops", "factor": 0.97}, {"log": "고향을 그리는 병사들이 밤마다 달아난다. (병사 −3%) 대장군을 세워 군의 기강을 잡아야 한다."}]},
 
     {"id": "hanxin_flees", "cond": {"on": [-206, 5], "char_active": ["hanxin"]}, "speaker": "xiaohe",
      "title": "한신이 도망쳤다",
-     "text": "남정으로 오는 길에 도망친 장수가 수십 명. 오늘은 치속도위 한신마저 말을 타고 사라졌다.\n\n소하가 숨을 몰아쉬며 들어온다. “다른 장수는 얻기 쉽지만, 한신 같은 사람은 나라 안에 둘도 없는 선비(國士無雙)입니다. 왕께서 한중에서 끝내실 생각이면 그만이지만, 천하를 다투시려면 한신이 아니면 함께 일을 꾀할 사람이 없습니다. 제가 직접 쫓아가겠습니다.”",
+     "cast": [["xiaohe", "ev_hanxin_flees"]],
+     "text": "남정으로 오는 길에 도망친 장수가 수십 명. 오늘은 치속도위 한신마저 말을 타고 사라졌다.\n\n소하가 숨을 몰아쉬며 들어온다. 다른 장수를 잃었을 때와는 낯빛이 다르다. 국사무쌍(國士無雙) — 나라 안에 둘도 없는 사람이라는 것이다.",
      "choices": [
        {"label": "소하를 보낸다", "hint": "한신이 돌아옴 → 다음 달 대장군 임명", "history": true,
         "effects": [{"flag": "hanxin_back"}, {"loyalty": "hanxin", "delta": 10}]},
@@ -185,7 +188,8 @@
 
     {"id": "dengtan", "cond": {"from": [-206, 6], "char_active": ["hanxin"], "no_flags": ["general_named"]}, "speaker": "xiaohe",
      "title": "단에 오르다",
-     "text": "유방이 한신을 대장으로 삼겠다고 하자 소하가 말린다.\n\n“왕께서는 평소 오만하고 무례하셔서, 대장을 세우는 일을 아이 부르듯 하십니다. 그래서 한신이 떠난 것입니다. 꼭 대장으로 삼으시려면 좋은 날을 골라 목욕재계하고, 단을 쌓고 예를 갖추셔야 합니다.”",
+     "cast": [["xiaohe", "ev_dengtan"]],
+     "text": "소하가 달빛 아래 쫓아가 한신을 데려왔다. 유방이 그 자리에서 한신을 대장으로 삼겠다고 하자, 소하가 고개를 젓는다.",
      "choices": [
        {"label": "단을 쌓고 예를 갖춘다", "hint": "돈 −200 · 한신 충성 크게 오름 · 매달 할 일 +1 · 한군 훈련 +5", "history": true,
         "effects": [{"gold": -200}, {"loyalty": "hanxin", "delta": 40}, {"title": ["hanxin", "대장군"]}, {"orders_bonus": 1}, {"prov_all": "train", "delta": 5}, {"flag": "general_named"}, {"flag": "dengtan_rite"}, {"event": "hanzhong_dui"}]},
@@ -195,7 +199,8 @@
 
     {"id": "hanzhong_dui", "cond": {"flags": ["general_named"]}, "speaker": "hanxin", "chained": true,
      "title": "한중대 — 대장군의 계책",
-     "text": "한신이 말한다. “항왕이 성내어 소리치면 천 사람이 엎드리지만, 어진 장수에게 맡기지 못하니 이는 필부의 용기(匹夫之勇)입니다. 사람을 공손히 대하고 병든 이를 보면 울며 음식을 나누지만, 공을 세운 이에게 줄 인장은 모서리가 닳도록 쥐고 내주지 못하니 이는 아녀자의 인정(婦人之仁)입니다.\n\n삼진의 세 왕은 진의 자제 20만을 신안에 묻게 하고 저희만 살아남았으니, 진의 백성이 뼈에 사무치게 미워합니다. 왕께서는 약법삼장으로 관중 백성의 마음을 얻으셨으니, 격문 한 장이면 삼진을 평정할 수 있습니다.”\n\n· 이제부터 삼진 땅에 퍼뜨리는 유언비어가 더 잘 먹힙니다.\n· 계략 「명수잔도」로 잔도를 고치는 척하면 장한의 눈을 돌릴 수 있습니다. 그 사이 옛길(고도)로 진창을 치십시오.",
+     "cast": [["hanxin", "ev_hanzhong_dui"]],
+     "text": "단에서 내려온 한신이 항우의 사람됨을 낱낱이 짚는다. 병든 이를 보면 울며 음식을 나누면서도, 공을 세운 이에게 줄 인장은 모서리가 닳도록 쥐고 내주지 못한다고. 진의 백성은 저희만 살아남은 삼진의 세 왕을 뼈에 사무치게 미워한다고.\n\n· 이제부터 삼진 땅에 퍼뜨리는 유언비어가 더 잘 먹힙니다.\n· 계략 「명수잔도」로 잔도를 고치는 척하면 장한의 눈을 돌릴 수 있습니다. 그 사이 옛길(고도)로 진창을 치십시오.",
      "notice": true, "effects": [{"flag": "sanqin_hatred"}, {"flag": "plan_chencang"}]},
 
     {"id": "qi_rises", "cond": {"on": [-206, 6]},
@@ -205,12 +210,14 @@
 
     {"id": "zhangliang_letter", "cond": {"owns_any": {"n": 2, "of": ["chencang", "haozhi", "feiqiu", "xianyang"]}, "no_flags": ["letter_sent"], "char_not_dead": ["zhangliang"]}, "speaker": "zhangliang",
      "title": "장량의 편지",
-     "text": "한(韓)에 있는 장량이 항왕에게 글을 보냈다.\n\n“한왕은 본래 받기로 한 관중을 잃어 그것을 얻으려 할 뿐입니다. 약속대로 되면 멈추고 감히 동쪽으로 오지 못합니다.” 그리고 제와 조가 함께 초를 멸하려 한다는 글도 함께 보냈다.\n\n항왕은 서쪽에 뜻을 두지 않고 북쪽의 제를 친다.",
+     "cast": [["zhangliang", "ev_zhangliang_letter"]],
+     "text": "한(韓)에 있는 장량이 항왕에게 글을 보냈다. 제와 조가 함께 초를 멸하려 한다는 글도 함께 보냈다.\n\n항왕은 서쪽에 뜻을 두지 않고 북쪽의 제를 친다.",
      "notice": true, "effects": [{"chu": -20}, {"flag": "letter_sent"}]},
 
     {"id": "surrender_offer", "cond": {"flags": ["yong_beaten"], "no_flags": ["surrender_decided"], "faction_alive": ["sai"]}, "speaker": "liyiji",
      "title": "새왕과 적왕이 항복을 청하다",
-     "text": "장한이 싸움에서 지자 새왕 사마흔과 적왕 동예가 사신을 보내 왔다. 땅과 군사를 들고 한에 항복하겠다고 한다.\n\n역이기: “받아들이시면 피를 흘리지 않고 관중 동쪽과 북쪽을 얻습니다. 다만 저들은 바람 따라 눕는 풀입니다. 형세가 기울면 다시 일어설 것입니다.”",
+     "cast": [["simaxin", "join"], ["liyiji", "ev_surrender_offer"]],
+     "text": "장한이 싸움에서 지자 새왕 사마흔과 적왕 동예가 사신을 보내 왔다. 땅과 군사를 들고 한에 항복하겠다고 한다. 형세가 기울면 다시 일어설 사람들이다.",
      "choices": [
        {"label": "항복을 받아들인다", "hint": "역양·고노와 군사를 얻음 · 두 왕은 충성이 낮고 야심이 큼(배신할 수 있음) · 초의 경계 +10", "history": true,
         "effects": [{"faction_join": "sai", "loyalty": 45}, {"faction_join": "di", "loyalty": 45}, {"chu": 10}, {"flag": "surrender_decided"}, {"flag": "surrender_accepted"}]},
@@ -219,17 +226,20 @@
      ]},
 
     {"id": "zhangliang_returns", "cond": {"char_status": {"zhangliang": "away"}, "away_done": "zhangliang"},
-     "title": "장량이 돌아오다", "speaker": "zhangliang",
-     "text": "항우가 한(韓)왕 성을 죽였다. 섬길 사람을 잃은 장량이 샛길로 한왕을 찾아왔다.\n\n“이제부터 제 꾀는 모두 왕의 것입니다.”",
+     "title": "장량이 돌아오다",
+     "cast": [["zhangliang", "join"]], "speaker": "zhangliang",
+     "text": "항우가 한(韓)왕 성을 죽였다. 섬길 사람을 잃은 장량이 샛길로 한왕을 찾아왔다.",
      "notice": true, "effects": [{"char_join": "zhangliang", "loyalty": 96}]},
 
     {"id": "zhanger_arrives", "cond": {"from": [-206, 10], "owns_any": {"n": 1, "of": ["feiqiu", "xianyang", "haozhi", "chencang"]}}, "speaker": "zhanger",
      "title": "장이가 오다",
-     "text": "상산왕 장이가 옛 벗 진여에게 쫓겨 땅을 잃고 한으로 왔다. 문경지교라 불리던 두 사람은 이제 원수가 되었다.\n\n장이: “한왕께서 저를 받아 주신다면, 조와 연의 일은 제가 압니다.”",
+     "cast": [["zhanger", "join"]],
+     "text": "상산왕 장이가 옛 벗 진여에게 쫓겨 땅을 잃고 한으로 왔다. 문경지교라 불리던 두 사람은 이제 원수가 되었다.",
      "notice": true, "effects": [{"char_join": "zhanger", "loyalty": 75}]},
 
     {"id": "henan_submits", "cond": {"from": [-205, 1], "owns_any": {"n": 1, "of": ["yueyang"]}, "faction_alive": ["henan"], "no_flags": ["henan_decided"]}, "speaker": "liyiji",
      "title": "하남왕이 항복을 청하다",
+     "cast": [["liyiji", "ev_henan_submits"], ["shenyang", "join"]],
      "text": "함곡관 너머 하남왕 신양이 한의 기세를 보고 사신을 보냈다. 낙양을 들고 한에 붙겠다고 한다.",
      "choices": [
        {"label": "받아들인다", "hint": "낙양을 얻음(돈이 많이 나는 큰 도시) · 초의 경계 +15", "history": true,
@@ -240,7 +250,8 @@
 
     {"id": "emperor_yi", "cond": {"from": [-205, 3], "owns_any": {"n": 1, "of": ["yueyang", "luoyang", "xianyang"]}}, "speaker": "liubang",
      "title": "의제의 죽음",
-     "text": "신성의 늙은이 동공이 한왕의 말고삐를 잡고 아뢴다. “항우가 의제를 강남으로 옮기게 하고는 몰래 사람을 시켜 강 위에서 죽였습니다. 덕을 따르면 번창하고 덕을 거스르면 망한다 했습니다. 대왕께서 상을 알리고 천하의 군사를 이끌어 의제를 죽인 자를 치신다면, 사방이 그 덕을 우러를 것입니다.”",
+     "cast": [["liubang", "ev_emperor_yi"]],
+     "text": "신성의 늙은이 동공이 한왕의 말고삐를 잡고 아뢴다. 항우가 의제를 강남으로 옮기게 하고는, 몰래 사람을 시켜 강 위에서 죽였다는 것이다. 상을 알리고 천하의 군사를 이끌어 의제를 죽인 자를 친다면, 사방이 그 덕을 우러를 것이라 한다.",
      "choices": [
        {"label": "상을 알리고 제후를 모은다", "hint": "모든 땅 민심 +10 · 등용·회유가 잘 됨 · 서위왕이 붙으러 올 수 있음 · 초의 경계 +20", "history": true,
         "effects": [{"prov_all": "support", "delta": 10}, {"flag": "mourning"}, {"chu": 20}]},
@@ -250,7 +261,8 @@
 
     {"id": "weibao_joins", "cond": {"flags": ["mourning"], "faction_alive": ["wei"], "no_flags": ["wei_decided"]}, "speaker": "weibao",
      "title": "서위왕 위표가 붙다",
-     "text": "의제의 상을 알리는 격문을 보고 서위왕 위표가 군사를 이끌고 한에 붙겠다고 한다.\n\n하후영: “위표는 이익을 따라 움직이는 사람입니다. 우리가 지면 가장 먼저 돌아설 것입니다.”",
+     "cast": [["weibao", "join"], ["xiahouying", "ev_weibao_joins"]],
+     "text": "의제의 상을 알리는 격문을 보고 서위왕 위표가 군사를 이끌고 한에 붙겠다고 한다.",
      "choices": [
        {"label": "받아들인다", "hint": "평양과 군사를 얻음 · 위표는 한이 지거나 초의 경계가 높으면 배신할 수 있음", "history": true,
         "effects": [{"faction_join": "wei", "loyalty": 40}, {"flag": "wei_decided"}, {"flag": "wei_joined"}]},
@@ -260,7 +272,8 @@
 
     {"id": "chenping_comes", "cond": {"from": [-205, 3], "char_faction": {"chenping": "chu"}, "chance": 0.35}, "speaker": "chenping",
      "title": "진평이 초를 떠나 오다",
-     "text": "항우가 죽이려 하자 진평이 받은 황금과 인장을 봉해 돌려보내고 칼 한 자루만 지닌 채 강을 건너왔다. 위무지가 그를 천거한다.\n\n주발과 관영이 수군거린다. “진평은 집에 있을 때 형수와 놀아났고, 장수들에게 금을 받았다 합니다.”",
+     "cast": [["zhoubo", "ev_chenping_comes"], ["chenping", "join"]],
+     "text": "항우가 죽이려 하자 진평이 받은 황금과 인장을 봉해 돌려보내고, 칼 한 자루만 지닌 채 강을 건너왔다. 위무지가 그를 천거하지만 주발과 관영이 가로막는다.",
      "choices": [
        {"label": "받아들인다", "hint": "지략 96의 진평 합류(특기 이간) · 주발·관영 충성 −5", "history": true,
         "effects": [{"char_join": "chenping", "loyalty": 70}, {"loyalty": "zhoubo", "delta": -5}, {"loyalty": "guanying", "delta": -5}]},
@@ -270,26 +283,31 @@
 
     {"id": "chu_warning", "cond": {"chu_gte": 60, "no_flags": ["chu_warned"]}, "speaker": "fanzeng",
      "title": "범증의 경고",
-     "text": "팽성에서 범증이 항왕에게 아뢰었다고 한다. “한왕을 그대로 두면 천하를 잃습니다. 서쪽을 살피십시오.”\n\n초의 첩자들이 우리 장수들 사이를 오가기 시작했다. 충성이 낮은 장수를 조심하라.\n\n(초의 경계가 85에 이르면 항우가 직접 서쪽으로 온다.)",
+     "cast": [["fanzeng", "ev_chu_warning"]],
+     "text": "팽성에서 범증이 항왕에게 아뢰었다고 한다. 초의 첩자들이 우리 장수들 사이를 오가기 시작했다. 충성이 낮은 장수를 조심하라.\n\n(초의 경계가 85에 이르면 항우가 직접 서쪽으로 온다.)",
      "notice": true, "effects": [{"flag": "chu_warned"}]},
 
     {"id": "chu_invasion", "cond": {"chu_gte": 85, "no_flags": ["chu_invaded"]}, "speaker": "xiangyu",
      "title": "항우가 서쪽으로 온다",
-     "text": "“유방, 이 시골뜨기가 감히!”\n\n항우가 정병을 이끌고 팽성을 떠났다. 오추마 앞에 선 깃발이 동쪽 큰길을 덮는다. 몇 달 뒤면 한의 땅에 닿는다.",
+     "cast": [["xiangyu", "ev_chu_invasion"]],
+     "text": "항우가 정병을 이끌고 팽성을 떠났다. 오추마 앞에 선 깃발이 동쪽 큰길을 덮는다. 몇 달 뒤면 한의 땅에 닿는다.",
      "notice": true, "effects": [{"flag": "chu_invaded"}, {"spawn_chu_army": {"troops": 30000, "train": 90, "chars": ["xiangyu", "longju", "zhonglimei"]}}]},
 
     {"id": "chu_turns_back", "cond": {"flags": ["chu_invaded"], "chu_lt": 55, "no_flags": ["chu_turned"], "chu_army": true}, "speaker": "zhangliang",
      "title": "항우가 돌아서다",
+     "cast": [["zhangliang", "ev_chu_turns_back"]],
      "text": "제의 전영이 다시 일어나 초의 뒤를 흔들었다. 항우가 크게 성내며 군사를 돌려 북쪽으로 간다.",
      "notice": true, "effects": [{"flag": "chu_turned"}, {"remove_chu_army": true}]},
 
     {"id": "victory", "cond": {"goal": true}, "speaker": "hanxin",
      "title": "삼진을 평정하다",
-     "text": "폐구·역양·고노에 붉은 깃발이 섰다. 관중이 한의 것이 되었다.\n\n한신: “이제 동쪽입니다.”",
+     "cast": [["hanxin", "ev_victory"]],
+     "text": "폐구·역양·고노에 붉은 깃발이 섰다. 관중이 한의 것이 되었다.",
      "notice": true, "effects": [{"end": "victory"}]},
 
     {"id": "defeat_nanzheng", "cond": {"lose": true},
      "title": "남정이 떨어지다",
+     "cast": [["liubang", "ev_defeat_nanzheng"]],
      "text": "한중의 도읍이 적의 손에 들어갔다. 한왕은 파·촉의 산속으로 달아났다.",
      "notice": true, "effects": [{"end": "defeat"}]},
 

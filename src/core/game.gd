@@ -20,7 +20,7 @@ var font_title: FontVariation
 var font_brush: FontFile
 
 var args := PackedStringArray()
-var settings := {"blood": true, "shake": true, "volume": 0.8, "difficulty": 1}
+var settings := {"blood": true, "shake": true, "volume": 0.8, "voice": 1.0, "difficulty": 1}
 const DIFFICULTY_NAMES := ["쉬움", "보통", "어려움"]
 const SETTINGS_PATH := "user://settings.cfg"
 ## 등급(이긴 판만): 이 점수를 넘으면 갑·을, 아니면 병. 진 판은 정.
@@ -64,9 +64,18 @@ func _ready() -> void:
 	font_brush = load("res://assets/fonts/NanumBrushScript-Regular.ttf")
 	_setup_input()
 	_load_sfx()
+	for bn in ["Music", "Voice"]:
+		AudioServer.add_bus()
+		AudioServer.set_bus_name(AudioServer.bus_count - 1, bn)
+		AudioServer.set_bus_send(AudioServer.bus_count - 1, "Master")
 	load_settings()
 	_music = AudioStreamPlayer.new()
+	_music.bus = "Music"
 	add_child(_music)
+	_voice = AudioStreamPlayer.new()
+	_voice.bus = "Voice"
+	add_child(_voice)
+	_voice.finished.connect(_voice_end)
 	var fl := CanvasLayer.new()
 	fl.layer = 100
 	add_child(fl)
@@ -130,6 +139,7 @@ func add_shake(v: float) -> void:
 
 func _process(delta: float) -> void:
 	var real := delta / maxf(Engine.time_scale, 0.0001)
+	_duck_music(real)
 	if _fps_label.visible:
 		_fps_acc += real
 		if _fps_acc > 0.5:
@@ -251,6 +261,7 @@ func load_settings() -> void:
 			best_scores[i] = maxi(0, int(cf.get_value("records", "best_%d" % i, 0)))
 	settings.difficulty = clampi(int(settings.difficulty), 0, 2)
 	settings.volume = clampf(float(settings.volume), 0.0, 1.0)
+	settings.voice = clampf(float(settings.voice), 0.0, 1.0)
 	apply_volume()
 
 
@@ -288,6 +299,11 @@ func apply_volume() -> void:
 	var v: float = settings.volume
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(v, 0.0001)))
 	AudioServer.set_bus_mute(0, v <= 0.001)
+	var vb := AudioServer.get_bus_index("Voice")
+	if vb >= 0:
+		var vv: float = settings.voice
+		AudioServer.set_bus_volume_db(vb, linear_to_db(maxf(vv, 0.0001)))
+		AudioServer.set_bus_mute(vb, vv <= 0.001)
 
 
 ## 난이도에 따라 받는 피해 배율
@@ -304,6 +320,7 @@ func quit(code: int = 0) -> void:
 	if _music != null:
 		_music.stop()
 		_music.stream = null
+	voice_stop()
 	_music_name = ""
 	_music_file = ""
 	get_tree().paused = false
@@ -313,6 +330,7 @@ func quit(code: int = 0) -> void:
 	await get_tree().process_frame
 	# 사람 모델 원본 자료(정적 캐시)를 비워 끝낼 때 '남은 자원' 경고가 나오지 않게 한다
 	preload("res://src/render/mannequin.gd").clear()
+	preload("res://src/map3d/city.gd").clear()
 	get_tree().quit(code)
 
 
@@ -338,6 +356,88 @@ func sfx(name: String, vol_db: float = 0.0, pitch: float = 1.0) -> void:
 			ap.pitch_scale = pitch * randf_range(0.94, 1.06)
 			ap.play()
 			return
+
+
+# ---------- 목소리 ----------
+## 대사 글은 data/voices.json(만든 곳: tools/ai/voices_src.py), 녹음은 assets/voice/<인물>/<대사>.ogg.
+## 녹음이 없어도 글은 돌려주므로 화면에는 늘 자막이 나온다. 한 번에 한 사람만 말한다.
+var _voice: AudioStreamPlayer
+var _voices: Dictionary = {}
+var voice_who := ""
+var _voice_rank := 0
+signal voice_ended(who: String)
+
+
+func voice_text(who: String, key: String) -> String:
+	if _voices.is_empty():
+		var f := FileAccess.open("res://data/voices.json", FileAccess.READ)
+		if f != null:
+			var d = JSON.parse_string(f.get_as_text())
+			if d is Dictionary:
+				_voices = d
+	return String(_voices.get(who, {}).get("lines", {}).get(key, ""))
+
+
+## 말하기. rank가 지금 말하는 대사보다 낮으면 끼어들지 않는다. 대사 글을 돌려준다(없으면 "").
+func voice(who: String, key: String, rank: int = 1, vol_db: float = 0.0) -> String:
+	var t := voice_text(who, key)
+	if t == "" or _voice == null:
+		return t
+	if _voice.playing and rank < _voice_rank:
+		return t
+	var path := "res://assets/voice/%s/%s.ogg" % [who, key]
+	if not ResourceLoader.exists(path):
+		return t
+	if _voice.playing:
+		_voice.stop()
+		_voice_end()
+	_voice.stream = load(path)
+	_voice.volume_db = vol_db
+	_voice.play()
+	voice_who = who
+	_voice_rank = rank
+	return t
+
+
+func voice_stop() -> void:
+	if _voice != null and _voice.playing:
+		_voice.stop()
+	_voice_end()
+	if _voice != null:
+		_voice.stream = null
+
+
+func voice_playing() -> bool:
+	return _voice != null and _voice.playing
+
+
+func _voice_end() -> void:
+	var who := voice_who
+	voice_who = ""
+	_voice_rank = 0
+	if who != "":
+		voice_ended.emit(who)
+
+
+## 지금 나는 목소리의 크기(0~1). 그림의 입이 이만큼 열린다.
+func voice_amp() -> float:
+	var b := AudioServer.get_bus_index("Voice")
+	if b < 0 or not voice_playing():
+		return 0.0
+	return db_to_linear(maxf(AudioServer.get_bus_peak_volume_left_db(b, 0), AudioServer.get_bus_peak_volume_right_db(b, 0)))
+
+
+var _duck := 0.0
+
+
+## 말하는 동안 음악을 조금 낮춘다
+func _duck_music(delta: float) -> void:
+	var b := AudioServer.get_bus_index("Music")
+	if b < 0:
+		return
+	var want := -8.0 if voice_playing() and float(settings.voice) > 0.01 else 0.0
+	_duck = lerpf(_duck, want, 1.0 - exp(-delta * (9.0 if want < _duck else 2.2)))
+	AudioServer.set_bus_volume_db(b, _duck)
 
 
 ## 장면 이름 → 곡 파일(assets/audio/music/<파일>.ogg). 같은 파일을 쓰는 장면끼리 바뀌면 처음부터 다시 틀지 않고 크기만 바꾼다.

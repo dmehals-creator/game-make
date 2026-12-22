@@ -40,9 +40,13 @@ void fragment() {
 	}
 	// 잎은 붓끝으로 콕콕 찍은 점으로
 	float dab = vnoise(vec2(wp.x + wp.y * 0.6, wp.z - wp.y * 0.8) * 11.0) * 0.65 + vnoise(vec2(wp.x - wp.y, wp.z + wp.y * 0.5) * 23.0) * 0.35;
-	col *= mix(1.0, mix(0.70, 1.42, smoothstep(0.30, 0.66, dab)), leaf);
+	// 멀리서는 점이 자글거리므로 고른 색으로
+	float fp = max(fwidth(wp.x), fwidth(wp.z));
+	float near = 1.0 - smoothstep(0.03, 0.10, fp);
+	col *= mix(1.0, mix(0.70, 1.42, smoothstep(0.30, 0.66, dab)), leaf * near);
+	col = mix(col, col * vec3(1.22, 1.26, 1.24) + vec3(0.02, 0.03, 0.03), (1.0 - near) * leaf);
 	vec3 wn = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
 	col = mix(col, vec3(0.94, 0.95, 0.97), map_snow * smoothstep(0.2, 0.7, wn.y) * 0.75 * leaf);
 	ALBEDO = pow(col, vec3(2.2));
-	ROUGHNESS = 1.0;
+	ROUGHNESS = 0.25;   // 먹선을 옅게 그으라는 표시(map_post)
 }

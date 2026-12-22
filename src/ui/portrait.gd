@@ -1,0 +1,197 @@
+class_name Portrait
+extends Control
+## 인물 그림 한 장. 그림 파일은 assets/portraits/<인물>.webp(바탕이 흰 붓그림), 얼굴 자리는 data/portraits.json.
+## 화가의 그림으로 바꿀 때는 같은 이름·크기(640×832)로 갈아 끼우면 된다(docs/AI_DISCLOSURE.md).
+## 그림이 없는 사람은 이름 글자(한자)를 대신 그린다.
+
+const DIR := "res://assets/portraits/"
+const PIC := Vector2(640, 832)
+enum { FACE, BUST }
+
+static var _info: Dictionary = {}
+static var _loaded := false
+
+var cid := ""
+var glyph := ""                 # 그림이 없을 때 보여 줄 글자
+var mode := FACE
+var live := false               # 눈 깜박임과 말하기
+var speaking := false           # 이 사람이 지금 말하는 중(Game.voice의 소리 크기로 입이 움직임)
+var flip := false               # 좌우로 뒤집어 마주 보게
+var edge := 0.0                 # 가장자리가 종이로 스미는 너비
+var shade := 0.0                # 1 = 누군지 모르는 사람(먹 그림자)
+var gray := 0.0                 # 1 = 세상을 떠난 사람
+var see := 0.0                  # 1 = 흰 바탕을 비움
+var on_paper := false           # 뒤의 종이에 곱하기로 얹음(창 안의 큰 그림)
+var frame_col := Color(0, 0, 0, 0)
+var frame_w := 0.0
+var _frame: Panel
+var _reveal := -1.0
+var _rect: TextureRect
+var _mat: ShaderMaterial
+var _blink_t := 2.0
+var _talk := 0.0
+var _breath := 0.0
+
+
+static func _ensure() -> void:
+	if _loaded:
+		return
+	_loaded = true
+	var f := FileAccess.open("res://data/portraits.json", FileAccess.READ)
+	if f != null:
+		var d = JSON.parse_string(f.get_as_text())
+		if d is Dictionary:
+			_info = d
+
+
+static func has_pic(id: String) -> bool:
+	return id != "" and ResourceLoader.exists(DIR + id + ".webp")
+
+
+## 그림을 뒤에서 미리 읽어 둔다(명부를 처음 열 때 멈칫하지 않게)
+static func preload_all() -> void:
+	_ensure()
+	for id in _info:
+		if has_pic(id):
+			ResourceLoader.load_threaded_request(DIR + id + ".webp")
+
+
+## 얼굴 한 장(정사각형 칸이면 얼굴이 가득). bust = 가슴까지
+static func make(id: String, sz: Vector2, m: int = FACE, hanja: String = "") -> Portrait:
+	var p := Portrait.new()
+	p.cid = id
+	p.mode = m
+	p.glyph = hanja
+	p.custom_minimum_size = sz
+	p.size = sz
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return p
+
+
+func _ready() -> void:
+	_ensure()
+	clip_contents = true
+	_rect = TextureRect.new()
+	_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_rect.stretch_mode = TextureRect.STRETCH_SCALE
+	_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_rect)
+	_mat = ShaderMaterial.new()
+	_mat.shader = load("res://src/ui/portrait_mul.gdshader" if on_paper else "res://src/ui/portrait.gdshader")
+	_rect.material = _mat
+	if frame_w > 0.0:
+		_frame = Panel.new()
+		_frame.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var sb := StyleBoxFlat.new()
+		sb.draw_center = false
+		sb.border_color = frame_col
+		sb.set_border_width_all(int(frame_w))
+		_frame.add_theme_stylebox_override("panel", sb)
+		add_child(_frame)
+	resized.connect(_layout)
+	_apply()
+	if _reveal > 0.0:
+		reveal(_reveal)
+
+
+func set_who(id: String, hanja: String = "") -> void:
+	cid = id
+	glyph = hanja
+	if _rect != null:
+		_apply()
+
+
+func _apply() -> void:
+	var ok := has_pic(cid)
+	_rect.visible = ok
+	_rect.flip_h = flip
+	for kv in [["edge", edge], ["shade", shade], ["gray", gray], ["see", see]]:
+		_mat.set_shader_parameter(kv[0], kv[1])
+	if ok:
+		_rect.texture = load(DIR + cid + ".webp")
+		var inf: Dictionary = _info.get(cid, {})
+		var has_alt := inf.has("alt") and ResourceLoader.exists(DIR + cid + "_t.webp")
+		_mat.set_shader_parameter("has_alt", 1.0 if has_alt else 0.0)
+		if has_alt:
+			_mat.set_shader_parameter("alt", load(DIR + cid + "_t.webp"))
+			_mat.set_shader_parameter("alt_rect", _v4(inf.alt))
+			_mat.set_shader_parameter("mouth", _v4(inf.mouth))
+			_mat.set_shader_parameter("eyes", _v4(inf.eyes))
+	_layout()
+	queue_redraw()
+
+
+static func _v4(a: Array) -> Vector4:
+	return Vector4(float(a[0]), float(a[1]), float(a[2]), float(a[3]))
+
+
+## 칸의 모양에 맞춰 그림에서 보여 줄 곳을 정한다
+func _layout() -> void:
+	if _mat == null or size.x < 2.0 or size.y < 2.0:
+		return
+	var asp := size.x / size.y
+	_mat.set_shader_parameter("aspect", asp)
+	var inf: Dictionary = _info.get(cid, {})
+	var fc: Array = inf.get("face", [0.42, 0.33, 0.36])   # 얼굴 가운데 x, y(0~1), 얼굴 너비(그림 너비의 비율)
+	var r := Rect2()
+	if mode == FACE:
+		var hw: float = float(fc[2]) * PIC.x * 0.78
+		var sz := Vector2(hw * 2.0, hw * 2.0 / asp) if asp <= 1.0 else Vector2(hw * 2.0 * asp, hw * 2.0)
+		var c := Vector2(float(fc[0]) * PIC.x + hw * 0.10, float(fc[1]) * PIC.y - hw * 0.10)
+		r = Rect2(c - sz * 0.5, sz)
+	else:
+		# 가슴까지: 칸에 가득 차게(가운데는 얼굴 쪽으로)
+		var pa := PIC.x / PIC.y
+		var sz := PIC
+		if asp > pa:
+			sz.y = PIC.x / asp
+		else:
+			sz.x = PIC.y * asp
+		var cx := clampf(float(fc[0]) * PIC.x + 30.0, sz.x * 0.5, PIC.x - sz.x * 0.5)
+		r = Rect2(Vector2(cx - sz.x * 0.5, 0.0), sz)
+	_mat.set_shader_parameter("crop", Vector4(r.position.x / PIC.x, r.position.y / PIC.y, r.size.x / PIC.x, r.size.y / PIC.y))
+
+
+func _process(delta: float) -> void:
+	if not live or _mat == null:
+		return
+	_blink_t -= delta
+	var b := 0.0
+	if _blink_t < 0.0:
+		b = 1.0 if _blink_t > -0.11 else 0.0
+		if _blink_t < -0.11:
+			_blink_t = randf_range(1.8, 5.0) if randf() > 0.15 else 0.12
+	_mat.set_shader_parameter("blink", b)
+	var want := 0.0
+	speaking = Game.voice_who == cid and cid != ""
+	if speaking:
+		want = clampf(Game.voice_amp() * 5.5, 0.0, 1.0)
+	_talk = lerpf(_talk, want, 1.0 - exp(-delta * (28.0 if want > _talk else 16.0)))
+	_mat.set_shader_parameter("talk", smoothstep(0.18, 0.55, _talk))
+	# 숨쉬기: 아주 조금 오르내린다
+	_breath += delta
+	_rect.pivot_offset = Vector2(size.x * 0.5, size.y)
+	_rect.scale = Vector2.ONE * (1.012 + 0.006 * sin(_breath * 1.7))
+
+
+## 먹이 번지며 드러나는 등장
+func reveal(sec: float = 0.55) -> void:
+	if _mat == null:
+		_reveal = sec     # 화면에 붙은 뒤에
+		return
+	_mat.set_shader_parameter("reveal", 0.0)
+	var tw := create_tween().set_ignore_time_scale(true)
+	tw.tween_method(func(v: float) -> void: _mat.set_shader_parameter("reveal", v), 0.0, 1.0, sec).set_ease(Tween.EASE_OUT)
+
+
+func _draw() -> void:
+	if not has_pic(cid):
+		draw_rect(Rect2(Vector2.ZERO, size), Color(Game.PAPER, 0.6))
+		var t := glyph if glyph != "" else "?"
+		var fs := int(minf(size.x * (0.86 / maxf(1.0, t.length() * 0.98)), size.y * 0.62))
+		var f: Font = Game.font_title
+		var tw := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		draw_string(f, Vector2((size.x - tw) * 0.5, size.y * 0.5 + fs * 0.36), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Game.INK3)

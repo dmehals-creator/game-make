@@ -236,6 +236,8 @@ static func apply(w: World, a: Dictionary, r: Dictionary, def: Dictionary) -> vo
 	r["to"] = pid
 	r["att_faction"] = afid
 	r["def_faction"] = dfid
+	r["att_leader"] = a.get("leader", "")
+	r["def_leader"] = def.get("leader", "")
 	r["captured"] = []
 	r["fled"] = []
 	r["killed"] = []
