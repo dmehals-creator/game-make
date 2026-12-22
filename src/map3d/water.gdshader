@@ -11,7 +11,8 @@ varying vec3 wp;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
 	float a = UV.x; float r = UV.y;
-	vec2 fe = vec2(80.0, 58.0) - abs(wp.xz);
+	// 남쪽 끝을 따라 흐르는 장강은 끊기지 않게 남쪽만 여유를 둔다
+	vec2 fe = vec2(80.0 - abs(wp.x), wp.z > 0.0 ? 64.5 - wp.z : 58.0 + wp.z);
 	// 지도 끝에서는 마른 붓처럼 갈라지며 사라진다
 	if (min(fe.x, fe.y) + (vnoise(wp.xz * 0.35) - 0.5) * 5.0 + (vnoise(vec2(a * 14.0, r * 0.7)) - 0.5) * 7.0 < 4.5) discard;
 	float l1 = vnoise(vec2(a * 9.0, r * 0.35 - TIME * 0.32));

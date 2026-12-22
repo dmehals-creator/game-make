@@ -63,8 +63,8 @@ func prov() -> Dictionary:
 
 ## 도시 크기 이름(보여 주기용)
 static func grade(p: Dictionary) -> int:
-	var s := (p.builds as Array).size() * 2 + int(float(p.pop) / 8.0) + (2 if p.get("capital", false) else 0)
-	return clampi(int(s / 3.0), 0, 4)
+	# 시설 둘에 한 단계(도읍은 하나 더 친다): 짓는 만큼 마을에서 도성으로 커진다
+	return clampi(int(((p.builds as Array).size() + (1 if p.get("capital", false) else 0)) / 2.0), 0, 4)
 
 
 static func grade_name(p: Dictionary) -> String:
@@ -99,7 +99,7 @@ func _mi(mesh: Mesh, parent: Node3D, mat: Material = null) -> MeshInstance3D:
 func rebuild() -> void:
 	var p := prov()
 	var hc := _house_count(p)
-	var key := "%s|%d|%d|%d|%s" % [p.owner, wall_level(p), hc, _fac_count(p, "farm"), str(p.get("capital", false))]
+	var key := "%s|%d|%d|%d|%d|%s" % [p.owner, wall_level(p), hc, _fac_count(p, "farm"), grade(p), str(p.get("capital", false))]
 	if key != _key_base:
 		_key_base = key
 		if _base != null:
@@ -171,7 +171,7 @@ func _build_base(p: Dictionary, hc: int) -> void:
 	_mi(k.mesh(), _base)
 	# 관아
 	var h := Kit.new()
-	var gr := 2 if p.get("capital", false) else (1 if (p.builds as Array).size() >= 3 else 0)
+	var gr := 2 if p.get("capital", false) or grade(p) >= 4 else (1 if grade(p) >= 2 else 0)
 	h.at(Vector3(0, 0, -12.6))
 	h.hall(gr, flag)
 	for i in mini(4, _fac_count(p, "farm")):

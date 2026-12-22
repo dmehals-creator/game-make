@@ -267,6 +267,10 @@ func stop_tour() -> void:
 	goal_d = _home[1]
 
 
+func touring() -> bool:
+	return not _tour.is_empty()
+
+
 func tour_time() -> float:
 	var t := maxf(0.0, _tour_t) if not _tour.is_empty() else 0.0
 	for i in range(1, _tour.size()):
@@ -988,6 +992,8 @@ func _draw_city_title(pid: String) -> void:
 ## 쪽지: 살짝 떠오르며 나타났다가 흐려진다
 func _draw_notes() -> void:
 	var f: Font = Game.font_bold
+	var at: String = _tour[0][0] if not _tour.is_empty() else ""
+	var k := far_k()
 	for nt in _notes:
 		var age: float = _t - float(nt.t0)
 		if age < 0.0 or not w.provs.has(nt.pid):
@@ -995,6 +1001,18 @@ func _draw_notes() -> void:
 		var a := clampf(age / 0.2, 0.0, 1.0) * clampf((NOTE_LIFE - age) / 0.6, 0.0, 1.0)
 		var rise := 14.0 * (1.0 - pow(1.0 - clampf(age / 0.5, 0.0, 1.0), 2.0))
 		var r := Rect2(Vector2(nt.pos) + Vector2(0, 10.0 - rise), nt.size)
+		if at != "":
+			# 도시를 들르는 동안은 그 도시 것만, 도시 오른쪽에
+			if nt.pid != at:
+				continue
+			var cr := _city_px(at)
+			var c := prov_px(at)
+			r.position = Vector2(minf(c.x + cr.x * 1.12 + 18.0, size.x - r.size.x - 16.0), clampf(c.y - r.size.y * 0.35, 90.0, size.y - r.size.y - 16.0))
+		else:
+			# 지도 전체 자리에 맞춘 쪽지라, 가까이 있을 때는 흐린다
+			a *= smoothstep(0.55, 0.95, k)
+			if a <= 0.01:
+				continue
 		_note_box.bg_color = Color(Game.PAPER, 0.95 * a)
 		_note_box.border_color = Color(Game.INK, 0.75 * a)
 		_note_box.set_border_width_all(2)

@@ -15,7 +15,12 @@
 
 - **효과음** (`assets/audio/sfx/`): 외부 소리 파일을 쓰지 않고 `tools/gen_audio.py`가 수식으로 합성했습니다(뜯는 현, 북, 징, 바람 소리 등). 생성형 AI는 쓰지 않았습니다.
 - **음악** (`assets/audio/music/`): 「천하」(지도·제목), 「출진」(전투), 「개선」(승리). 악보를 코드로 직접 썼고(`tools/music/pieces.py`), 위 음원으로 연주해 녹음했습니다(`tools/music/render.py`). 12/16 운영자가 듣기 페이지에서 공개 곡 8개와 함께 듣고 이 세 곡을 골랐습니다. 생성형 AI는 쓰지 않았습니다.
-- **그림·모델·화풍**: 사람 몸은 위 마네킹(CC0)이고, 옷·찰갑·관·무기·방패·풀·바위·나무·깃발·진영·산은 코드로 만든 도형과 셰이더(`src/render/`, `src/battle/battlefield.gd`)입니다. 생성형 AI 그림은 쓰지 않았습니다.
+- **그림·모델·화풍**: 사람 몸은 위 마네킹(CC0)이고, 옷·찰갑·관·무기·방패·풀·바위·나무·깃발·진영·산은 코드로 만든 도형과 셰이더(`src/render/`, `src/battle/battlefield.gd`)입니다. 도시·지도·전장·병사 그림에는 생성형 AI를 쓰지 않았습니다(천하 지도의 땅과 도시도 `src/map3d/`의 코드가 만든 도형입니다).
+
+## 생성형 AI로 만든 것 (운영자 승인 12/22, 자세한 기록은 docs/AI_DISCLOSURE.md)
+
+- **인물 얼굴 그림** (`assets/portraits/`): FLUX.2 [klein] 4B — Black Forest Labs, Apache License 2.0, https://huggingface.co/black-forest-labs/FLUX.2-klein-4B . 글은 `tools/ai/portraits.py`, 마무리는 `tools/ai/finish_portraits.py`(모두 이 저장소에서 직접 씀). 모델 파일은 게임에 넣지 않음.
+- **인물 목소리** (`assets/voice/`): @VOICE@
 
 ## 쓰는 도구
 

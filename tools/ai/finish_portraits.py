@@ -73,8 +73,9 @@ def main(src, alt, haar):
             box = [150, 145, 240, 240]
         x, y, w, h = box
         es = eye.detectMultiScale(gray[y:y + int(h * .6), x:x + w], 1.03, 3, minSize=(int(w * .14),) * 2, maxSize=(int(w * .36),) * 2)
+        ink = np.where((cv2.GaussianBlur(g.mean(2), (0, 0), 2)[:, 60:-60] < 0.72).sum(1) >= 6)[0]     # 머리 꼭대기(갓·상투·비녀)
         info[cid] = {"face": [round((x + w / 2) / W, 4), round((y + h / 2) / H, 4), round(w / W, 4)],
-                     "box": box, "eyes_n": len(es)}
+                     "top": round(float(ink[0]) / H, 4) if len(ink) else 0.0, "box": box, "eyes_n": len(es)}
         a = os.path.join(alt, cid + ".png") if alt != "-" else ""
         if a and os.path.exists(a):
             info[cid].update(finish_alt(cid, a, f, surf, fx, box, out))

@@ -159,6 +159,9 @@ func _layout() -> void:
 		var cx := clampf(float(fc[0]) * PIC.x + 30.0, sz.x * 0.5, PIC.x - sz.x * 0.5)
 		# 가로로 긴 칸이면 얼굴이 가운데 오게 내린다
 		var cy := clampf(float(fc[1]) * PIC.y - sz.y * 0.5, 0.0, PIC.y - sz.y) if asp > pa else 0.0
+		# 갓·상투가 잘리지 않게(얼굴이 너무 내려가지 않는 데까지)
+		if inf.has("top"):
+			cy = minf(cy, maxf(0.0, float(inf.top) * PIC.y - 10.0))
 		r = Rect2(Vector2(cx - sz.x * 0.5, cy), sz)
 	_mat.set_shader_parameter("crop", Vector4(r.position.x / PIC.x, r.position.y / PIC.y, r.size.x / PIC.x, r.size.y / PIC.y))
 

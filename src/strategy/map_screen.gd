@@ -1364,6 +1364,8 @@ func _toast(text: String, bad: bool = false) -> void:
 
 func _show_banner() -> void:
 	banner.text = w.date_text()
+	# 다 지은 도시를 들르는 중이면 도시를 가리지 않게 위쪽에
+	banner.offset_top = 96.0 if view.touring() else 380.0
 	var tw := banner.create_tween()
 	banner.modulate.a = 0.0
 	tw.tween_property(banner, "modulate:a", 1.0, 0.35)
@@ -1398,8 +1400,8 @@ func _pump() -> void:
 		Turn.finish_month(w)
 		if w.ended == "":
 			w.save(AUTO_SLOT)
-		_show_banner()
 		_month_fx()
+		_show_banner()
 		_news_month = true
 		# 다음 창(소식·새 동료·사건·끝)이 있으면 지도 위 쪽지를 잠깐 먼저 보여 준다
 		if not quiet and (w.ended != "" or not w.joined.is_empty() or not w.queue.is_empty() or _news_due()):
@@ -1616,6 +1618,16 @@ func _month_fx() -> void:
 			var idx: int = int(w.provs[pid].slots) - 1 if kind == "expand" else (w.provs[pid].builds as Array).rfind(kind)
 			if idx >= 0:
 				view.stamp(pid, fd.get("seal", "工"), idx, 0.4 + 0.15 * i)
+		# 다 지어서 도시 크기가 한 단계 올랐으면 알린다
+		var gone := done.filter(func(x): return x[0] == pid and x[1] != "expand")
+		if not gone.is_empty():
+			var was: Dictionary = w.provs[pid].duplicate()
+			var left: Array = (w.provs[pid].builds as Array).duplicate()
+			for x in gone:
+				left.erase(x[1])
+			was["builds"] = left
+			if CityModel.grade(w.provs[pid]) > CityModel.grade(was):
+				lines.append(["%s 되었다" % World.i_ga(CityModel.grade_name(w.provs[pid])), Game.HAN])
 		for vs in visits:
 			if vs[1] == pid and w.chars.has(vs[0]):
 				lines.append(["館 손님: %s" % w.cname(vs[0]), Game.INK])
@@ -2704,8 +2716,15 @@ func demo(kind: String, pid: String) -> void:
 		"report":
 			_dlg_battle_report({"win": true, "att_faction": w.player, "def_faction": "yong", "to": "chencang", "att_start": 18000, "att_left": 14200,
 				"def_start": 12000, "def_left": 3100, "att_leader": "hanxin", "def_leader": "zhangping", "captured": ["zhangping"], "killed": ["neishibao"], "fled": ["zhaoben"]})
-		"endmonth":
-			# 실제로 '달을 넘긴다'를 누른 것처럼(쪽지 → 소식 순서 확인용)
+		"endmonth", "visit":
+			# 실제로 '달을 넘긴다'를 누른 것처럼(쪽지 → 소식 순서 확인용). visit은 먼저 땅마다 시설 하나씩 짓기 시작한다
+			if kind == "visit":
+				for q in w.provs_of(w.player):
+					for k in ["inn", "farm", "market"]:
+						if Orders.can_build(w, q, k) == "":
+							Orders.build(w, q, k)
+							break
+				view.sync()
 			quiet = false
 			sel = ""
 			_end_month()
@@ -2752,7 +2771,7 @@ func _move_build(from: String, to: String, st: Dictionary) -> void:
 	v.add_child(cf)
 	for cid in _ready_chars_at(from):
 		var c: String = cid
-		cf.add_child(_chip(w.cname(cid), cid in st.cids, func() -> void:
+		cf.add_child(_face_chip(cid, w.cname(cid), cid in st.cids, func() -> void:
 			if c in st.cids:
 				st.cids.erase(c)
 			else:
