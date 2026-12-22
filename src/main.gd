@@ -74,8 +74,15 @@ func _ready() -> void:
 			"results":
 				show_title()
 				# 화면 사진용 가짜 결과(기록은 저장하지 않음)
-				screens.show_results({"win": true, "time": 214.0, "kills": 612, "parries": 7, "damage": 96, "han_alive": 160,
-					"grade": "을", "score": 300, "prev_best": 286, "difficulty": 1})
+				var fake := {"win": true, "time": 214.0, "kills": 612, "parries": 7, "damage": 96, "han_alive": 160,
+					"grade": "을", "score": 300, "prev_best": 286, "difficulty": 1, "ally_left": 0.62, "enemy_left": 0.2,
+					"allies": [{"id": "zhanger", "name": "장이", "kills": 161, "skills": 5, "skill": "문경지교", "downs": 0}]}
+				if camp != "":
+					fake["campaign"] = true
+					fake["cfg"] = sample_setup(camp)
+					fake["allies"] = [{"id": "fankuai", "name": "번쾌", "kills": 169, "skills": 3, "skill": "두주불사", "downs": 0},
+						{"id": "zhangliang", "name": "장량", "kills": 21, "skills": 2, "skill": "운주유악", "downs": 0}]
+				screens.show_results(fake)
 			_:
 				show_title()
 	var shot := Game.arg_value("--shot", "")
@@ -88,7 +95,8 @@ static func sample_setup(kind: String) -> Dictionary:
 	return {"place": "진창", "prov": "chencang", "kind": "ambush" if kind == "ambush" else ("siege" if kind == "siege" else "field"),
 		"terrain": "pass", "defending": kind == "defend", "us_troops": 15000, "them_troops": 12000, "us_train": 50.0,
 		"them_train": 55.0, "wall": 45.0, "surprise": kind == "ambush", "them_name": "옹", "them_color": "#2b2927",
-		"them_seal": "雍", "them_leader": Game.arg_value("--leader", "조분"), "them_id": _id_of(Game.arg_value("--leader", "조분")), "odds": 0.5, "hero": "한신"}
+		"them_seal": "雍", "them_leader": Game.arg_value("--leader", "조분"), "them_id": _id_of(Game.arg_value("--leader", "조분")), "odds": 0.5, "hero": "한신",
+		"allies": ["fankuai", "zhangliang"]}
 
 
 ## 이름 → 인물 id(시험용)

@@ -8,6 +8,7 @@ signal to_title
 signal restart
 
 const MapView = preload("res://src/strategy/map_view.gd")
+const Companion = preload("res://src/battle/companion.gd")
 
 const TOP_H := 84.0
 const SIDE_W := 520.0
@@ -1788,9 +1789,34 @@ func _join_block(parent: Control, cid: String, big: bool, found: bool = false) -
 	var sk: Dictionary = w.scen.skills.get(c.skill, {}) if c.skill != "" else {}
 	if not sk.is_empty():
 		tv.add_child(_rich("특기 [b][color=#2F6F62]%s[/color][/b] — %s" % [sk.get("name", ""), sk.get("desc", "")], 23, tw))
+	var ult := _ult_line(cid)
+	if ult != "":
+		tv.add_child(_rich(ult, 23, tw))
 	var use := _join_use(cid)
 	if use != "" and not found:
 		tv.add_child(_rich("[color=#B3261E][b]쓸모[/b][/color]  %s" % use, 23, tw))
+
+
+## 그 사람이 싸움터에서 쓰는 필살기 한 줄(없으면 "")
+func _ult_line(cid: String) -> String:
+	var u := Companion.info(cid)
+	if u.is_empty():
+		return ""
+	return "필살기 [b][color=#B3261E]「%s」[/color][/b] — %s" % [u.get("name", ""), Companion.kind_text(cid)]
+
+
+## 한신과 함께 나가는 동료들의 필살기를 한 줄로: "번쾌 「두주불사」 · 장량 「운주유악」"
+func _allies_line(ids: Array) -> String:
+	var hero := _hero_char()
+	if hero == "" or not (hero in ids):
+		return ""
+	var out := []
+	for cid in ids:
+		if cid != "" and cid != hero and not Companion.info(cid).is_empty():
+			out.append("%s [b][color=#B3261E]「%s」[/color][/b]" % [w.cname(cid), Companion.info(cid).get("name", "")])
+	if out.is_empty():
+		return "[color=#6B645B]%s 혼자 싸운다 — 부장을 데려가면 곁에서 필살기를 쓴다.[/color]" % World.i_ga(w.cname(hero))
+	return "직접 싸우면 함께 뛰는 동료  " + " · ".join(PackedStringArray(out))
 
 
 ## 숨은 사람·떠돌이를 찾았을 때: 얼굴이 드러나고, 곧바로 등용하러 갈 수 있다
@@ -2085,6 +2111,9 @@ func _roster_detail(box: VBoxContainer, cid: String) -> void:
 	var sk: Dictionary = w.scen.skills.get(c.skill, {}) if c.skill != "" else {}
 	if not sk.is_empty():
 		box.add_child(_rich("특기 [b][color=#2F6F62]%s[/color][/b] — %s" % [sk.get("name", ""), sk.get("desc", "")], 21, 540))
+	var ult := _ult_line(cid)
+	if ult != "":
+		box.add_child(_rich(ult, 21, 540))
 	if grp == "ours" and c.status == "active":
 		var use := _join_use(cid)
 		if use != "":
@@ -2402,6 +2431,9 @@ func _attack_build(from: String, to: String, st: Dictionary, maxt: int) -> void:
 		var gain := BattleCalc.chu_gain(to)
 		if gain >= 10:
 			lines.append("[color=#9A6B12]관중 밖의 땅 — 얻으면 초의 경계가 +%d.[/color]" % gain)
+		var al := _allies_line([st.leader] + Array(st.lieuts))
+		if al != "":
+			lines.append(al)
 		info.text = "\n".join(PackedStringArray(lines))
 		if st.leader == "":
 			odds_l.text = "[color=#B3261E]대장을 정해야 한다.[/color]"
@@ -2558,6 +2590,9 @@ func _dlg_defend(i: int) -> void:
 	v.add_child(_lbl("우리 %s: 병사 %s · 훈련 %d · 성벽 %d · 장수 %s" % [p.name, Rules.fmt(int(p.troops)), int(p.train), int(p.wall), ", ".join(PackedStringArray(dn)) if not dn.is_empty() else "없음"], 24, Game.INK2, null, 920))
 	var o := 1.0 - BattleCalc.odds(w, a)
 	var col := "#2F6F62" if o >= 0.7 else ("#9A6B12" if o >= 0.4 else "#B3261E")
+	var al := _allies_line([ds.leader] + Array(ds.lieuts))
+	if al != "":
+		v.add_child(_rich(al, 24, 920))
 	v.add_child(_rich("맡기면 지켜 낼 가능성 [b][color=%s]약 %s[/color][/b]" % [col, _pct(o)], 30, 920))
 	var h := _hbox(v, 14)
 	var go_auto := func() -> void:
@@ -2623,7 +2658,8 @@ func _scene_setup(a: Dictionary, defending: bool) -> Dictionary:
 	for cid in party:
 		if cid != "" and w.chars.has(cid) and w.chars[cid].skill == "crossbow":
 			xbow = true
-	return {"place": p.name, "prov": a.to, "kind": s.kind, "terrain": p.terrain, "defending": defending, "crossbow": xbow,
+	var allies := party.filter(func(x): return x != "" and x != hero and w.chars.has(x))
+	return {"place": p.name, "allies": allies, "prov": a.to, "kind": s.kind, "terrain": p.terrain, "defending": defending, "crossbow": xbow,
 		"us_troops": int(p.troops) if defending else int(a.troops), "them_troops": int(a.troops) if defending else int(s.def_troops),
 		"us_train": float(p.train) if defending else float(a.train), "them_train": float(a.train) if defending else float(s.def_train),
 		"wall": float(p.wall), "surprise": a.get("surprise", false),

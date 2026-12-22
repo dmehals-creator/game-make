@@ -219,6 +219,8 @@ static func apply_direct(w: World, a: Dictionary, result: Dictionary) -> Diction
 		for cid in [a.get("leader", "")] + Array(a.get("lieuts", [])):
 			if cid != "" and w.chars.has(cid) and w.chars[cid].get("hero", false):
 				_merit(w, cid, 4)
+			elif cid != "" and w.chars.has(cid):
+				_merit(w, cid, 2)        # 한신 곁에서 함께 싸운 동료
 	return r
 
 

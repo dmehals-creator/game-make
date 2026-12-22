@@ -177,8 +177,13 @@ func tick(delta: float) -> void:
 	buffer_t = maxf(0.0, buffer_t - delta)
 	if buffer_t <= 0.0:
 		buffer = ""
+	# 동료의 필살기: Z·X·C, 패드는 LT를 누른 채 X·Y·B
+	var calling: bool = battle.allies.size() > 0 and _held("command")
+	for k in battle.allies.size():
+		if _pressed("ally_%d" % (k + 1)) or (calling and _pressed(["light", "heavy", "guard"][k])):
+			battle.call_ally(k)
 	for a in ["light", "heavy", "dodge", "ultimate"]:
-		if _pressed(a):
+		if _pressed(a) and not (calling and a in ["light", "heavy"]):
 			buffer = a
 			buffer_t = 0.22
 	if _pressed("cmd_charge"):
@@ -192,11 +197,12 @@ func tick(delta: float) -> void:
 	var mi := _move_input()
 	var wish := _world_dir(mi) if mi.length() > 0.15 else Vector2.ZERO
 	# 공격 끝자락(끊기 가능 구간)에서는 바로 막기로 넘어갈 수 있다
-	if _held("guard") and state == "action" and act_t / float(act["dur"]) >= float(act.get("cancel", 0.7)) and act.get("name", "") != "hit":
+	var guard_on := _held("guard") and not calling
+	if guard_on and state == "action" and act_t / float(act["dur"]) >= float(act.get("cancel", 0.7)) and act.get("name", "") != "hit":
 		state = "idle"
 		act = {}
 		spin = 0.0
-	var guarding := _held("guard") and state in ["idle", "move", "guard"]
+	var guarding := guard_on and state in ["idle", "move", "guard"]
 	if guarding:
 		if state != "guard":
 			guard_t = 0.0
@@ -333,6 +339,20 @@ func _run_action(delta: float, wish: Vector2) -> void:
 		spin = 0.0
 
 
+## 달리는 자세(ph 0~1 한 걸음, sp 빠르기 비율). 동료 장수도 함께 쓴다.
+static func run_pose(k: float, sp: float) -> Dictionary:
+	var ph := k * TAU
+	var s := sin(ph)
+	var run := {
+		"hips": Vector3(0.18 * sp, 0, 0), "hips_y": -0.05 - absf(cos(ph)) * 0.08 * sp, "torso": Vector3(0.15 * sp, -s * 0.15 * sp, 0),
+		"arm_r": Vector3(0.45, 0.0, -0.3), "elbow_r": Vector3(-0.4, 0, 0), "wrist_r": Vector3(0.7, 0, 0),
+		"arm_l": Vector3(s * 0.9, 0, 0.12), "elbow_l": Vector3(-0.6, 0, 0),
+		"leg_r": Vector3(-s * 0.95, 0, 0), "knee_r": Vector3(0.15 + maxf(0.0, s) * 1.1, 0, 0),
+		"leg_l": Vector3(s * 0.95, 0, 0), "knee_l": Vector3(0.15 + maxf(0.0, -s) * 1.1, 0, 0),
+	}
+	return Doll.mix_pose(GUARD, run, clampf(sp * 1.5, 0.0, 1.0))
+
+
 func _animate(delta: float) -> void:
 	var pose: Dictionary
 	var rate := 22.0
@@ -345,16 +365,7 @@ func _animate(delta: float) -> void:
 	else:
 		var sp := vel.length() / SPEED
 		run_phase = fmod(run_phase + delta * (1.4 + sp * 1.6), 1.0)
-		var ph := run_phase * TAU
-		var s := sin(ph)
-		var run := {
-			"hips": Vector3(0.18 * sp, 0, 0), "hips_y": -0.05 - absf(cos(ph)) * 0.08 * sp, "torso": Vector3(0.15 * sp, -s * 0.15 * sp, 0),
-			"arm_r": Vector3(0.45, 0.0, -0.3), "elbow_r": Vector3(-0.4, 0, 0), "wrist_r": Vector3(0.7, 0, 0),
-			"arm_l": Vector3(s * 0.9, 0, 0.12), "elbow_l": Vector3(-0.6, 0, 0),
-			"leg_r": Vector3(-s * 0.95, 0, 0), "knee_r": Vector3(0.15 + maxf(0.0, s) * 1.1, 0, 0),
-			"leg_l": Vector3(s * 0.95, 0, 0), "knee_l": Vector3(0.15 + maxf(0.0, -s) * 1.1, 0, 0),
-		}
-		pose = Doll.mix_pose(GUARD, run, clampf(sp * 1.5, 0.0, 1.0))
+		pose = run_pose(run_phase, sp)
 	doll.apply(pose, rate, delta)
 	doll.rotation.y = yaw + spin
 	doll.set_cape(-sin(spin) * 0.5, clampf(vel.length() / SPEED, 0.0, 1.5))

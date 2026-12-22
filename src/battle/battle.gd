@@ -12,6 +12,7 @@ const Hero = preload("res://src/hero/hero.gd")
 const Officer = preload("res://src/battle/officer.gd")
 const Fx = preload("res://src/battle/fx.gd")
 const Hud = preload("res://src/ui/hud.gd")
+const Companion = preload("res://src/battle/companion.gd")
 
 var field: Node3D
 var crowd: Node3D
@@ -99,6 +100,12 @@ var foe_voice := "foe_a"
 var foe_id := ""
 var _low_said := false
 var _ult_n := 0
+## 함께 나온 동료 장수(companion.gd, 많아야 셋)와 그들의 필살기가 남긴 것
+var allies: Array = []
+var decoy_t := 0.0
+var _ally_volleys: Array = []
+var _charge_back: Array = []
+var _charge_t := 0.0
 var _say_cd := 0.0
 
 
@@ -139,6 +146,9 @@ func _ready() -> void:
 	crowd.make_flags()
 	crowd.soldier_killed.connect(_on_killed)
 	crowd.hero_struck.connect(_on_hero_struck)
+	crowd.ally_struck.connect(func(k: int, dmg: float) -> void:
+		if k < allies.size() and phase in ["hold", "signal_ready", "chase"]:
+			allies[k].hurt(dmg * 1.4))
 	hero = Hero.new()
 	hero.battle = self
 	add_child(hero)
@@ -148,6 +158,7 @@ func _ready() -> void:
 	if campaign:
 		_apply_perks()
 	crowd.hero = hero
+	_spawn_allies()
 	fx = Fx.new()
 	add_child(fx)
 	cam = Camera3D.new()
@@ -179,6 +190,17 @@ func _ready() -> void:
 				crowd.sq_morale[s] = -1.0
 		_set_phase("chase")
 		phase_t = 5.9
+	elif jp == "ally":
+		# 사진용: --ally-k 번째 동료의 필살기(--ally-t 초를 싸운 뒤)
+		_set_phase("hold")
+		hero.position = gpos(Vector2(0, -13.0), 0.0)
+		cam_focus = hero.position + Vector3(0, 1.6, 0)
+		for a in allies:
+			a.place(hero.pos2() + Vector2(-3.0 if a.slot == 0 else 3.0, 0.5), hero.yaw)
+		get_tree().create_timer(float(Game.arg_value("--ally-t", "2.5"))).timeout.connect(func() -> void:
+			var k := int(Game.arg_value("--ally-k", "0"))
+			allies[k].gauge = 100.0
+			call_ally(k))
 	elif jp == "ult":
 		# 사진용: 곧바로 대기술
 		_set_phase("hold")
@@ -339,6 +361,8 @@ func _spawn_campaign() -> void:
 		them *= 1.0 + float(cfg.get("wall", 0.0)) / 200.0
 	var ratio := clampf(them / maxf(us, 1.0), 0.3, 3.0)
 	var diff: float = [0.8, 1.0, 1.2][clampi(int(Game.settings.difficulty), 0, 2)]
+	# 동료가 함께 싸우는 만큼 적도 조금 더 나온다
+	diff *= 1.0 + 0.14 * Array(cfg.get("allies", [])).size()
 	enemy_total = clampi(int(round(900.0 * pow(ratio, 0.7) * diff / 25.0)) * 25, 300, 1300)
 	enemy_hp = 4.0 * clampf(pow(ratio, 0.3), 0.8, 1.4)
 	enemy_budget = enemy_total
@@ -685,11 +709,18 @@ func _finish(win: bool) -> void:
 	_ended = true
 	var han_alive: int = crowd.alive_count(Crowd.HAN)
 	# 점수: 벤 수 · 받아치기 · 살린 병사 · 덜 맞기. 등급 기준은 Game.GRADE_A·GRADE_B(결과 화면에도 보임).
-	var score: float = maxf(0.0, hero.kills * 0.3 + hero.parries * 8.0 + han_alive * 0.5 - hero.damage_taken * 0.2)
+	var with_kills: int = hero.kills
+	for a in allies:
+		with_kills += a.kills
+	var score: float = maxf(0.0, with_kills * 0.3 + hero.parries * 8.0 + han_alive * 0.5 - hero.damage_taken * 0.2)
 	var grade := Game.grade_for(score, win)
 	result = {"win": win, "time": time, "kills": hero.kills, "parries": hero.parries, "damage": int(hero.damage_taken),
 		"han_alive": han_alive, "zhao_killed": crowd.kills[0], "grade": grade, "score": int(score),
 		"volley_kills": volley_kills, "difficulty": int(Game.settings.difficulty)}
+	var ar := []
+	for a in allies:
+		ar.append({"id": a.cid, "name": a.title, "kills": a.kills, "skills": a.skills_used, "skill": String(a.skill.get("name", "")), "downs": a.downs, "hurt": a.hurt_sum})
+	result["allies"] = ar
 	if campaign:
 		# 화면의 병사는 군대의 앞줄: 남은 비율을 지도 병력에 옮길 때 잘 싸운 만큼 덜 잃는다
 		var us_frac := float(han_alive + han_reserves * 50) / maxf(1.0, float(han_total))
@@ -716,8 +747,12 @@ func _physics_process(delta: float) -> void:
 		hero.control = false
 	hero.tick(delta)
 	crowd.hero_pos = hero.pos2()
-	crowd.hero_alive = hero.state != "dead"
+	crowd.hero_alive = hero.state != "dead" and decoy_t <= 0.0
+	for k in allies.size():
+		crowd.ally_pos[k] = allies[k].pos2()
+		crowd.ally_up[k] = 1 if allies[k].up() else 0
 	crowd.tick(delta)
+	_allies_tick(delta)
 	if officer != null:
 		officer.tick(delta, hero)
 	_food_tick(delta)
@@ -995,6 +1030,10 @@ func _in_shape(shape: String, d: Vector2, f: Vector2, rng: float, half: float, c
 
 
 func officer_strike(o, rng: float, half: float, dmg: float) -> void:
+	for a in allies:
+		var ad: Vector2 = a.pos2() - o.pos2()
+		if ad.length() < rng + 0.4 and (half > 179.0 or o.forward2().dot(ad.normalized()) > cos(deg_to_rad(half))):
+			a.hurt(dmg * 0.7)
 	var d: Vector2 = hero.pos2() - o.pos2()
 	var dist := d.length()
 	if dist > rng + 0.5:
@@ -1129,6 +1168,9 @@ func _volley_hit(at: Vector2) -> void:
 	Game.add_shake(0.25)
 	if hero.pos2().distance_to(at) < 4.4:
 		_resolve_hero_hit(26.0, at + Vector2(0.01, -0.01), null)
+	for a in allies:
+		if a.pos2().distance_to(at) < 4.4:
+			a.hurt(16.0)
 	for j in crowd.query(at, 4.2, -1):
 		if randf() < 0.45:
 			crowd.damage(j, 2.5, Vector2.ZERO, 0.0, 0.0, false)
@@ -1165,6 +1207,234 @@ func _han_volley_hit(at: Vector2) -> void:
 		hero.kills += n
 		volley_kills += n
 		hud.pop("쇠뇌로 %d명을 쓰러뜨렸다" % n, true)
+
+
+# ---------- 함께 나온 동료와 필살기 ----------
+func _spawn_allies() -> void:
+	var ids: Array = Array(cfg.get("allies", [])) if campaign else ["zhanger"]
+	if Game.arg_value("--allies", "") != "":
+		ids = Array(Game.arg_value("--allies", "").split(",", false))
+	for id in ids:
+		if allies.size() >= 3 or Companion.info(String(id)).is_empty():
+			continue
+		var a := Companion.new()
+		a.battle = self
+		a.setup(String(id), allies.size())
+		add_child(a)
+		a.place(hero.pos2() + [Vector2(-3.0, 1.2), Vector2(3.0, 1.2), Vector2(0.0, 3.0)][allies.size()], hero.yaw)
+		allies.append(a)
+		crowd.ally_pos.append(a.pos2())
+		crowd.ally_up.append(1)
+
+
+## 다른 동료들의 자리(서로 겹치지 않게)
+func allies_at(but) -> Array:
+	var out := []
+	for a in allies:
+		if a != but:
+			out.append(a.pos2())
+	return out
+
+
+func _allies_tick(delta: float) -> void:
+	decoy_t = maxf(0.0, decoy_t - delta)
+	for a in allies:
+		a.tick(delta, hero)
+		if a.can_skill() and not a.told and phase in ["hold", "signal_ready", "chase"]:
+			a.told = true
+			var ak := allies.find(a)
+			hud.ally_ready(ak)
+			Game.sfx("drum", -9.0, 1.5)
+			if a.skills_used == 0:
+				hud.pop("%s — %s 「%s」" % [Game.button_name("ally_%d" % (ak + 1)), a.title, a.skill.get("name", "")], true)
+	for v in _ally_volleys.duplicate():
+		v["t"] -= delta
+		if v["t"] <= 0.0:
+			_ally_volleys.erase(v)
+			_ally_arrow_rain(v["who"], v["pos"], float(v["r"]))
+	if _charge_t > 0.0:
+		_charge_t -= delta
+		if _charge_t <= 0.0:
+			# 돌격이 끝나면 하던 대로 돌아간다
+			for c in _charge_back:
+				if crowd.sq_mode[c[0]] == Crowd.M_CHARGE:
+					crowd.sq_mode[c[0]] = c[1]
+					crowd.sq_goal[c[0]] = crowd.sq_anchor[c[0]]
+			_charge_back.clear()
+
+
+## 동료를 부른다(Z·X·C). 기운이 차지 않았으면 얼마나 찼는지 알려 준다.
+func call_ally(k: int) -> void:
+	if k < 0 or k >= allies.size() or not phase in ["hold", "signal_ready", "chase"]:
+		return
+	var a = allies[k]
+	if not a.up():
+		hud.pop("%s 상처를 싸매는 중" % World.eun(a.title), false)
+		return
+	if not a.can_skill():
+		if a.gauge < 100.0:
+			hud.pop("%s 숨을 고르는 중 · %d%%" % [World.eun(a.title), int(a.gauge)], false)
+		return
+	a.start_skill(hero)
+	hud.faces.ult_cut(a.cid, String(a.skill.get("name", "")), String(a.skill.get("hanja", "")), 0.95)
+	say(a.cid, "skill", 4)
+	Game.slowmo(0.3, 0.45)
+	Game.sfx("officer_shout", -8.0)
+	_post_flash = 0.25
+
+
+## 동료의 공격. 적장은 거의 쓰러질 때까지만 몰아붙이고, 마지막은 한신에게 남긴다.
+func ally_strike(a, shape: String, rng: float, half: float, dmg: float, knock: float, lift: float, heavy: bool, quiet: bool = false) -> int:
+	var p: Vector2 = a.pos2()
+	var f: Vector2 = a.forward2()
+	var center := p - f * rng * 0.5 if shape == "line" else p
+	var cos_half := cos(deg_to_rad(half))
+	var n := 0
+	for j in crowd.query(center, rng + 1.2, Crowd.ZHAO):
+		var d: Vector2 = crowd.pos[j] - p
+		if not _in_shape(shape, d, f, rng, half, cos_half, 0.4):
+			continue
+		var kdir := d.normalized() if d.length() > 0.05 else f
+		if not heavy and crowd.kind[j] == 1 and randf() < 0.55:
+			crowd.block(j, kdir)
+			continue
+		var s: int = crowd.squad[j]
+		if crowd.damage(j, dmg, kdir, knock, lift, false):
+			_ally_kill(a)
+			crowd.sq_morale[s] -= 0.8
+		n += 1
+		if n <= (6 if heavy else 2):
+			fx.splash(gpos(crowd.pos[j], 1.2), Vector3(kdir.x, 0, kdir.y), true, heavy)
+	if officer != null and not officer.dead:
+		var d2: Vector2 = officer.pos2() - p
+		if _in_shape(shape, d2, f, rng, half, cos_half, 0.7):
+			var od := minf(dmg * (1.6 if heavy else 1.2), officer.hp - 1.0)
+			if od > 0.0:
+				officer.hurt(od, heavy, p)
+				fx.splash(officer.global_position + Vector3(0, 1.4, 0), Vector3(f.x, 0, f.y), true, heavy)
+				n += 1
+	if n > 0 and not quiet:
+		Game.sfx("hit_heavy" if heavy else "hit", -2.0 if heavy else -13.0)
+	return n
+
+
+## 동료가 벤 한 명: 동료의 기운이 조금 차고, 한신의 기세도 오른다
+func _ally_kill(a) -> void:
+	a.kills += 1
+	a.gauge = minf(100.0, a.gauge + 0.5)
+	hero.momentum = minf(100.0, hero.momentum + 0.35)
+
+
+## 뛰어내려 휩쓸기
+func ally_slam(a, rng: float, dmg: float, knock: float, lift: float, first: bool) -> void:
+	var n := ally_strike(a, "ring", rng, 180.0, dmg, knock, lift, true)
+	var at := gpos(a.pos2(), 0.0)
+	fx.ring(at, rng, first)
+	if first:
+		fx.stain(at, rng * 0.6, false)
+		Game.sfx("ult", -7.0, 1.15)
+	Game.add_shake(1.3 if first else 0.7)
+	if n > 0:
+		Game.hitstop(0.09 if first else 0.05)
+
+
+## 병사들과 함께 돌격
+func ally_charge(a, dir: Vector2) -> void:
+	_charge_t = 7.0
+	for s in crowd.sq_team.size():
+		if crowd.sq_team[s] != Crowd.HAN or crowd.sq_mode[s] == Crowd.M_ROUT or crowd.sq_alive[s] == 0:
+			continue
+		if crowd.sq_anchor[s].distance_to(a.pos2()) > 26.0:
+			continue
+		if crowd.sq_mode[s] != Crowd.M_CHARGE:
+			_charge_back.append([s, crowd.sq_mode[s]])
+		crowd.sq_mode[s] = Crowd.M_CHARGE
+		crowd.sq_goal[s] = crowd.sq_anchor[s] + dir * 16.0
+		crowd.sq_morale[s] += 16.0
+	Game.sfx("roar", -3.0, 1.05)
+	Game.add_shake(0.5)
+
+
+func ally_arrows(a, at: Vector2, r: float, wait: float) -> void:
+	fx.volley_mark(gpos(at, 0.0), r, wait, Color(0.12, 0.11, 0.1))
+	_ally_volleys.append({"who": a, "pos": at, "r": r, "t": wait})
+	Game.sfx("bow", -1.0, 0.8)
+
+
+func _ally_arrow_rain(a, at: Vector2, r: float) -> void:
+	fx.arrows(gpos(at, 0.0), r, 90)
+	Game.sfx("arrows", 0.0, 0.85)
+	Game.add_shake(0.4)
+	for j in crowd.query(at, r, Crowd.ZHAO):
+		if randf() < 0.85:
+			var s: int = crowd.squad[j]
+			if crowd.damage(j, randf_range(4.0, 8.0) * a.power, (crowd.pos[j] - at).normalized(), 1.5, 0.0, false):
+				_ally_kill(a)
+			crowd.sq_morale[s] -= 0.9
+	if officer != null and not officer.dead and officer.pos2().distance_to(at) < r:
+		officer.hurt(minf(45.0, maxf(0.0, officer.hp - 1.0)), true)
+
+
+## 계책: 둘레의 적이 얼어붙고 싸울 마음을 잃는다
+func ally_plan(a, r: float) -> void:
+	var at: Vector2 = hero.pos2()
+	fx.ring(gpos(at, 0.0), r, false, 0.8)
+	fx.ring(gpos(at, 0.0), r * 0.6, true, 0.7)
+	var hit := {}
+	var n := 0
+	for j in crowd.query(at, r, Crowd.ZHAO):
+		if crowd.stun(j, randf_range(3.0, 4.2)):
+			n += 1
+			hit[crowd.squad[j]] = true
+	for s in hit:
+		crowd.sq_morale[s] -= 30.0 * a.wit
+	for k in range(thrusts.size() - 1, -1, -1):
+		var th: Dictionary = thrusts[k]
+		if not th.done and at.distance_to(th.o) < r:
+			if is_instance_valid(th.mark):
+				th.mark.queue_free()
+			thrusts.remove_at(k)
+	if officer != null and not officer.dead and officer.pos2().distance_to(at) < r:
+		officer.parried()
+		officer.stagger = 2.6
+	hud.pop("적 %d명이 얼어붙었다" % n, true)
+	Game.sfx("gong", -5.0, 1.2)
+
+
+## 북돋우기: 한신의 체력과 기세, 병사들의 사기, 새 분대 둘
+func ally_rally(a) -> void:
+	hero.hp = minf(hero.max_hp, hero.hp + hero.max_hp * 0.4)
+	hero.momentum = minf(100.0, hero.momentum + 25.0)
+	crowd.add_morale(Crowd.HAN, 22.0)
+	for b in allies:
+		if b.up():
+			b.hp = minf(b.max_hp, b.hp + b.max_hp * 0.4)
+	fx.ring(gpos(hero.pos2(), 0.0), 9.0, true, 0.8)
+	for k in 2:
+		var at: Vector2 = clamp_hero(hero.pos2() - hero.forward2() * 5.0 + Vector2(-5.0 + k * 10.0, 0.0), hero.pos2())
+		var s: int = crowd.add_squad(Crowd.HAN, k, at, hero.yaw, 5, 4, 80.0, 4.0)
+		if s >= 0:
+			crowd.sq_mode[s] = Crowd.M_ADVANCE
+			crowd.sq_goal[s] = at + hero.forward2() * 9.0
+	_rebuild_flags()
+	hud.pop("한신 체력 +40% · 새 병사 마흔", true)
+	Game.sfx("drum", 0.0, 0.8)
+	Game.sfx("roar", -6.0, 1.1)
+
+
+## 유인: 적의 눈이 한신을 떠나 동료에게 쏠린다
+func ally_decoy(a) -> void:
+	decoy_t = Companion.TAUNT_SEC
+	var p: Vector2 = a.pos2()
+	fx.ring(gpos(p, 0.0), 12.0, true, 0.8)
+	for s in crowd.sq_team.size():
+		if crowd.sq_team[s] == Crowd.ZHAO and crowd.sq_mode[s] != Crowd.M_ROUT and crowd.sq_anchor[s].distance_to(p) < 24.0:
+			crowd.sq_goal[s] = p
+			crowd.sq_morale[s] -= 8.0
+	if officer != null and not officer.dead:
+		officer.parried()
+	hud.pop("적의 눈이 %s에게 쏠린다 — 마음껏 쳐라" % a.title, true)
+	Game.sfx("officer_shout", 0.0, 0.9)
 
 
 # ---------- 주먹밥: 가끔 떨어지고, 가까이 가면 체력이 찬다 ----------

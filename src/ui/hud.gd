@@ -18,6 +18,11 @@ var faces: Control
 var hero_face: Portrait
 var foe_face: Portrait
 const FACE_PX := 114.0
+## 함께 나온 동료의 얼굴 카드(한신 칸 위에 쌓는다)
+var ally_faces: Array = []
+var ally_glow: Array = []
+const ALLY_H := 74.0
+const ALLY_W := 366.0
 
 
 func _ready() -> void:
@@ -46,6 +51,13 @@ func _ready() -> void:
 	canvas.add_child(foe_face)
 	faces = Faces.new()
 	add_child(faces)
+
+
+## 동료의 기운이 찼을 때 카드가 한 번 번쩍인다
+func ally_ready(k: int) -> void:
+	while ally_glow.size() <= k:
+		ally_glow.append(0.0)
+	ally_glow[k] = 1.0
 
 
 func banner(title: String, sub: String = "", red: bool = false, life: float = 3.2) -> void:
@@ -93,10 +105,72 @@ func _place_faces() -> void:
 		hero_face.modulate = Color.WHITE.lerp(Color(1.0, 0.45, 0.4), hurt_flash * 0.8)
 		if h.hp <= 0.0:
 			hero_face.modulate = Color(0.6, 0.58, 0.55)
+	_place_allies(on)
 	var o = battle.officer if battle != null else null
 	foe_face.visible = on and o != null and not o.dead and Portrait.has_pic(foe_face.cid)
 	if foe_face.visible:
 		foe_face.position = Vector2(canvas.size.x * 0.5 - 320.0, 122.0)
+
+
+func _ally_rect(k: int, n: int) -> Rect2:
+	return Rect2(24.0, canvas.size.y - 162.0 - (n - k) * (ALLY_H + 8.0), ALLY_W, ALLY_H)
+
+
+func _place_allies(on: bool) -> void:
+	if battle == null:
+		return
+	var n: int = battle.allies.size()
+	while ally_faces.size() < n:
+		var f := Portrait.make(battle.allies[ally_faces.size()].cid, Vector2(ALLY_H - 8.0, ALLY_H - 8.0), Portrait.FACE)
+		f.live = true
+		f.frame_col = Game.INK
+		f.frame_w = 2
+		canvas.add_child(f)
+		ally_faces.append(f)
+	for k in n:
+		var f: Portrait = ally_faces[k]
+		f.visible = on and Portrait.has_pic(f.cid)
+		f.position = _ally_rect(k, n).position + Vector2(4, 4)
+		f.modulate = Color(0.62, 0.6, 0.57) if not battle.allies[k].up() else Color.WHITE
+	for k in ally_glow.size():
+		ally_glow[k] = maxf(0.0, float(ally_glow[k]) - get_process_delta_time() / maxf(Engine.time_scale, 0.0001) * 0.9)
+
+
+## 동료 카드: 얼굴 · 이름 · 체력 · 기운, 기운이 차면 부르는 버튼과 필살기 이름
+func _draw_allies() -> void:
+	var n: int = battle.allies.size()
+	for k in n:
+		var a = battle.allies[k]
+		var r := _ally_rect(k, n)
+		var full: bool = a.can_skill()
+		_panel(r)
+		var tx := r.position.x + ALLY_H + 8.0
+		var w := r.size.x - ALLY_H - 20.0
+		_t(Vector2(tx, r.position.y + 25), a.title, 23, Game.INK, Game.font_bold)
+		if not a.up():
+			_t(Vector2(tx, r.position.y + 56), "상처를 싸매는 중 %d" % ceili(a.DOWN_SEC - a.t), 20, Game.INK3, Game.font_bold)
+			continue
+		var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.009)
+		var sk := "%s 「%s」" % [Game.button_name("ally_%d" % (k + 1)), a.skill.get("name", "")]
+		_t(Vector2(tx, r.position.y + 25), sk, 21 if full else 19, Game.HAN if full else Color(Game.INK3, 0.75), Game.font_bold, HORIZONTAL_ALIGNMENT_RIGHT, w)
+		_bar(Rect2(tx, r.position.y + 36, w, 11), a.hp / a.max_hp, Color(0.35, 0.33, 0.3))
+		_bar(Rect2(tx, r.position.y + 53, w, 11), a.gauge / 100.0, Game.GOLD if not full else Color(0.85, 0.7, 0.2).lerp(Game.HAN, beat))
+		if full:
+			canvas.draw_rect(r.grow(2.0 + beat * 2.0), Color(Game.HAN, 0.55 + 0.45 * beat), false, 3.0)
+		var g: float = ally_glow[k] if k < ally_glow.size() else 0.0
+		if g > 0.0:
+			canvas.draw_rect(r.grow(4.0 + (1.0 - g) * 26.0), Color(Game.HAN, g * 0.8), false, 4.0)
+
+
+## 동료의 머리 위 이름(멀거나 뒤에 있으면 그리지 않는다)
+func _draw_ally_tags() -> void:
+	var cam: Camera3D = battle.cam
+	for a in battle.allies:
+		var at: Vector3 = a.global_position + Vector3(0, 2.45, 0)
+		if cam.is_position_behind(at) or cam.global_position.distance_to(at) > 34.0:
+			continue
+		var p := cam.unproject_position(at)
+		_t(p - Vector2(80, 0), a.title, 26, Game.HAN if a.up() else Game.INK3, Game.font_brush, HORIZONTAL_ALIGNMENT_CENTER, 160.0, 8)
 
 
 # ---------- 그리기 도우미 ----------
@@ -139,7 +213,9 @@ func _draw_hud() -> void:
 	if not cine and battle.show_hud:
 		_draw_objective(S)
 		_draw_armies(S)
+		_draw_ally_tags()
 		_draw_hero(S)
+		_draw_allies()
 		_draw_kills(S)
 		_draw_officer(S)
 		_draw_hints(S)

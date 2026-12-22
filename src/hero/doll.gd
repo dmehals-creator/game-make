@@ -66,8 +66,8 @@ func _make_body(cloth: Color, armor: Color, trim: Color, look: Dictionary) -> vo
 	skel = Mannequin.make_skeleton()
 	add_child(skel)
 	var mi := MeshInstance3D.new()
-	mi.mesh = Mannequin.body_mesh({"cloth": cloth, "armor": armor, "trim": trim, "tint": 0.0, "armored": true,
-		"head": "crest" if look.get("cap", true) else "bun", "robe": 1.0})
+	mi.mesh = Mannequin.body_mesh({"cloth": cloth, "armor": armor, "trim": trim, "tint": 0.0, "armored": look.get("armored", true),
+		"head": look.get("head", "crest" if look.get("cap", true) else "bun"), "robe": 1.0})
 	mi.skin = Mannequin.skin()
 	skel.add_child(mi)
 	mi.skeleton = NodePath("..")

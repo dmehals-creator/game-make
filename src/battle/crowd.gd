@@ -23,6 +23,11 @@ const RIVER_Z := 22.0
 
 signal soldier_killed(idx: int, team: int, by_hero: bool)
 signal hero_struck(dmg: float, from: Vector2)
+## 한군의 동료 장수가 맞음(k = 몇째 동료)
+signal ally_struck(k: int, dmg: float)
+## 동료 장수의 자리와, 싸울 수 있는가. 병사의 과녁 번호는 -2 한신 · -3 첫째 동료 · -4 둘째 …
+var ally_pos := PackedVector2Array()
+var ally_up := PackedByteArray()
 
 var hero = null
 var hero_pos := Vector2(1e6, 1e6)
@@ -332,7 +337,7 @@ func _update_squads(delta: float) -> void:
 		if alive(i):
 			var s := squad[i]
 			sq_alive[s] += 1
-			if state[i] == S_ATTACK or tgt[i] >= 0 or tgt[i] == -2:
+			if state[i] == S_ATTACK or tgt[i] != -1:
 				sq_engaged[s] += 1
 	for s in sq_team.size():
 		if sq_alive[s] == 0:
@@ -453,12 +458,27 @@ func _update_soldier(i: int, delta: float) -> void:
 			var dh := hero_pos.distance_to(p)
 			if dh < engage_r and (tgt[i] < 0 or dh < pos[tgt[i]].distance_to(p) * 0.8 or rnd[i] < 0.45):
 				tgt[i] = -2
+		if team[i] == ZHAO and tgt[i] != -2:
+			for q in ally_pos.size():
+				if ally_up[q] == 0:
+					continue
+				var da := ally_pos[q].distance_to(p)
+				if da < engage_r and (tgt[i] == -1 or (tgt[i] >= 0 and (da < pos[tgt[i]].distance_to(p) * 0.8 or rnd[i] > 0.72))):
+					tgt[i] = -3 - q
+					break
 	var t := tgt[i]
 	var tp := Vector2.ZERO
 	var has_t := false
 	if t == -2:
 		if hero_alive:
 			tp = hero_pos
+			has_t = true
+		else:
+			tgt[i] = -1
+	elif t <= -3:
+		var ak := -3 - t
+		if ak < ally_pos.size() and ally_up[ak] == 1:
+			tp = ally_pos[ak]
 			has_t = true
 		else:
 			tgt[i] = -1
@@ -484,7 +504,7 @@ func _update_soldier(i: int, delta: float) -> void:
 	var speed := 2.3
 	if mode == M_CHARGE or mode == M_FOLLOW:
 		speed = 4.2
-	var reach := REACH + (0.5 if t == -2 else 0.0)
+	var reach := REACH + (0.5 if t <= -2 else 0.0)
 	if has_t:
 		var to := tp - p
 		var d := to.length()
@@ -563,6 +583,9 @@ func _resolve_attack(i: int, t: int, tp: Vector2, has_t: bool) -> void:
 	if t == -2:
 		hero_struck.emit(5.0 if kind[i] != 2 else 12.0, pos[i])
 		return
+	if t <= -3:
+		ally_struck.emit(-3 - t, 5.0 if kind[i] != 2 else 12.0)
+		return
 	var chance := 0.4
 	var dmg := 1.0
 	if team[i] == HAN:
@@ -584,6 +607,19 @@ func hold_pose(i: int, dir: Vector2, prog: float, blink: bool) -> void:
 	st_t[i] = prog * ATTACK_T
 	face[i] = yaw_of(dir)
 	flash[i] = 0.8 if blink else 0.0
+
+
+## 얼어붙는다(계책): 하던 것을 멈추고 두리번거린다
+func stun(i: int, sec: float) -> bool:
+	if not alive(i) or state[i] == S_ROUT or state[i] == S_FLY:
+		return false
+	state[i] = S_IDLE
+	st_t[i] = 0.0
+	lock_t[i] = sec
+	face[i] += randf_range(-1.6, 1.6)
+	flash[i] = 0.8
+	tgt[i] = -1
+	return true
 
 
 ## 찌르기를 내지른다: 앞으로 뛰어들며 공격 동작의 뒷부분을 마저 한다(평소 공격 판정은 건너뜀)

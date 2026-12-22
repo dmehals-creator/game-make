@@ -345,6 +345,7 @@ func show_results(r: Dictionary) -> void:
 	]
 	for s in lines:
 		v.add_child(_label(s, 32, Game.INK, Game.font_bold))
+	_ally_row(v, r)
 	_score_lines(v, r)
 	if r.get("win", false):
 		v.add_child(_label("「오늘 조를 깨뜨리고 모여서 먹자.」 장수들은 아무도 믿지 않았다. — 『사기』 「회음후열전」", 24, Game.INK3, Game.font_body, HORIZONTAL_ALIGNMENT_CENTER, 1000.0))
@@ -412,10 +413,40 @@ func _campaign_results(r: Dictionary) -> void:
 	v.add_child(_label("우리 %s → %s   ·   %s군 %s → %s" % [Rules.fmt(us0), Rules.fmt(us1), cfg.get("them_name", "적"), Rules.fmt(th0), Rules.fmt(th1)], 30, Game.INK, Game.font_bold))
 	var secs := int(r.get("time", 0.0))
 	v.add_child(_label("걸린 시간 %d분 %d초 · 처치 %d명 · 받아치기 %d번" % [secs / 60, secs % 60, int(r.get("kills", 0)), int(r.get("parries", 0))], 26, Game.INK2, Game.font_body))
+	_ally_row(v, r)
 	v.add_child(_label("느낀 점을 알려 주세요: 다시 하고 싶은 정도(0~10), 가장 짜릿했던 순간, 가장 답답했던 순간", 22, Game.HAN, Game.font_body, HORIZONTAL_ALIGNMENT_CENTER, 1000.0))
 	var back := _button("지도로 돌아간다", func() -> void: to_map.emit(false), 400)
 	v.add_child(back)
 	back.call_deferred("grab_focus")
+
+
+## 함께 싸운 동료: 얼굴 · 벤 수 · 필살기를 쓴 번수. 가장 많이 벤 사람에게 붉은 테
+func _ally_row(v: VBoxContainer, r: Dictionary) -> void:
+	var list: Array = r.get("allies", [])
+	if list.is_empty():
+		return
+	var best := 0
+	for a in list:
+		best = maxi(best, int(a.kills))
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 34)
+	v.add_child(h)
+	for a in list:
+		var cell := HBoxContainer.new()
+		cell.add_theme_constant_override("separation", 12)
+		h.add_child(cell)
+		var top: bool = list.size() > 1 and best > 0 and int(a.kills) == best
+		var f := Portrait.make(String(a.id), Vector2(92, 92), Portrait.FACE)
+		f.frame_col = Game.HAN if top else Game.INK2
+		f.frame_w = 4 if top else 2
+		cell.add_child(f)
+		var tv := VBoxContainer.new()
+		tv.alignment = BoxContainer.ALIGNMENT_CENTER
+		tv.add_theme_constant_override("separation", 0)
+		cell.add_child(tv)
+		tv.add_child(_label(String(a.name) + ("  으뜸 공" if top else ""), 27, Game.HAN if top else Game.INK, Game.font_bold))
+		tv.add_child(_label("처치 %d명 · 「%s」 %d번" % [int(a.kills), a.skill, int(a.skills)], 22, Game.INK2))
 
 
 ## 점수·최고 기록 한 줄, 다음 등급까지 남은 점수와 점수 매기는 법 한 줄
@@ -431,7 +462,7 @@ func _score_lines(v: VBoxContainer, r: Dictionary) -> void:
 		var dn: String = Game.DIFFICULTY_NAMES[clampi(int(r.get("difficulty", 1)), 0, 2)]
 		s += "   ·   최고 기록  %d (%s)" % [prev, dn]
 	v.add_child(_label(s, 32, Game.HAN if new_best else Game.INK, Game.font_bold))
-	var how := "처치 한 명 +0.3 · 받아치기 한 번 +8 · 살아남은 한군 한 명 +0.5 · 받은 피해 −0.2"
+	var how := "처치(동료 몫까지) 한 명 +0.3 · 받아치기 한 번 +8 · 살아남은 한군 한 명 +0.5 · 받은 피해 −0.2"
 	var head := ""
 	if not win:
 		head = "이기면 점수로 등급이 붙습니다(갑 %d점 · 을 %d점 넘게)" % [Game.GRADE_A, Game.GRADE_B]
@@ -509,6 +540,6 @@ func show_pause(campaign: bool = false) -> void:
 	else:
 		v.add_child(_button("처음부터 다시", func() -> void: retry.emit(), 520))
 		v.add_child(_button("처음 화면으로", func() -> void: to_title.emit(), 520))
-	var keys := "이동 WASD / 왼쪽 스틱  ·  카메라 마우스 / 오른쪽 스틱\n약공격 J·왼쪽 클릭 / X  ·  강공격 K·오른쪽 클릭 / Y  ·  회피 Space / A\n막기 Shift / B (맞기 직전이면 받아치기)  ·  대기술 Q / RB\n돌격 1 / ↑  ·  지켜라 2 / ↓  ·  쇠뇌 4 / →  ·  신호 E / LB"
+	var keys := "이동 WASD / 왼쪽 스틱  ·  카메라 마우스 / 오른쪽 스틱\n약공격 J·왼쪽 클릭 / X  ·  강공격 K·오른쪽 클릭 / Y  ·  회피 Space / A\n막기 Shift / B (맞기 직전이면 받아치기)  ·  대기술 Q / RB\n돌격 1 / ↑  ·  지켜라 2 / ↓  ·  쇠뇌 4 / →  ·  신호 E / LB\n동료 필살기 Z · X · C / LT 누른 채 X · Y · B"
 	v.add_child(_label(keys, 21, Game.INK2, Game.font_body, HORIZONTAL_ALIGNMENT_CENTER))
 	cont.call_deferred("grab_focus")

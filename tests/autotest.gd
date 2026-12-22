@@ -180,6 +180,12 @@ func _fight(h, delta: float) -> Array:
 			_press_cd = 0.16
 	if battle.phase == "hold" and randf() < 0.002:
 		press.append("cmd_charge")
+	# 동료의 필살기: 기운이 차고 둘레에 적이 몰려 있거나 적장이 가까우면 부른다
+	for k in battle.allies.size():
+		var a = battle.allies[k]
+		if a.can_skill() and (battle.crowd.query(p, 9.0, 1).size() >= 9 or (o != null and not o.dead and dist < 8.0)):
+			press.append("ally_%d" % (k + 1))
+			break
 	# 한군 쇠뇌: 앞쪽에 조군이 몰려 있으면 쏜다
 	if battle.han_volley_cd <= 0.0 and battle.crowd.query(p + h.forward2() * 11.0, 5.5, 1).size() >= 8:
 		press.append("cmd_volley")
@@ -246,6 +252,8 @@ func on_finished(result: Dictionary) -> void:
 	print("승리 %s · 등급 %s · 시간 %d초 · 처치 %d · 받아치기 %d · 받은 피해 %d · 한군 생존 %d · 대기술 %d번" % [
 		str(result.win), result.grade, int(result.time), result.kills, result.parries, result.damage, result.han_alive, _ult_used])
 	print("단계 시각: %s" % str(_phase_log))
+	for a in result.get("allies", []):
+		print("동료 %s · 처치 %d · 필살기 「%s」 %d번 · 쓰러짐 %d번 · 맞은 것 %d" % [a.name, a.kills, a.skill, a.skills, a.downs, int(a.hurt)])
 	print("맞은 기록: %s · 받아치기 시도 %d · 쇠뇌로 쓰러뜨림 %d" % [str(battle.hit_stats), _parry_try, int(result.get("volley_kills", 0))])
 	if _shots_dir != "":
 		await _take("06_result")

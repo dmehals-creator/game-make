@@ -164,6 +164,7 @@ func _setup_input() -> void:
 		"light": [KEY_J], "heavy": [KEY_K], "dodge": [KEY_SPACE], "guard": [KEY_SHIFT],
 		"ultimate": [KEY_Q], "command": [KEY_TAB], "lock": [KEY_F], "interact": [KEY_E],
 		"cmd_charge": [KEY_1], "cmd_hold": [KEY_2], "cmd_follow": [KEY_3], "cmd_volley": [KEY_4],
+		"ally_1": [KEY_Z], "ally_2": [KEY_X], "ally_3": [KEY_C],
 		"pause": [KEY_ESCAPE], "ui_ok": [KEY_ENTER],
 		# 천하 지도: 땅 고르기(왼쪽·오른쪽 차례), 달을 넘기기
 		"map_prev": [KEY_Q], "map_next": [KEY_E], "map_end": [KEY_N],
@@ -229,9 +230,11 @@ func _input(event: InputEvent) -> void:
 ## 버튼 이름(키보드·패드 자동 전환)
 func button_name(action: String) -> String:
 	var k := {"light": "J·좌클릭", "heavy": "K·우클릭", "dodge": "Space", "guard": "Shift", "ultimate": "Q",
-		"command": "Tab", "interact": "E", "cmd_charge": "1", "cmd_hold": "2", "cmd_follow": "3", "cmd_volley": "4", "lock": "F"}
+		"command": "Tab", "interact": "E", "cmd_charge": "1", "cmd_hold": "2", "cmd_follow": "3", "cmd_volley": "4", "lock": "F",
+		"ally_1": "Z", "ally_2": "X", "ally_3": "C"}
 	var p := {"light": "X", "heavy": "Y", "dodge": "A", "guard": "B", "ultimate": "RB",
-		"command": "LT", "interact": "LB", "cmd_charge": "↑", "cmd_hold": "↓", "cmd_follow": "←", "cmd_volley": "→", "lock": "R3"}
+		"command": "LT", "interact": "LB", "cmd_charge": "↑", "cmd_hold": "↓", "cmd_follow": "←", "cmd_volley": "→", "lock": "R3",
+		"ally_1": "LT+X", "ally_2": "LT+Y", "ally_3": "LT+B"}
 	var d: Dictionary = p if pad else k
 	return d.get(action, action)
 
