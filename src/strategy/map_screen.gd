@@ -639,6 +639,7 @@ func _chu_gauge() -> Control:
 	box.add_child(_lbl("초의 경계", 24, Game.PAPER, Game.font_body))
 	var bar := Control.new()
 	bar.custom_minimum_size = Vector2(170, 30)
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var v := w.chu
 	bar.draw.connect(func() -> void:
 		var r := Rect2(Vector2(0, 7), Vector2(170, 16))
@@ -659,20 +660,65 @@ func _chu_gauge() -> Control:
 func _chronicle() -> void:
 	for c in chron.get_children():
 		c.queue_free()
-	var head := _hbox(chron, 14)
-	head.add_child(_lbl("연대기", 22, Game.INK3, Game.font_bold))
+	var row := _hbox(chron, 20)
+	var lv := VBoxContainer.new()
+	lv.add_theme_constant_override("separation", 6)
+	row.add_child(lv)
+	var cl := _lbl("연대기", 24, Game.INK3, Game.font_bold)
+	cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lv.add_child(cl)
 	var all_b := _btn("모두 보기", _show_chronicle)
 	all_b.custom_minimum_size = Vector2(0, 30)
 	all_b.add_theme_font_size_override("font_size", 18)
-	head.add_child(all_b)
+	lv.add_child(all_b)
+	var rv := VBoxContainer.new()
+	rv.add_theme_constant_override("separation", 4)
+	rv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(rv)
+	var left := 2 if _ahead_line(rv) else 3
 	var n := w.chronicle.size()
-	for i in range(maxi(0, n - 3), n):
+	for i in range(maxi(0, n - left), n):
 		var e: Dictionary = w.chronicle[i]
 		var col: String = KIND_COL.get(e.get("kind", ""), "#3A3632")
 		var r := _rich("[color=#6B645B]%s[/color]  [color=%s]%s[/color]" % [World.key_text(int(e.t)).replace("기원전 ", ""), col, _esc(e.text)], 22)
 		r.autowrap_mode = TextServer.AUTOWRAP_OFF
 		r.clip_contents = true
-		chron.add_child(r)
+		rv.add_child(r)
+
+
+## 다음 달에 일어날 일 한 줄(연대기 맨 위): 한 달 더 넘겨 보고 싶어지게
+const AHEAD_COL := {"betray": "#B3261E", "chu": "#B3261E", "build": "#6B4F2A", "harvest": "#2F6F62", "back": "#22456B", "scheme": "#22456B", "soon": "#6B645B"}
+const AHEAD_MAX := 4
+
+
+func _ahead_line(parent: Control) -> bool:
+	var list := Turn.ahead(w)
+	if list.is_empty() or w.ended != "":
+		return false
+	var head := _hbox(parent, 14)
+	# 공사가 여럿 끝나면 한마디로 묶는다
+	var works := list.filter(func(a): return a[0] == "build")
+	if works.size() > 2:
+		var names := works.slice(0, 2).map(func(a): return w.pname(a[2]))
+		var at := list.find(works[0])
+		list = list.filter(func(a): return a[0] != "build")
+		list.insert(at, ["build", "%s 등 %d곳 공사가 끝난다" % ["·".join(PackedStringArray(names)), works.size()], ""])
+	var parts := []
+	for a in list.slice(0, AHEAD_MAX):
+		parts.append("[color=%s]%s[/color]" % [AHEAD_COL.get(a[0], "#3A3632"), _esc(a[1])])
+	if list.size() > AHEAD_MAX:
+		parts.append("[color=#6B645B]외 %d[/color]" % (list.size() - AHEAD_MAX))
+	var near := list.any(func(a): return a[0] != "soon")
+	var tag := _lbl("다음 달" if near else "머지않아", 20, Game.PAPER, Game.font_bold)
+	tag.add_theme_stylebox_override("normal", _flat(Game.INK2, Game.INK2, 0, 10, 0))
+	tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(tag)
+	var r := _rich("[b]%s[/b]" % "   ·   ".join(PackedStringArray(parts)), 22)
+	r.autowrap_mode = TextServer.AUTOWRAP_OFF
+	r.clip_contents = true
+	r.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(r)
+	return true
 
 
 static func _esc(s: String) -> String:

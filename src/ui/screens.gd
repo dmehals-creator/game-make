@@ -194,9 +194,9 @@ func show_title() -> void:
 	leg.disabled = true
 	box.add_child(leg)
 	box.add_child(_button("끝내기", func() -> void: quit_game.emit(), 600))
-	var foot := _label("시험판 M3-3 · 얼굴과 목소리, 자라는 도시 · 지도는 마우스·키보드·패드, 싸움은 키보드·마우스와 패드", 22, Game.INK3, Game.font_body, HORIZONTAL_ALIGNMENT_LEFT)
-	foot.add_theme_constant_override("outline_size", 6)
-	foot.add_theme_color_override("font_outline_color", Color(Game.PAPER, 0.7))
+	var foot := _label("시험판 M3-3 · 얼굴과 목소리, 자라는 도시 · 지도는 마우스·키보드·패드, 싸움은 키보드·마우스와 패드", 23, Game.INK2, Game.font_bold, HORIZONTAL_ALIGNMENT_LEFT)
+	foot.add_theme_constant_override("outline_size", 12)
+	foot.add_theme_color_override("font_outline_color", Color(Game.PAPER, 0.85))
 	foot.position = Vector2(150, 1010)
 	foot.size = Vector2(1200, 40)
 	root.add_child(foot)

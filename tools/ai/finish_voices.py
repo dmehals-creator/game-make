@@ -1,6 +1,6 @@
 """녹음 마무리: WAV(<인물>__<대사 이름>.wav) → assets/voice/<인물>/<대사 이름>.ogg
 
-앞뒤 빈 소리를 자르고(앞 0.03초·뒤 0.12초 남김), 낮은 웅웅거림을 빼고, 모두 같은 크기로 맞춘다.
+앞뒤 빈 소리를 자르고(앞 0.03초·뒤 0.12초 남김), 말 사이가 너무 길면 줄이고, 낮은 웅웅거림을 빼고, 모두 같은 크기로 맞춘다.
 싸움터의 말(b_*·enter·taunt·fall)은 북소리와 함성 위로 들리게 조금 더 단단하게 누른다.
 
 쓰는 법: python finish_voices.py <WAV 폴더>        (필요: numpy scipy soundfile, ffmpeg)
@@ -49,14 +49,29 @@ def squeeze(x, sr, thr=-22.0, ratio=2.6):
     return x * 10 ** (lfilter([1 - k], [1, -k], g) / 20)
 
 
-def finish(fn, dst, battle):
+def tighten(x, sr, quiet, keep):
+    """말 사이의 빈 소리가 keep초보다 길면 가운데를 덜어 낸다(이은 자리는 0.02초 겹쳐 부드럽게)"""
+    n, f = int(sr * keep), int(sr * 0.02); out = []; last = i = 0
+    edge = np.flatnonzero(np.diff(np.concatenate([[0], quiet.astype(np.int8), [0]])))
+    for a, b in zip(edge[::2], edge[1::2]):
+        if b - a > n + 2 * f and a > 0 and b < len(x):
+            out.append((last, a + n // 2)); last = b - (n - n // 2)
+    out.append((last, len(x)))
+    y = x[out[0][0]:out[0][1]].copy()
+    for a, b in out[1:]:
+        z = x[a - f:b].copy(); k = np.linspace(0, 1, f)
+        y = np.concatenate([y[:-f], y[-f:] * (1 - k) + z[:f] * k, z[f:]])
+    return y
+
+
+def finish(fn, dst, battle, keep):
     x, sr = sf.read(fn)
     x = (x if x.ndim == 1 else x.mean(1)).astype(np.float64)
     x = sosfiltfilt(butter(2, 65.0, "high", fs=sr, output="sos"), x)
     r = np.sqrt(np.convolve(x ** 2, np.ones(int(sr * 0.02)) / int(sr * 0.02), "same"))
     on = np.where(r > r.max() * 0.022)[0]
     a, b = max(0, on[0] - int(sr * 0.03)), min(len(x), on[-1] + int(sr * 0.12))
-    x = x[a:b]
+    x = tighten(x[a:b], sr, r[a:b] <= r.max() * 0.022, keep)
     fi, fo = int(sr * 0.006), int(sr * 0.05)
     x[:fi] *= np.linspace(0, 1, fi); x[-fo:] *= np.linspace(1, 0, fo) ** 1.5
     x *= 10 ** ((-20.0 - lufs(x, sr)) / 20)
@@ -77,7 +92,9 @@ if __name__ == "__main__":
     out = os.path.join(ROOT, "assets", "voice"); tot = n = 0
     for fn in sorted(glob.glob(os.path.join(sys.argv[1], "*__*.wav"))):
         c, k = os.path.splitext(os.path.basename(fn))[0].split("__", 1)
-        s, l, p = finish(fn, os.path.join(out, c, k + ".ogg"), k.startswith("b_") or k in ("enter", "taunt", "fall", "sally"))
+        battle = k.startswith("b_") or k in ("enter", "taunt", "fall", "sally")
+        keep = 0.36 if battle or k == "skill" else 0.75 if k.startswith(("p_", "ev_")) else 0.55     # 싸움터의 말은 바짝, 이야기는 여유 있게
+        s, l, p = finish(fn, os.path.join(out, c, k + ".ogg"), battle, keep)
         tot += s; n += 1
         if abs(l - TARGET) > 3.5 or s < 0.5:
             print("살펴볼 것", c, k, round(s, 2), "초", round(l, 1), "LUFS", round(p, 2))

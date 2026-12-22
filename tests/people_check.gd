@@ -1,0 +1,86 @@
+## 얼굴·목소리 자료 시험: 대사마다 녹음이 있고 길이가 알맞은지, 초상마다 그림과 얼굴 자리가 맞는지, 시나리오 사람에게 얼굴이 있는지.
+##   godot --headless --path . --script tests/people_check.gd
+## 끝나면 종료 코드 0(문제 없음) 또는 1.
+extends SceneTree
+
+var bad := 0
+
+
+func _init() -> void:
+	var voices := _json("res://data/voices.json")
+	var n := 0
+	var sec := 0.0
+	var longest := ["", 0.0]
+	for who in voices:
+		var lines: Dictionary = voices[who].lines
+		for key in lines:
+			var path := "res://assets/voice/%s/%s.ogg" % [who, key]
+			if not ResourceLoader.exists(path):
+				_no("녹음 없음 %s" % path)
+				continue
+			var a: AudioStream = load(path)
+			var t := a.get_length()
+			# 한 글자에 0.06~0.55초, 앞뒤 여유
+			var syl := 0
+			for ch in String(lines[key]):
+				if ch.unicode_at(0) >= 0xAC00 and ch.unicode_at(0) <= 0xD7A3:
+					syl += 1
+			if t < syl * 0.06 or t > syl * 0.55 + 1.6:
+				_no("길이가 이상함 %s %.1f초 (%d글자)" % [path, t, syl])
+			n += 1
+			sec += t
+			if t > float(longest[1]):
+				longest = [path.get_file(), t]
+	# 대사 표에 없는 녹음
+	for who in DirAccess.get_directories_at("res://assets/voice"):
+		for f in DirAccess.get_files_at("res://assets/voice/" + who):
+			if f.ends_with(".ogg") and not voices.get(who, {}).get("lines", {}).has(f.get_basename()):
+				_no("대사 표에 없는 녹음 %s/%s" % [who, f])
+	print("목소리 %d줄 · %.0f초 · 가장 긴 줄 %s %.1f초" % [n, sec, longest[0], longest[1]])
+	var faces := _json("res://data/portraits.json")
+	var alt := 0
+	for id in faces:
+		var path := "res://assets/portraits/%s.webp" % id
+		if not ResourceLoader.exists(path):
+			_no("그림 없음 %s" % path)
+			continue
+		var tx: Texture2D = load(path)
+		if tx.get_width() != 640 or tx.get_height() != 832:
+			_no("그림 크기가 640×832가 아님 %s %s" % [id, tx.get_size()])
+		var im := tx.get_image()
+		if im != null and not im.has_mipmaps():
+			_no("밉맵이 꺼져 있음 %s" % id)
+		var fc: Array = faces[id].face
+		if fc[0] < 0.2 or fc[0] > 0.8 or fc[1] < 0.12 or fc[1] > 0.55 or fc[2] < 0.15 or fc[2] > 0.6:
+			_no("얼굴 자리가 이상함 %s %s" % [id, fc])
+		if faces[id].has("alt"):
+			alt += 1
+			if not ResourceLoader.exists("res://assets/portraits/%s_t.webp" % id):
+				_no("눈·입 조각 없음 %s" % id)
+	print("초상 %d장 · 눈과 입이 움직이는 얼굴 %d" % [faces.size(), alt])
+	# 시나리오에 나오는 사람은 모두 얼굴과 목소리가 있어야 한다
+	var sc := _json("res://data/scenarios/hanzhong.json")
+	var ids: Array = (sc.get("chars", {}) as Dictionary).keys()
+	if ids.is_empty():
+		_no("시나리오에 사람이 없음")
+	for id in ids:
+		if not faces.has(id):
+			_no("얼굴 없는 사람 %s" % id)
+		if not voices.has(id):
+			_no("목소리 없는 사람 %s" % id)
+	print("시나리오 사람 %d명 확인 · 문제 %d" % [ids.size(), bad])
+	quit(1 if bad > 0 else 0)
+
+
+func _json(p: String) -> Dictionary:
+	var f := FileAccess.open(p, FileAccess.READ)
+	var d: Variant = JSON.parse_string(f.get_as_text()) if f != null else null
+	if d is Dictionary:
+		return d
+	_no("읽지 못함 " + p)
+	return {}
+
+
+func _no(t: String) -> void:
+	bad += 1
+	print("문제: ", t)

@@ -76,6 +76,47 @@ static func next_month(w: World) -> void:
 	finish_month(w)
 
 
+# ---------- 다음 달 ----------
+## 이번 달을 넘기면 일어날 일 가운데 미리 알 수 있는 것: [[종류, 글, 자리], ...]. 지도 아래 '다음 달' 줄에 쓴다.
+## 종류: betray(조심) · build · harvest · back · scheme · chu · soon(머지않아)
+static func ahead(w: World) -> Array:
+	var out := []
+	for cid in w.chars_of(w.player):
+		if betray_chance(w.chars[cid]) > 0.0 and not w.is_lord(cid):
+			out.append(["betray", "%s 떠날지 모른다(충성 %d)" % [World.i_ga(w.cname(cid)), int(w.chars[cid].loyalty)], cid])
+	if w.month == Rules.HARVEST_MONTH:
+		out.append(["harvest", "가을걷이 — 곡식 +%s" % Rules.fmt(Rules.grain_income_of(w, w.player, true)), ""])
+	for cid in w.chars:
+		if w.chars[cid].status == "away" and int(w.chars[cid].away) == w.now() + 1:
+			out.append(["back", "%s 돌아온다" % World.i_ga(w.cname(cid)), cid])
+	for s in w.schemes:
+		if int(s.left) == 1 and s.kind == "flood":
+			out.append(["scheme", "%s의 둑이 터진다" % w.pname(s.target), s.target])
+		elif int(s.left) == 1 and s.kind == "plank_ruse":
+			out.append(["scheme", "장한이 잔도가 속임수임을 알아챈다", ""])
+	if w.now() >= World.key(-205, 1) and w.alive("chu"):
+		for t in [60, 85]:
+			if w.chu < t and w.chu + 2 >= t:
+				out.append(["chu", "초의 경계가 %d에 이른다" % t, ""])
+	for pid in w.provs_of(w.player):
+		var pr: Dictionary = w.provs[pid].project
+		if not pr.is_empty() and int(pr.left) == 1:
+			var fname: String = Rules.fac(w, pr.kind).get("name", "")
+			out.append(["build", "%s 땅이 넓어진다" % w.pname(pid) if pr.kind == "expand" else "%s에 %s 선다" % [w.pname(pid), World.i_ga(fname)], pid])
+	var left := Rules.HARVEST_MONTH - w.month
+	if left >= 1 and left <= 3:
+		out.append(["soon", "가을걷이까지 %d달" % (left + 1), ""])
+	for cid in w.chars:
+		if w.chars[cid].hero and w.active(cid) and w.chars[cid].faction == w.player:
+			for p in BattleCalc.HERO_PERKS:
+				var need := int(p[0]) - int(w.chars[cid].merit)
+				if need > 0:
+					if need <= 6:
+						out.append(["soon", "%s 공 %d만 더 쌓으면 %s" % [w.cname(cid), need, p[2]], cid])
+					break
+	return out
+
+
 # ---------- 충성과 배신 ----------
 ## 충성은 '그 군주 밑에서 있을 만한 자리'(군주 인덕·의리)로 한 달에 조금씩 다가간다.
 ## 야심 큰 장수는 놀면 줄고, 초의 경계가 높으면 첩자 때문에 준다.

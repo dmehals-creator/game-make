@@ -46,7 +46,15 @@ func _ready() -> void:
 		bot = Autotest.new()
 		bot.main = self
 		add_child(bot)
-		if Game.has_arg("--trip"):
+		if Game.has_arg("--prologue"):
+			# 서장 시험: 처음부터 끝까지 저절로 흘러가는지(장면마다 한 번씩은 그려 봄)
+			bot.queue_free()
+			bot = null
+			var t0 := Time.get_ticks_msec()
+			show_prologue(func() -> void:
+				print("[서장] 끝까지 흘렀음 · 게임 시간 %.0f초 · 실제 %.0f초" % [get_tree().get_frame() / 60.0, (Time.get_ticks_msec() - t0) / 1000.0])
+				Game.quit(0))
+		elif Game.has_arg("--trip"):
 			# 왕복 시험: 지도 → 직접 싸움(봇) → 지도
 			start_campaign(false)
 			# --merit N: 한신의 공을 N으로 두고 간다(성장 효과 시험)

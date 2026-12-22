@@ -10,6 +10,8 @@ var verbose := false
 var save_test := false
 var econ := false
 var errors := 0
+var ahead_n := 0
+var ahead_months := 0
 
 
 func _init() -> void:
@@ -70,7 +72,13 @@ func _play(seed_value: int) -> Dictionary:
 			break
 		if save_test and months == 6:
 			w = _roundtrip(w, seed_value)
+		var ahead := Turn.ahead(w)
+		var works := {}
+		for a in ahead:
+			if a[0] == "build":
+				works[a[2]] = [w.provs[a[2]].project.kind, Rules.count(w.provs[a[2]], w.provs[a[2]].project.kind), int(w.provs[a[2]].slots)]
 		Turn.next_month(w)
+		_check_ahead(w, seed_value, ahead, works)
 		_invariants(w, seed_value)
 		if econ:
 			var fb := 0
@@ -506,6 +514,32 @@ func _err(seed_value: int, msg: String) -> void:
 		print("  !! [%d] %s" % [seed_value, msg])
 
 
+## 지도 아래 '다음 달' 줄에 적은 일이 정말 일어났는지(그새 잃은 땅과 끝난 판은 뺀다)
+func _check_ahead(w: World, seed_value: int, list: Array, works: Dictionary) -> void:
+	if w.ended != "":
+		return
+	for a in list:
+		match a[0]:
+			"build":
+				var k: Array = works[a[2]]
+				var p: Dictionary = w.provs[a[2]]
+				if w.is_mine(a[2]) and (int(p.slots) != int(k[2]) + 1 if k[0] == "expand" else Rules.count(p, k[0]) != int(k[1]) + 1):
+					_err(seed_value, "'다음 달'과 다름: %s" % a[1])
+			"harvest":
+				if not w.report.get("harvest", false):
+					_err(seed_value, "'다음 달'과 다름: %s" % a[1])
+			"back":
+				if w.chars[a[2]].status == "away":
+					_err(seed_value, "'다음 달'과 다름: %s" % a[1])
+			"scheme":
+				if a[2] != "" and not w.is_mine(a[2]) and not w.flags.has("flooded_" + a[2]):
+					_err(seed_value, "'다음 달'과 다름: %s" % a[1])
+	ahead_n += list.size()
+	ahead_months += 1
+	if verbose and not list.is_empty():
+		print("  (다음 달) ", " · ".join(PackedStringArray(list.map(func(a): return a[1]))))
+
+
 func _invariants(w: World, seed_value: int) -> void:
 	for pid in w.provs:
 		var p: Dictionary = w.provs[pid]
@@ -570,5 +604,6 @@ func _summary(rows: Array) -> void:
 	if not months_win.is_empty():
 		avg /= float(months_win.size())
 	months_win.sort()
+	print("     '다음 달' 줄: 달마다 평균 %.1f가지" % (float(ahead_n) / maxf(1.0, ahead_months)))
 	print("==== %s 봇 %d판: %s · 이긴 판 평균 %.1f달(가장 빠름 %s, 가장 늦음 %s) · 항우 침공 %d판 · 배신 %d번 · 규칙 위반 %d" % [bot, n, str(tally), avg,
 		str(months_win[0]) if not months_win.is_empty() else "-", str(months_win[-1]) if not months_win.is_empty() else "-", inv, bet, errors])

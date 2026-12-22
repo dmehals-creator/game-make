@@ -58,6 +58,12 @@ jobs:
           "$GODOT" --headless --path . --editor --quit > build_import.log 2>&1 || true
           tail -3 build_import.log
 
+      - name: 얼굴·목소리 자료와 서장 시험
+        run: |
+          set -o pipefail
+          "$GODOT" --headless --path . --script tests/people_check.gd 2>&1 | grep -E "목소리|초상|시나리오|문제"
+          timeout 300 "$GODOT" --headless --path . --fixed-fps 60 -- --autotest --prologue 2>&1 | grep "서장"
+
       - name: 봇 시험 (3판)
         run: OUT=build/bot tools/bot_runs.sh "$GODOT" 3 2
 

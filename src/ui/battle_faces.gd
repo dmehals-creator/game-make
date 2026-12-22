@@ -154,9 +154,9 @@ func ally_cut(who: String, name: String, title: String, small: String, sec: floa
 	_cut_pic.set_meta("x", W * 0.49)
 	p.position = Vector2(W * 0.49, 17)
 	_cut_txt = VBoxContainer.new()
-	_cut_txt.add_theme_constant_override("separation", -8)
+	_cut_txt.add_theme_constant_override("separation", -12)
 	_cut_txt.set_meta("x", W * 0.13)
-	_cut_txt.position = Vector2(W * 0.13, 18)
+	_cut_txt.position = Vector2(W * 0.13, 23)
 	cut.add_child(_cut_txt)
 	_label(_cut_txt, 28, Game.INK2, Game.font_bold).text = name + "   " + small
 	_label(_cut_txt, 92, Game.HAN, Game.font_brush).text = title

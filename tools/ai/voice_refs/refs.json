@@ -1,0 +1,178 @@
+{
+ "baizhi": {
+  "wav": "baizhi.ogg",
+  "text": "한신이 별거냐. 내가 상대해 주마. 부끄럽지만, 제대로 배우고 싶습니다."
+ },
+ "caoshen": {
+  "wav": "caoshen.ogg",
+  "text": "제 몸의 흉터가 제가 오른 성벽의 수입니다. 성벽 위에 먼저 오르겠습니다."
+ },
+ "chenping": {
+  "wav": "chenping.ogg",
+  "text": "쓸 만하면 쓰시고, 아니면 받은 금은 그대로이니, 돌려 드리고 떠나겠습니다."
+ },
+ "chenyu": {
+  "wav": "chenyu.ogg",
+  "text": "의로운 군대는 속임수를 쓰지 않는다. 정정당당히 부숴 주마."
+ },
+ "dongyi": {
+  "wav": "dongyi.ogg",
+  "text": "고노의 활을 맛보아라. 한 놈도 들이지 마라. 한 번 더 깃발을 바꾸지. 이번이 마지막이오."
+ },
+ "fankuai": {
+  "wav": "fankuai.ogg",
+  "text": "고기와 술만 있으면, 천 명도 두렵지 않소! 맡겨만 주시오!"
+ },
+ "fanmu": {
+  "wav": "fanmu.ogg",
+  "text": "파의 용사들은 춤추며 싸운다. 북을 쳐라. 용사들을 부르지."
+ },
+ "fanzeng": {
+  "wav": "fanzeng.ogg",
+  "text": "한왕을 그대로 두면 천하를 잃습니다. 서쪽을 살피십시오."
+ },
+ "fengjing": {
+  "wav": "fengjing.ogg",
+  "text": "아버지는 진의 장수였습니다. 저는 한의 기병이 되겠습니다."
+ },
+ "foe_a": {
+  "wav": "foe_a.ogg",
+  "text": "물러서지 마라. 여기서 막는다. 한신의 목을 가져오라."
+ },
+ "foe_b": {
+  "wav": "foe_b.ogg",
+  "text": "한나라 졸개가 감히. 겁먹지 마라. 밀어붙여라."
+ },
+ "guanying": {
+  "wav": "guanying.ogg",
+  "text": "비단을 팔던 손으로, 이제 적진을 가릅니다. 말을 준비하라."
+ },
+ "hanxin": {
+  "wav": "hanxin.ogg",
+  "text": "군사는 많을수록 좋습니다. 얼마든지 맡겨 주십시오. 물러설 곳은, 없다."
+ },
+ "jibu": {
+  "wav": "jibu.ogg",
+  "text": "좋소. 내 한 번 승낙은, 황금 백 근보다 무겁소. 지키겠다 했으니, 목이 떨어져도 지킨다."
+ },
+ "jixin": {
+  "wav": "jixin.ogg",
+  "text": "왕을 위해서라면, 이 목숨 아깝지 않습니다. 목숨을 걸고 하겠습니다."
+ },
+ "libi": {
+  "wav": "libi.ogg",
+  "text": "말 위의 일이라면, 저와 낙갑에게 맡기십시오. 기병을 모으겠습니다."
+ },
+ "lishang": {
+  "wav": "lishang.ogg",
+  "text": "사천 명을 이끌고 왔습니다. 헛되이 쓰지 않겠습니다. 제 사람들을 데려가겠습니다."
+ },
+ "liubang": {
+  "wav": "liubang.ogg",
+  "text": "허허, 이리 와 앉게. 술은 내가 사지. 의제께서, 강 위에서 돌아가셨다고?"
+ },
+ "liyiji": {
+  "wav": "liyiji.ogg",
+  "text": "허허, 이 늙은이를 미친 서생이라 부르던가? 세 치 혀로 성을 얻어 주지."
+ },
+ "longju": {
+  "wav": "longju.ogg",
+  "text": "한신? 가랑이 밑을 긴 겁쟁이 아니냐. 패왕을 이긴 주인이라면, 한번 모셔 보지."
+ },
+ "lujia": {
+  "wav": "lujia.ogg",
+  "text": "말 위에서 천하를 얻어도, 말 위에서 다스릴 수는 없지요."
+ },
+ "luojia": {
+  "wav": "luojia.ogg",
+  "text": "이필이 가면 저도 갑니다. 그게 우리 둘이죠. 좋소, 달려 봅시다."
+ },
+ "luwan": {
+  "wav": "luwan.ogg",
+  "text": "한마을에서 한날에 태어났소. 형님 일이 곧 내 일이오. 형님 일이라면 해야지."
+ },
+ "neishibao": {
+  "wav": "neishibao.ogg",
+  "text": "함양은 진의 도읍이다. 도적에게는 열지 않는다. 함양 백성을 다치게 하지 마시오. 그러면 따르겠소."
+ },
+ "piaomu": {
+  "wav": "piaomu.ogg",
+  "text": "아이고, 또 굶었구먼. 이리 와서 이 밥이나 들게. 갚기는. 제 입 하나 못 챙기는 사내가 딱해서 준 게야."
+ },
+ "shentujia": {
+  "wav": "shentujia.ogg",
+  "text": "쇠뇌 하나는 자신 있습니다. 대신 굽은 일은 시키지 마십시오."
+ },
+ "shenyang": {
+  "wav": "shenyang.ogg",
+  "text": "낙양과 함께, 저도 한에 맡기겠습니다. 낙양은 장사하는 도시요. 칼은 넣어 두시오."
+ },
+ "shusuntong": {
+  "wav": "shusuntong.ogg",
+  "text": "예와 법은, 때에 맞추어 새로 짜는 것입니다. 예에 맞게 처리하겠습니다."
+ },
+ "simaxin": {
+  "wav": "simaxin.ogg",
+  "text": "현명한 사람은 때를 알지요. 한왕을 모시겠소. 꼭 이래야 하겠소? 말로 풀 수도 있을 것을."
+ },
+ "tuzhong": {
+  "wav": "tuzhong.ogg",
+  "text": "어이, 거기 키만 큰 양반. 칼은 찼어도 속은 겁쟁이지. 찌를 배짱이 없거든, 내 가랑이 밑으로 기어가 봐라."
+ },
+ "wangling": {
+  "wav": "wangling.ogg",
+  "text": "유방이 내 아우뻘이었는데, 이제 왕이라 불러야겠군. 내 사람들을 데려가지."
+ },
+ "weibao": {
+  "wav": "weibao.ogg",
+  "text": "천하가 한쪽으로 기우니, 위도 함께 가겠소. 위나라 왕족의 칼을 받아라."
+ },
+ "xiahouying": {
+  "wav": "xiahouying.ogg",
+  "text": "제 수레에 타십시오. 어디든 모시겠습니다. 바로 달려가겠습니다."
+ },
+ "xiangbo": {
+  "wav": "xiangbo.ogg",
+  "text": "장량이 있는 곳이라면, 믿고 가겠소. 장량의 벗으로서, 차마 칼을 들기 어렵구려."
+ },
+ "xiangyu": {
+  "wav": "xiangyu.ogg",
+  "text": "내가 서초패왕 항우다. 덤빌 자는 앞으로 나오라. 힘은 산을 뽑고, 기개는 세상을 덮는다."
+ },
+ "xiaohe": {
+  "wav": "xiaohe.ogg",
+  "text": "살림은 제가 맡겠습니다. 왕께서는 앞만 보십시오. 곧 시행하겠습니다."
+ },
+ "yuji": {
+  "wav": "yuji.ogg",
+  "text": "대왕, 이 춤이 끝나거든, 부디 달리십시오."
+ },
+ "zhanger": {
+  "wav": "zhanger.ogg",
+  "text": "저를 받아 주신다면, 조와 연의 일은 제가 압니다. 조나라 길은, 눈감고도 압니다."
+ },
+ "zhanghan": {
+  "wav": "zhanghan.ogg",
+  "text": "진의 마지막 장수가 여기 있다. 넘어와 보아라. 한 번 무너진 장수요. 그래도 쓰겠다면, 칼을 들겠소."
+ },
+ "zhangliang": {
+  "wav": "zhangliang.ogg",
+  "text": "이제부터 제 꾀는 모두 왕의 것입니다. 꾀는 이미 서 있습니다."
+ },
+ "zhangping": {
+  "wav": "zhangping.ogg",
+  "text": "형님의 땅이다. 한 발짝도 못 들어온다. 형님을 해치지 않는다면, 따르겠소."
+ },
+ "zhaoben": {
+  "wav": "zhaoben.ogg",
+  "text": "산골 군대가 제법 멀리 왔구나. 돌려보내 주마. 진도 옹도 나를 버렸소. 한은 다르겠지."
+ },
+ "zhonglimei": {
+  "wav": "zhonglimei.ogg",
+  "text": "한신, 벗으로 마시던 술은 잊겠네. 오게. 자네가 부르니 가겠네. 벗을 믿어 보지."
+ },
+ "zhoubo": {
+  "wav": "zhoubo.ogg",
+  "text": "말은 서툴지만, 맡은 자리는 지킵니다. 알겠소."
+ }
+}
