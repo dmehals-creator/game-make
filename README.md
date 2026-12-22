@@ -11,18 +11,20 @@
 
 ## 해 보기
 
-- **받는 곳: [Releases](https://github.com/dmehals-creator/game-make/releases/latest)** — Windows는 `BackToTheRiver-M2-windows.zip`을 받아 압축을 풀고 `BackToTheRiver.exe`를 실행합니다. 설치할 것은 없습니다. ("Windows의 PC 보호" 창이 뜨면 [추가 정보] → [실행])
-- 시험판 M2 · 핵심 전장 5분: 기원전 204년 정형. 강을 등지고 버티다 신호를 보내 조나라 진에 붉은 깃발을 세우고, 무너지는 조군을 쫓아 조나라 부장을 벱니다.
-- 조작: 이동 WASD · 약공격 J/왼쪽 클릭 · 강공격 K/오른쪽 클릭 · 회피 Space · 막기 Shift · 대기술 Q · 신호 E · 명령 1 돌격/2 지켜라/4 쇠뇌 · 멈춤 Esc. 패드도 됩니다.
+- **받는 곳: [Releases](https://github.com/dmehals-creator/game-make/releases/latest)** — Windows는 이름이 `windows.zip`으로 끝나는 파일을 받아 압축을 풀고 `BackToTheRiver.exe`를 실행합니다. 설치할 것은 없습니다. ("Windows의 PC 보호" 창이 뜨면 [추가 정보] → [실행])
+- 「천하 — 한중에서」: 한신의 젊은 날을 그린 짧은 서장(그림자극)으로 열립니다. 기원전 206년, 한왕 유방의 세력으로 시작합니다. 한 턴이 한 달. 도시에 논밭·시장·병영을 지어 키우고, 숨은 인재를 찾아 설득하고, 계략을 쓰고, 삼진을 되찾습니다. 싸움은 맡기거나, 한신이 되어 직접 싸웁니다.
+- 「전장 연습 — 정형 배수진」: 강을 등지고 버티다 신호를 보내 조나라 진에 붉은 깃발을 세우는 5분짜리 싸움입니다.
+- 싸움 조작: 이동 WASD · 약공격 J/왼쪽 클릭 · 강공격 K/오른쪽 클릭 · 회피 Space · 막기 Shift · 대기술 Q · 동료 필살기 Z/X/C · 명령 1 돌격/2 지켜라/4 쇠뇌 · 멈춤 Esc. 패드도 됩니다. 자세한 것은 압축 안 `README.txt`.
 
 ## 지금 단계
 
-- **M2 핵심 전장 5분 — 시험판을 올리고 운영자 점수를 기다리는 중** (7/10 이상이면 M3 정형 배수진 20분)
+- **M3-3 얼굴과 목소리, 자라는 도시** — 인물 초상과 한국어 대사 목소리, 입체로 자라는 도시, 함께 싸우는 동료
   - 진행 기록과 점검표: [docs/PROGRESS.md](docs/PROGRESS.md)
   - 설계 문서: [docs/design.md](docs/design.md)
   - 고증 메모: [docs/history.md](docs/history.md)
   - 개발 지시서: [docs/DEV_PROMPT.md](docs/DEV_PROMPT.md)
 - 실행 파일은 GitHub Actions가 만들어 Releases에 올립니다. Godot 편집기 없이 압축만 풀면 바로 실행됩니다.
+- 인물의 얼굴 그림과 목소리는 생성형 AI로 만들었습니다: [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md). 그 밖의 재료 출처는 [CREDITS.md](CREDITS.md).
 
 ## 지난 시험판
 

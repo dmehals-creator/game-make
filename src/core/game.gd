@@ -20,7 +20,7 @@ var font_title: FontVariation
 var font_brush: FontFile
 
 var args := PackedStringArray()
-var settings := {"blood": true, "shake": true, "volume": 0.8, "voice": 1.0, "difficulty": 1}
+var settings := {"blood": true, "shake": true, "volume": 0.8, "voice": 1.0, "difficulty": 1, "seen_prologue": false}
 const DIFFICULTY_NAMES := ["쉬움", "보통", "어려움"]
 const SETTINGS_PATH := "user://settings.cfg"
 ## 등급(이긴 판만): 이 점수를 넘으면 갑·을, 아니면 병. 진 판은 정.

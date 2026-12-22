@@ -10,6 +10,7 @@ signal resume
 signal quit_game
 signal campaign_new
 signal campaign_continue
+signal prologue                 # 서장 다시 보기
 ## 지도에서 들어온 싸움이 끝나고 지도로(auto면 싸움을 맡김)
 signal to_map(auto: bool)
 
@@ -177,7 +178,12 @@ func show_title() -> void:
 	gap.custom_minimum_size = Vector2(0, 60)
 	box.add_child(gap)
 	var first := _button("천하 — 한중에서 (새 이야기)", func() -> void: campaign_new.emit(), 600)
-	box.add_child(first)
+	var frow := HBoxContainer.new()
+	frow.add_theme_constant_override("separation", 10)
+	frow.add_child(first)
+	if Game.settings.get("seen_prologue", false):
+		frow.add_child(_button("서장 보기", func() -> void: prologue.emit(), 190))
+	box.add_child(frow)
 	var cont_date := _auto_save_date()
 	if cont_date != "":
 		var cont := _button("이어 하기 — " + cont_date, func() -> void: campaign_continue.emit(), 600)

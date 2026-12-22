@@ -1,6 +1,7 @@
 extends Node
 ## 화면 흐름: 처음 화면 → 천하 지도(한중) ⇄ 직접 싸우는 전투, 또는 전장 연습(정형) → 결과. 멈춤(Esc·Start).
-## 시험 옵션: --jump title|select|battle|pause|results|map, --shot 경로, --autotest
+## 시험 옵션: --jump title|select|battle|pause|results|map|prologue, --shot 경로, --autotest
+##   서장: --jump prologue [--beat 말번호] — 끝나면 지도로
 ##   지도: --seed N(새 게임 주사위), --map-sel 땅id(그 땅을 골라 둠), --map-dlg attack|scheme|recruit|event|defend|end(그 창을 열어 둠)
 ##   지도 싸움 본보기: --campaign field|siege|ambush|defend (--autotest나 --jump battle과 함께)
 
@@ -9,6 +10,7 @@ const Battlefield = preload("res://src/battle/battlefield.gd")
 const Screens = preload("res://src/ui/screens.gd")
 const Autotest = preload("res://tests/autotest.gd")
 const MapScreen = preload("res://src/strategy/map_screen.gd")
+const Prologue = preload("res://src/story/prologue.gd")
 const SCENARIO := "hanzhong"
 
 var current: Node
@@ -32,7 +34,8 @@ func _ready() -> void:
 	screens.to_title.connect(func() -> void: show_title())
 	screens.resume.connect(func() -> void: _set_paused(false))
 	screens.quit_game.connect(func() -> void: Game.quit(0))
-	screens.campaign_new.connect(func() -> void: start_campaign(false))
+	screens.campaign_new.connect(_new_story)
+	screens.prologue.connect(func() -> void: show_prologue(show_title))
 	screens.campaign_continue.connect(func() -> void: start_campaign(true))
 	screens.to_map.connect(_back_to_map)
 	# 시험: --campaign field|siege|ambush|defend 이면 지도 싸움의 본보기 설정으로 전투를 연다
@@ -71,6 +74,8 @@ func _ready() -> void:
 				show_select()
 			"map":
 				start_campaign(false)
+			"prologue":
+				show_prologue(func() -> void: start_campaign(false), int(Game.arg_value("--beat", "0")))
 			"results":
 				show_title()
 				# 화면 사진용 가짜 결과(기록은 저장하지 않음)
@@ -151,6 +156,30 @@ func show_title() -> void:
 	mode = "title"
 	screens.show_title()
 	Game.music("title", -9.5)
+
+
+# ---------- 서장 ----------
+## 「새 이야기」: 처음 한 번은 서장을 보여 주고 지도로. 본 적이 있으면 바로 지도(처음 화면의 「서장 다시 보기」로 다시 볼 수 있음)
+func _new_story() -> void:
+	if Game.settings.get("seen_prologue", false):
+		start_campaign(false)
+		return
+	show_prologue(func() -> void: start_campaign(false))
+
+
+func show_prologue(then: Callable, from: int = 0) -> void:
+	mode = "prologue"
+	screens.clear()
+	map_ui = null
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var p := Prologue.new()
+	p.start_beat = from
+	p.done.connect(func() -> void:
+		Game.settings["seen_prologue"] = true
+		Game.save_settings()
+		then.call(), CONNECT_ONE_SHOT)
+	_swap(p)
+	Game.music("map", -13.0)
 
 
 # ---------- 천하 지도 ----------

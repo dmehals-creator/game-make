@@ -4,6 +4,7 @@
 - 대사는 새로 쓴 것. 『사기』·『한서』에 나오는 말은 원전에서 직접 옮겨 짧게 다듬었다(다른 작품의 문장을 쓰지 않는다).
 - 대사 이름: hello 인사(명부) · join 합류 · refuse 거절 · ok 명령 대답 · recruit 설득하러 갔을 때 · enter 적장 등장 · fall 적장 쓰러짐
   · betray 배신 · ev_<사건> 사건 장면 · b_* 싸움터의 한신 · news_* 소하의 보고 · guide_* 첫 달 길잡이 · skill 함께 나간 동료의 필살기
+  · p_* 서장(한신의 젊은 날, src/story/prologue.gd)
 - sig: 목소리를 고를 때 쓰는 대표 대사(이 녹음을 본으로 삼아 나머지를 같은 목소리로 만든다).
 """
 import json, os
@@ -50,6 +51,8 @@ VOICE = {
  "zhanger": ("In his late fifties", "Low male pitch", "Mellow, noble, slightly hoarse", "Slow", "Dignified with a trace of bitterness", "Old gentleman betrayed by a friend", (85, 140)),
  "chenyu": ("In his forties", "Mid male pitch", "Cultured, stiff, ringing", "Measured", "Lofty and disdainful", "Idealistic scholar-general", (110, 175)),
  "yuji": ("In her twenties, female", "Mid alto female pitch", "Clear, graceful, tender", "Slow", "Sad and brave", "Sword dancer and devoted companion", (180, 260)),
+ "piaomu": ("Over sixty-five, elderly", "Mid-low female pitch", "Weathered, warm, slightly husky elderly voice", "Unhurried", "Gruff but kind, mildly scolding", "Poor washerwoman by the river with a generous heart", (140, 240)),
+ "tuzhong": ("In his early twenties", "Low-mid male pitch, stays low", "Rough, slightly nasal, cocky", "Drawling", "Mocking and amused", "Street tough from the butchers' market", (105, 195)),
  "foe_a": ("In his thirties", "Low-mid male pitch, stays low", "Rough, hard, husky", "Quick", "Stern, cold, commanding", "Enemy field officer", (105, 200)),
  "foe_b": ("In his forties", "Very low male bass pitch", "Deep, hoarse, menacing", "Slow", "Cold, quietly threatening", "Enemy field officer", (90, 185)),
 }
@@ -59,7 +62,7 @@ INSTRUCT = ("gender: {g}. age: {0}. pitch: {1}. texture: {2}. speed: {3}. volume
 
 def instruct(cid: str, extra: str = "") -> str:
     v = VOICE[cid]
-    return INSTRUCT.format(*v[:6], g="Female" if cid == "yuji" else "Male") + ((" " + extra) if extra else "")
+    return INSTRUCT.format(*v[:6], g="Female" if cid in ("yuji", "piaomu") else "Male") + ((" " + extra) if extra else "")
 
 
 V = {
@@ -74,6 +77,7 @@ V = {
   "hello": "살림은 제가 맡겠습니다. 왕께서는 앞만 보십시오.",
   "ok": "곧 시행하겠습니다.",
   "recruit": "한왕께서는 사람을 알아보십니다. 부디 함께해 주십시오.",
+  "p_grain": "이만한 사람에게, 쌀섬이나 세게 하고 있었다니.",
   "news": "이번 달 소식입니다.",
   "news_harvest": "가을걷이가 끝났습니다. 곳간이 든든합니다.",
   "news_bad": "전하, 좋지 않은 소식이 있습니다.",
@@ -97,6 +101,7 @@ V = {
  "xiahouying": ("hello", {
   "hello": "제 수레에 타십시오. 어디든 모시겠습니다.",
   "ok": "바로 달려가겠습니다!",
+  "p_spare": "말이 예사롭지 않구나. 그 사람을 풀어 주어라!",
   "recruit": "저도 맨몸으로 따라나선 사람입니다. 후회는 없었습니다.",
   "ev_weibao_joins": "위표는 이익을 따라 움직이는 사람입니다. 우리가 지면, 가장 먼저 돌아설 것입니다."}),
  "caoshen": ("hello", {
@@ -148,7 +153,19 @@ V = {
   "b_low": "아직이다. 여기서 끝나지 않는다.",
   "b_win_jx": "오늘 조를 깨뜨렸다. 모여서 밥을 먹자.",
   "b_win": "우리가 이겼다! 백성은 건드리지 마라.",
-  "b_lose": "분하다. 물러나라!"}),
+  "b_lose": "분하다. 물러나라!",
+  "p_river": "회음 강가에서, 나는 늘 배가 고팠다. 빨래하던 노파가 수십 일이나, 제 밥을 덜어 주었다.",
+  "p_vow": "언젠가 반드시, 크게 갚겠습니다.",
+  "p_kneel": "나는 그를 오래 바라보았다. 그리고, 엎드렸다.",
+  "p_spear": "항우의 막사 앞에서 창을 들고 섰다. 계책을 몇 번이고 올렸지만, 그는 듣지 않았다.",
+  "p_block": "한왕을 따라왔으나, 군법에 걸렸다. 앞의 열세 사람이 베이고, 내 차례였다.",
+  "p_cry": "한왕은 천하를 얻을 뜻이 없소? 어찌하여 장사를 벤단 말이오!",
+  "p_lamp": "소하만은, 내 말을 밤이 새도록 들어 주었다.",
+  "p_end": "한왕 원년 봄, 한중. 나는 아직, 쌀섬을 세는 벼슬아치다. 아직은."}),
+ "piaomu": ("p_rice", {
+  "p_rice": "갚기는. 제 입 하나 못 챙기는 사내가 딱해서 준 게야!"}),
+ "tuzhong": ("p_dare", {
+  "p_dare": "칼은 찼어도 속은 겁쟁이지? 찌를 배짱이 없거든, 내 가랑이 밑으로 기어가 봐라!"}),
  "zhanghan": ("enter", {
   "enter": "진의 마지막 장수가 여기 있다. 넘어와 보아라.",
   "fall": "진이 무너지던 날, 나도 함께 죽었어야 했다.",
