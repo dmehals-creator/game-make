@@ -7,6 +7,7 @@ uniform float head = 1.0;     // 0 → 1 들어온 만큼(오른쪽부터)
 uniform float tail = 0.0;     // 0 → 1 지나간 만큼(오른쪽부터 사라짐)
 uniform vec2 px = vec2(1920.0, 380.0);
 uniform float seed = 0.0;
+uniform float rag = 0.0;      // 1 = 오른쪽 끝도 갈라진 짧은 붓질
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vnoise(vec2 p) {
@@ -26,6 +27,7 @@ void fragment() {
 	float x = 1.0 - UV.x;
 	a *= smoothstep(0.0, 0.02, head * 1.22 - x - hair);
 	a *= smoothstep(0.0, 0.02, x + hair - tail * 1.22 + 0.001);
+	a *= mix(1.0, smoothstep(0.0, 0.015, x - hair * 0.35), rag);
 	// 먹선 두 겹: 가장자리의 굵은 먹, 안쪽의 가는 붉은 줄
 	vec3 c = paper.rgb * (0.985 + 0.03 * vnoise(p * vec2(0.02, 0.3)));
 	float dry = vnoise(vec2(p.x * 0.01, p.y * 0.9 + seed));

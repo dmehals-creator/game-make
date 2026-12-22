@@ -11,6 +11,8 @@ var letterbox := 0.0
 var letterbox_target := 0.0
 var hurt_flash := 0.0
 var _last_kills := 0
+var streak_flash := 0.0
+var feat := {}                 # 백인참 같은 도장 {hanja, name, t}
 var panel_sb: StyleBoxFlat
 ## 얼굴들: 한신(왼쪽 아래)·적장(체력 줄)·말 한마디와 등장 띠
 const Faces = preload("res://src/ui/battle_faces.gd")
@@ -53,6 +55,11 @@ func _ready() -> void:
 	add_child(faces)
 
 
+## 백·삼백·오백 명째에 찍히는 붉은 도장
+func stamp_feat(hanja: String, name: String) -> void:
+	feat = {"hanja": hanja, "name": name, "t": 0.0}
+
+
 ## 동료의 기운이 찼을 때 카드가 한 번 번쩍인다
 func ally_ready(k: int) -> void:
 	while ally_glow.size() <= k:
@@ -83,6 +90,11 @@ func _process(delta: float) -> void:
 	while pops.size() > 0 and pops[0].t > 1.1:
 		pops.pop_front()
 	kill_flash = maxf(0.0, kill_flash - real * 3.0)
+	streak_flash = maxf(0.0, streak_flash - real * 1.6)
+	if not feat.is_empty():
+		feat.t += real
+		if feat.t > 2.4:
+			feat = {}
 	hurt_flash = maxf(0.0, hurt_flash - real * 2.0)
 	letterbox = move_toward(letterbox, letterbox_target, real * 2.5)
 	faces.lift = canvas.size.y * 0.11 * letterbox - 40.0 * minf(1.0, letterbox)
@@ -110,6 +122,56 @@ func _place_faces() -> void:
 	foe_face.visible = on and o != null and not o.dead and Portrait.has_pic(foe_face.cid)
 	if foe_face.visible:
 		foe_face.position = Vector2(canvas.size.x * 0.5 - 320.0, 122.0)
+
+
+## 둥근 전장 지도: 한신이 가운데, 위쪽이 카메라가 보는 쪽. 붉은 점 한군 · 먹 점 적군(점이 클수록 많이 모임) · 마름모 적장 · 고리 동료
+const RADAR_R := 104.0
+const RADAR_M := 46.0
+
+func _draw_radar(S: Vector2) -> void:
+	if not battle.phase in ["hold", "signal_ready", "chase"]:
+		return
+	var c := Vector2(S.x - 26.0 - RADAR_R, 26.0 + RADAR_R)
+	canvas.draw_circle(c, RADAR_R, Color(0.937, 0.902, 0.824, 0.8))
+	# 카메라가 보는 쪽(부채꼴)
+	var fan := PackedVector2Array([c])
+	for i in 9:
+		fan.append(c + Vector2.UP.rotated(lerpf(-0.6, 0.6, i / 8.0)) * (RADAR_R - 3.0))
+	canvas.draw_colored_polygon(fan, Color(0.12, 0.11, 0.1, 0.07))
+	canvas.draw_arc(c, RADAR_R, 0.0, TAU, 56, Color(0.12, 0.11, 0.1, 0.9), 2.5, true)
+	canvas.draw_arc(c, RADAR_R * 0.5, 0.0, TAU, 40, Color(0.12, 0.11, 0.1, 0.16), 1.0, true)
+	var here: Vector2 = battle.hero.pos2()
+	var f := Vector2(-sin(battle.cam_yaw), -cos(battle.cam_yaw))
+	var r := Vector2(-f.y, f.x)
+	var put := func(p: Vector2, pad: float) -> Vector2:
+		var d := p - here
+		var v := Vector2(d.dot(r), -d.dot(f)) * (RADAR_R / RADAR_M)
+		return c + v.limit_length(RADAR_R - pad)
+	var cr = battle.crowd
+	for s in cr.sq_team.size():
+		var n: int = cr.sq_alive[s]
+		if n <= 0:
+			continue
+		var han: bool = cr.sq_team[s] == cr.HAN
+		var rout: bool = cr.sq_mode[s] == cr.M_ROUT
+		var rad := 2.5 + sqrt(float(n)) * 0.95
+		canvas.draw_circle(put.call(cr.sq_anchor[s], rad + 1.0), rad, Color(Game.HAN if han else Game.INK, 0.28 if rout else 0.72))
+	for a in battle.allies:
+		var ap: Vector2 = put.call(a.pos2(), 6.0)
+		canvas.draw_circle(ap, 5.0, Color(0.937, 0.902, 0.824))
+		canvas.draw_arc(ap, 5.0, 0.0, TAU, 16, Game.HAN if a.up() else Game.INK3, 2.5, true)
+	var o = battle.officer
+	if o != null and not o.dead:
+		var op: Vector2 = put.call(o.pos2(), 10.0)
+		var dia := PackedVector2Array([op + Vector2(0, -10), op + Vector2(8, 0), op + Vector2(0, 10), op + Vector2(-8, 0)])
+		canvas.draw_colored_polygon(dia, Game.INK)
+		dia.append(dia[0])
+		canvas.draw_polyline(dia, Game.GOLD, 2.5, true)
+	# 한신: 몸이 향한 쪽을 가리키는 붉은 화살촉
+	var hf: Vector2 = battle.hero.forward2()
+	var up := Vector2(hf.dot(r), -hf.dot(f)).normalized()
+	var side := Vector2(-up.y, up.x)
+	canvas.draw_colored_polygon(PackedVector2Array([c + up * 11.0, c - up * 7.0 + side * 7.5, c - up * 3.0, c - up * 7.0 - side * 7.5]), Game.HAN)
 
 
 func _ally_rect(k: int, n: int) -> Rect2:
@@ -170,7 +232,7 @@ func _draw_ally_tags() -> void:
 		if cam.is_position_behind(at) or cam.global_position.distance_to(at) > 34.0:
 			continue
 		var p := cam.unproject_position(at)
-		_t(p - Vector2(80, 0), a.title, 26, Game.HAN if a.up() else Game.INK3, Game.font_brush, HORIZONTAL_ALIGNMENT_CENTER, 160.0, 8)
+		_t(p - Vector2(80, 0), a.title, 24, Game.HAN if a.up() else Game.INK3, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, 160.0, 5)
 
 
 # ---------- 그리기 도우미 ----------
@@ -214,6 +276,7 @@ func _draw_hud() -> void:
 		_draw_objective(S)
 		_draw_armies(S)
 		_draw_ally_tags()
+		_draw_radar(S)
 		_draw_hero(S)
 		_draw_allies()
 		_draw_kills(S)
@@ -288,6 +351,24 @@ func _draw_kills(S: Vector2) -> void:
 	var sc := 1.0 + kill_flash * 0.15
 	_t(Vector2(x, y + 30), "처치", 26, Game.INK3, Game.font_bold, HORIZONTAL_ALIGNMENT_RIGHT, 240.0)
 	_t(Vector2(x - 40, y + 120), str(h.kills), int(96 * sc), Game.HAN if kill_flash > 0.5 else Game.INK, Game.font_brush, HORIZONTAL_ALIGNMENT_RIGHT, 280.0, 10)
+	# 이어 베기: 열 명부터. 밑줄이 줄어드는 동안 또 베면 이어진다
+	if battle.streak >= 10:
+		var big := int(44 + streak_flash * 26)
+		_t(Vector2(x - 160, y - 8), "%d 연속" % battle.streak, big, Game.HAN, Game.font_brush, HORIZONTAL_ALIGNMENT_RIGHT, 400.0, 10)
+		var bw := 170.0 * clampf(battle.streak_t / battle.STREAK_SEC, 0.0, 1.0)
+		canvas.draw_rect(Rect2(x + 240.0 - bw, y + 2, bw, 5), Game.HAN)
+	if not feat.is_empty():
+		var k := clampf(float(feat.t) / 0.14, 0.0, 1.0)
+		var a := clampf((2.4 - float(feat.t)) / 0.4, 0.0, 1.0)
+		var n: int = String(feat.hanja).length()
+		var fs := 58.0 * lerpf(2.1, 1.0, k * k)
+		var sz := Vector2(fs * n + fs * 0.7, fs * 1.62)
+		var o := Vector2(x + 240.0 - (58.0 * n + 40.0) * 0.5, y - 118.0)
+		canvas.draw_set_transform(o, -0.06, Vector2.ONE)
+		canvas.draw_rect(Rect2(-sz * 0.5, sz), Color(Game.HAN, a * k))
+		canvas.draw_rect(Rect2(-sz * 0.5 + Vector2(5, 5), sz - Vector2(10, 10)), Color(0.96, 0.92, 0.84, a * k), false, 2.5)
+		canvas.draw_string(Game.font_title, Vector2(-sz.x * 0.5, fs * 0.36), feat.hanja, HORIZONTAL_ALIGNMENT_CENTER, sz.x, int(fs), Color(0.96, 0.92, 0.84, a * k))
+		canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 func _draw_officer(S: Vector2) -> void:
@@ -311,4 +392,8 @@ func _draw_hints(S: Vector2) -> void:
 		Game.button_name("cmd_volley"), "" if vcd <= 0.0 else " %d초" % ceili(vcd)]
 	if battle.hint != "":
 		s = battle.hint
-	_t(Vector2(0, S.y - 22), s, 20, Game.INK3, Game.font_body, HORIZONTAL_ALIGNMENT_CENTER, S.x, 6)
+	var tw := Game.font_bold.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 20).x
+	# 가운데에 두되 한신 칸과 겹치면 오른쪽으로 비킨다
+	var x0 := maxf(S.x * 0.5 - tw * 0.5 - 18.0, 24.0 + 470.0 + FACE_PX + 6.0 + 14.0)
+	canvas.draw_rect(Rect2(x0, S.y - 44.0, tw + 36.0, 32.0), Color(0.937, 0.902, 0.824, 0.72))
+	_t(Vector2(x0 + 18.0, S.y - 21), s, 20, Game.INK2, Game.font_bold)

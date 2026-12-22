@@ -15,6 +15,12 @@ void vertex() {
 }
 
 void fragment() {
+	// 카메라에 바짝 붙은 천은 걷는다(한신을 가리지 않게)
+	float near = -VERTEX.z;
+	if (!IN_SHADOW_PASS && near < 7.2) {
+		float n = fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715))));
+		if (n >= smoothstep(5.8, 7.2, near)) { discard; }
+	}
 	vec3 c = use_instance_color ? COLOR.rgb : fallback.rgb;
 	// 천의 가장자리를 조금 짙게
 	float edge = 1.0 - smoothstep(0.0, 0.08, min(UV.y, 1.0 - UV.y));

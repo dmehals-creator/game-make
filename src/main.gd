@@ -74,7 +74,7 @@ func _ready() -> void:
 			"results":
 				show_title()
 				# 화면 사진용 가짜 결과(기록은 저장하지 않음)
-				var fake := {"win": true, "time": 214.0, "kills": 612, "parries": 7, "damage": 96, "han_alive": 160,
+				var fake := {"win": true, "time": 214.0, "kills": 612, "parries": 7, "damage": 96, "han_alive": 160, "streak": 87,
 					"grade": "을", "score": 300, "prev_best": 286, "difficulty": 1, "ally_left": 0.62, "enemy_left": 0.2,
 					"allies": [{"id": "zhanger", "name": "장이", "kills": 161, "skills": 5, "skill": "문경지교", "downs": 0}]}
 				if camp != "":

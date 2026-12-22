@@ -7,7 +7,7 @@
 | 기획 문서, 게임 안 글(대사·설명) | 게임 안 글 전체 | Claude(Anthropic)가 초안을 쓰고 운영자가 검토 | 개발 방식으로 승인(12/16) |
 | 코드 | 게임 전체 | Claude가 작성 | 개발 방식으로 승인(12/16) |
 | **인물 얼굴 그림 41장** (`assets/portraits/`) | 사건·합류·등용·명부·출병·싸움 화면, 처음 화면, 영웅 고르기 | FLUX.2 [klein] 4B(Black Forest Labs, Apache 2.0)로 이 저장소의 글(`tools/ai/portraits.py`)만 보고 새로 그림. 다른 작품이나 실제 사람의 그림을 본으로 넣지 않음. 바탕을 지우고 색을 맞추는 일은 코드(`tools/ai/finish_portraits.py`) | 승인(12/22) "AI 붓그림으로" |
-| **인물 목소리** (`assets/voice/`) | 등용·사건 대사, 싸움 외침, 소하의 보고 | @VOICE@ | 승인(12/22) "AI 목소리로 대사까지" |
+| **인물 목소리** (`assets/voice/`) | 등용·사건 대사, 싸움 외침, 소하의 보고 | Qwen3-TTS 1.7B VoiceDesign(Alibaba Qwen, Apache 2.0)에 나이·높낮이·소리결·성격을 적은 글(`tools/ai/voices_src.py`)만 주어 42명의 목소리를 새로 만들고, Qwen3-TTS 1.7B Base로 그 목소리가 대사를 읽게 함. 실제 사람의 녹음은 본으로 쓰지 않음. 고르기·크기 맞추기는 코드(`tools/ai/finish_voices.py`) | 승인(12/22) "AI 목소리로 대사까지" |
 | 음악·효과음 | — | 생성형 AI 사용 없음(악보와 합성음을 코드로 씀 — CREDITS.md) | — |
 | 도시·지도·전장·병사 그림 | — | 생성형 AI 사용 없음(코드로 만든 도형·셰이더, CC0 사람 모델과 질감) | — |
 

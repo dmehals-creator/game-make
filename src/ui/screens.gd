@@ -340,7 +340,7 @@ func show_results(r: Dictionary) -> void:
 	var secs := int(r.get("time", 0.0))
 	var lines := [
 		"걸린 시간  %d분 %d초" % [secs / 60, secs % 60],
-		"처치  %d명   ·   받아치기  %d번" % [int(r.get("kills", 0)), int(r.get("parries", 0))],
+		"처치  %d명 (이어 베기 %d)   ·   받아치기  %d번" % [int(r.get("kills", 0)), int(r.get("streak", 0)), int(r.get("parries", 0))],
 		"받은 피해  %d   ·   살아남은 한군  %d명" % [int(r.get("damage", 0)), int(r.get("han_alive", 0))],
 	]
 	for s in lines:
@@ -412,7 +412,7 @@ func _campaign_results(r: Dictionary) -> void:
 	var th1 := int(th0 * float(r.get("enemy_left", 0.0)))
 	v.add_child(_label("우리 %s → %s   ·   %s군 %s → %s" % [Rules.fmt(us0), Rules.fmt(us1), cfg.get("them_name", "적"), Rules.fmt(th0), Rules.fmt(th1)], 30, Game.INK, Game.font_bold))
 	var secs := int(r.get("time", 0.0))
-	v.add_child(_label("걸린 시간 %d분 %d초 · 처치 %d명 · 받아치기 %d번" % [secs / 60, secs % 60, int(r.get("kills", 0)), int(r.get("parries", 0))], 26, Game.INK2, Game.font_body))
+	v.add_child(_label("걸린 시간 %d분 %d초 · 처치 %d명(이어 베기 %d) · 받아치기 %d번" % [secs / 60, secs % 60, int(r.get("kills", 0)), int(r.get("streak", 0)), int(r.get("parries", 0))], 26, Game.INK2, Game.font_body))
 	_ally_row(v, r)
 	v.add_child(_label("느낀 점을 알려 주세요: 다시 하고 싶은 정도(0~10), 가장 짜릿했던 순간, 가장 답답했던 순간", 22, Game.HAN, Game.font_body, HORIZONTAL_ALIGNMENT_CENTER, 1000.0))
 	var back := _button("지도로 돌아간다", func() -> void: to_map.emit(false), 400)

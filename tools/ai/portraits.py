@@ -6,12 +6,14 @@ STYLE_A = ("Chinese ink wash portrait painting (shuimo renwu hua) on plain pale 
            "Bust portrait, head and chest, head in the upper third of the picture, three-quarter view, of ")
 STYLE_B = (" Bold calligraphic brush outlines, layered grey ink washes, visible brush texture, muted mineral pigments with restrained vermilion accents, "
            "detailed expressive face in sharp focus, body loosely painted fading into the empty paper background. No text, no seal, no frame.")
+# 다시 그릴 때 쓴 끝 문장(낙관·글씨가 덜 생김) — LOOK의 셋째 칸이 "empty"인 사람
+STYLE_B2 = STYLE_B.replace("No text, no seal, no frame.", "The background is completely empty paper: no writing, no calligraphy, no signature, no red seal, no frame.")
 
 # 옷차림의 바탕: 진(秦)~한 초
 ARMOR = "Qin-dynasty lamellar armor of small dark leather plates laced with red cords"
 BLACK_ARMOR = "black-lacquered Qin-dynasty lamellar armor laced with dark cords"
 
-# id: (씨앗, 생김새)
+# id: (씨앗, 생김새[, "empty"])
 LOOK = {
     # ---- 한(漢)
     "liubang": (121, "the King of Han of the year 206 BC, about fifty years old, high-bridged nose, prominent forehead, long handsome black beard and moustache, warm crafty smile and confident half-lidded eyes. On top of his head is a small narrow brimless cap of lacquered bamboo bark that rises like an upright flat board from the topknot, tied with thin cords under the chin; no wide brim, no straw hat. He wears a dark red silk robe with wide black borders and crossed collar."),
@@ -23,14 +25,14 @@ LOOK = {
     "zhoubo": (126, "a blunt honest general of the early Han dynasty, once a basket weaver and funeral flute player, about fifty years old, plain broad face, very thick heavy eyebrows, big nose, stubborn closed mouth, rough short beard, a full head of coarse black hair combed up into a simple topknot, no shaved sides. He wears heavy dark lamellar armor over a coarse brown robe."),
     "guanying": (127, "a dashing young cavalry commander of the early Han dynasty, about thirty years old, lean handsome face, bright bold eyes, thin moustache, confident grin. Bareheaded, his long black hair is tied up in a high topknot with a red cord, a few loose strands in the wind. He wears short light lamellar armor of small dark plates over a red robe."),
     "lishang": (28, "a practical captain of the early Han dynasty, about forty-five years old, stocky, round weather-beaten face, broad moustache, calm narrow eyes. He wears a dark cloth headwrap and dark lamellar armor over a moss-green robe."),
-    "liyiji": (129, "an eccentric old scholar of the year 206 BC, over sixty years old, tall and gaunt, long wispy white beard, red drinker's nose, laughing bright eyes and one raised eyebrow. He wears a tall soft brimless black cloth cap sitting crookedly on his topknot, no wide brim, and a faded green robe with crossed collar, a wine jar at his side."),
+    "liyiji": (71, "an eccentric old scholar of the year 206 BC, over sixty years old, tall and gaunt, long wispy white beard, red drinker's nose, laughing bright eyes and one raised eyebrow. Thin messy white hair tied up in a loose topknot with a simple wooden hairpin and a strip of green cloth, no hat, no brim. He wears a faded green robe with crossed collar, a brown wine gourd hanging at his side.", "empty"),
     "luwan": (130, "a cheerful courtier of the early Han dynasty, about fifty years old, soft plump friendly face, gentle eyes, neat thin beard. He wears a small black brimless Han-dynasty cap perched on his topknot, black hair visible at the temples, and a fine dark green silk robe with patterned borders and crossed collar."),
     "jixin": (31, "a loyal officer of the early Han dynasty, about forty-eight years old, high-bridged nose and long black beard, solemn resolute eyes, dignified and calm as if ready to give his life. He wears a simple black cap and dark lamellar armor over a red robe."),
     "hanxin": (11, "a proud young general of the early Han dynasty, about twenty-seven years old, tall and lean, sharp intelligent eyes, straight thick eyebrows, high cheekbones, light stubble, black hair tied up in a topknot wrapped with a dark red cloth band. He wears " + ARMOR + " over a deep red robe with crossed collar."),
     # ---- 삼진과 관동의 왕들
     "zhanghan": (32, "a famous veteran general of the fallen Qin dynasty, about fifty-five years old, gaunt dignified face, deep sorrowful eyes, iron-grey hair and beard, furrowed brow. He wears a black general's cap tied under the chin and " + BLACK_ARMOR + " over a black robe."),
     "zhangping": (33, "a Qin officer, about forty-five years old, gaunt blunt face, black beard, suspicious frown. His hair is tied in a side topknot. He wears " + BLACK_ARMOR + " over a dark grey robe."),
-    "zhaoben": (34, "a lean tough Qin officer, about forty years old, hooked nose, thin drooping moustache, wary sidelong glance. He wears a flat brimless black cloth headwrap and " + BLACK_ARMOR + " over a grey robe."),
+    "zhaoben": (72, "a lean tough ancient Chinese Qin officer, about forty years old, hooked nose, thin drooping moustache, wary sidelong glance. His hair is tied in a topknot leaning to the right side of the head, wrapped with a dark red cloth strip, bare forehead, no hat, no helmet, no brim. He wears black-lacquered Qin-dynasty lamellar armor laced with dark cords over a grey robe.", "empty"),
     "neishibao": (35, "a Qin city governor, about fifty years old, thin bureaucrat's face, sunken cheeks, small anxious eyes, sparse goatee. He wears a black official cap tied under the chin and a black robe with grey borders and crossed collar."),
     "simaxin": (36, "a former prison clerk who became a petty king in 206 BC, about fifty years old, narrow cunning eyes, fleshy cheeks, thin lips with a polite false smile, small pointed beard. Bareheaded, his long black hair is pulled up into a neat high topknot encircled at its base by one small plain gold ring, with a long jade hairpin through it; no hat, no crown, no cap, no headband. He wears an ornate dark blue robe with crossed collar."),
     "dongyi": (37, "a petty king of the year 206 BC, about forty-five years old, heavyset with thick jowls, small greedy eyes, bristly moustache. Bareheaded, his long black hair is pulled up into a neat high topknot encircled at its base by one small plain gold ring, with a long jade hairpin through it; no hat, no crown, no cap, no headband. He wears a showy yellow-brown robe over dark lamellar armor."),
@@ -63,7 +65,7 @@ LOOK = {
 
 
 def prompt(cid: str) -> str:
-    return STYLE_A + LOOK[cid][1] + STYLE_B
+    return STYLE_A + LOOK[cid][1] + (STYLE_B2 if len(LOOK[cid]) > 2 else STYLE_B)
 
 
 if __name__ == "__main__":

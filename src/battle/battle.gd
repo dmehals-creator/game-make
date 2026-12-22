@@ -103,6 +103,13 @@ var _ult_n := 0
 ## 함께 나온 동료 장수(companion.gd, 많아야 셋)와 그들의 필살기가 남긴 것
 var allies: Array = []
 var decoy_t := 0.0
+## 이어 베기: 2.6초 안에 또 베면 이어진다. 스물다섯 명마다 기세 +8. 백·삼백·오백·팔백 명째에는 도장이 찍힌다.
+const STREAK_SEC := 2.6
+const FEATS := [[100, "百人斬", "백인참"], [300, "三百人斬", "삼백인참"], [500, "五百人斬", "오백인참"], [800, "一騎當千", "일기당천"]]
+var streak := 0
+var streak_t := 0.0
+var best_streak := 0
+var _feat := 0
 var _ally_volleys: Array = []
 var _charge_back: Array = []
 var _charge_t := 0.0
@@ -242,6 +249,9 @@ func _who_name(who: String) -> String:
 			return "진여"
 		"foe_a", "foe_b":
 			return "%s군 장수" % enemy_name
+	for a in allies:
+		if a.cid == who:
+			return a.title
 	if Game.world != null and Game.world.chars.has(who):
 		return Game.world.cname(who)
 	return String(cfg.get("them_leader", "적장"))
@@ -714,7 +724,7 @@ func _finish(win: bool) -> void:
 		with_kills += a.kills
 	var score: float = maxf(0.0, with_kills * 0.3 + hero.parries * 8.0 + han_alive * 0.5 - hero.damage_taken * 0.2)
 	var grade := Game.grade_for(score, win)
-	result = {"win": win, "time": time, "kills": hero.kills, "parries": hero.parries, "damage": int(hero.damage_taken),
+	result = {"win": win, "time": time, "kills": hero.kills, "parries": hero.parries, "damage": int(hero.damage_taken), "streak": best_streak,
 		"han_alive": han_alive, "zhao_killed": crowd.kills[0], "grade": grade, "score": int(score),
 		"volley_kills": volley_kills, "difficulty": int(Game.settings.difficulty)}
 	var ar := []
@@ -753,6 +763,9 @@ func _physics_process(delta: float) -> void:
 		crowd.ally_up[k] = 1 if allies[k].up() else 0
 	crowd.tick(delta)
 	_allies_tick(delta)
+	streak_t -= delta
+	if streak_t <= 0.0:
+		streak = 0
 	if officer != null:
 		officer.tick(delta, hero)
 	_food_tick(delta)
@@ -870,7 +883,7 @@ func strike(src, shape: String, rng: float, half: float, dmg: float, knock: floa
 			var killed: bool = crowd.damage(j, dmg * (perk_heavy if heavy else 1.0), kdir, knock, lift, true)
 			n += 1
 			if killed:
-				hero.kills += 1
+				_hero_kill()
 				hero.momentum = minf(100.0, hero.momentum + 0.65 * perk_momentum)
 				if phase == "hold":
 					meter = minf(100.0, meter + 0.015)
@@ -891,7 +904,7 @@ func strike(src, shape: String, rng: float, half: float, dmg: float, knock: floa
 				n += 1
 				fx.splash(officer.global_position + Vector3(0, 1.4, 0), Vector3(f.x, 0, f.y), true, true)
 			if died:
-				hero.kills += 1
+				_hero_kill()
 				Game.slowmo(0.2, 1.0)
 				hud.banner("적장을 베었다", officer.title, true, 2.0)
 				say(_foe_who("fall"), "fall", 5, 0.15)
@@ -975,7 +988,7 @@ func _thrust_tick(delta: float) -> void:
 					hit_stats["thrust_" + r] = int(hit_stats.get("thrust_" + r, 0)) + 1
 					if r == "parry":
 						crowd.damage(i, 99.0, th.dir * -1.0, 3.0, 0.0, true)
-						hero.kills += 1
+						_hero_kill()
 				else:
 					hit_stats["thrust_miss"] = int(hit_stats.get("thrust_miss", 0)) + 1
 		elif th.t > THRUST_WIND + 0.5:
@@ -1204,9 +1217,30 @@ func _han_volley_hit(at: Vector2) -> void:
 	if officer != null and not officer.dead and officer.pos2().distance_to(at) < HAN_VOLLEY_R:
 		officer.hurt(40.0, false)
 	if n > 0:
-		hero.kills += n
+		_hero_kill(n)
 		volley_kills += n
 		hud.pop("쇠뇌로 %d명을 쓰러뜨렸다" % n, true)
+
+
+## 한신이 벤 수를 올린다(이어 베기와 도장까지)
+func _hero_kill(n: int = 1) -> void:
+	if n <= 0:
+		return
+	hero.kills += n
+	var old := streak
+	streak += n
+	streak_t = STREAK_SEC
+	best_streak = maxi(best_streak, streak)
+	if streak / 25 > old / 25:
+		hero.momentum = minf(100.0, hero.momentum + 8.0)
+		hud.streak_flash = 1.0
+		Game.sfx("drum", -7.0, 1.35)
+	if _feat < FEATS.size() and hero.kills >= int(FEATS[_feat][0]):
+		hud.stamp_feat(FEATS[_feat][1], FEATS[_feat][2])
+		_feat += 1
+		hero.momentum = minf(100.0, hero.momentum + 20.0)
+		Game.sfx("gong", -5.0, 1.25)
+		Game.add_shake(0.3)
 
 
 # ---------- 함께 나온 동료와 필살기 ----------
@@ -1276,7 +1310,7 @@ func call_ally(k: int) -> void:
 			hud.pop("%s 숨을 고르는 중 · %d%%" % [World.eun(a.title), int(a.gauge)], false)
 		return
 	a.start_skill(hero)
-	hud.faces.ult_cut(a.cid, String(a.skill.get("name", "")), String(a.skill.get("hanja", "")), 0.95)
+	hud.faces.ally_cut(a.cid, a.title, String(a.skill.get("name", "")), String(a.skill.get("hanja", "")))
 	say(a.cid, "skill", 4)
 	Game.slowmo(0.3, 0.45)
 	Game.sfx("officer_shout", -8.0)

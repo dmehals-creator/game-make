@@ -20,7 +20,7 @@
 ## 생성형 AI로 만든 것 (운영자 승인 12/22, 자세한 기록은 docs/AI_DISCLOSURE.md)
 
 - **인물 얼굴 그림** (`assets/portraits/`): FLUX.2 [klein] 4B — Black Forest Labs, Apache License 2.0, https://huggingface.co/black-forest-labs/FLUX.2-klein-4B . 글은 `tools/ai/portraits.py`, 마무리는 `tools/ai/finish_portraits.py`(모두 이 저장소에서 직접 씀). 모델 파일은 게임에 넣지 않음.
-- **인물 목소리** (`assets/voice/`): @VOICE@
+- **인물 목소리** (`assets/voice/`): Qwen3-TTS-12Hz-1.7B VoiceDesign·Base — Alibaba Qwen, Apache License 2.0, https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign · https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base . 목소리 주문과 대사는 `tools/ai/voices_src.py`(직접 씀). 잘 읽었는지 재는 데만 Whisper large-v3-turbo(OpenAI, MIT)와 UTMOS(사루와타리 연구실, MIT)를 씀. 모델 파일은 게임에 넣지 않음.
 
 ## 쓰는 도구
 

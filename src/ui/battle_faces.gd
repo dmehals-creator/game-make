@@ -142,14 +142,35 @@ func ult_cut(who: String, title: String, small: String, sec: float = 0.95) -> vo
 	sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
 
-func _new_cut(kind: String, y: float, h: float, sec: float, col: Color) -> void:
+## 동료의 필살기: 위쪽 가운데의 짧은 붓질(양옆의 군세와 전장 지도는 그대로 보인다)
+func ally_cut(who: String, name: String, title: String, small: String, sec: float = 1.05) -> void:
+	_new_cut("ally", 0.13, 186.0, sec, Game.HAN, 0.27, 0.865)
+	var W := cut.size.x
+	var p := Portrait.make(who, Vector2(W * 0.52, 152), Portrait.EYES)
+	p.on_paper = true
+	p.edge = 0.07
+	_cut_pic = p
+	cut.add_child(p)
+	_cut_pic.set_meta("x", W * 0.49)
+	p.position = Vector2(W * 0.49, 17)
+	_cut_txt = VBoxContainer.new()
+	_cut_txt.add_theme_constant_override("separation", -8)
+	_cut_txt.set_meta("x", W * 0.13)
+	_cut_txt.position = Vector2(W * 0.13, 18)
+	cut.add_child(_cut_txt)
+	_label(_cut_txt, 28, Game.INK2, Game.font_bold).text = name + "   " + small
+	_label(_cut_txt, 92, Game.HAN, Game.font_brush).text = title
+
+
+## x0·x1: 띠가 시작하고 끝나는 곳(화면 너비의 몇 할)
+func _new_cut(kind: String, y: float, h: float, sec: float, col: Color, x0: float = 0.0, x1: float = 1.0) -> void:
 	if cut != null:
 		cut.queue_free()
 	_cut_kind = kind
 	cut = Control.new()
 	cut.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cut.position = Vector2(0, size.y * y)
-	cut.size = Vector2(size.x, h)
+	cut.position = Vector2(size.x * x0, size.y * y)
+	cut.size = Vector2(size.x * (x1 - x0), h)
 	add_child(cut)
 	move_child(cut, 0)
 	var band := ColorRect.new()
@@ -161,6 +182,7 @@ func _new_cut(kind: String, y: float, h: float, sec: float, col: Color) -> void:
 	_cut_mat.set_shader_parameter("line", col)
 	_cut_mat.set_shader_parameter("seed", randf() * 40.0)
 	_cut_mat.set_shader_parameter("head", 0.0)
+	_cut_mat.set_shader_parameter("rag", 1.0 if x1 < 1.0 else 0.0)
 	band.material = _cut_mat
 	cut.add_child(band)
 	cut_t = 0.0
@@ -185,14 +207,15 @@ func _process(delta: float) -> void:
 		sub.position = Vector2((size.x - sub.size.x) * 0.5, size.y - 172.0 - lift + (1.0 - minf(1.0, sub_t / 0.16)) * 18.0)
 	if cut != null:
 		cut_t += real
-		var into := 0.16 if _cut_kind == "ult" else 0.26
-		var out := 0.18 if _cut_kind == "ult" else 0.28
+		var into := 0.26 if _cut_kind == "officer" else 0.16
+		var out := 0.28 if _cut_kind == "officer" else 0.18
 		var hd := clampf(cut_t / into, 0.0, 1.0)
 		var tl := clampf((cut_t - (cut_life - out)) / out, 0.0, 1.0)
-		_cut_mat.set_shader_parameter("head", 1.0 - pow(1.0 - hd, 2.0))
+		# 짧은 띠는 왼쪽 끝이 마른 붓처럼 갈라지게 덜 그린다
+		_cut_mat.set_shader_parameter("head", (1.0 - pow(1.0 - hd, 2.0)) * (0.86 if _cut_kind == "ally" else 1.0))
 		_cut_mat.set_shader_parameter("tail", tl)
 		var e := 1.0 - pow(1.0 - hd, 3.0)
-		var drift := cut_t * (46.0 if _cut_kind == "ult" else 12.0)
+		var drift := cut_t * (12.0 if _cut_kind == "officer" else 46.0)
 		var fade := e * (1.0 - tl)
 		_cut_pic.position.x = float(_cut_pic.get_meta("x")) + (1.0 - e) * 420.0 - drift
 		_cut_pic.modulate.a = fade
