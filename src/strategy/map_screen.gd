@@ -39,6 +39,10 @@ var pick_cursor := ""
 ## 달 넘기기 단계: "orders"(우리 차례) · "defend"(쳐들어온 싸움 처리 중)
 var phase := "orders"
 var _dlg: Control = null
+## 장수 단추 칸을 굴려 둔 자리(단추를 누르면 창을 다시 그리므로)
+var _chips_at: Dictionary = {}
+## 태수 후보를 모두 펼쳐 볼까(평소에는 잘하는 다섯만)
+var _gov_all := false
 var _chron_full := false
 ## 시험·사진용: 창을 열지 않고 바로 지나가기
 var quiet := false
@@ -546,6 +550,36 @@ func _scroll(parent: Control, h: float) -> VBoxContainer:
 	return v
 
 
+## 장수 단추를 늘어놓는 칸. 많으면 h까지만 자라고 그 안에서 굴린다(나라가 커져 서른 명이 모여도 창이 화면을 넘지 않게).
+## 단추를 눌러 창을 다시 그려도 보던 자리를 지킨다(key로 기억).
+func _chip_area(parent: Control, h: float, key: String) -> HFlowContainer:
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.follow_focus = true
+	parent.add_child(sc)
+	var f := HFlowContainer.new()
+	f.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	f.add_theme_constant_override("h_separation", 8)
+	f.add_theme_constant_override("v_separation", 8)
+	sc.add_child(f)
+	var fit := func() -> void:
+		sc.custom_minimum_size.y = minf(h, f.get_combined_minimum_size().y + 2.0)
+	f.minimum_size_changed.connect(fit)
+	_keep_chips_at(sc, key)
+	return f
+
+
+func _keep_chips_at(sc: ScrollContainer, key: String) -> void:
+	var want := int(_chips_at.get(key, 0))
+	if want > 0:
+		await get_tree().process_frame
+		await get_tree().process_frame
+		if not is_instance_valid(sc):
+			return
+		sc.scroll_vertical = want
+	sc.get_v_scroll_bar().value_changed.connect(func(x: float) -> void: _chips_at[key] = int(x))
+
+
 static func _pct(p: float) -> String:
 	return "%d%%" % int(round(p * 100.0))
 
@@ -578,6 +612,7 @@ func refresh() -> void:
 func _top_bar() -> void:
 	for c in top.get_children():
 		c.queue_free()
+	top.add_theme_constant_override("separation", 20)
 	var f: Dictionary = w.factions[w.player]
 	var seal := _lbl(f.seal, 42, Game.PAPER, Game.font_title)
 	seal.add_theme_stylebox_override("normal", _flat(Color(f.color), Color(f.color), 0, 10, 0))
@@ -619,7 +654,8 @@ func _top_bar() -> void:
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(sp)
-	top.add_child(_chu_gauge())
+	var gauge := _chu_gauge()
+	top.add_child(gauge)
 	top.add_child(_lbl("남은 %d달" % left, 24, Game.PAPER if left > 6 else Color("#F0B24A"), Game.font_body))
 	var end_b := _btn("달을 넘긴다", _end_month, 180)
 	end_b.add_theme_stylebox_override("normal", _flat(Game.HAN, Game.PAPER, 2, 16, 7))
@@ -630,6 +666,35 @@ func _top_bar() -> void:
 	var menu_b := _btn("≡", _menu, 56)
 	menu_b.tooltip_text = "저장·불러오기·처음 화면 (Esc)"
 	top.add_child(menu_b)
+	# 나라가 커져 숫자가 길어져도 메뉴 단추가 화면 밖으로 밀리지 않게, 넘치면 조금씩 좁힌다.
+	# 끝까지 넘치면 매달 늘어나는 수를 뺀다(마우스를 올리면 나온다)
+	var room := get_viewport_rect().size.x - 36.0
+	for step in 4:
+		if _row_width(top) <= room:
+			break
+		match step:
+			0:
+				top.add_theme_constant_override("separation", 14)
+			1:
+				gauge.get_child(1).custom_minimum_size.x = 110.0
+			2:
+				for l in [g, gr, tl]:
+					l.add_theme_font_size_override("font_size", 21)
+			3:
+				g.text = "돈 %s" % Rules.fmt(w.gold())
+				gr.text = "곡식 %s" % Rules.fmt(w.grain())
+				tl.text = "병사 %s" % Rules.fmt(w.troops_of(w.player))
+
+
+## 가로줄에 놓인 것들이 차지하는 너비(곧 지워질 것은 빼고)
+func _row_width(row: HBoxContainer) -> float:
+	var x := 0.0
+	var n := 0
+	for c in row.get_children():
+		if c is Control and not c.is_queued_for_deletion():
+			x += c.get_combined_minimum_size().x
+			n += 1
+	return x + maxi(0, n - 1) * row.get_theme_constant("separation")
 
 
 ## 초의 경계 막대: 60에서 범증의 첩자, 85에서 항우가 온다
@@ -642,12 +707,13 @@ func _chu_gauge() -> Control:
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var v := w.chu
 	bar.draw.connect(func() -> void:
-		var r := Rect2(Vector2(0, 7), Vector2(170, 16))
+		var bw := bar.custom_minimum_size.x
+		var r := Rect2(Vector2(0, 7), Vector2(bw, 16))
 		bar.draw_rect(r, Color(Game.PAPER, 0.18))
 		var fill := Color("#C9A227").lerp(Game.HAN, clampf((v - 40.0) / 50.0, 0.0, 1.0))
-		bar.draw_rect(Rect2(r.position, Vector2(170.0 * v / 100.0, 16)), fill)
+		bar.draw_rect(Rect2(r.position, Vector2(bw * v / 100.0, 16)), fill)
 		for t in [60, 85]:
-			var x: float = 170.0 * float(t) / 100.0
+			var x: float = bw * float(t) / 100.0
 			bar.draw_line(Vector2(x, 2), Vector2(x, 28), Game.PAPER, 2.0)
 		bar.draw_rect(r, Color(Game.PAPER, 0.6), false, 1.5))
 	bar.tooltip_text = "초나라가 한을 얼마나 경계하는가. 60을 넘으면 범증의 첩자가 장수들을 흔들고, 85에 이르면 항우가 서쪽으로 온다. 관중 밖의 땅을 얻으면 크게 오른다."
@@ -871,6 +937,14 @@ func _side_province(pid: String) -> void:
 	if not p.offmap:
 		_side_facilities(pid)
 		_hline(side)
+	# 명령: 장수가 많은 도읍에서도 굴리지 않고 바로 누르게 목록보다 위에
+	_side_people_hint(pid, mine)
+	if mine:
+		_side_orders_mine(pid)
+		_hline(side)
+	elif not p.offmap:
+		_side_orders_enemy(pid)
+		_hline(side)
 	# 태수
 	if mine:
 		var gl := _lbl("태수 (공짜로 바꿈)", 22, Game.INK3)
@@ -881,13 +955,21 @@ func _side_province(pid: String) -> void:
 		gf.add_theme_constant_override("h_separation", 8)
 		gf.add_theme_constant_override("v_separation", 8)
 		side.add_child(gf)
-		for cid in w.chars_at(pid, w.player):
-			if w.is_lord(cid):
-				continue
+		# 다스리는 솜씨(정치)가 좋은 사람부터 다섯, 나머지는 펼쳐서
+		var gs := w.chars_at(pid, w.player).filter(func(x): return not w.is_lord(x))
+		gs.sort_custom(func(a, b): return int(w.chars[a].pol) > int(w.chars[b].pol))
+		var shown := gs if _gov_all or gs.size() <= 6 else gs.slice(0, 5)
+		if p.governor != "" and p.governor in gs and not (p.governor in shown):
+			shown = [p.governor] + shown.slice(0, 4)
+		for cid in shown:
 			var c: String = cid
-			var chip := _face_chip(cid, w.cname(cid), p.governor == cid, func() -> void: _do(Orders.set_governor(w, pid, c), false, c))
+			var chip := _face_chip(cid, "%s 정%d" % [w.cname(cid), int(w.chars[cid].pol)], p.governor == cid, func() -> void: _do(Orders.set_governor(w, pid, c), false, c))
 			chip.tooltip_text = "정치 %d · 매력 %d · 무력 %d" % [int(w.chars[cid].pol), int(w.chars[cid].cha), int(w.chars[cid]["str"])]
 			gf.add_child(chip)
+		if gs.size() > 6:
+			gf.add_child(_chip("접기" if _gov_all else "그 밖에 %d명" % (gs.size() - shown.size()), false, func() -> void:
+				_gov_all = not _gov_all
+				refresh()))
 		gf.add_child(_chip("없음", p.governor == "", func() -> void: _do(Orders.set_governor(w, pid, ""), false)))
 		side.add_child(_rich("[color=#6B645B]솜씨[/color]  논밭·시장 [b]×%.2f[/b] · 병영 [b]×%.2f[/b] · 대장간 [b]×%.2f[/b]" % [Rules.gov_mult(w, pid, "farm"), Rules.gov_mult(w, pid, "barracks"), Rules.gov_mult(w, pid, "forge")], 21))
 	else:
@@ -904,20 +986,22 @@ func _side_province(pid: String) -> void:
 	side.add_child(_lbl("장수 %d명" % cs.size(), 24, Game.INK, Game.font_bold))
 	for cid in cs:
 		side.add_child(_char_row(cid))
-	var caps := []
+	_gap(side, 6)
+	side.add_child(_btn("닫기", func() -> void: _select("")))
+
+
+## 이 땅에서 얻을 수 있는 사람: 포로, 재야, 숨은 사람 소문
+func _side_people_hint(pid: String, mine: bool) -> void:
 	for cid in w.chars:
 		var c: Dictionary = w.chars[cid]
 		if c.status == "captive" and c.at == pid:
-			caps.append(cid)
-	for cid in caps:
-		var c: Dictionary = w.chars[cid]
-		side.add_child(_lbl("포로: %s (%s에 잡힘)" % [c.name, w.fname(c.captor)], 22, Game.HAN))
+			side.add_child(_lbl("포로: %s (%s에 잡힘)" % [c.name, w.fname(c.captor)] + (" — 등용" if c.captor == w.player else ""), 22, Game.HAN, null, SIDE_W - 60))
 	var free := []
 	for cid in w.chars:
 		if w.chars[cid].status == "free" and w.chars[cid].at == pid:
 			free.append(w.cname(cid))
 	if not free.is_empty():
-		side.add_child(_lbl("재야: " + ", ".join(PackedStringArray(free)), 22, Color("#2F6F62")))
+		side.add_child(_lbl("재야: " + ", ".join(PackedStringArray(free)) + (" — 등용" if mine else ""), 22, Color("#2F6F62"), null, SIDE_W - 60))
 	# 숨은 사람 소문(우리 땅이면 인재 찾기로 찾는다)
 	var hidden := 0
 	for cid in w.chars:
@@ -925,14 +1009,6 @@ func _side_province(pid: String) -> void:
 			hidden += 1
 	if hidden > 0:
 		side.add_child(_lbl("소문: 이 땅 어딘가에 숨어 사는 사람이 있다" + (" — 인재 찾기" if mine else " — 땅을 얻으면 찾을 수 있다"), 22, Color("#2F6F62"), null, SIDE_W - 60))
-	_hline(side)
-	# 명령
-	if mine:
-		_side_orders_mine(pid)
-	elif not p.offmap:
-		_side_orders_enemy(pid)
-	_gap(side, 6)
-	side.add_child(_btn("닫기", func() -> void: _select("")))
 
 
 ## 시설 칸: 우리 땅이면 누를 수 있다(빈 칸 → 짓기, 지은 칸 → 보기·헐기, 짓는 칸 → 그만두기)
@@ -2355,6 +2431,7 @@ func _dlg_end() -> void:
 
 # ---------- 출병 ----------
 func _dlg_attack(from: String, to: String) -> void:
+	_chips_at.clear()
 	var d := _attack_default(from)
 	_attack_build(from, to, d[0], int(d[1]))
 
@@ -2410,10 +2487,9 @@ func _attack_build(from: String, to: String, st: Dictionary, maxt: int) -> void:
 		r.get("name", "") if r.get("name", "") != "" else ROAD_NAMES.get(rk, rk), "" if r.get("name", "") == "" else ""], 28))
 	var ready := _ready_chars_at(from)
 	v.add_child(_lbl("대장", 22, Game.INK3))
-	var lf := HFlowContainer.new()
-	lf.add_theme_constant_override("h_separation", 8)
-	lf.add_theme_constant_override("v_separation", 8)
-	v.add_child(lf)
+	# 잘 이끄는 사람부터(대장), 힘센 사람부터(부장)
+	var lf := _chip_area(v, 196.0, "lead")
+	ready.sort_custom(func(a, b): return BattleCalc.lead(w.chars[a]) > BattleCalc.lead(w.chars[b]))
 	for cid in ready:
 		var c: String = cid
 		var why := "" if w.can_lead(cid) else "대장군이 되기 전에는 부장까지만"
@@ -2422,16 +2498,14 @@ func _attack_build(from: String, to: String, st: Dictionary, maxt: int) -> void:
 			st.lieuts = st.lieuts.filter(func(x): return x != c)
 			_attack_build(from, to, st, maxt), why))
 	v.add_child(_lbl("부장 (둘까지)", 22, Game.INK3))
-	var pf := HFlowContainer.new()
-	pf.add_theme_constant_override("h_separation", 8)
-	pf.add_theme_constant_override("v_separation", 8)
-	v.add_child(pf)
+	var pf := _chip_area(v, 196.0, "lieut")
+	ready.sort_custom(func(a, b): return int(w.chars[a]["str"]) > int(w.chars[b]["str"]))
 	for cid in ready:
 		if cid == st.leader:
 			continue
 		var c: String = cid
 		var on: bool = cid in st.lieuts
-		pf.add_child(_face_chip(cid, w.cname(cid), on, func() -> void:
+		pf.add_child(_face_chip(cid, "%s 무%d" % [w.cname(cid), int(w.chars[cid]["str"])], on, func() -> void:
 			if c in st.lieuts:
 				st.lieuts.erase(c)
 			elif st.lieuts.size() < BattleCalc.MAX_LIEUTS:
@@ -2809,6 +2883,19 @@ func demo(kind: String, pid: String) -> void:
 			w.provs[pid].slots = clampi(w.provs[pid].builds.size() + 1, 5, Rules.SLOTS_MAX)
 			w.provs[pid].wall = float(Game.arg_value("--map-wall", str(w.provs[pid].wall)))
 			w.provs[pid].pop = float(Game.arg_value("--map-pop", str(w.provs[pid].pop)))
+	# 사진용: 사람이 많이 모인 나라(--map-people 명수, 남정에 모아 둠)
+	var many := int(Game.arg_value("--map-people", "0"))
+	for cid in w.chars:
+		if w.chars_of(w.player).size() >= many:
+			break
+		if w.chars[cid].faction != w.player and not w.is_lord(cid):
+			w.chars[cid].merge({"faction": w.player, "status": "active", "at": "nanzheng", "acted": false, "loyalty": 70, "captor": ""}, true)
+	# 사진용: 커진 나라의 숫자(--map-nums 돈,곡식,병사)
+	var nums := Game.arg_value("--map-nums", "").split_floats(",", false)
+	if nums.size() == 3:
+		w.factions[w.player].gold = int(nums[0])
+		w.factions[w.player].grain = int(nums[1])
+		w.provs[w.provs_of(w.player)[0]].troops = int(nums[2])
 	refresh()
 	if sel != "":
 		view.focus(sel)
@@ -2932,6 +3019,7 @@ func demo(kind: String, pid: String) -> void:
 
 # ---------- 이동 ----------
 func _dlg_move(from: String, to: String) -> void:
+	_chips_at.clear()
 	var st := {"cids": [], "troops": 0}
 	_move_build(from, to, st)
 
@@ -2940,10 +3028,7 @@ func _move_build(from: String, to: String, st: Dictionary) -> void:
 	var v := _dialog("이동", 980, _close_dialog)
 	v.add_child(_rich("[b]%s[/b] → [b]%s[/b]" % [w.pname(from), w.pname(to)], 28))
 	v.add_child(_lbl("데려갈 장수", 22, Game.INK3))
-	var cf := HFlowContainer.new()
-	cf.add_theme_constant_override("h_separation", 8)
-	cf.add_theme_constant_override("v_separation", 8)
-	v.add_child(cf)
+	var cf := _chip_area(v, 394.0, "move")
 	for cid in _ready_chars_at(from):
 		var c: String = cid
 		cf.add_child(_face_chip(cid, w.cname(cid), cid in st.cids, func() -> void:
@@ -3010,15 +3095,13 @@ func _dlg_search(pid: String) -> void:
 
 func _dlg_recruit(recruiter: String = "") -> void:
 	var ready := _ready_chars()
+	ready.sort_custom(func(a, b): return int(w.chars[a].cha) > int(w.chars[b].cha))
 	if recruiter == "" or not (recruiter in ready):
-		ready.sort_custom(func(a, b): return int(w.chars[a].cha) > int(w.chars[b].cha))
+		_chips_at.clear()
 		recruiter = ready[0] if not ready.is_empty() else ""
 	var v := _dialog("등용", 1080, _close_dialog)
 	v.add_child(_lbl("설득하러 갈 사람", 22, Game.INK3))
-	var rf := HFlowContainer.new()
-	rf.add_theme_constant_override("h_separation", 8)
-	rf.add_theme_constant_override("v_separation", 8)
-	v.add_child(rf)
+	var rf := _chip_area(v, 196.0, "asker")
 	for cid in ready:
 		var c: String = cid
 		rf.add_child(_face_chip(cid, "%s 매%d" % [w.cname(cid), int(w.chars[cid].cha)], cid == recruiter, func() -> void: _dlg_recruit(c)))
@@ -3225,8 +3308,9 @@ func _dlg_reward() -> void:
 # ---------- 계략 ----------
 func _dlg_scheme(ctx_pid: String, kind: String = "", plotter: String = "") -> void:
 	var ready := _ready_chars()
+	ready.sort_custom(func(a, b): return int(w.chars[a]["int"]) > int(w.chars[b]["int"]))
 	if plotter == "" or not (plotter in ready):
-		ready.sort_custom(func(a, b): return int(w.chars[a]["int"]) > int(w.chars[b]["int"]))
+		_chips_at.clear()
 		plotter = ready[0] if not ready.is_empty() else ""
 	var ctx_enemy := w.provs.has(ctx_pid) and not w.is_mine(ctx_pid)
 	if kind == "":
@@ -3244,10 +3328,7 @@ func _dlg_scheme(ctx_pid: String, kind: String = "", plotter: String = "") -> vo
 		kf.add_child(_chip("%s %d금" % [sch[k].name, int(sch[k].cost)], k == kind, func() -> void: _dlg_scheme(ctx_pid, kk, plotter)))
 	v.add_child(_lbl(sch[kind].desc, 23, Game.INK2, null, 1040))
 	v.add_child(_lbl("꾀를 낼 사람", 22, Game.INK3))
-	var pf := HFlowContainer.new()
-	pf.add_theme_constant_override("h_separation", 8)
-	pf.add_theme_constant_override("v_separation", 8)
-	v.add_child(pf)
+	var pf := _chip_area(v, 196.0, "plot")
 	for cid in ready:
 		var c: String = cid
 		var sk: String = w.chars[cid].skill

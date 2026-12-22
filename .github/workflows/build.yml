@@ -68,6 +68,8 @@ jobs:
           "$GODOT" --headless --path . --script tests/people_check.gd 2>&1 | grep -E "목소리|초상|시나리오|문제"
           timeout 300 "$GODOT" --headless --path . --fixed-fps 60 -- --autotest --prologue 2>&1 | grep "서장"
           timeout 600 "$GODOT" --headless --path . --fixed-fps 60 -- --autotest --seed 4 --campaign field --allies guanying,fankuai --again 1 2>&1 | grep -E "다시|끝"
+          # 지도 창을 하나씩 다 열어 화면을 넘치는 것이 없는지(작은 나라와 큰 나라)
+          timeout 400 "$GODOT" --headless --path . --fixed-fps 60 -- --autotest --dialogs 2>&1 | grep "창\]"
 
       - name: 봇 시험 (3판)
         run: OUT=build/bot tools/bot_runs.sh "$GODOT" 3 2

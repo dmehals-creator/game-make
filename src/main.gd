@@ -9,6 +9,7 @@ const BattleScene = preload("res://src/battle/battle.gd")
 const Battlefield = preload("res://src/battle/battlefield.gd")
 const Screens = preload("res://src/ui/screens.gd")
 const Autotest = preload("res://tests/autotest.gd")
+const DialogCheck = preload("res://tests/dialog_check.gd")
 const MapScreen = preload("res://src/strategy/map_screen.gd")
 const Prologue = preload("res://src/story/prologue.gd")
 const SCENARIO := "hanzhong"
@@ -61,6 +62,11 @@ func _ready() -> void:
 			show_prologue(func() -> void:
 				print("[서장] 끝까지 흘렀음 · 게임 시간 %.0f초 · 실제 %.0f초 · 빠진 얼굴·목소리 %d" % [get_tree().get_frame() / 60.0, (Time.get_ticks_msec() - t0) / 1000.0, lost])
 				Game.quit(0 if lost == 0 else 1))
+		elif Game.has_arg("--dialogs"):
+			var dc := DialogCheck.new()
+			dc.main = self
+			add_child(dc)
+			dc.run()
 		elif Game.has_arg("--trip"):
 			# 왕복 시험: 지도 → 직접 싸움(봇) → 지도
 			start_campaign(false)

@@ -1,0 +1,56 @@
+## 지도 창 시험: 창과 사건을 하나씩 열어 보고, 화면을 넘치는 창이 없는지 잰다(넘치면 종료 코드 1).
+##   godot --headless --path . -- --autotest --dialogs
+## 처음 나라(열한 명)와 다 모인 나라(서른여섯 명·긴 숫자·포로 넷) 두 벌로 본다.
+extends Node
+
+const BIG := ["--map-people", "36", "--map-nums", "112858,1170454,264000"]
+const KINDS := [
+	["none"], ["attack"], ["move"], ["scheme"], ["recruit", "--join", "longju,xiangbo,jibu,xiangyu"], ["reward"], ["chronicle"], ["menu"],
+	["defend"], ["end"], ["build"], ["facility"], ["join"], ["found"], ["persuade", "--join", "zhonglimei", "--asker", "hanxin"],
+	["persuade", "--join", "zhonglimei", "--won", "0"], ["report"], ["roster"], ["roster", "--join", "hanxin"],
+	["news", "--map-months", "2"], ["news", "--map-months", "5"], ["news", "--map-months", "8"], ["news", "--map-months", "13"],
+]
+
+var main: Node
+
+
+func run() -> void:
+	# 화면 없이(headless) 돌리면 창이 정사각이라 세로가 길게 잡힌다. 1920×1080으로 묶어야 넘치는 것이 잡힌다
+	get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
+	var base := Game.args.duplicate()
+	var bad := 0
+	var n := 0
+	var empty := []
+	var tallest := ["", 0.0]
+	var cases := KINDS.duplicate()
+	for e in World.read_scenario("hanzhong").get("events", []):
+		cases.append(["event:" + String(e.id)])
+	for big in [false, true]:
+		for c in cases:
+			Game.args = base + PackedStringArray(["--seed", "3", "--map-sel", "nanzheng", "--map-dlg"] + c + (BIG if big else []))
+			main.start_campaign(false)
+			var m: Control = main.map_ui
+			for i in 6:
+				await get_tree().process_frame
+			var scr := m.get_viewport_rect().size
+			var tag := " ".join(PackedStringArray(c)) + (" (큰 나라)" if big else "")
+			n += 1
+			if m._row_width(m.top) > scr.x - 36.0:
+				bad += 1
+				print("[창] 위 띠가 넘침: %s — %d" % [tag, m._row_width(m.top)])
+			if m._dlg == null:
+				if c[0] != "none" and not big:
+					empty.append(tag)
+				continue
+			var pc: Control = m._dlg.find_children("*", "PanelContainer", true, false)[0]
+			if pc.size.y > tallest[1]:
+				tallest = [tag, pc.size.y]
+			if pc.size.x > scr.x - 16.0 or pc.size.y > scr.y - 16.0:
+				bad += 1
+				print("[창] 화면을 넘침: %s — %d×%d(화면 %d×%d)" % [tag, pc.size.x, pc.size.y, scr.x, scr.y])
+	var vs := get_viewport().get_visible_rect().size
+	if vs != Vector2(1920, 1080):
+		bad += 1
+		print("[창] 화면 크기가 1920×1080이 아님: %s" % str(vs))
+	print("[창] %d개를 열어 봄 · 넘침 %d · 가장 큰 창 %s %d · 열리지 않은 것 %s" % [n, bad, tallest[0], tallest[1], str(empty)])
+	Game.quit(0 if bad == 0 else 1)
