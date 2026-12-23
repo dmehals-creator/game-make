@@ -58,6 +58,7 @@
 - 지도 화면 사진: `xvfb-run ... -- --jump map --seed 3 --map-dlg attack --shot 경로 --shot-frames 8`(한 장 약 2초). 전장 모양 사진: `-- --jump battle --campaign siege --phase hold --cam 0,13,20,0,3,-60 --shot 경로 --shot-frames 30`.
 - 화면 사진: `apt-get install -y mesa-vulkan-drivers xvfb` 뒤 `xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --resolution 1280x720 --fixed-fps 10 -- --autotest --seed 2 --shots 폴더`(한 판 15~20분), 한 장면만은 `-- --jump title --shot 경로`.
 - 내보내기: `python3 tools/fetch_templates.py 4.7.2` 뒤 `godot --headless --path . --export-release "Windows Desktop" build/windows/BackToTheRiver.exe`(Linux는 "Linux").
+- 내보낸 Windows 실행 파일 확인(12/23): `apt-get install -y --no-install-recommends wine64 wine` 뒤 `tools/win_check.sh 실행파일.exe 결과폴더`(약 1분) — Wine으로 서장 끝까지·지도↔싸움 왕복·처음 화면 사진. Releases에 올린 뒤 그 묶음을 받아 풀어 돌려 볼 것. 진짜 Windows는 아니라 화면 속도와 게임패드는 알 수 없음.
 - Releases: main에 푸시하면 Actions(`빌드와 시험`)가 봇 시험과 내보내기를 하고, 커밋 메시지에 `[release]`가 있으면 Releases에 올림. 문서만 바꾼 푸시는 빌드하지 않음. 시험판 이름은 워크플로의 `STAGE`·`STAGE_TITLE`(묶음 파일 이름·태그·제목), 안내 글은 `.github/release_notes.md`·`.github/README_PLAYTEST.txt`.
 
 ## 7. 지난 시도
