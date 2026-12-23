@@ -5,7 +5,7 @@ extends Node
 
 const BIG := ["--map-people", "36", "--map-nums", "112858,1170454,264000"]
 const KINDS := [
-	["none"], ["attack"], ["move"], ["scheme"], ["recruit", "--join", "longju,xiangbo,jibu,xiangyu"], ["reward"], ["chronicle"], ["menu"],
+	["none"], ["attack"], ["move"], ["scheme"], ["recruit", "--join", "longju,xiangbo,jibu,xiangyu"], ["reward"], ["trade"], ["chronicle"], ["menu"],
 	["defend"], ["end"], ["build"], ["facility"], ["join"], ["found"], ["persuade", "--join", "zhonglimei", "--asker", "hanxin"],
 	["persuade", "--join", "zhonglimei", "--won", "0"], ["report"], ["roster"], ["roster", "--join", "hanxin"],
 	["news", "--map-months", "2"], ["news", "--map-months", "5"], ["news", "--map-months", "8"], ["news", "--map-months", "13"],
@@ -22,6 +22,9 @@ func run() -> void:
 	var n := 0
 	var empty := []
 	var tallest := ["", 0.0]
+	if Game.has_arg("--roster-only"):
+		get_tree().quit(await _roster_scroll(base))
+		return
 	var cases := KINDS.duplicate()
 	for e in World.read_scenario("hanzhong").get("events", []):
 		cases.append(["event:" + String(e.id)])
@@ -48,9 +51,57 @@ func run() -> void:
 			if pc.size.x > scr.x - 16.0 or pc.size.y > scr.y - 16.0:
 				bad += 1
 				print("[창] 화면을 넘침: %s — %d×%d(화면 %d×%d)" % [tag, pc.size.x, pc.size.y, scr.x, scr.y])
+	bad += await _roster_scroll(base)
 	var vs := get_viewport().get_visible_rect().size
 	if vs != Vector2(1920, 1080):
 		bad += 1
 		print("[창] 화면 크기가 1920×1080이 아님: %s" % str(vs))
 	print("[창] %d개를 열어 봄 · 넘침 %d · 가장 큰 창 %s %d · 열리지 않은 것 %s" % [n, bad, tallest[0], tallest[1], str(empty)])
 	Game.quit(0 if bad == 0 else 1)
+
+
+## 인재 명부를 끝까지 내린 뒤 여러 사람 위로 마우스를 옮겨도 보던 자리가 그대로인가(12/23 운영자: 자꾸 위로 올라가서 볼 수 없다)
+func _roster_scroll(base: PackedStringArray) -> int:
+	Game.args = base + PackedStringArray(["--seed", "3", "--map-sel", "nanzheng", "--map-dlg", "roster"] + BIG)
+	main.start_campaign(false)
+	var m: Control = main.map_ui
+	for i in 8:
+		await get_tree().process_frame
+	var sc: ScrollContainer = null
+	for x in m._dlg.find_children("*", "ScrollContainer", true, false):
+		if x.get_child(0).get_combined_minimum_size().y > x.size.y + 100.0:
+			sc = x
+			break
+	if sc == null:
+		print("[창] 명부에 굴릴 것이 없음")
+		return 1
+	var wheel := func(times: int) -> void:
+		for i in times:
+			for down in [true, false]:
+				var e := InputEventMouseButton.new()
+				e.button_index = MOUSE_BUTTON_WHEEL_DOWN
+				e.pressed = down
+				e.position = sc.get_global_rect().get_center()
+				e.global_position = e.position
+				get_viewport().push_input(e, true)
+			await get_tree().process_frame
+	await wheel.call(60)
+	var end := sc.scroll_vertical
+	var full := int(sc.get_v_scroll_bar().max_value - sc.get_v_scroll_bar().page)
+	var worst := end
+	var seen := 0
+	for b in sc.find_children("*", "Button", true, false):
+		var r: Rect2 = b.get_global_rect()
+		if not sc.get_global_rect().grow(-4.0).has_point(r.get_center()):
+			continue
+		var e := InputEventMouseMotion.new()
+		e.position = r.get_center()
+		e.global_position = e.position
+		get_viewport().push_input(e, true)
+		seen += 1
+		for i in 3:
+			await get_tree().process_frame
+			worst = mini(worst, sc.scroll_vertical)
+	var ok := end >= full - 4 and worst >= end - 4 and seen >= 6
+	print("[창] 명부 내려 보기: 바닥 %d/%d · 마우스를 %d칸 옮기는 동안 가장 위로 간 자리 %d — %s" % [end, full, seen, worst, "그대로" if ok else "튐"])
+	return 0 if ok else 1

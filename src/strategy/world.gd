@@ -40,6 +40,8 @@ var ended := ""
 var report: Dictionary = {}
 ## 이번 달 새로 들어온 장수(합류 장면을 띄우고 비운다)
 var joined: Array = []
+## 이번 달에 사고판 곡식: {t: 날짜 키, n: 석}
+var trade: Dictionary = {"t": 0, "n": 0}
 var stats: Dictionary = {"won": 0, "lost": 0, "taken": 0, "lost_provs": 0, "betrayals": 0, "recruited": 0, "schemes_ok": 0, "schemes_fail": 0}
 var rng := RandomNumberGenerator.new()
 
@@ -110,7 +112,7 @@ func to_dict() -> Dictionary:
 		"orders_left": orders_left, "orders_bonus": orders_bonus, "chu": chu,
 		"factions": factions, "provs": provs, "roads": roads, "chars": chars, "flags": flags, "fired": fired,
 		"queue": queue, "incoming": incoming, "chu_army": chu_army, "schemes": schemes, "chronicle": chronicle,
-		"ended": ended, "stats": stats, "report": report, "joined": joined, "rng_seed": rng.seed, "rng_state": rng.state}
+		"ended": ended, "stats": stats, "report": report, "joined": joined, "trade": trade, "rng_seed": rng.seed, "rng_state": rng.state}
 
 
 static func from_dict(d: Dictionary) -> World:
@@ -127,6 +129,8 @@ static func from_dict(d: Dictionary) -> World:
 		w.set(k, d[k])
 	for k in ["factions", "provs", "roads", "chars", "flags", "fired", "queue", "incoming", "chu_army", "schemes", "chronicle", "stats", "report", "joined"]:
 		w.set(k, d[k].duplicate(true))
+	# 12/23에 생긴 것(그 전 저장에는 없다)
+	w.trade = d.get("trade", {"t": 0, "n": 0}).duplicate()
 	w.rng.seed = d.rng_seed
 	w.rng.state = d.rng_state
 	return w

@@ -158,6 +158,13 @@ func _resolve(w: World, rng: RandomNumberGenerator) -> void:
 func _think(w: World, rng: RandomNumberGenerator, history: bool) -> void:
 	_governors(w)
 	_builds(w)
+	# 충성이 낮은 장수에게 상(할 일을 쓰지 않는다), 곡식이 모자라면 사고 남으면 판다
+	var low := w.chars_of(w.player).filter(func(x): return int(w.chars[x].loyalty) < 55)
+	if not low.is_empty() and w.gold() > 400:
+		Orders.reward(w, low.slice(0, (w.gold() - 300) / Rules.REWARD_GOLD))
+	var need := Rules.grain_use(w, w.player) * 3
+	if w.grain() < need and w.gold() > 500:
+		Orders.trade_grain(w, mini(Rules.trade_left(w) / 1000, 4) * 1000)
 	var guard := 0
 	while w.orders_left > 0 and guard < 12 and w.ended == "":
 		guard += 1
@@ -212,11 +219,6 @@ func _one_order(w: World, rng: RandomNumberGenerator, history: bool) -> bool:
 	# 8) 앞으로 병사 모으기
 	if _push_front(w):
 		return true
-	# 7) 충성이 낮은 장수에게 상
-	for cid in w.chars_of(w.player):
-		if not w.is_lord(cid) and int(w.chars[cid].loyalty) < 55 and w.gold() > 400:
-			Orders.reward(w, cid)
-			return true
 	# 8) 이웃 적 장수 이간·회유, 적 땅에 유언비어
 	if w.gold() > 600:
 		var tgt := _discord_target(w)
@@ -493,7 +495,8 @@ func _random(w: World, rng: RandomNumberGenerator) -> void:
 			3:
 				Orders.recruit(w, cid, t)
 			4:
-				Orders.reward(w, t)
+				Orders.reward(w, [t, cid])
+				Orders.trade_grain(w, rng.randi_range(-12, 12) * 1000)
 			5:
 				var kinds := ["discord", "rumor", "lure", "plank", "bluff", "flood"]
 				var k: String = kinds[rng.randi_range(0, kinds.size() - 1)]

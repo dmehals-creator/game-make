@@ -1,9 +1,10 @@
-## 플레이어 명령. 한 달에 할 일(orders_left)을 하나씩 쓰고 바로 결과가 난다. 태수 바꾸기와 시설 짓기·헐기는 할 일을 쓰지 않는다(짓기는 돈만).
+## 플레이어 명령. 한 달에 할 일(orders_left)을 하나씩 쓰고 바로 결과가 난다. 태수 바꾸기·시설 짓기·상 주기·곡식 사고팔기는 할 일을 쓰지 않는다(돈만).
 ## 모든 명령은 {ok, msg, ...}를 돌려준다. can_*()는 못 하는 까닭(빈 글자면 할 수 있음)을 돌려 화면이 단추를 끄게 한다.
 class_name Orders
 extends RefCounted
 
 const SEARCH_GOLD := Vector2i(80, 220)
+const TRADE_STEP := 1000
 
 
 static func _fail(msg: String) -> Dictionary:
@@ -422,21 +423,79 @@ static func execute(w: World, target: String) -> Dictionary:
 	return {"ok": true, "msg": "베었다"}
 
 
-## 상 주기: 돈 100으로 충성을 올린다
-static func reward(w: World, target: String) -> Dictionary:
-	if w.orders_left <= 0:
-		return _fail("이번 달 할 일을 다 썼다")
+## 상 주기: 한 사람에 100금, 한 달에 한 번. 할 일을 쓰지 않는다(12/23 운영자: 포상으로 턴을 낭비하는 것은 합리적이지 않다).
+static func can_reward(w: World, target: String) -> String:
 	if not w.active(target) or w.chars[target].faction != w.player or w.is_lord(target):
-		return _fail("상을 줄 수 없는 사람")
-	if w.gold() < 100:
-		return _fail("돈이 모자란다(100금)")
-	w.factions[w.player].gold = w.gold() - 100
-	w.orders_left -= 1
-	var c: Dictionary = w.chars[target]
-	var add := int(round(15.0 * (1.0 - float(c.loyalty) / 110.0))) + 2
-	c.loyalty = mini(100, int(c.loyalty) + add)
-	w.say("%s에게 상을 내렸다. (충성 +%d)" % [c.name, add], "")
-	return {"ok": true, "msg": "충성 +%d" % add}
+		return "상을 줄 수 없는 사람"
+	if int(w.chars[target].get("rewarded", 0)) == w.now():
+		return "이번 달에 이미 받았다"
+	if int(w.chars[target].loyalty) >= 100:
+		return "충성이 가득하다"
+	if w.gold() < Rules.REWARD_GOLD:
+		return "돈이 모자란다(%d금)" % Rules.REWARD_GOLD
+	return ""
+
+
+static func reward_gain(w: World, target: String) -> int:
+	var l := int(w.chars[target].loyalty)
+	return mini(100 - l, int(round(15.0 * (1.0 - float(l) / 110.0))) + 2)
+
+
+## 여러 사람에게 한꺼번에. 돈이 모자라면 앞사람부터 준다.
+static func reward(w: World, targets: Array) -> Dictionary:
+	var got := []
+	var sum := 0
+	for t in targets:
+		if can_reward(w, t) != "":
+			continue
+		var c: Dictionary = w.chars[t]
+		var add := reward_gain(w, t)
+		w.factions[w.player].gold = w.gold() - Rules.REWARD_GOLD
+		c.loyalty = int(c.loyalty) + add
+		c.rewarded = w.now()
+		sum += add
+		got.append(t)
+	if got.is_empty():
+		return _fail(can_reward(w, targets[0]) if not targets.is_empty() else "받을 사람을 골라야 한다")
+	var names := got.slice(0, 3).map(func(x): return w.cname(x))
+	var who := "·".join(PackedStringArray(names)) + (" 등 %d명" % got.size() if got.size() > 3 else "")
+	w.say("%s에게 상을 내렸다. (돈 −%d · 충성 +%d%s)" % [who, Rules.REWARD_GOLD * got.size(), sum if got.size() == 1 else int(round(float(sum) / got.size())), "" if got.size() == 1 else "쯤"], "")
+	return {"ok": true, "msg": "%d명에게 상을 내렸다" % got.size() if got.size() > 1 else "%s 충성 +%d" % [w.cname(got[0]), sum], "got": got}
+
+
+# ---------- 곡식 사고팔기: 할 일을 쓰지 않는다 ----------
+## n > 0이면 n석을 사고, n < 0이면 판다(1,000석 단위)
+static func can_trade(w: World, n: int) -> String:
+	if n == 0:
+		return "얼마나 할지 골라야 한다"
+	if absi(n) > Rules.trade_left(w):
+		return "이번 달에 사고팔 수 있는 양을 넘는다(남은 양 %s석)" % Rules.fmt(Rules.trade_left(w))
+	if n > 0 and w.gold() < Rules.grain_cost(w, n):
+		return "돈이 모자란다(%d금)" % Rules.grain_cost(w, n)
+	if n < 0 and w.grain() < -n:
+		return "곡식이 모자란다"
+	return ""
+
+
+static func trade_grain(w: World, n: int) -> Dictionary:
+	var why := can_trade(w, n)
+	if why != "":
+		return _fail(why)
+	var f: Dictionary = w.factions[w.player]
+	var used := int(w.trade.n) if int(w.trade.t) == w.now() else 0
+	var gold := 0
+	if n > 0:
+		gold = Rules.grain_cost(w, n)
+		f.gold = w.gold() - gold
+		f.grain = w.grain() + n
+		w.say("곡식 %s석을 샀다. (돈 −%d)" % [Rules.fmt(n), gold], "")
+	else:
+		gold = Rules.grain_worth(w, -n)
+		f.gold = w.gold() + gold
+		f.grain = w.grain() + n
+		w.say("곡식 %s석을 팔았다. (돈 +%d)" % [Rules.fmt(-n), gold], "")
+	w.trade = {"t": w.now(), "n": used + absi(n)}
+	return {"ok": true, "msg": "곡식 %s석을 %s (돈 %s%d)" % [Rules.fmt(absi(n)), "샀다" if n > 0 else "팔았다", "−" if n > 0 else "+", gold]}
 
 
 # ---------- 계략 ----------

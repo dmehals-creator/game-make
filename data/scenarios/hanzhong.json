@@ -106,7 +106,7 @@
     "xiahouying": {"name": "하후영", "hanja": "夏侯嬰", "faction": "han", "at": "nanzheng", "str": 74, "int": 58, "pol": 62, "cha": 80, "gi": 95, "amb": 20, "skill": "rescue", "loyalty": 96},
     "caoshen":    {"name": "조참", "hanja": "曹參", "faction": "han", "at": "nanzheng", "str": 84, "int": 70, "pol": 88, "cha": 76, "gi": 85, "amb": 35, "skill": "veteran", "loyalty": 90},
     "zhoubo":     {"name": "주발", "hanja": "周勃", "faction": "han", "at": "nanzheng", "str": 82, "int": 52, "pol": 58, "cha": 60, "gi": 90, "amb": 30, "skill": "defend", "loyalty": 92},
-    "guanying":   {"name": "관영", "hanja": "灌嬰", "faction": "han", "at": "nanzheng", "str": 85, "int": 60, "pol": 50, "cha": 58, "gi": 85, "amb": 40, "skill": "cavalry", "loyalty": 88},
+    "guanying":   {"name": "관영", "hanja": "灌嬰", "faction": "han", "at": "nanzheng", "str": 85, "int": 60, "pol": 50, "cha": 58, "gi": 85, "amb": 40, "skill": "cavalry", "loyalty": 88, "trade": true},
     "lishang":    {"name": "역상", "hanja": "酈商", "faction": "han", "at": "nanzheng", "str": 78, "int": 55, "pol": 52, "cha": 58, "gi": 85, "amb": 30, "skill": "", "loyalty": 88},
     "liyiji":     {"name": "역이기", "hanja": "酈食其", "faction": "han", "at": "nanzheng", "str": 12, "int": 82, "pol": 70, "cha": 72, "gi": 80, "amb": 30, "skill": "persuade", "loyalty": 86},
     "luwan":      {"name": "노관", "hanja": "盧綰", "faction": "han", "at": "chengdu",  "str": 52, "int": 45, "pol": 56, "cha": 62, "gi": 70, "amb": 45, "skill": "", "loyalty": 95},
@@ -120,7 +120,7 @@
 
     "simaxin":    {"name": "사마흔", "hanja": "司馬欣", "faction": "sai", "at": "yueyang", "str": 58, "int": 62, "pol": 66, "cha": 40, "gi": 30, "amb": 80, "skill": "", "title": "새왕", "intro": "장한의 장사(長史)였던 사람. 장한과 함께 항우에게 항복해 새왕이 되었다."},
     "dongyi":     {"name": "동예", "hanja": "董翳", "faction": "di", "at": "gaonu", "str": 66, "int": 48, "pol": 44, "cha": 36, "gi": 30, "amb": 75, "skill": "", "title": "적왕", "intro": "진(秦)의 도위. 장한에게 초에 항복하라고 권한 공으로 적왕이 되었다."},
-    "shenyang":   {"name": "신양", "hanja": "申陽", "faction": "henan", "at": "luoyang", "str": 56, "int": 48, "pol": 58, "cha": 48, "gi": 40, "amb": 55, "skill": "", "title": "하남왕", "intro": "장이가 아끼던 신하. 먼저 하남을 얻고 황하에서 초군을 맞아들인 공으로 하남왕이 되었다."},
+    "shenyang":   {"name": "신양", "hanja": "申陽", "faction": "henan", "at": "luoyang", "str": 56, "int": 48, "pol": 58, "cha": 48, "gi": 40, "amb": 55, "trade": true, "skill": "", "title": "하남왕", "intro": "장이가 아끼던 신하. 먼저 하남을 얻고 황하에서 초군을 맞아들인 공으로 하남왕이 되었다."},
     "weibao":     {"name": "위표", "hanja": "魏豹", "faction": "wei", "at": "pingyang", "str": 70, "int": 52, "pol": 56, "cha": 52, "gi": 20, "amb": 85, "skill": "", "title": "서위왕", "intro": "위(魏)나라 왕족. 형 위구를 이어 위왕이 되었고, 항우가 서위왕으로 옮겼다. 형세를 보아 편을 바꾼다."},
     "baizhi":     {"name": "백직", "hanja": "柏直", "faction": "wei", "at": "pingyang", "str": 68, "int": 46, "pol": 40, "cha": 40, "gi": 60, "amb": 40, "skill": "", "loyalty": 75, "intro": "서위의 대장. 한왕은 그를 두고 '입에서 아직 젖내가 난다, 한신을 당하지 못한다'고 했다."},
     "fengjing":   {"name": "풍경", "hanja": "馮敬", "faction": "wei", "at": "pingyang", "str": 72, "int": 44, "pol": 38, "cha": 42, "gi": 60, "amb": 40, "skill": "cavalry", "loyalty": 75, "intro": "진(秦) 장군 풍무택의 아들. 서위의 기병을 이끈다."},

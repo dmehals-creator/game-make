@@ -28,6 +28,15 @@ const DRAFT_PER_POP := 150.0      # 징병: 인구(만)마다 병사(태수 매�
 const DRAFT_GOLD := 30            # 징병: 병사 1000명당 돈
 const DRAFT_SUPPORT := 6.0        # 징병: 민심이 깎임
 const NO_GOV := 0.6               # 태수가 없을 때 솜씨 배율
+const GRAIN_PRICE := 60.0         # 곡식 1,000석의 보통 값(금). 논밭과 시장이 한 해에 내는 값이 엇비슷해지는 자리
+const GRAIN_BUY := 1.12           # 살 때는 조금 비싸게
+const GRAIN_SELL := 0.88          # 팔 때는 조금 싸게
+const GRAIN_HAGGLE := 0.08        # 장사하던 사람(관영·신양)이 우리 편이면 그만큼 잘 쳐준다
+const TRADE_BASE := 4000          # 한 달에 사고팔 수 있는 곡식(시장이 없어도)
+const TRADE_MARKET := 3000        # 시장 하나마다 더
+## 1월~12월 곡식값: 가을걷이 뒤가 싸고, 묵은 곡식이 떨어지는 초여름이 비싸다
+const GRAIN_SEASON := [0.95, 1.05, 1.15, 1.25, 1.35, 1.35, 1.2, 1.05, 0.75, 0.7, 0.8, 0.9]
+const REWARD_GOLD := 100          # 상 한 번(한 사람, 한 달에 한 번)
 ## 시설·일마다 태수의 어느 능력을 쓰는가
 const FAC_STAT := {"farm": "pol", "market": "pol", "barracks": "cha", "wall": "pol", "inn": "cha", "forge": "str", "draft": "cha"}
 const FAC_ORDER := ["farm", "market", "barracks", "wall", "inn", "forge"]
@@ -201,6 +210,43 @@ static func do_draft(w: World, pid: String) -> int:
 	p.pop = maxf(1.0, float(p.pop) - add / 20000.0)
 	p.support = maxf(0.0, float(p.support) - DRAFT_SUPPORT)
 	return add
+
+
+# ---------- 곡식 사고팔기(할 일을 쓰지 않는다) ----------
+## 그달의 곡식 시세(1,000석에 몇 금). 같은 판 같은 달이면 늘 같다 — 다시 불러와도 바뀌지 않는다.
+static func grain_price(w: World, at: int = 0) -> float:
+	var t := at if at != 0 else w.now()
+	var wob := 0.9 + 0.2 * float(posmod(hash([w.rng.seed, t, "grain"]), 1000)) / 1000.0
+	return GRAIN_PRICE * float(GRAIN_SEASON[posmod(t - 1, 12)]) * wob
+
+
+## 흥정을 잘하는 우리 사람(없으면 빈 글자)
+static func trader(w: World) -> String:
+	for cid in w.chars_of(w.player):
+		if w.scen.chars.get(cid, {}).get("trade", false):
+			return cid
+	return ""
+
+
+## n석(1,000 단위)을 살 때 내는 돈·팔 때 받는 돈
+static func grain_cost(w: World, n: int) -> int:
+	return int(ceil(grain_price(w) * (GRAIN_BUY - (GRAIN_HAGGLE if trader(w) != "" else 0.0)) * n / 1000.0))
+
+
+static func grain_worth(w: World, n: int) -> int:
+	return int(grain_price(w) * (GRAIN_SELL + (GRAIN_HAGGLE if trader(w) != "" else 0.0)) * n / 1000.0)
+
+
+## 한 달에 사고팔 수 있는 양: 시장이 많을수록 많다
+static func trade_cap(w: World) -> int:
+	var n := 0
+	for pid in w.provs_of(w.player):
+		n += count(w.provs[pid], "market")
+	return TRADE_BASE + TRADE_MARKET * n
+
+
+static func trade_left(w: World) -> int:
+	return maxi(0, trade_cap(w) - (int(w.trade.n) if int(w.trade.t) == w.now() else 0))
 
 
 # ---------- 달이 끝날 때 ----------

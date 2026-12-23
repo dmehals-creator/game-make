@@ -580,6 +580,14 @@ func _keep_chips_at(sc: ScrollContainer, key: String) -> void:
 	sc.get_v_scroll_bar().value_changed.connect(func(x: float) -> void: _chips_at[key] = int(x))
 
 
+## 칸을 바로 비운다. queue_free만 하면 그 프레임 동안 옛 것과 새 것이 함께 있어 칸이 두 배로 커지고,
+## 옆의 굴리는 목록이 늘어났다 줄면서 보던 자리가 맨 위로 튄다(12/23).
+static func _clear(box: Node) -> void:
+	for ch in box.get_children():
+		box.remove_child(ch)
+		ch.queue_free()
+
+
 static func _pct(p: float) -> String:
 	return "%d%%" % int(round(p * 100.0))
 
@@ -632,8 +640,12 @@ func _top_bar() -> void:
 	top.add_child(g)
 	var net := gin - use
 	var gr := _lbl("곡식 %s %s%s" % [Rules.fmt(w.grain()), "+" if net >= 0 else "−", Rules.fmt(absi(net))], 24, Game.PAPER if net >= 0 else Color("#F0B24A"), Game.font_body)
-	gr.tooltip_text = "매달 논밭과 땅에서 +%s, 병사가 −%s 먹는다(한 명당 0.2석). 9월 가을걷이에는 논밭마다 석 달 치를 더 거둔다(+%s)." % [Rules.fmt(gin), Rules.fmt(use), Rules.fmt(Rules.grain_income_of(w, w.player, true) - gin)]
-	gr.mouse_filter = Control.MOUSE_FILTER_PASS
+	gr.tooltip_text = "매달 논밭과 땅에서 +%s, 병사가 −%s 먹는다(한 명당 0.2석). 9월 가을걷이에는 논밭마다 석 달 치를 더 거둔다(+%s).\n누르면 곡식을 사고판다." % [Rules.fmt(gin), Rules.fmt(use), Rules.fmt(Rules.grain_income_of(w, w.player, true) - gin)]
+	gr.mouse_filter = Control.MOUSE_FILTER_STOP
+	gr.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	gr.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT and _dlg == null and w.ended == "":
+			_dlg_trade())
 	top.add_child(gr)
 	var tin := Rules.troop_income_of(w, w.player)
 	var tl := _lbl("병사 %s%s" % [Rules.fmt(w.troops_of(w.player)), (" +" + Rules.fmt(tin)) if tin > 0 else ""], 24, Game.PAPER, Game.font_body)
@@ -648,7 +660,7 @@ func _top_bar() -> void:
 	for i in maxi(total, w.orders_left):
 		var on := i < w.orders_left
 		od.add_child(_lbl("●" if on else "○", 28, Color("#F0B24A") if on else Color(Game.PAPER, 0.5), Game.font_body))
-	od.tooltip_text = "한 달에 할 수 있는 명령(출병·이동·인재·계략·징병…). 태수 바꾸기와 시설 짓기는 할 일을 쓰지 않는다."
+	od.tooltip_text = "한 달에 할 수 있는 명령(출병·이동·인재·계략·징병…). 태수 바꾸기·시설 짓기·상 주기·곡식 사고팔기는 할 일을 쓰지 않는다."
 	od.mouse_filter = Control.MOUSE_FILTER_PASS
 	top.add_child(od)
 	var sp := Control.new()
@@ -1285,7 +1297,8 @@ func _side_orders_mine(pid: String) -> void:
 		why_r = "등용할 사람이 없다(재야를 찾거나 포로를 잡아야)"
 	g.add_child(_btn("등용", func() -> void: _dlg_recruit(), bw, why_r))
 	g.add_child(_btn("계략", func() -> void: _dlg_scheme(pid), bw, none))
-	g.add_child(_btn("상 주기", func() -> void: _dlg_reward(), bw, none if w.gold() >= 100 or none != "" else "돈이 모자란다(100금)"))
+	g.add_child(_btn("상 주기", func() -> void: _dlg_reward(), bw))
+	g.add_child(_btn("곡식 사고팔기", func() -> void: _dlg_trade(), bw))
 	var n := Rules.draft_amount(w, pid)
 	var db := _btn("징병 +%s" % Rules.fmt(n), func() -> void: _do(Orders.draft(w, pid)), bw, Orders.can_draft(w, pid))
 	if not db.disabled:
@@ -1602,6 +1615,9 @@ func _pump() -> void:
 			_after_fx(maxf(1.6, view.tour_time() + 0.25))
 		else:
 			_pump()
+	elif _reward_after and _dlg == null:
+		_reward_after = false
+		_dlg_reward()
 
 
 ## 달이 바뀐 직후: secs초 동안 지도 위 쪽지·도장을 보여 주고(누르면 바로 넘어감) 다음 창으로
@@ -1746,10 +1762,28 @@ func _dlg_news() -> void:
 		_chron_mark = w.chronicle.size()
 		_close_dialog()
 		_pump(), 260)
-	lv.add_child(ok)
+	# 떠날 마음을 품은 사람이 있으면 소식을 닫으면서 바로 상 주기로
+	var shaky := w.chars_of(w.player).filter(func(x): return not w.is_lord(x) and (Turn.betray_chance(w.chars[x]) > 0.0 or int(w.chars[x].loyalty) < 45) and Orders.can_reward(w, x) == "")
+	if shaky.is_empty():
+		lv.add_child(ok)
+	else:
+		var nm := "·".join(PackedStringArray(shaky.slice(0, 2).map(func(x): return w.cname(x))))
+		var foot := _hbox(lv, 12)
+		foot.add_child(ok)
+		foot.add_child(_btn("알겠다 — %s%s에게 상 주기" % [nm, " 등 %d명" % shaky.size() if shaky.size() > 2 else ""], func() -> void:
+			for q in infos:
+				Events.ack(w, q.id)
+			_chron_mark = w.chronicle.size()
+			_reward_after = true
+			_close_dialog()
+			_pump(), 460))
 	ok.call_deferred("grab_focus")
 	Game.sfx("gong", -14.0)
 	_say_all(says)
+
+
+## 소식을 닫고 밀린 창(새 동료·사건)까지 치운 뒤 상 주기를 연다
+var _reward_after := false
 
 
 ## 소하가 어떤 말로 시작할까(지난달 일에 따라)
@@ -2180,8 +2214,7 @@ func _roster_cell(cid: String, cb: Callable) -> Button:
 
 ## 오른쪽 자세히 보기
 func _roster_detail(box: VBoxContainer, cid: String) -> void:
-	for ch in box.get_children():
-		ch.queue_free()
+	_clear(box)
 	if cid == "" or not w.chars.has(cid):
 		box.add_child(_lbl("사람을 누르면 여기에 자세히 나온다.", 23, Game.INK3, null, 540))
 		return
@@ -2277,7 +2310,10 @@ func _dlg_roster(focus: String = "") -> void:
 	sc_box.custom_minimum_size.x = 960
 	var detail := VBoxContainer.new()
 	detail.add_theme_constant_override("separation", 6)
-	detail.custom_minimum_size = Vector2(560, 0)
+	# 왼쪽 목록과 높이를 같게 묶는다. 설명이 길어져도 목록을 밀지 않는다
+	detail.custom_minimum_size = Vector2(560, 660)
+	detail.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	sc_box.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	body.add_child(detail)
 	var first: Button = null
 	var heads := {"ours": "한의 사람들", "near": "만날 수 있는 사람", "foe": "남의 장수", "gone": "세상을 떠난 사람"}
@@ -2929,6 +2965,8 @@ func demo(kind: String, pid: String) -> void:
 			_dlg_recruit(Game.arg_value("--asker", ""))
 		"reward":
 			_dlg_reward()
+		"trade":
+			_dlg_trade()
 		"chronicle":
 			_show_chronicle()
 		"menu":
@@ -3281,28 +3319,206 @@ func _stamp_on(host: Control, text: String) -> void:
 	tw.tween_callback(func() -> void: Game.sfx("drum_1", -5.0))
 
 
-func _dlg_reward() -> void:
-	var v := _dialog("상 주기", 900, _close_dialog)
-	v.add_child(_lbl("돈 100으로 장수 한 명의 충성을 올린다. 충성이 30 아래로 떨어진 야심 큰 장수는 배신할 수 있다.", 24, Game.INK2, null, 820))
-	var sv := _scroll(v, 540)
+## 상 주기: 충성이 낮은 사람부터 늘어놓고 여럿을 한꺼번에 고른다. 할 일을 쓰지 않는다.
+## picked가 비어 있으면(처음 열 때) 충성 60 아래를 돈이 닿는 데까지 미리 골라 둔다.
+func _dlg_reward(picked: Array = [], fresh: bool = true) -> void:
 	var cs := w.chars_of(w.player).filter(func(x): return not w.is_lord(x))
 	cs.sort_custom(func(a, b): return int(w.chars[a].loyalty) < int(w.chars[b].loyalty))
+	var can := cs.filter(func(x): return int(w.chars[x].get("rewarded", 0)) != w.now() and int(w.chars[x].loyalty) < 100)
+	var most := w.gold() / Rules.REWARD_GOLD
+	var under := func(lim: int) -> Array:
+		return can.filter(func(x): return int(w.chars[x].loyalty) < lim).slice(0, most)
+	if fresh:
+		_chips_at.erase("reward")
+		picked = under.call(60)
+	var v := _dialog("", 1240, _close_dialog)
+	var head := _hbox(v, 18)
+	head.add_child(_lbl("상 주기", 56, Game.INK, Game.font_brush))
+	var hl := _rich("한 사람에 %d금 · 한 달에 한 번 · [b][color=#2F6F62]할 일을 쓰지 않는다[/color][/b]" % Rules.REWARD_GOLD, 24, 700)
+	hl.size_flags_vertical = Control.SIZE_SHRINK_END
+	head.add_child(hl)
+	var qf := _hbox(v, 10)
+	for q in [["충성 60 아래", 60], ["80 아래", 80], ["모두", 101]]:
+		var ids: Array = under.call(int(q[1]))
+		qf.add_child(_btn("%s %d명" % [q[0], ids.size()], func() -> void: _dlg_reward(ids, false), 0, "고를 사람이 없다" if ids.is_empty() else ""))
+	qf.add_child(_btn("고른 것 지우기", func() -> void: _dlg_reward([], false), 0, "" if not picked.is_empty() else "고른 사람이 없다"))
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.follow_focus = true
+	sc.custom_minimum_size.y = minf(560.0, 84.0 * ceili(cs.size() / 2.0) + 4.0)
+	v.add_child(sc)
+	_keep_chips_at(sc, "reward")
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 10)
+	g.add_theme_constant_override("v_separation", 8)
+	g.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(g)
 	if cs.is_empty():
-		sv.add_child(_lbl("상을 줄 장수가 없다.", 24, Game.INK3))
+		g.add_child(_lbl("상을 줄 장수가 없다.", 24, Game.INK3))
 	for cid in cs:
 		var c: Dictionary = w.chars[cid]
-		var h := _hbox(sv, 12)
 		var who: String = cid
+		var on: bool = cid in picked
+		var why := "" if cid in can else ("이번 달에 받았다" if int(c.get("rewarded", 0)) == w.now() else "충성이 가득하다")
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(580, 76)
+		b.disabled = why != ""
+		var line := Game.HAN if on else Color(Game.INK4, 0.7)
+		b.add_theme_stylebox_override("normal", _flat(Color("#F3E4C6") if on else Color(Game.PAPER, 0.6), line, 3 if on else 1, 8, 4))
+		b.add_theme_stylebox_override("hover", _flat(Color("#F3E4C6"), Game.GOLD, 3, 8, 4))
+		b.add_theme_stylebox_override("pressed", _flat(Color("#EBD7AE"), Game.GOLD, 3, 8, 4))
+		b.add_theme_stylebox_override("focus", _flat(Color(0, 0, 0, 0), Game.GOLD, 3, 8, 4))
+		b.add_theme_stylebox_override("disabled", _flat(Color(Game.INK4, 0.16), Color(Game.INK4, 0.4), 1, 8, 4))
+		var h := HBoxContainer.new()
+		h.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 6)
+		h.add_theme_constant_override("separation", 12)
+		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(h)
 		h.add_child(_face(cid, 64))
-		var rb := _btn("상을 준다", func() -> void: _do(Orders.reward(w, who), true, who), 180, "돈이 모자란다(100금)" if w.gold() < 100 else "")
-		rb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		h.add_child(rb)
-		var amb := "  야심 %d" % int(c.amb) if int(c.amb) > 50 else ""
-		var rl := _rich("[b]%s[/b]  충성 [color=%s]%d[/color][color=#6B645B]%s · %s[/color]" % [c.name, _col_hex(_loy_col(int(c.loyalty))), int(c.loyalty), amb, w.pname(c.at)], 24)
-		rl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		h.add_child(rl)
-	v.add_child(_btn("닫기", _close_dialog, 200))
+		var loy := int(c.loyalty)
+		var up := "" if why != "" else ("  →  [color=#2F6F62][b]%d[/b][/color]" % (loy + Orders.reward_gain(w, cid)) if on else "")
+		var tail := why if why != "" else ("야심 %d" % int(c.amb) if int(c.amb) > 50 else "")
+		if Turn.betray_chance(c) > 0.0:
+			tail = "[color=#B3261E]떠날 마음을 품었다[/color]"
+		var r := _rich("[b]%s[/b]   충성 [color=%s][b]%d[/b][/color]%s\n[color=#6B645B]%s%s[/color]" % [c.name, _col_hex(_loy_col(loy)), loy, up, w.pname(c.at), " · " + tail if tail != "" else ""], 22, 400)
+		r.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.add_child(r)
+		var ck := _lbl("✓" if on else "", 40, Game.HAN, Game.font_bold, 36)
+		ck.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(ck)
+		b.pressed.connect(func() -> void:
+			Game.sfx("ui_move", -10.0)
+			var nx := picked.duplicate()
+			if on:
+				nx.erase(who)
+			elif nx.size() < most:
+				nx.append(who)
+			else:
+				_toast("돈이 모자란다(%d명까지)" % most, true)
+				return
+			_focus_key = who
+			_dlg_reward(nx, false))
+		if _focus_key == who:
+			b.call_deferred("grab_focus")
+		g.add_child(b)
+	_focus_key = ""
+	var row := _hbox(v, 14)
+	row.alignment = BoxContainer.ALIGNMENT_END
+	var ml := _rich("가진 돈 [b]%s[/b]금" % Rules.fmt(w.gold()), 24, 260)
+	ml.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(ml)
+	row.add_child(_btn("닫기", _close_dialog, 180))
+	var go := _btn("%d명에게 상을 준다 (−%s금)" % [picked.size(), Rules.fmt(picked.size() * Rules.REWARD_GOLD)] if not picked.is_empty() else "받을 사람을 고른다",
+		func() -> void:
+			var res := Orders.reward(w, picked)
+			_do(res, true, picked[0]), 420, "" if not picked.is_empty() else "받을 사람을 고른다")
+	row.add_child(go)
+	if fresh and not go.disabled:
+		go.call_deferred("grab_focus")
+	elif fresh:
+		_focus_first(v)
+
+
+## 창을 다시 그린 뒤 눌렀던 단추로 돌아갈 이름
+var _focus_key := ""
+
+
+# ---------- 곡식 사고팔기 ----------
+## 한 해 곡식값 흐름과 지금 값, 사고파는 단추. 할 일을 쓰지 않는다.
+func _dlg_trade() -> void:
+	var v := _dialog("", 1120, _close_dialog)
+	var head := _hbox(v, 18)
+	head.add_child(_lbl("곡식 사고팔기", 56, Game.INK, Game.font_brush))
+	var hl := _rich("[b][color=#2F6F62]할 일을 쓰지 않는다[/color][/b]", 24, 400)
+	hl.size_flags_vertical = Control.SIZE_SHRINK_END
+	head.add_child(hl)
+	var buy := Rules.grain_cost(w, 1000)
+	var sell := Rules.grain_worth(w, 1000)
+	var use := Rules.grain_use(w, w.player)
+	var gin := Rules.grain_income_of(w, w.player)
+	var left := Rules.trade_left(w)
+	var mid := _hbox(v, 26)
+	var lv := VBoxContainer.new()
+	lv.add_theme_constant_override("separation", 6)
+	lv.custom_minimum_size.x = 430
+	mid.add_child(lv)
+	lv.add_child(_rich("1,000석  살 때 [b][color=#B3261E]%d금[/color][/b] · 팔 때 [b][color=#2F6F62]%d금[/color][/b]" % [buy, sell], 27, 430))
+	var tr := Rules.trader(w)
+	if tr != "":
+		lv.add_child(_rich("[color=#6B645B]장사하던 [b]%s[/b] 나서서 값을 잘 받는다.[/color]" % World.i_ga(w.cname(tr)), 21, 430))
+	var months := ""
+	if gin < use:
+		months = "  [color=#B3261E](%d달이면 바닥난다)[/color]" % maxi(0, w.grain() / maxi(1, use - gin))
+	lv.add_child(_rich("곡식 [b]%s[/b]석 · 돈 [b]%s[/b]금" % [Rules.fmt(w.grain()), Rules.fmt(w.gold())], 24, 430))
+	lv.add_child(_rich("한 달에 +%s, 병사가 −%s%s" % [Rules.fmt(gin), Rules.fmt(use), months], 22, 430))
+	lv.add_child(_rich("이번 달에 더 사고팔 수 있는 양 [b]%s[/b]석\n[color=#6B645B]시장을 지을수록 늘어난다.[/color]" % Rules.fmt(left), 22, 430))
+	mid.add_child(_grain_chart(Vector2(600, 262)))
+	_hline(v)
+	for mode in [1, -1]:
+		var row := _hbox(v, 10)
+		var tl := _lbl("산다" if mode > 0 else "판다", 30, Game.HAN if mode > 0 else Color("#2F6F62"), Game.font_bold, 80)
+		tl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(tl)
+		var top_n := left
+		if mode > 0:
+			while top_n > 0 and Rules.grain_cost(w, top_n) > w.gold():
+				top_n -= Orders.TRADE_STEP
+		else:
+			top_n = mini(left, w.grain() / Orders.TRADE_STEP * Orders.TRADE_STEP)
+		var ns := [1000, 3000, 5000, 10000]
+		if not top_n in ns and top_n > 0:
+			ns = ns.filter(func(x): return x < top_n)
+			ns.append(top_n)
+		for n in ns.slice(maxi(0, ns.size() - 5)):
+			var nn: int = n * mode
+			var gold := Rules.grain_cost(w, n) if mode > 0 else Rules.grain_worth(w, n)
+			row.add_child(_btn("%s석\n%s%s금" % [Rules.fmt(n), "−" if mode > 0 else "+", Rules.fmt(gold)], func() -> void:
+				var res := Orders.trade_grain(w, nn)
+				if res.ok:
+					Game.sfx("coin", -4.0)
+				refresh()
+				_toast(res.msg, not res.ok)
+				_dlg_trade(), 186, Orders.can_trade(w, nn)))
+	var foot := _hbox(v, 12)
+	foot.alignment = BoxContainer.ALIGNMENT_END
+	foot.add_child(_btn("닫기", func() -> void:
+		_close_dialog()
+		refresh(), 220))
 	_focus_first(v)
+
+
+## 한 해 곡식값: 지난 여섯 달(먹선)과 앞으로 다섯 달의 보통 값(점선). 지금 달에 붉은 점.
+func _grain_chart(sz: Vector2) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = sz
+	var now := w.now()
+	c.draw.connect(func() -> void:
+		var r := Rect2(Vector2(58, 14), sz - Vector2(80, 84))
+		var lo := 35.0
+		var hi := 95.0
+		c.draw_rect(Rect2(Vector2.ZERO, sz), Color(Game.INK4, 0.16))
+		for y in [40, 60, 80]:
+			var py: float = r.end.y - (y - lo) / (hi - lo) * r.size.y
+			c.draw_line(Vector2(r.position.x, py), Vector2(r.end.x, py), Color(Game.INK4, 0.5), 1.0)
+			c.draw_string(Game.font_body, Vector2(6, py + 7), "%d금" % y, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Game.INK3)
+		var pts := PackedVector2Array()
+		for k in 12:
+			var t := now - 6 + k
+			var p := Rules.grain_price(w, t) if k <= 6 else Rules.GRAIN_PRICE * float(Rules.GRAIN_SEASON[posmod(t - 1, 12)])
+			var x := r.position.x + r.size.x * k / 11.0
+			pts.append(Vector2(x, r.end.y - (p - lo) / (hi - lo) * r.size.y))
+			var mm := posmod(t - 1, 12) + 1
+			c.draw_string(Game.font_bold if k == 6 else Game.font_body, Vector2(x - 22, r.end.y + 26), "%d월" % mm, HORIZONTAL_ALIGNMENT_CENTER, 44, 18, Game.HAN if k == 6 else Game.INK3)
+		for k in 11:
+			if k < 6:
+				c.draw_line(pts[k], pts[k + 1], Game.INK, 3.5, true)
+			else:
+				c.draw_dashed_line(pts[k], pts[k + 1], Game.INK3, 2.5, 9.0)
+		c.draw_circle(pts[6], 8.0, Game.HAN)
+		c.draw_string(Game.font_body, Vector2(r.position.x - 10, sz.y - 12), "먹선은 지난 값, 점선은 여느 해의 값. 가을걷이 뒤가 싸고 초여름이 비싸다.", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Game.INK3))
+	return c
 
 
 # ---------- 계략 ----------
