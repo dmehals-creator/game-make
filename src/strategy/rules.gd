@@ -137,7 +137,7 @@ static func fac_effect(w: World, pid: String, kind: String) -> String:
 # ---------- 한 달 들어오는 것 ----------
 static func gold_income(w: World, pid: String) -> int:
 	var p: Dictionary = w.provs[pid]
-	return int(float(p.pop) * BASE_GOLD * support_factor(p) + count(p, "market") * market_unit(w, pid))
+	return int(float(p.pop) * BASE_GOLD * support_factor(p) + count(p, "market") * market_unit(w, pid)) + int(p.get("well", 0))
 
 
 static func grain_income(w: World, pid: String, harvest: bool = false) -> int:
@@ -360,6 +360,8 @@ static func month_visits(w: World) -> void:
 	var chance := minf(0.6, INN_VISIT * n)
 	if has_skill_in(w, w.player, "scholar"):
 		chance = minf(0.8, chance * 1.5)
+	if w.flags.has("scholars_trust"):
+		chance = minf(0.8, chance * 1.3)
 	for cid in w.chars:
 		var c: Dictionary = w.chars[cid]
 		if c.status != "wander":

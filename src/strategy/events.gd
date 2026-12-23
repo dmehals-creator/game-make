@@ -4,6 +4,13 @@ class_name Events
 extends RefCounted
 
 
+## 사건 글의 빈칸: 잡은 첩자의 {spy_from} · {spy_at} · {spy_by}
+static func fill(w: World, t: String) -> String:
+	if not t.contains("{spy_"):
+		return t
+	return t.replace("{spy_from}", w.fname(w.spy.get("from", ""))).replace("{spy_at}", w.pname(w.spy.get("at", ""))).replace("{spy_by}", w.cname(w.spy.get("by", "")))
+
+
 static func find(w: World, eid: String) -> Dictionary:
 	for e in w.scen.get("events", []):
 		if e.id == eid:
@@ -247,6 +254,8 @@ static func apply_effects(w: World, effects: Array) -> void:
 			w.chu_army = {}
 		elif ef.has("end"):
 			end_game(w, ef.end)
+		elif ef.has("spy"):
+			Plots.spy_choice(w, ef.spy)
 		elif ef.has("log"):
 			w.say(ef.log, "event")
 

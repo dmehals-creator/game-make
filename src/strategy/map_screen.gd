@@ -9,6 +9,7 @@ signal restart
 
 const MapView = preload("res://src/strategy/map_view.gd")
 const Companion = preload("res://src/battle/companion.gd")
+const RelicArt = preload("res://src/ui/relic_art.gd")
 
 const TOP_H := 84.0
 const SIDE_W := 520.0
@@ -17,8 +18,11 @@ const AUTO_SLOT := "auto"
 const SAVE_SLOT := "save1"
 ## 세력 기록 줄 색
 const KIND_COL := {"good": "#2F6F62", "win": "#B3261E", "lose": "#8E1B14", "betray": "#8E1B14", "warn": "#9A6B12",
-	"event": "#1E1C1A", "choice": "#3A3632", "end": "#B3261E", "world": "#6B645B", "econ": "#6B645B", "build": "#2F6F62"}
-const SCHEME_ORDER := ["discord", "lure", "rumor", "plank", "bluff", "flood"]
+	"event": "#1E1C1A", "choice": "#3A3632", "end": "#B3261E", "world": "#6B645B", "econ": "#6B645B", "build": "#2F6F62", "meet": "#7A3B6B"}
+## 계략 창의 묶음: 누구에게(어디에) 거는 꾀인가
+const SCHEME_GROUPS := [["적 장수", ["counter", "discord", "lure"]], ["적 땅", ["rumor", "song", "supply", "flood"]], ["우리 땅", ["bait", "bluff"]], ["천하", ["plank", "north"]]]
+## 기연의 색(지도의 '奇' 표시와 창)
+const MEET_COL := Color("#7A3B6B")
 const ROAD_NAMES := {"plain": "큰길", "mountain": "산길", "old": "옛길", "plank": "잔도", "ford": "나루", "river": "물길", "pass": "관문", "long": "먼 길"}
 const TERRAIN_NAMES := {"basin": "분지", "river": "강가", "pass": "길목", "plain": "들판", "city": "큰 성", "mountain": "산"}
 
@@ -76,6 +80,9 @@ func _ready() -> void:
 	view.province_clicked.connect(_on_province)
 	view.lot_clicked.connect(_on_lot)
 	view.back_clicked.connect(_back)
+	view.meet_clicked.connect(func(id: String) -> void:
+		if _dlg == null and pick_mode == "" and phase == "orders":
+			_dlg_meet(id))
 	add_child(view)
 	# 위 띠
 	var tp := PanelContainer.new()
@@ -397,7 +404,12 @@ func _mark_bars() -> void:
 func _cast_of(e: Dictionary) -> Array:
 	var out := []
 	for c in e.get("cast", []):
-		if w.chars.has(c[0]) and Game.voice_text(c[0], c[1]) != "":
+		if c[0] == "@spy_by":
+			# 첩자를 잡은 사람: 저마다 가진 짧은 말로
+			var by: String = w.spy.get("by", "")
+			if w.chars.has(by):
+				out.append([by, "spy" if Game.voice_text(by, "spy") != "" else "ok"])
+		elif w.chars.has(c[0]) and Game.voice_text(c[0], c[1]) != "":
 			out.append(c)
 	return out
 
@@ -765,7 +777,7 @@ func _chronicle() -> void:
 
 
 ## 다음 달에 일어날 일 한 줄(연대기 맨 위): 한 달 더 넘겨 보고 싶어지게
-const AHEAD_COL := {"betray": "#B3261E", "chu": "#B3261E", "build": "#6B4F2A", "harvest": "#2F6F62", "back": "#22456B", "scheme": "#22456B", "soon": "#6B645B"}
+const AHEAD_COL := {"betray": "#B3261E", "chu": "#B3261E", "build": "#6B4F2A", "harvest": "#2F6F62", "back": "#22456B", "scheme": "#22456B", "meet": "#7A3B6B", "soon": "#6B645B"}
 const AHEAD_MAX := 4
 
 
@@ -833,6 +845,8 @@ func _side_overview() -> void:
 	side.add_child(_rich("[b]목표[/b]  삼진의 도읍을 차지한다\n%s\n[color=#6B645B]기한 %s · 남정을 잃으면 진다[/color]" % ["   ".join(PackedStringArray(goal)), World.key_text(World.key(int(dl[0]), int(dl[1])))], 24))
 	_hline(side)
 	side.add_child(_rich(_monthly_all(), 24))
+	for m in w.meets:
+		side.add_child(_meet_btn(m))
 	side.add_child(_lbl("우리 땅", 26, Game.INK, Game.font_bold))
 	var empty := 0
 	for pid in w.provs_of(w.player):
@@ -932,6 +946,20 @@ func _side_province(pid: String) -> void:
 		g.add_child(_lbl(kv[1], 26, Game.INK, Game.font_bold))
 	if mine:
 		side.add_child(_rich(_monthly_line(pid), 23))
+		var om := Encounters.open_at(w, pid)
+		if not om.is_empty():
+			side.add_child(_meet_btn(om))
+	else:
+		if Plots.agent(w, p.owner):
+			side.add_child(_lbl("우리 사람이 된 첩자가 이 나라에 있다 (%d달)" % Plots.agent_left(w, p.owner), 22, Color("#2F6F62"), Game.font_bold, SIDE_W - 60))
+		if Plots.fooled(w, p.owner):
+			side.add_child(_lbl("거짓 소식을 믿고 군사를 움직이지 않는다 (%d달)" % Plots.fooled_left(w, p.owner), 22, Color("#2F6F62"), Game.font_bold, SIDE_W - 60))
+	var doubted := []
+	for cid in w.chars_at(pid, p.owner):
+		if Plots.shut(w, cid):
+			doubted.append("%s %d달" % [w.cname(cid), int(w.chars[cid].get("shut", w.now())) - w.now()])
+	if not doubted.is_empty():
+		side.add_child(_lbl("의심받아 싸움에 못 나섬: " + ", ".join(PackedStringArray(doubted)), 22, Game.HAN, Game.font_bold, SIDE_W - 60))
 	for s in w.schemes:
 		if s.target == pid:
 			var t := ""
@@ -942,6 +970,12 @@ func _side_province(pid: String) -> void:
 					t = "허장성세 — %d달 동안 적이 덤비지 못한다" % int(s.left)
 				"plank_ruse":
 					t = "명수잔도 — 장한의 눈이 잔도에 쏠려 있다 (%d달)" % int(s.left)
+				"supply":
+					t = "군량이 끊겼다 — %d달 동안 굶주리고 쳐들어오지 못한다" % int(s.left)
+				"song":
+					t = "고향 노래 — %d달 안에 치면 적의 사기가 꺾여 있다" % int(s.left)
+				"bait":
+					t = "유인과 매복 — 골짜기에 군사를 숨겼다 (%d달)" % int(s.left)
 			if t != "":
 				side.add_child(_lbl(t, 22, Game.HAN, Game.font_bold, SIDE_W - 60))
 	_hline(side)
@@ -1615,6 +1649,10 @@ func _pump() -> void:
 			_after_fx(maxf(1.6, view.tour_time() + 0.25))
 		else:
 			_pump()
+	elif _meet_after != "" and _dlg == null:
+		var mid := _meet_after
+		_meet_after = ""
+		_dlg_meet(mid)
 	elif _reward_after and _dlg == null:
 		_reward_after = false
 		_dlg_reward()
@@ -1648,7 +1686,7 @@ func _news_due() -> bool:
 	if not _news_month:
 		return false
 	for e in _news_lines():
-		if e.get("kind", "") in ["warn", "betray", "lose", "world", "good", "win", "end"]:
+		if e.get("kind", "") in ["warn", "betray", "lose", "world", "good", "win", "end", "meet"]:
 			return true
 	_news_month = false
 	return false
@@ -1736,6 +1774,17 @@ func _dlg_news() -> void:
 		sv.add_child(_lbl(e.get("text", ""), 25, Game.INK, null, 800))
 		for c in _cast_of(e):
 			_quote(sv, c[0], c[1], 26, 800)
+	var shut_news := func() -> void:
+		for q in infos:
+			Events.ack(w, q.id)
+		_chron_mark = w.chronicle.size()
+		_close_dialog()
+		_pump()
+	if month_start:
+		for m in w.meets:
+			if int(m.get("since", 0)) == w.now():
+				_meet_card(sv, m, shut_news)
+		lines = lines.filter(func(e): return e.get("kind", "") != "meet")
 	if not lines.is_empty():
 		_gap(sv, 4)
 		_hline(sv, 0.2)
@@ -1756,12 +1805,7 @@ func _dlg_news() -> void:
 					says.append([tr, "betray"])
 				continue
 			sv.add_child(_rich("[color=%s]· %s[/color]" % [col, _esc(e.text)], 22, 800))
-	var ok := _btn("알겠다", func() -> void:
-		for q in infos:
-			Events.ack(w, q.id)
-		_chron_mark = w.chronicle.size()
-		_close_dialog()
-		_pump(), 260)
+	var ok := _btn("알겠다", shut_news, 260)
 	# 떠날 마음을 품은 사람이 있으면 소식을 닫으면서 바로 상 주기로
 	var shaky := w.chars_of(w.player).filter(func(x): return not w.is_lord(x) and (Turn.betray_chance(w.chars[x]) > 0.0 or int(w.chars[x].loyalty) < 45) and Orders.can_reward(w, x) == "")
 	if shaky.is_empty():
@@ -1771,12 +1815,8 @@ func _dlg_news() -> void:
 		var foot := _hbox(lv, 12)
 		foot.add_child(ok)
 		foot.add_child(_btn("알겠다 — %s%s에게 상 주기" % [nm, " 등 %d명" % shaky.size() if shaky.size() > 2 else ""], func() -> void:
-			for q in infos:
-				Events.ack(w, q.id)
-			_chron_mark = w.chronicle.size()
 			_reward_after = true
-			_close_dialog()
-			_pump(), 460))
+			shut_news.call(), 460))
 	ok.call_deferred("grab_focus")
 	Game.sfx("gong", -14.0)
 	_say_all(says)
@@ -1784,6 +1824,8 @@ func _dlg_news() -> void:
 
 ## 소식을 닫고 밀린 창(새 동료·사건)까지 치운 뒤 상 주기를 연다
 var _reward_after := false
+## 소식에서 '만나러 간다'를 누른 기연
+var _meet_after := ""
 
 
 ## 소하가 어떤 말로 시작할까(지난달 일에 따라)
@@ -1997,6 +2039,243 @@ func _dlg_found(hid: String) -> void:
 	v.add_child(_lbl("찾은 사람은 그 땅에 머문다. 등용하지 않아도 떠나지 않는다.", 21, Game.INK3))
 	_focus_first(h)
 	Game.sfx("gong", -12.0)
+
+
+# ---------- 기연과 보물 ----------
+## 옆 칸에 뜨는 기연 단추
+func _meet_btn(m: Dictionary) -> Button:
+	var d := Encounters.meet(m.id)
+	var id: String = m.id
+	var b := _btn("奇  %s — %s" % [w.pname(m.at), d.get("title", "")], func() -> void: _dlg_meet(id))
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.tooltip_text = "%s\n%d달 안에 떠난다. 할 일을 쓰지 않는다." % [d.get("sign", ""), Encounters.left(w, m)]
+	b.add_theme_stylebox_override("normal", _flat(Color(MEET_COL, 0.12), MEET_COL, 2, 14, 6))
+	b.add_theme_stylebox_override("hover", _flat(MEET_COL, MEET_COL, 2, 14, 6))
+	b.add_theme_color_override("font_color", MEET_COL)
+	b.add_theme_color_override("font_focus_color", MEET_COL)
+	return b
+
+
+## 기연에서 만나는 사람의 얼굴(그림이 없으면 글자)
+func _meet_face(d: Dictionary, wd: float, ht: float, mode: int) -> Portrait:
+	var p := Portrait.make(d.get("person", ""), Vector2(wd, ht), mode, d.get("glyph", "奇"))
+	if mode == Portrait.BUST:
+		p.live = true
+		p.on_paper = true
+		p.edge = 0.09
+		p.reveal(0.6)
+	else:
+		p.frame_col = MEET_COL
+		p.frame_w = 3.0
+	p.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	return p
+
+
+## 이번 달 소식에 실리는 기연 한 칸
+func _meet_card(parent: Control, m: Dictionary, shut: Callable) -> void:
+	var d := Encounters.meet(m.id)
+	if d.is_empty():
+		return
+	var id: String = m.id
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", _flat(Color(MEET_COL, 0.09), MEET_COL, 2, 14, 10))
+	parent.add_child(pc)
+	var h := _hbox(pc, 16)
+	h.add_child(_meet_face(d, 104, 104, Portrait.FACE))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 3)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(v)
+	var hh := _hbox(v, 12)
+	hh.add_child(_lbl(d.title, 34, Game.INK, Game.font_brush))
+	var sub := _lbl("기연 · %s" % w.pname(m.at), 21, MEET_COL, Game.font_bold)
+	sub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hh.add_child(sub)
+	v.add_child(_lbl(d.sign, 22, Game.INK2, null, 480))
+	var go := _btn("만나러 간다", func() -> void:
+		_meet_after = id
+		shut.call(), 170)
+	go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(go)
+
+
+var _meet_all := false
+
+
+## 기연: 만나는 사람 · 이야기 · 누가 갈까 · 어떻게 할까
+func _dlg_meet(id: String, cid: String = "") -> void:
+	var d := Encounters.meet(id)
+	var o := Encounters.find_open(w, id)
+	if d.is_empty() or o.is_empty():
+		_pump()
+		return
+	var cs: Array = d.choices
+	var goers := Encounters.goers(w, id)
+	# 고르기에 필요한 능력들
+	var stats := []
+	for ch in cs:
+		if ch.has("stat") and not (ch.stat in stats):
+			stats.append(ch.stat)
+	var top_of := func(x: String) -> float:
+		var b := 0.0
+		for ch in cs:
+			if ch.has("stat"):
+				b = maxf(b, Encounters.chance(w, x, ch) + float(w.chars[x][ch.stat]) * 0.001)
+		return b
+	goers.sort_custom(func(a, b): return float(top_of.call(a)) > float(top_of.call(b)))
+	if cid == "":
+		_meet_all = false
+	if not (cid in goers):
+		cid = goers[0] if not goers.is_empty() else ""
+	var fresh := _dlg == null
+	var v := _dialog("", 1300, func() -> void:
+		_close_dialog()
+		_pump())
+	var row := _hbox(v, 30)
+	var pv := VBoxContainer.new()
+	pv.add_theme_constant_override("separation", 0)
+	row.add_child(pv)
+	var face := _meet_face(d, 360, 468, Portrait.BUST)
+	if not fresh:
+		face.reveal(0.01)
+	pv.add_child(face)
+	pv.add_child(_lbl(d.get("name", ""), 34, Game.INK, Game.font_brush, 0.0, HORIZONTAL_ALIGNMENT_CENTER))
+	var tv := VBoxContainer.new()
+	tv.add_theme_constant_override("separation", 9)
+	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(tv)
+	tv.add_child(_lbl("기연(奇緣) · %s · %d달 안에 떠난다" % [w.pname(o.at), Encounters.left(w, o)], 22, MEET_COL, Game.font_bold))
+	tv.add_child(_lbl(d.title, 58, Game.INK, Game.font_brush))
+	_hline(tv)
+	tv.add_child(_lbl(Encounters.fill(w, d.text, o.at, cid), 25, Game.INK, null, 820))
+	_gap(tv, 2)
+	if cid == "":
+		tv.add_child(_lbl("보낼 사람이 없다.", 24, Game.INK3))
+	elif goers.size() > 1:
+		tv.add_child(_lbl("누가 갈까 — 할 일을 쓰지 않는다", 22, Game.INK3))
+		var shown := goers if _meet_all or goers.size() <= 6 else goers.slice(0, 5)
+		if not (cid in shown):
+			shown = [cid] + shown.slice(0, 4)
+		var cf := _chip_area(tv, 134.0, "meet")
+		for x in shown:
+			var xx: String = x
+			var nums := []
+			for s in stats:
+				nums.append("%s%d" % [String(Encounters.STAT_NAMES[s]).left(1), int(w.chars[x][s])])
+			cf.add_child(_face_chip(x, "%s %s" % [w.cname(x), " ".join(PackedStringArray(nums))], x == cid, func() -> void: _dlg_meet(id, xx)))
+		if goers.size() > 6:
+			cf.add_child(_chip("접기" if _meet_all else "그 밖에 %d명" % (goers.size() - shown.size()), false, func() -> void:
+				_meet_all = not _meet_all
+				_dlg_meet(id, cid)))
+	var first: Button = null
+	for i in cs.size():
+		var ch: Dictionary = cs[i]
+		var idx := i
+		var why := Encounters.can_choose(w, ch) if cid != "" else "보낼 사람이 없다"
+		var b := _btn(ch.label, func() -> void: _meet_go(id, cid, idx), 0.0, why)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		tv.add_child(b)
+		if first == null and why == "":
+			first = b
+		var bits := []
+		if ch.has("stat") and cid != "":
+			bits.append("%s의 %s %d → 잘될 가능성 [b]%s[/b]" % [w.cname(cid), Encounters.STAT_NAMES[ch.stat], int(w.chars[cid][ch.stat]), _pct(Encounters.chance(w, cid, ch))])
+		if ch.has("cost"):
+			bits.append("돈 %d" % int(ch.cost))
+		if ch.has("cost_grain"):
+			bits.append("곡식 %s" % Rules.fmt(int(ch.cost_grain)))
+		var hp := Encounters.hopes(ch)
+		if hp != "":
+			bits.append("[color=#7A3B6B]%s[/color]" % hp)
+		if why != "" and cid != "":
+			bits.append("[color=#9A6B12]%s[/color]" % why)
+		if not bits.is_empty():
+			tv.add_child(_rich("[color=#6B645B]    %s[/color]" % "  ·  ".join(PackedStringArray(bits)), 21, 820))
+	tv.add_child(_btn("나중에", func() -> void:
+		_close_dialog()
+		_pump(), 180))
+	if first != null:
+		first.call_deferred("grab_focus")
+	if fresh:
+		Game.sfx("gong", -14.0)
+		_say_all([[d.get("person", ""), "meet"]], 0.7)
+
+
+func _meet_go(id: String, cid: String, idx: int) -> void:
+	var r := Encounters.go(w, id, cid, idx)
+	if not r.get("ok", false):
+		_toast(r.get("msg", "안 된다"), true)
+		return
+	refresh()
+	_dlg_met(id, r)
+
+
+## 만난 뒤: 이야기의 끝과 얻은 것
+func _dlg_met(id: String, r: Dictionary) -> void:
+	var d := Encounters.meet(id)
+	var done := func() -> void:
+		var hid: String = r.get("found", "")
+		_close_dialog()
+		if hid != "" and w.chars.has(hid) and w.chars[hid].status == "free" and w.is_mine(w.chars[hid].at):
+			_dlg_found(hid)
+		else:
+			_pump()
+	var v := _dialog("", 1080, done)
+	var row := _hbox(v, 28)
+	var rid: String = r.get("relic", "")
+	var lv := VBoxContainer.new()
+	lv.add_theme_constant_override("separation", 8)
+	row.add_child(lv)
+	if rid != "":
+		var art := RelicArt.make(Encounters.relic(rid).get("pic", ""), 300.0)
+		lv.add_child(art)
+		art.pivot_offset = Vector2(150, 150)
+		art.scale = Vector2(1.25, 1.25)
+		art.modulate.a = 0.0
+		var tw := art.create_tween().set_parallel(true)
+		tw.tween_property(art, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(art, "modulate:a", 1.0, 0.25)
+		lv.add_child(_lbl("보물", 22, MEET_COL, Game.font_bold, 0.0, HORIZONTAL_ALIGNMENT_CENTER))
+		lv.add_child(_lbl(Encounters.relic(rid).get("name", ""), 38, Game.INK, Game.font_brush, 300.0, HORIZONTAL_ALIGNMENT_CENTER))
+	else:
+		lv.add_child(_meet_face(d, 280, 364, Portrait.BUST))
+	var tv := VBoxContainer.new()
+	tv.add_theme_constant_override("separation", 12)
+	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(tv)
+	tv.add_child(_lbl(d.title, 50, Game.INK, Game.font_brush))
+	_hline(tv)
+	tv.add_child(_lbl(r.text, 26, Game.INK, null, 660))
+	if rid != "":
+		tv.add_child(_rich("[b][color=#7A3B6B]%s[/color][/b] — %s%s" % [Encounters.relic(rid).name, Encounters.relic(rid).desc, _relic_stats(rid)], 23, 660))
+	for g in r.gains:
+		if rid != "" and String(g).begins_with("보물"):
+			tv.add_child(_rich("[color=#2F6F62][b]· %s[/b][/color]" % _esc(World.i_ga(w.cname(r.cid)) + " 지닌다"), 24, 660))
+		else:
+			tv.add_child(_rich("[color=#2F6F62][b]· %s[/b][/color]" % _esc(String(g)), 24, 660))
+	if r.gains.is_empty():
+		tv.add_child(_lbl("얻은 것은 없다. 이야기만 남았다.", 23, Game.INK3))
+	_gap(tv, 4)
+	tv.add_child(_btn("알겠다", done, 240))
+	_focus_first(tv)
+	Game.sfx("ult" if rid != "" else ("gong" if r.get("success", false) else "drum"), -10.0)
+
+
+## 보물이 올려 주는 능력(" · 지략 +6")
+func _relic_stats(rid: String) -> String:
+	var t := ""
+	var st: Dictionary = Encounters.relic(rid).get("stats", {})
+	for k in st:
+		t += " · %s +%d" % [Encounters.STAT_NAMES.get(k, k), int(st[k])]
+	return t
+
+
+## 그 사람이 지닌 보물들(명부의 자세한 칸)
+func _relic_rows(parent: Control, cid: String, wrap_w: float) -> void:
+	for rid in Encounters.relics_of(w, cid):
+		var h := _hbox(parent, 12)
+		h.add_child(RelicArt.make(Encounters.relic(rid).get("pic", ""), 62.0))
+		h.add_child(_rich("[b][color=#7A3B6B]%s[/color][/b]%s\n%s" % [Encounters.relic(rid).get("name", ""), _relic_stats(rid), Encounters.relic(rid).get("desc", "")], 20, wrap_w - 74.0))
 
 
 ## 능력 막대 하나: 이름 · 막대 · 숫자
@@ -2269,6 +2548,7 @@ func _roster_detail(box: VBoxContainer, cid: String) -> void:
 	var ult := _ult_line(cid)
 	if ult != "":
 		box.add_child(_rich(ult, 21, 540))
+	_relic_rows(box, cid, 540.0)
 	if grp == "ours" and c.status == "active":
 		var use := _join_use(cid)
 		if use != "":
@@ -2310,11 +2590,15 @@ func _dlg_roster(focus: String = "") -> void:
 	sc_box.custom_minimum_size.x = 960
 	var detail := VBoxContainer.new()
 	detail.add_theme_constant_override("separation", 6)
-	# 왼쪽 목록과 높이를 같게 묶는다. 설명이 길어져도 목록을 밀지 않는다
-	detail.custom_minimum_size = Vector2(560, 660)
-	detail.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	# 왼쪽 목록과 높이를 같게 묶는다. 설명이 길어져도(보물이 여럿) 목록을 밀지 않고 안에서 굴린다
+	detail.custom_minimum_size = Vector2(556, 0)
+	var dsc := ScrollContainer.new()
+	dsc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	dsc.custom_minimum_size = Vector2(576, 660)
+	dsc.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	dsc.add_child(detail)
 	sc_box.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	body.add_child(detail)
+	body.add_child(dsc)
 	var first: Button = null
 	var heads := {"ours": "한의 사람들", "near": "만날 수 있는 사람", "foe": "남의 장수", "gone": "세상을 떠난 사람"}
 	var tips := {"ours": "", "near": "숨은 사람은 인재 찾기로, 떠도는 사람은 객사로, 재야와 포로는 등용으로 얻는다.",
@@ -2392,7 +2676,7 @@ func _dlg_event(q: Dictionary) -> void:
 	tv.add_child(_lbl(w.date_text(), 22, Game.INK3))
 	tv.add_child(_lbl(e.title, 58, Game.INK, Game.font_brush, tw))
 	_hline(tv)
-	var txt: String = e.get("text", "")
+	var txt: String = Events.fill(w, e.get("text", ""))
 	var body := _lbl(txt, 25, Game.INK, null, tw)
 	if txt.length() > 420:
 		_scroll(tv, 430).add_child(body)
@@ -2415,7 +2699,7 @@ func _dlg_event(q: Dictionary) -> void:
 				b.text = ch.label + "     — 역사대로"
 			tv.add_child(b)
 			if ch.get("hint", "") != "":
-				tv.add_child(_lbl("   " + ch.hint, 21, Game.INK3, null, tw))
+				tv.add_child(_lbl("   " + Events.fill(w, ch.hint), 21, Game.INK3, null, tw))
 	else:
 		var ok := _btn("알겠다", func() -> void:
 			Events.ack(w, q.id)
@@ -2815,13 +3099,20 @@ func _scene_setup(a: Dictionary, defending: bool) -> Dictionary:
 		if cid != "" and w.chars.has(cid) and w.chars[cid].skill == "crossbow":
 			xbow = true
 	var allies := party.filter(func(x): return x != "" and x != hero and w.chars.has(x))
-	return {"place": p.name, "allies": allies, "prov": a.to, "kind": s.kind, "terrain": p.terrain, "defending": defending, "crossbow": xbow,
+	# 지닌 보물: {"hero": [보물…], 동료: [보물…]} — 힘은 battle.gd가 낸다
+	var relics := {}
+	for cid in party:
+		var rs := Encounters.relics_of(w, cid)
+		if not rs.is_empty():
+			relics["hero" if cid == hero else cid] = rs.duplicate()
+	return {"place": p.name, "allies": allies, "relics": relics, "sung": s.sung and not defending, "trapped": s.trapped, "prov": a.to, "kind": s.kind, "terrain": p.terrain, "defending": defending, "crossbow": xbow,
 		"us_troops": int(p.troops) if defending else int(a.troops), "them_troops": int(a.troops) if defending else int(s.def_troops),
 		"us_train": float(p.train) if defending else float(a.train), "them_train": float(a.train) if defending else float(s.def_train),
 		"wall": float(p.wall), "surprise": a.get("surprise", false),
 		"them_name": f.name, "them_color": f.color, "them_seal": f.seal,
 		"them_leader": w.cname(them_leader) if them_leader != "" else "", "them_id": them_leader,
 		"odds": (1.0 - float(s.odds)) if defending else float(s.odds),
+		"ratio": 1.0 / maxf(float(s.ratio), 0.05) if defending else float(s.ratio),
 		"hero": w.cname(hero) if hero != "" else "한신"}
 
 
@@ -2932,6 +3223,15 @@ func demo(kind: String, pid: String) -> void:
 		w.factions[w.player].gold = int(nums[0])
 		w.factions[w.player].grain = int(nums[1])
 		w.provs[w.provs_of(w.player)[0]].troops = int(nums[2])
+	# 사진용: 보물을 지닌 사람(--relics 사람id:보물id,…)과 찾아온 기연(--open 기연id,…)
+	for rr in Game.arg_value("--relics", "").split(",", false):
+		var kv := String(rr).split(":")
+		if kv.size() == 2 and w.chars.has(kv[0]):
+			Encounters.give(w, kv[0], kv[1])
+	for oid in Game.arg_value("--open", "").split(",", false):
+		for q in w.provs_of(w.player):
+			if Encounters.open_at(w, q).is_empty() and Encounters.find_open(w, oid).is_empty():
+				Encounters.put(w, oid, q)
 	refresh()
 	if sel != "":
 		view.focus(sel)
@@ -2941,6 +3241,8 @@ func demo(kind: String, pid: String) -> void:
 	var at := sel if sel != "" and w.is_mine(sel) else "nanzheng"
 	if kind.begins_with("event:"):
 		var eid := kind.substr(6)
+		if eid == "spy_caught":
+			w.spy = {"from": "yong", "at": "nanzheng", "by": "xiaohe"}
 		w.queue.append({"id": eid, "choose": Events.find(w, eid).has("choices")})
 		_pump()
 		return
@@ -2954,7 +3256,28 @@ func demo(kind: String, pid: String) -> void:
 			if not ms.is_empty():
 				_dlg_move(at, ms[0])
 		"scheme":
-			_dlg_scheme(sel)
+			for c in w.chars_of("yong").slice(1, 2):
+				w.agents["yong"] = w.now() + 5
+			_dlg_scheme(sel, Game.arg_value("--kind", ""))
+		"meet", "met":
+			# 사진용: --meet 기연id, --pick 번호(met에서 고를 것)
+			var mid := Game.arg_value("--meet", "shoe")
+			w.meets.clear()
+			Encounters.put(w, mid, w.provs_of(w.player)[0])
+			if kind == "meet":
+				_dlg_meet(mid, Game.arg_value("--join", ""))
+			else:
+				var pk := int(Game.arg_value("--pick", "0"))
+				var who := Encounters.best_for(w, mid, Encounters.meet(mid).choices[pk])
+				var rr := {}
+				for _t in 40:
+					w.meets.clear()
+					w.met.erase(mid)
+					Encounters.put(w, mid, w.provs_of(w.player)[0])
+					rr = Encounters.go(w, mid, who, pk)
+					if rr.get("success", false) == (Game.arg_value("--won", "1") == "1"):
+						break
+				_dlg_met(mid, rr)
 		"recruit":
 			# 사진용: --join 사람id,id 는 옥에 있는 포로로, --asker 는 설득하러 갈 사람
 			for cid in Game.arg_value("--join", "").split(",", false):
@@ -3523,39 +3846,51 @@ func _grain_chart(sz: Vector2) -> Control:
 
 # ---------- 계략 ----------
 func _dlg_scheme(ctx_pid: String, kind: String = "", plotter: String = "") -> void:
+	var ctx_enemy := w.provs.has(ctx_pid) and not w.is_mine(ctx_pid)
 	var ready := _ready_chars()
-	ready.sort_custom(func(a, b): return int(w.chars[a]["int"]) > int(w.chars[b]["int"]))
+	if kind == "":
+		kind = "rumor" if ctx_enemy else "discord"
+		if w.flags.has("plan_chencang") and not ready.is_empty() and Orders.can_scheme(w, "plank", ready[0], "") == "":
+			kind = "plank"
+	var targets := _scheme_targets(kind, ctx_pid)
+	# 그 꾀를 가장 잘 낼 사람부터(첫 대상을 두고 잰 가능성, 같으면 능력)
+	var st := Orders.scheme_stat(kind)
+	var worth := func(x: String) -> float:
+		return (Orders.scheme_chance(w, kind, x, targets[0]) if not targets.is_empty() else 0.0) * 1000.0 + float(w.chars[x][st])
+	ready.sort_custom(func(a, b): return float(worth.call(a)) > float(worth.call(b)))
 	if plotter == "" or not (plotter in ready):
 		_chips_at.clear()
 		plotter = ready[0] if not ready.is_empty() else ""
-	var ctx_enemy := w.provs.has(ctx_pid) and not w.is_mine(ctx_pid)
-	if kind == "":
-		kind = "rumor" if ctx_enemy else "discord"
-		if w.flags.has("plan_chencang") and Orders.can_scheme(w, "plank", plotter, "") == "":
-			kind = "plank"
-	var v := _dialog("계략", 1120, _close_dialog)
-	var kf := HFlowContainer.new()
-	kf.add_theme_constant_override("h_separation", 8)
-	kf.add_theme_constant_override("v_separation", 8)
-	v.add_child(kf)
+	var v := _dialog("", 1200, _close_dialog)
+	var head := _hbox(v, 18)
+	head.add_child(_lbl("계략", 56, Game.INK, Game.font_brush))
+	var left := _lbl("돈 %s · 이번 달 할 일 %d" % [Rules.fmt(w.gold()), w.orders_left], 22, Game.INK3)
+	left.size_flags_vertical = Control.SIZE_SHRINK_END
+	head.add_child(left)
 	var sch: Dictionary = w.scen.get("schemes", {})
-	for k in SCHEME_ORDER:
-		var kk: String = k
-		kf.add_child(_chip("%s %d금" % [sch[k].name, int(sch[k].cost)], k == kind, func() -> void: _dlg_scheme(ctx_pid, kk, plotter)))
-	v.add_child(_lbl(sch[kind].desc, 23, Game.INK2, null, 1040))
-	v.add_child(_lbl("꾀를 낼 사람", 22, Game.INK3))
-	var pf := _chip_area(v, 196.0, "plot")
+	for g in SCHEME_GROUPS:
+		var gh := _hbox(v, 8)
+		var gl := _lbl(g[0], 22, Game.INK3, Game.font_bold)
+		gl.custom_minimum_size = Vector2(92, 0)
+		gl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		gh.add_child(gl)
+		for k in g[1]:
+			var kk: String = k
+			gh.add_child(_chip("%s %d금" % [sch[k].name, int(sch[k].cost)], k == kind, func() -> void: _dlg_scheme(ctx_pid, kk)))
+	var ds := _hbox(v, 0)
+	ds.add_child(_lbl(sch[kind].desc, 23, Game.INK2, null, 1120))
+	var names := {"str": "무력", "int": "지략", "cha": "매력"}
+	v.add_child(_rich("[color=#6B645B]꾀를 낼 사람 —[/color] [b]%s[/b][color=#6B645B]을 본다 · ★ 도움이 되는 특기[/color]" % names[st], 22, 1120))
+	var pf := _chip_area(v, 134.0, "plot")
 	for cid in ready:
 		var c: String = cid
-		var sk: String = w.chars[cid].skill
-		var mark := " ★" if sk in ["divine", "discord", "persuade"] else ""
-		pf.add_child(_face_chip(cid, "%s 지%d%s" % [w.cname(cid), int(w.chars[cid]["int"]), mark], cid == plotter, func() -> void: _dlg_scheme(ctx_pid, kind, c)))
+		var mark := " ★" if Orders.scheme_skill(kind, w.chars[cid].skill) else ""
+		pf.add_child(_face_chip(cid, "%s %s%d%s" % [w.cname(cid), String(names[st]).left(1), int(w.chars[cid][st]), mark], cid == plotter, func() -> void: _dlg_scheme(ctx_pid, kind, c)))
 	_hline(v)
-	var sv := _scroll(v, 400)
+	var sv := _scroll(v, 330)
 	if plotter == "":
 		sv.add_child(_lbl("이번 달 움직일 수 있는 장수가 없다.", 24, Game.INK3))
 	else:
-		var targets := _scheme_targets(kind, ctx_pid)
 		if targets.is_empty():
 			sv.add_child(_lbl("지금 쓸 수 있는 대상이 없다.", 24, Game.INK3))
 		for t in targets:
@@ -3563,24 +3898,30 @@ func _dlg_scheme(ctx_pid: String, kind: String = "", plotter: String = "") -> vo
 			var h := _hbox(sv, 12)
 			var tt: String = t
 			var p := Orders.scheme_chance(w, kind, plotter, t) if why == "" or why.begins_with("돈") or why.begins_with("이번 달") else 0.0
+			var cost := Orders.scheme_cost(w, kind, t)
 			var label := "쓴다 (%s)" % _pct(p) if why == "" else "쓸 수 없다"
+			if why == "" and cost != int(sch[kind].cost):
+				label = "쓴다 (%s · %d금)" % [_pct(p), cost]
 			if w.chars.has(t):
 				h.add_child(_face(t, 72))
-			var sb := _btn(label, func() -> void: _do(Orders.scheme(w, kind, plotter, tt), true, plotter), 200, why)
+			var sb := _btn(label, func() -> void: _do(Orders.scheme(w, kind, plotter, tt), true, plotter), 220, why)
 			sb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			h.add_child(sb)
-			var sl := _rich(_scheme_target_text(kind, t) + ("" if why == "" else "\n[color=#9A6B12]%s[/color]" % why), 23, 720)
+			var tx := _scheme_target_text(kind, t)
+			if t != "" and not w.is_mine(t) and Plots.agent(w, Plots.faction_of_target(w, t)):
+				tx += "  [color=#2F6F62][b]★ 우리 첩자[/b][/color]"
+			var sl := _rich(tx + ("" if why == "" else "\n[color=#9A6B12]%s[/color]" % why), 23, 780)
 			sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			h.add_child(sl)
 	v.add_child(_btn("닫기", _close_dialog, 200))
-	_focus_first(v)
+	_focus_first(sv)
 
 
 ## 계략마다 고를 수 있는 대상(지금 보는 땅에 걸린 것을 앞에)
 func _scheme_targets(kind: String, ctx_pid: String) -> Array:
 	var out := []
 	match kind:
-		"discord", "lure":
+		"discord", "lure", "counter":
 			for cid in w.chars:
 				var c: Dictionary = w.chars[cid]
 				if c.status != "active" or c.faction == w.player or c.faction == "" or w.is_lord(cid):
@@ -3595,8 +3936,15 @@ func _scheme_targets(kind: String, ctx_pid: String) -> Array:
 				var kb := 0 if w.chars[b].at == ctx_pid else 1
 				if ka != kb:
 					return ka < kb
+				if kind == "counter":
+					# 바로 이웃한 적 가운데 싸움을 잘 이끄는 사람부터
+					var na := 0 if _touches_mine(w.chars[a].at) else 1
+					var nb := 0 if _touches_mine(w.chars[b].at) else 1
+					if na != nb:
+						return na < nb
+					return BattleCalc.lead(w.chars[a]) > BattleCalc.lead(w.chars[b])
 				return int(w.chars[a].loyalty) < int(w.chars[b].loyalty))
-		"rumor":
+		"rumor", "song", "supply":
 			for pid in w.provs:
 				if not w.is_mine(pid) and not w.provs[pid].offmap and _touches_mine(pid):
 					out.append(pid)
@@ -3607,12 +3955,24 @@ func _scheme_targets(kind: String, ctx_pid: String) -> Array:
 		"bluff":
 			for pid in w.provs_of(w.player):
 				out.append(pid)
-		"plank":
+		"bait":
+			for pid in w.provs_of(w.player):
+				if Plots.can(w, "bait", pid) != "싸우는 적과 닿은 땅만":
+					out.append(pid)
+		"plank", "north":
 			out.append("")
-	if kind in ["rumor", "flood", "bluff"] and ctx_pid in out:
+	if kind in ["rumor", "song", "supply", "flood", "bluff", "bait"] and ctx_pid in out:
 		out.erase(ctx_pid)
 		out.push_front(ctx_pid)
 	return out
+
+
+## 우리 땅 어디선가 칠 수 있는 적 땅인가
+func _can_strike(pid: String) -> bool:
+	for q in w.neighbors(pid):
+		if w.is_mine(q) and Orders.can_attack(w, q, pid) == "":
+			return true
+	return false
 
 
 func _touches_mine(pid: String) -> bool:
@@ -3624,13 +3984,34 @@ func _touches_mine(pid: String) -> bool:
 
 func _scheme_target_text(kind: String, t: String) -> String:
 	match kind:
-		"discord", "lure":
+		"discord", "lure", "counter":
 			var c: Dictionary = w.chars[t]
+			if kind == "counter":
+				var ld := w.lord(c.faction)
+				var gov: String = " · %s 태수" % w.pname(c.at) if w.provs.has(c.at) and w.provs[c.at].governor == t else ""
+				return "[b]%s[/b] [color=#6B645B](%s%s)[/color]  무%d 지%d [color=#6B645B]· 의심할 사람 %s 지%d[/color]" % [c.name, w.fname(c.faction), gov, int(c["str"]), int(c["int"]),
+					w.cname(ld) if ld != "" else "없음", int(w.chars[ld]["int"]) if w.chars.has(ld) else 50]
 			return "[b]%s[/b] [color=#6B645B](%s · %s)[/color]  충성 [color=%s]%d[/color] [color=#6B645B]· 지%d · 야심 %d[/color]" % [c.name, w.fname(c.faction), w.pname(c.at), _col_hex(_loy_col(int(c.loyalty))), int(c.loyalty), int(c["int"]), int(c.amb)]
 		"rumor":
 			var p: Dictionary = w.provs[t]
 			var gov := w.cname(p.governor) if p.governor != "" else "태수 없음"
 			return "[b]%s[/b] [color=#6B645B](%s)[/color]  민심 %d [color=#6B645B]· %s · 병사 %s[/color]" % [p.name, w.fname(p.owner), int(p.support), gov, Rules.fmt(int(p.troops))]
+		"song":
+			var p: Dictionary = w.provs[t]
+			return "[b]%s[/b] [color=#6B645B](%s)[/color]  병사 %s [color=#6B645B]· 훈련 %d%s[/color]" % [p.name, w.fname(p.owner), Rules.fmt(int(p.troops)), int(p.train), " · 우리가 칠 수 있다" if _can_strike(t) else ""]
+		"supply":
+			var p: Dictionary = w.provs[t]
+			var gov: String = "%s 무%d" % [w.cname(p.governor), int(w.chars[p.governor]["str"])] if p.governor != "" and w.chars.has(p.governor) else "태수 없음"
+			return "[b]%s[/b] [color=#6B645B](%s)[/color]  병사 %s [color=#6B645B]→ 두 달 뒤 %s · %s[/color]" % [p.name, w.fname(p.owner), Rules.fmt(int(p.troops)), Rules.fmt(int(int(p.troops) * 0.846)), gov]
+		"bait":
+			var p: Dictionary = w.provs[t]
+			var foes := []
+			for q in w.neighbors(t):
+				if w.at_war(w.player, w.owner(q)) and not w.provs[q].offmap:
+					foes.append("%s %s" % [w.pname(q), Rules.fmt(int(w.provs[q].troops))])
+			return "[b]%s[/b]  병사 %s [color=#6B645B]· 닿은 적: %s[/color]" % [p.name, Rules.fmt(int(p.troops)), ", ".join(PackedStringArray(foes))]
+		"north":
+			return "[b]팽성의 항왕[/b] — 지금 초의 경계 %d" % w.chu
 		"flood":
 			var p: Dictionary = w.provs[t]
 			return "[b]%s[/b] [color=#6B645B](%s)[/color]  성벽 %d · 병사 %s" % [p.name, w.fname(p.owner), int(p.wall), Rules.fmt(int(p.troops))]

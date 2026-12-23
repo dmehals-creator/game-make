@@ -174,7 +174,8 @@ func _setup_input() -> void:
 	var keys := {
 		"move_left": [KEY_A], "move_right": [KEY_D], "move_up": [KEY_W], "move_down": [KEY_S],
 		"light": [KEY_J], "heavy": [KEY_K], "dodge": [KEY_SPACE], "guard": [KEY_SHIFT],
-		"ultimate": [KEY_Q], "command": [KEY_TAB], "lock": [KEY_F], "interact": [KEY_E],
+		"ultimate": [KEY_Q], "lock": [KEY_F], "interact": [KEY_E],
+		"cmd_view": [KEY_TAB], "stratagem": [KEY_R],
 		"cmd_charge": [KEY_1], "cmd_hold": [KEY_2], "cmd_follow": [KEY_3], "cmd_volley": [KEY_4],
 		"ally_1": [KEY_Z], "ally_2": [KEY_X], "ally_3": [KEY_C],
 		"pause": [KEY_ESCAPE], "ui_ok": [KEY_ENTER],
@@ -186,6 +187,7 @@ func _setup_input() -> void:
 		"ultimate": [JOY_BUTTON_RIGHT_SHOULDER], "interact": [JOY_BUTTON_LEFT_SHOULDER], "lock": [JOY_BUTTON_RIGHT_STICK],
 		"cmd_charge": [JOY_BUTTON_DPAD_UP], "cmd_hold": [JOY_BUTTON_DPAD_DOWN], "cmd_follow": [JOY_BUTTON_DPAD_LEFT],
 		"cmd_volley": [JOY_BUTTON_DPAD_RIGHT], "pause": [JOY_BUTTON_START],
+		"cmd_view": [JOY_BUTTON_LEFT_SHOULDER], "stratagem": [JOY_BUTTON_LEFT_STICK],
 		"map_prev": [JOY_BUTTON_LEFT_SHOULDER], "map_next": [JOY_BUTTON_RIGHT_SHOULDER], "map_end": [JOY_BUTTON_BACK],
 	}
 	var axes := {
@@ -242,10 +244,10 @@ func _input(event: InputEvent) -> void:
 ## 버튼 이름(키보드·패드 자동 전환)
 func button_name(action: String) -> String:
 	var k := {"light": "J·좌클릭", "heavy": "K·우클릭", "dodge": "Space", "guard": "Shift", "ultimate": "Q",
-		"command": "Tab", "interact": "E", "cmd_charge": "1", "cmd_hold": "2", "cmd_follow": "3", "cmd_volley": "4", "lock": "F",
+		"cmd_view": "Tab", "stratagem": "R", "interact": "E", "cmd_charge": "1", "cmd_hold": "2", "cmd_follow": "3", "cmd_volley": "4", "lock": "F",
 		"ally_1": "Z", "ally_2": "X", "ally_3": "C"}
 	var p := {"light": "X", "heavy": "Y", "dodge": "A", "guard": "B", "ultimate": "RB",
-		"command": "LT", "interact": "LB", "cmd_charge": "↑", "cmd_hold": "↓", "cmd_follow": "←", "cmd_volley": "→", "lock": "R3",
+		"command": "LT", "cmd_view": "LB", "stratagem": "L3", "interact": "LB", "cmd_charge": "↑", "cmd_hold": "↓", "cmd_follow": "←", "cmd_volley": "→", "lock": "R3",
 		"ally_1": "LT+X", "ally_2": "LT+Y", "ally_3": "LT+B"}
 	var d: Dictionary = p if pad else k
 	return d.get(action, action)
@@ -416,7 +418,44 @@ func voice(who: String, key: String, rank: int = 1, vol_db: float = 0.0) -> Stri
 	_voice.play()
 	voice_who = who
 	_voice_rank = rank
+	_lip = String(lips_table().get(who, {}).get(key, ""))
 	return t
+
+
+# ---------- 입 모양 ----------
+## data/lips.json(tools/ai/voice/lips.py가 녹음과 글을 맞춰 만듦): 인물 → 말 이름 → 25분의 1초마다 두 글자
+## (벌림 0~9, 모양 a 옆으로 벌림(이) ~ e 보통(아) ~ i 오므림(우)).
+const LIP_FPS := 25.0
+var _lips := {}
+var _lip := ""
+
+
+func lips_table() -> Dictionary:
+	if _lips.is_empty():
+		_lips = {"_": {}}
+		var f := FileAccess.open("res://data/lips.json", FileAccess.READ)
+		if f != null:
+			var d = JSON.parse_string(f.get_as_text())
+			if d is Dictionary:
+				_lips = d
+	return _lips
+
+
+## 지금 말하는 목소리의 입 모양: x 벌림(0~1), y 오므림(-1~1). 적어 둔 것이 없으면 소리 크기로 어림한다.
+func voice_mouth() -> Vector2:
+	if not voice_playing():
+		return Vector2.ZERO
+	var n := _lip.length() / 2
+	if n < 2:
+		return Vector2(clampf(voice_amp() * 5.5, 0.0, 1.0), 0.0)
+	# 소리 장치의 늦음까지 셈해 지금 귀에 들리는 곳
+	var at := maxf(0.0, _voice.get_playback_position() + AudioServer.get_time_since_last_mix() - AudioServer.get_output_latency()) * LIP_FPS
+	var i := clampi(int(at), 0, n - 1)
+	return _lip_at(i).lerp(_lip_at(mini(i + 1, n - 1)), clampf(at - float(i), 0.0, 1.0))
+
+
+func _lip_at(i: int) -> Vector2:
+	return Vector2(float(_lip.unicode_at(i * 2) - 48) / 9.0, float(_lip.unicode_at(i * 2 + 1) - 101) / 4.0)
 
 
 func voice_stop() -> void:

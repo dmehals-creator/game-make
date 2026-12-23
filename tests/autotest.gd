@@ -2,6 +2,7 @@ extends Node
 ## 자동 시험 봇: 한신을 조작해 핵심 전장 5분을 끝까지 한다.
 ## 실행: godot --headless --path . --fixed-fps 60 -- --autotest [--seed N] [--shots 폴더]
 ## 승리하면 종료 코드 0, 지거나 시간이 넘으면 1. 단계마다 기록을 찍는다.
+## 지도 싸움(부대 싸움)의 지휘: --bot plan(기본. 몇 초마다 부대에 명령하고 적의 작전을 받아친다) · solo(명령 없이 혼자 벤다) · idle(한신은 막고 서 있기만).
 
 const LIMIT := 600.0
 
@@ -20,6 +21,17 @@ var _decisions := {}
 var _dodged := {}
 var _serial := 0
 var _last_pat_t := 99.0
+const Army = preload("res://src/battle/army.gd")
+var _style := "plan"
+var _cmd_cd := 1.0
+var _seen_plan := ""
+var _council_t := 0.0
+var _hooked := false
+var _resting := false
+var _alone_sec := 0.0
+var _plan_log := {}
+var _first_eng := {}
+var _log_cd := 10.0
 
 
 ## 부장이 새 공격을 시작할 때마다 번호가 하나씩 늘어난다
@@ -35,6 +47,7 @@ func _ready() -> void:
 	var sd := Game.arg_value("--seed", "")
 	if sd != "":
 		seed(int(sd))
+	_style = Game.arg_value("--bot", "plan")
 	_shots_dir = Game.arg_value("--shots", "")
 	if _shots_dir != "":
 		DirAccess.make_dir_recursive_absolute(_shots_dir)
@@ -64,15 +77,185 @@ func _physics_process(delta: float) -> void:
 	var hold := []
 	var move := Vector2.ZERO
 	_press_cd = maxf(0.0, _press_cd - delta)
+	if battle.war != null:
+		_general(h, delta)
+		if Game.has_arg("--fast"):
+			battle.crowd.quick = true      # 난이도를 맞출 때: 병사 그림은 건너뛰고 셈만
 	match battle.phase:
 		"signal_ready":
 			press.append("interact")
 		"hold", "chase":
-			var r := _fight(h, delta)
+			var r := _fight(h, delta) if _style != "idle" or battle.phase == "chase" else [Vector2.ZERO, [], ["guard"]]
 			move = r[0]
 			press = r[1]
 			hold = r[2]
 	h.bot = {"move": move, "press": press, "hold": hold}
+
+
+# ---------- 지휘(부대 싸움) ----------
+## 작전 회의는 추천대로 시작하고, 싸우는 동안 몇 초마다 명령을 한두 개 내린다(사람이 할 만한 만큼만).
+func _general(h, delta: float) -> void:
+	var war = battle.war
+	if battle.phase == "council":
+		_council_t += delta
+		if _council_t > 0.8 and war.view.on:
+			var f := Game.arg_value("--form", "")
+			if f != "":
+				war.set_form(f)
+			note("작전 회의: %s(적 %s, %s) · 비책 %s · 적장 %s" % [war.form, war.foe_form, war.form_note, war.plot, war.temper])
+			war.view.close()
+		return
+	if battle.phase != "hold":
+		return
+	var a = war.army
+	_log_cd -= delta
+	_alone_sec += delta * war.alone
+	if _log_cd <= 0.0:
+		_log_cd = float(Game.arg_value("--log-sec", "15"))
+		var men := [0, 0]
+		for u in a.units:
+			men[u.team] += u.men if not u.broken else 0
+		note("전세 %d · 병사 %d:%d · 무너진 부대 %s · 체력 %d · 처치 %d" % [int(a.tide), men[0], men[1], str(a.log.broken), int(h.hp), h.kills])
+	if not _hooked:
+		_hooked = true
+		a.unit_broken.connect(func(u):
+			note("무너짐: %s %s · 남은 %d/%d · 사기 %d · 처음 맞붙은 지 %.0f초" % [["우리", "적"][u.team], u.name, u.men, u.men0, int(u.morale), t - float(_first_eng.get(u.id, t))]))
+	var pl: Dictionary = war.mind.plan
+	if pl.is_empty() != _plan_log.is_empty() or (not pl.is_empty() and pl.id != _plan_log.id):
+		if not _plan_log.is_empty():
+			note("적 작전 끝: %s · 나선 부대 %s · 노린 부대 %s" % [_plan_log.id, _men(_plan_log.units), _men([_plan_log.target] if _plan_log.target != null else [])])
+		_plan_log = {} if pl.is_empty() else {"id": pl.id, "units": pl.units.duplicate(), "target": pl.get("target")}
+		if not pl.is_empty():
+			note("적 작전 시작: %s · 나선 부대 %s · 노린 부대 %s" % [pl.id, _men(pl.units), _men([pl.target] if pl.get("target") != null else [])])
+	for u in a.units:
+		if u.engaged > 0.1 and not _first_eng.has(u.id):
+			_first_eng[u.id] = t
+	if _style in ["solo", "idle"]:
+		return
+	_cmd_cd -= delta
+	if _cmd_cd > 0.0:
+		return
+	_cmd_cd = float(Game.arg_value("--cmd-sec", "6"))      # 사람은 몇 초에 한 번쯤 명령한다
+	var ours: Array = a.alive_units(0)
+	var foes: Array = a.alive_units(1)
+	if ours.is_empty() or foes.is_empty():
+		return
+	var left := 2
+	# 적의 작전을 받아친다
+	var p: Dictionary = war.mind.plan
+	var pid: String = "" if p.is_empty() else "%s%d" % [p.id, int(war.mind.time - float(p.t))]
+	if pid != "" and pid != _seen_plan:
+		_seen_plan = pid
+		match String(p.id):
+			"flank":
+				# 그쪽에 가까운 보병을 길목에 세운다
+				var spot: Vector2 = p.target.pos + (p.via[1] - p.target.pos).limit_length(13.0)
+				var g = _pick(ours, spot, [Army.INF])
+				if g != null:
+					a.order(g, Army.MOVE, spot)
+					left -= 1
+			"assault":
+				for u in ours:
+					if u.kind == Army.INF:
+						a.order(u, Army.HOLD)
+				left -= 1
+			"hill":
+				var c = _pick(ours, a.hill, [Army.CAV, Army.INF])
+				if c != null:
+					a.order(c, Army.ATTACK, Vector2.INF, p.units[0])
+					left -= 1
+			"feint":
+				for u in ours:
+					if u.target == p.bait:
+						a.order(u, Army.HOLD)
+				left -= 1
+	# 비책: 적 보병 둘이 맞붙었을 때, 또는 밀릴 때
+	var locked: Array = foes.filter(func(u): return u.kind == Army.INF and u.engaged > 0.15)
+	if war.plot_ready() and (locked.size() >= 2 or a.tide < -15.0) and battle.phase_t > 14.0:
+		war.use_plot()
+		left -= 1
+	# 기병: 붙잡힌 보병의 옆, 아니면 드러난 쇠뇌. 적 기병이 가까우면 우리 보병의 창 뒤로 뺀다
+	for u in ours:
+		if left <= 0:
+			break
+		if u.kind == Army.CAV and u.ride != "run" and u.engaged < 0.15 and foes.any(func(v): return v.kind == Army.CAV and v.engaged < 0.2 and v.men > u.men * 0.7 and v.pos.distance_to(u.pos) < 34.0):
+			var wall = _pick(ours, u.pos, [Army.INF])
+			if wall != null and wall.pos.distance_to(u.pos) > 13.0:
+				a.order(u, Army.MOVE, wall.pos + Vector2(0, 11.0))
+				left -= 1
+			continue
+		if u.kind == Army.CAV and (u.order == Army.HOLD or u.target == null):
+			var best = null
+			var bs := 60.0
+			for v in foes:
+				var s: float = v.pos.distance_to(u.pos)
+				if v.kind == Army.INF:
+					s += -25.0 if v.engaged > 0.2 else 80.0
+				elif v.kind == Army.BOW:
+					s += -8.0 if v.engaged < 0.2 else -15.0
+				if s < bs:
+					bs = s
+					best = v
+			if best != null:
+				a.order(u, Army.ATTACK, Vector2.INF, best)
+				left -= 1
+	# 보병: 싸우는 벗을 돕고, 무너지기 직전인 적을 친다. 언덕이 비었으면 하나를 올린다
+	# 풀려 있는 적 기병이 가까우면 보병은 나서지 않고 버틴다(창을 세운 보병은 기병을 막는다)
+	var riders: Array = foes.filter(func(v): return v.kind == Army.CAV and v.engaged < 0.25)
+	for u in ours:
+		if left <= 0:
+			break
+		if u.kind == Army.INF and u.engaged < 0.1 and u.order in [Army.ATTACK, Army.CHARGE] and riders.any(func(v): return v.pos.distance_to(u.pos) < 24.0) and (u.target == null or u.target.pos.distance_to(u.pos) > 12.0):
+			a.order(u, Army.HOLD)
+			left -= 1
+	for u in ours:
+		if left <= 0:
+			break
+		if u.kind != Army.INF or u.engaged > 0.1 or u.order in [Army.ATTACK, Army.CHARGE, Army.MOVE]:
+			continue
+		if riders.any(func(v): return v.pos.distance_to(u.pos) < 26.0):
+			continue
+		var t = null
+		var bs := 34.0
+		for v in foes:
+			if v.kind == Army.CAV and v.engaged < 0.2:
+				continue
+			var s: float = v.pos.distance_to(u.pos) - (14.0 if v.engaged > 0.2 else 0.0) - (8.0 if v.open > 0.0 else 0.0) + (8.0 if v.kind == Army.BOW else 0.0)
+			if v.engaged <= 0.2 and v.open <= 0.0 and battle.phase_t < 40.0:
+				s += 20.0
+			if s < bs:
+				bs = s
+				t = v
+		if t != null:
+			a.order(u, Army.ATTACK, Vector2.INF, t)
+			left -= 1
+		elif a.hill != Vector2.INF and a.hill_owner != 0 and battle.phase_t > 6.0 and u == _pick(ours, a.hill, [Army.INF]):
+			a.order(u, Army.MOVE, a.hill)
+			left -= 1
+	if left > 0 and a.tide > 45.0:
+		press_all(ours)
+
+
+func _men(list: Array) -> String:
+	return " ".join(PackedStringArray(list.map(func(u): return "%s %d/%d%s" % [u.name, u.men, u.men0, "(무너짐)" if u.broken else ""])))
+
+
+func press_all(ours: Array) -> void:
+	for u in ours:
+		if u.order == Army.HOLD and u.engaged < 0.1:
+			battle.war.army.order(u, Army.CHARGE)
+
+
+func _pick(list: Array, at: Vector2, kinds: Array):
+	var best = null
+	var bd := 1e9
+	for u in list:
+		if u.kind in kinds and u.engaged < 0.2:
+			var d: float = u.pos.distance_to(at) + kinds.find(u.kind) * 6.0
+			if d < bd:
+				bd = d
+				best = u
+	return best
 
 
 ## 돌려줌: [이동(화면 기준 입력), 누른 버튼들, 누르고 있는 버튼들]
@@ -149,6 +332,37 @@ func _fight(h, delta: float) -> Array:
 			if officer_busy and hold.is_empty() and press.is_empty():
 				hold.append("guard_wait")
 				return [Vector2.ZERO, press, hold]
+	# 지휘하는 봇은 우리 부대 곁에서 싸운다: 벗과 맞붙은 적을 먼저, 너무 깊이 들어갔으면 돌아온다
+	var with_us: bool = battle.war != null and _style != "solo" and battle.phase == "hold"
+	if with_us:
+		# 지치면 싸우지 않는 우리 부대 뒤로 물러나 숨을 고른다
+		if h.hp < h.max_hp * 0.38:
+			_resting = true
+		elif h.hp > h.max_hp * 0.66:
+			_resting = false
+		if _resting:
+			var safe = null
+			var sd := 1e9
+			for u in battle.war.army.alive_units(0):
+				var dd: float = u.pos.distance_to(p) + (25.0 if u.engaged > 0.1 else 0.0) - u.pos.y
+				if dd < sd:
+					sd = dd
+					safe = u.pos + Vector2(0, 6.0)
+			if safe != null:
+				var way: Vector2 = safe - p
+				if way.length() > 2.0:
+					return [_to_input(way.normalized(), h.cam_yaw), ["dodge"] if randf() < 0.02 else [], []]
+				return [Vector2.ZERO, [], ["guard"] if not battle.crowd.query(p, 3.5, 1).is_empty() else []]
+	if target == null and with_us:
+		var mate = null
+		var md := 1e9
+		for u in battle.war.army.alive_units(0):
+			var dd: float = u.pos.distance_to(p) - (14.0 if u.engaged > 0.15 else 0.0)
+			if dd < md:
+				md = dd
+				mate = u
+		if mate != null and mate.pos.distance_to(p) > 13.0:
+			return [_to_input((mate.pos - p).normalized(), h.cam_yaw), press, hold]
 	if target == null:
 		var best = null
 		var bd := 1e9
@@ -178,7 +392,7 @@ func _fight(h, delta: float) -> Array:
 		if not _plan.is_empty() and not "ultimate" in press:
 			press.append(_plan.pop_front())
 			_press_cd = 0.16
-	if battle.phase == "hold" and randf() < 0.002:
+	if battle.war == null and battle.phase == "hold" and randf() < 0.002:
 		press.append("cmd_charge")
 	# 동료의 필살기: 기운이 차고 둘레에 적이 몰려 있거나 적장이 가까우면 부른다
 	for k in battle.allies.size():
@@ -273,6 +487,14 @@ func on_finished(result: Dictionary) -> void:
 	for a in result.get("allies", []):
 		print("동료 %s · 처치 %d · 필살기 「%s」 %d번 · 쓰러짐 %d번 · 맞은 것 %d" % [a.name, a.kills, a.skill, a.skills, a.downs, int(a.hurt)])
 	print("맞은 기록: %s · 받아치기 시도 %d · 쇠뇌로 쓰러뜨림 %d" % [str(battle.hit_stats), _parry_try, int(result.get("volley_kills", 0))])
+	if battle.war != null:
+		print("홀로 싸운 시간 %.0f초" % _alone_sec)
+		for k in 2:
+			var d: Dictionary = battle.crowd.morale_log[k]
+			var keys := d.keys()
+			keys.sort_custom(func(x, y): return d[x] > d[y])
+			print("%s 병사를 쓰러뜨린 것: %s" % [["우리", "적"][k], str(battle.crowd.kill_log[k])])
+			print("%s 사기가 꺾인 까닭: %s" % [["우리", "적"][k], " · ".join(PackedStringArray(keys.map(func(x): return "%s %d" % [x, int(d[x])])))])
 	if _shots_dir != "":
 		await _take("06_result")
 	Game.quit(0 if result.win else 1)

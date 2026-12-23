@@ -23,6 +23,7 @@ uniform vec4 flash_col : source_color = vec4(1.0, 0.96, 0.88, 1.0);
 uniform float plate_scale = 1.5;
 uniform float head_style = 1.0;   // 1 = 두건(편 색), 0 = 맨머리(갓 아래 머리카락)
 uniform vec4 hair_col : source_color = vec4(0.07, 0.06, 0.06, 1.0);
+uniform float no_flip = 0.0;      // 1 = 기병(날아갈 때 통째로 구르지 않음)
 
 varying vec3 v_rest;
 varying vec3 v_col;
@@ -90,7 +91,7 @@ void vertex() {
 	v_rest = VERTEX;
 	vec3 v = (m * vec4(VERTEX, 1.0)).xyz;
 	vec3 nr = mat3(m) * NORMAL;
-	if (ai == 6) {
+	if (ai == 6 && no_flip < 0.5) {
 		// 날아감: 허리를 축으로 뒤로 한 바퀴 구르고(땅에 닿을 때 제자리), 옆으로 조금 비튼다
 		float u = clamp(t, 0.0, 1.0);
 		vec3 base = vec3(0.0, 0.9, 0.0);
@@ -109,6 +110,12 @@ void vertex() {
 	v_pat = UV.x;
 	if (v_pat > 0.5 && v_pat < 1.5) {
 		v_col = team < 0.5 ? han_armor.rgb : zhao_armor.rgb;
+	}
+	if (v_pat > 6.5) {
+		// 말 털빛: 밤색 · 검은빛 · 잿빛 · 누런빛
+		vec3 coat = rnd < 0.45 ? vec3(0.105, 0.047, 0.023) : (rnd < 0.7 ? vec3(0.022, 0.018, 0.016) : (rnd < 0.86 ? vec3(0.19, 0.175, 0.155) : vec3(0.2, 0.115, 0.05)));
+		v_col = coat;
+		v_pat = 0.0;
 	}
 }
 

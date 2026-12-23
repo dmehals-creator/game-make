@@ -42,6 +42,13 @@ var report: Dictionary = {}
 var joined: Array = []
 ## 이번 달에 사고판 곡식: {t: 날짜 키, n: 석}
 var trade: Dictionary = {"t": 0, "n": 0}
+## 기연(encounters.gd): 열려 있는 것 [{id, at, until}] · 지난 것 {id: 날짜 키} · 몇 달 뒤 돌아올 것 [{t, text, effects, at, cid}]
+var meets: Array = []
+var met: Dictionary = {}
+var later: Array = []
+## 첩자(plots.gd): 방금 잡은 첩자 {from, at, by} · 우리 사람이 된 첩자 {세력: 머무는 마지막 달}
+var spy: Dictionary = {}
+var agents: Dictionary = {}
 var stats: Dictionary = {"won": 0, "lost": 0, "taken": 0, "lost_provs": 0, "betrayals": 0, "recruited": 0, "schemes_ok": 0, "schemes_fail": 0}
 var rng := RandomNumberGenerator.new()
 
@@ -112,7 +119,8 @@ func to_dict() -> Dictionary:
 		"orders_left": orders_left, "orders_bonus": orders_bonus, "chu": chu,
 		"factions": factions, "provs": provs, "roads": roads, "chars": chars, "flags": flags, "fired": fired,
 		"queue": queue, "incoming": incoming, "chu_army": chu_army, "schemes": schemes, "chronicle": chronicle,
-		"ended": ended, "stats": stats, "report": report, "joined": joined, "trade": trade, "rng_seed": rng.seed, "rng_state": rng.state}
+		"ended": ended, "stats": stats, "report": report, "joined": joined, "trade": trade,
+		"meets": meets, "met": met, "later": later, "spy": spy, "agents": agents, "rng_seed": rng.seed, "rng_state": rng.state}
 
 
 static func from_dict(d: Dictionary) -> World:
@@ -131,6 +139,9 @@ static func from_dict(d: Dictionary) -> World:
 		w.set(k, d[k].duplicate(true))
 	# 12/23에 생긴 것(그 전 저장에는 없다)
 	w.trade = d.get("trade", {"t": 0, "n": 0}).duplicate()
+	for k in ["meets", "met", "later", "spy", "agents"]:
+		if d.has(k):
+			w.set(k, d[k].duplicate(true))
 	w.rng.seed = d.rng_seed
 	w.rng.state = d.rng_state
 	return w

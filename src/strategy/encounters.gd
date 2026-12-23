@@ -1,0 +1,384 @@
+## 기연과 보물(data/encounters.json). 우리 땅에 뜻밖의 만남이 찾아와 석 달쯤 머문다.
+## 할 일을 쓰지 않고, 놓쳐도 손해가 없다. 간 사람의 능력으로 결과가 갈리고, 얻은 것은 간 사람이 지닌다.
+## 보물이 직접 싸움에서 내는 힘(perk)은 battle.gd · companion.gd가 전투 설정의 relics로 읽는다.
+class_name Encounters
+extends RefCounted
+
+const PATH := "res://data/encounters.json"
+const STAY := 3
+const MAX_OPEN := 2
+const CHANCE := 0.55
+const STAT_NAMES := {"str": "무력", "int": "지략", "pol": "정치", "cha": "매력", "gi": "의리"}
+const PROV_NAMES := {"support": "민심", "wall": "성벽", "train": "훈련"}
+
+static var _d: Dictionary = {}
+
+
+static func data() -> Dictionary:
+	if _d.is_empty():
+		var f := FileAccess.open(PATH, FileAccess.READ)
+		if f != null:
+			var d = JSON.parse_string(f.get_as_text())
+			if d is Dictionary:
+				_d = d
+	return _d
+
+
+static func meet(id: String) -> Dictionary:
+	for m in data().get("meets", []):
+		if m.id == id:
+			return m
+	return {}
+
+
+static func relic(id: String) -> Dictionary:
+	return data().get("treasures", {}).get(id, {})
+
+
+static func relics_of(w: World, cid: String) -> Array:
+	if cid == "" or not w.chars.has(cid):
+		return []
+	return w.chars[cid].get("relics", [])
+
+
+## 그 사람이 지닌 보물이 직접 싸움에서 내는 힘들
+static func perks_of(w: World, cid: String) -> Array:
+	var out := []
+	for r in relics_of(w, cid):
+		var p: String = relic(r).get("perk", "")
+		if p != "":
+			out.append(p)
+	return out
+
+
+## 지금 열려 있는 기연(땅마다 하나까지): [{id, at, until}]
+static func open_at(w: World, pid: String) -> Dictionary:
+	for m in w.meets:
+		if m.at == pid:
+			return m
+	return {}
+
+
+static func find_open(w: World, id: String) -> Dictionary:
+	for m in w.meets:
+		if m.id == id:
+			return m
+	return {}
+
+
+# ---------- 달마다 ----------
+static func month(w: World) -> void:
+	# 약속한 날이 된 것
+	for l in w.later.duplicate():
+		if int(l.t) > w.now():
+			continue
+		w.later.erase(l)
+		w.say(l.text, "good")
+		apply(w, l.get("at", ""), l.get("cid", ""), l.effects)
+	# 떠난 사람들(땅을 잃었거나 때가 지남)
+	for m in w.meets.duplicate():
+		if int(m.until) < w.now() or not w.is_mine(m.at):
+			w.meets.erase(m)
+			w.met[m.id] = w.now()
+	if w.meets.size() >= MAX_OPEN:
+		return
+	# 처음 하나는 둘째 달에 꼭 온다
+	if not (w.met.is_empty() and w.meets.is_empty()) and not w.roll(CHANCE):
+		return
+	_arrive(w)
+
+
+static func _arrive(w: World) -> void:
+	var cands := []
+	var total := 0.0
+	for m in data().get("meets", []):
+		if w.met.has(m.id) or not find_open(w, m.id).is_empty():
+			continue
+		var fr: Array = m.get("from", [])
+		if fr.size() == 2 and w.now() < World.key(int(fr[0]), int(fr[1])):
+			continue
+		var only: String = m.get("only", "")
+		if only != "" and (not w.active(only) or w.chars[only].faction != w.player):
+			continue
+		var spots := _spots(w, m)
+		if spots.is_empty():
+			continue
+		var wt := float(m.get("weight", 1))
+		total += wt
+		cands.append([m, spots, wt])
+	if cands.is_empty():
+		return
+	var r := w.rng.randf() * total
+	var got: Array = cands[cands.size() - 1]
+	for c in cands:
+		r -= float(c[2])
+		if r <= 0.0:
+			got = c
+			break
+	put(w, got[0].id, w.pick(got[1]))
+
+
+static func _spots(w: World, m: Dictionary) -> Array:
+	var out := []
+	var at: Array = m.get("at", [])
+	for pid in w.provs_of(w.player):
+		if w.provs[pid].offmap or not open_at(w, pid).is_empty():
+			continue
+		if at.is_empty() or pid in at:
+			out.append(pid)
+	return out
+
+
+static func put(w: World, id: String, pid: String) -> void:
+	w.meets.append({"id": id, "at": pid, "until": w.now() + STAY - 1, "since": w.now()})
+	w.say("%s: %s" % [w.pname(pid), meet(id).get("sign", "")], "meet")
+
+
+## 떠나기까지 남은 달(이번 달 포함)
+static func left(w: World, m: Dictionary) -> int:
+	return maxi(1, int(m.until) - w.now() + 1)
+
+
+# ---------- 만나러 가기 ----------
+## 갈 수 있는 사람: 우리 장수 누구나(왕은 빼고). 정해진 사람이 있으면 그 사람만.
+static func goers(w: World, id: String) -> Array:
+	var m := meet(id)
+	var only: String = m.get("only", "")
+	if only != "":
+		return [only] if w.active(only) and w.chars[only].faction == w.player else []
+	return w.chars_of(w.player).filter(func(x): return not w.is_lord(x))
+
+
+## 그 사람이 그렇게 했을 때 잘될 가능성(시험이 없는 고르기는 1)
+static func chance(w: World, cid: String, ch: Dictionary) -> float:
+	if not ch.has("stat"):
+		return 1.0
+	if cid == "" or not w.chars.has(cid):
+		return 0.0
+	return clampf(0.5 + (float(w.chars[cid][ch.stat]) - float(ch.need)) / 40.0, 0.08, 0.97)
+
+
+## 그 고르기에 가장 알맞은 사람
+static func best_for(w: World, id: String, ch: Dictionary) -> String:
+	var best := ""
+	var bv := -1.0
+	for cid in goers(w, id):
+		var v := chance(w, cid, ch)
+		if v > bv or (v == bv and best != "" and ch.has("stat") and int(w.chars[cid][ch.stat]) > int(w.chars[best][ch.stat])):
+			bv = v
+			best = cid
+	return best
+
+
+static func can_choose(w: World, ch: Dictionary) -> String:
+	if int(ch.get("cost", 0)) > w.gold():
+		return "돈이 모자란다(%d금)" % int(ch.cost)
+	if int(ch.get("cost_grain", 0)) > w.grain():
+		return "곡식이 모자란다(%s석)" % Rules.fmt(int(ch.cost_grain))
+	return ""
+
+
+## 잘되면 얻을 만한 것(고르기 아래 작은 글씨). 무엇인지까지는 말하지 않는다.
+static func hopes(ch: Dictionary) -> String:
+	var out := []
+	for ef in ch.get("ok", {}).get("effects", []):
+		var t := ""
+		if ef.has("treasure"):
+			t = "보물"
+		elif ef.has("stat"):
+			t = STAT_NAMES.get(ef.stat, "")
+		elif ef.has("best"):
+			t = "숨은 재주"
+		elif ef.has("loyalty") or ef.has("all_loyalty") or ef.has("mend"):
+			t = "충성"
+		elif ef.has("prov"):
+			t = PROV_NAMES.get(ef.prov, "") if float(ef.delta) > 0.0 else ""
+		elif ef.has("pop"):
+			t = "인구"
+		elif ef.has("troops"):
+			t = "병사"
+		elif ef.has("gold") or ef.has("well") or ef.has("later"):
+			t = "돈"
+		elif ef.has("grain"):
+			t = "곡식"
+		elif ef.has("chu"):
+			t = "초의 경계 낮추기"
+		elif ef.has("reveal") or ef.has("reveal_at"):
+			t = "숨은 사람"
+		elif ef.has("flag"):
+			t = {"qin_ghosts": "", "scholars_trust": "인재", "song_master": "계략"}.get(ef.flag, "")
+		if t != "" and not (t in out):
+			out.append(t)
+	return " · ".join(PackedStringArray(out))
+
+
+## 만난다: {ok, success, text, gains: [글...], relic: 보물 id, title, found: 알게 된 숨은 사람}
+static func go(w: World, id: String, cid: String, idx: int) -> Dictionary:
+	var o := find_open(w, id)
+	var m := meet(id)
+	if o.is_empty() or m.is_empty():
+		return {"ok": false, "msg": "이미 떠났다"}
+	if not (cid in goers(w, id)):
+		return {"ok": false, "msg": "갈 수 없는 사람이다"}
+	var cs: Array = m.choices
+	if idx < 0 or idx >= cs.size():
+		return {"ok": false, "msg": "고른 것이 없다"}
+	var ch: Dictionary = cs[idx]
+	var why := can_choose(w, ch)
+	if why != "":
+		return {"ok": false, "msg": why}
+	var f: Dictionary = w.factions[w.player]
+	f.gold = int(f.gold) - int(ch.get("cost", 0))
+	f.grain = int(f.grain) - int(ch.get("cost_grain", 0))
+	var good := not ch.has("stat") or w.roll(chance(w, cid, ch))
+	var res: Dictionary = ch.ok if good else ch.no
+	w.meets.erase(o)
+	w.met[id] = w.now()
+	w.stats["meets"] = int(w.stats.get("meets", 0)) + 1
+	var got := {"relic": ""}
+	var gains := apply(w, o.at, cid, res.get("effects", []), got)
+	w.say("%s — %s. %s" % [m.title, ch.label, "얻은 것이 없다." if gains.is_empty() else " · ".join(PackedStringArray(gains))], "meet")
+	return {"ok": true, "success": good, "title": m.title, "text": fill(w, res.text, o.at, cid), "gains": gains, "relic": got.relic, "found": got.get("found", ""), "at": o.at, "cid": cid}
+
+
+## 글의 {who}·{place}를 채운다. 바로 뒤의 토씨(가·는·를·와)는 이름에 맞게 고친다.
+static func fill(w: World, t: String, pid: String, cid: String) -> String:
+	var out := t.replace("{place}", w.pname(pid))
+	var nm := w.cname(cid) if cid != "" else "누군가"
+	for j in [["가 ", World.i_ga(nm)], ["는 ", World.eun(nm)], ["를 ", World.eul(nm)], ["와 ", World.wa(nm)]]:
+		out = out.replace("{who}" + String(j[0]), String(j[1]) + " ")
+	return out.replace("{who}", nm)
+
+
+# ---------- 효과 ----------
+## 효과를 넣고, 화면에 보여 줄 글을 돌려준다. got.relic에는 얻은 보물.
+static func apply(w: World, pid: String, cid: String, effects: Array, got: Dictionary = {}) -> Array:
+	var out := []
+	var f: Dictionary = w.factions[w.player]
+	var c: Dictionary = w.chars.get(cid, {})
+	var p: Dictionary = w.provs.get(pid, {})
+	for ef in effects:
+		if ef.has("treasure"):
+			var id: String = ef.treasure
+			if c.is_empty():
+				continue
+			give(w, cid, id)
+			got["relic"] = id
+			out.append("보물 「%s」 — %s 지닌다" % [relic(id).get("name", id), World.i_ga(c.name)])
+		elif ef.has("stat"):
+			if not c.is_empty():
+				c[ef.stat] = mini(100, int(c[ef.stat]) + int(ef.n))
+				out.append("%s의 %s +%d (지금 %d)" % [c.name, STAT_NAMES.get(ef.stat, ""), int(ef.n), int(c[ef.stat])])
+		elif ef.has("best"):
+			if not c.is_empty():
+				var k := "str"
+				for s in ["int", "pol", "cha"]:
+					if int(c[s]) > int(c[k]) and int(c[s]) < 100:
+						k = s
+				c[k] = mini(100, int(c[k]) + int(ef.best))
+				out.append("%s의 %s +%d (지금 %d)" % [c.name, STAT_NAMES[k], int(ef.best), int(c[k])])
+		elif ef.has("loyalty"):
+			if not c.is_empty():
+				c.loyalty = mini(100, int(c.loyalty) + int(ef.loyalty))
+				out.append("%s의 충성 +%d" % [c.name, int(ef.loyalty)])
+		elif ef.has("all_loyalty"):
+			for x in w.chars_of(w.player):
+				w.chars[x].loyalty = mini(100, int(w.chars[x].loyalty) + int(ef.all_loyalty))
+			out.append("모든 장수의 충성 +%d" % int(ef.all_loyalty))
+		elif ef.has("mend"):
+			var low := ""
+			for x in w.chars_of(w.player):
+				if w.is_lord(x) or World.steadfast(w.chars[x]):
+					continue
+				if low == "" or int(w.chars[x].loyalty) < int(w.chars[low].loyalty):
+					low = x
+			if low != "":
+				w.chars[low].loyalty = mini(100, int(w.chars[low].loyalty) + int(ef.mend))
+				out.append("%s의 충성 +%d (지금 %d)" % [w.cname(low), int(ef.mend), int(w.chars[low].loyalty)])
+		elif ef.has("prov"):
+			if not p.is_empty():
+				p[ef.prov] = clampf(float(p[ef.prov]) + float(ef.delta), 0.0, 100.0)
+				out.append("%s의 %s %s%d" % [p.name, PROV_NAMES.get(ef.prov, ""), "+" if float(ef.delta) >= 0.0 else "−", absi(int(ef.delta))])
+		elif ef.has("pop"):
+			if not p.is_empty():
+				p.pop = float(p.pop) + float(ef.pop)
+				out.append("%s에 사람이 늘었다" % p.name)
+		elif ef.has("well"):
+			if not p.is_empty():
+				p["well"] = int(p.get("well", 0)) + int(ef.well)
+				out.append("%s의 돈 매달 +%d" % [p.name, int(ef.well)])
+		elif ef.has("troops"):
+			if not p.is_empty():
+				var t0 := int(p.troops)
+				var n := int(ef.troops)
+				p.train = (t0 * float(p.train) + n * 40.0) / float(maxi(1, t0 + n))
+				p.troops = t0 + n
+				out.append("%s 병사 +%s" % [p.name, Rules.fmt(n)])
+		elif ef.has("gold"):
+			f.gold = maxi(0, int(f.gold) + int(ef.gold))
+			out.append("돈 +%d" % int(ef.gold))
+		elif ef.has("grain"):
+			f.grain = maxi(0, int(f.grain) + int(ef.grain))
+			out.append("곡식 +%s" % Rules.fmt(int(ef.grain)))
+		elif ef.has("chu"):
+			w.chu = clampi(w.chu + int(ef.chu), 0, 100)
+			out.append("초의 경계 %s%d" % ["+" if int(ef.chu) > 0 else "−", absi(int(ef.chu))])
+		elif ef.has("flag"):
+			w.flags[ef.flag] = true
+			match String(ef.flag):
+				"song_master":
+					out.append("계략 「고향 노래」가 더 잘 된다")
+				"qin_ghosts":
+					out.append("장한의 부하들을 흔들기 쉬워졌다")
+				"scholars_trust":
+					out.append("객사에 인재가 더 자주 찾아온다")
+		elif ef.has("reveal"):
+			var hid := _reveal(w, "")
+			if hid != "":
+				out.append("%s에 %s 숨어 있다 — 얼굴을 알게 되었다" % [w.pname(w.chars[hid].at), World.i_ga(w.cname(hid))])
+				got["found"] = hid
+			else:
+				f.gold = int(f.gold) + 200
+				out.append("천하의 숨은 사람은 이미 다 나왔다 · 노자 200금")
+		elif ef.has("reveal_at"):
+			var hid := _reveal(w, ef.reveal_at)
+			if hid != "":
+				out.append("사냥꾼들의 우두머리 %s 만났다(%s)" % [World.eul(w.cname(hid)), w.pname(w.chars[hid].at)])
+				got["found"] = hid
+		elif ef.has("later"):
+			var l: Dictionary = ef.later
+			w.later.append({"t": w.now() + int(l.months), "text": l.text, "effects": l.effects, "at": pid, "cid": cid})
+			out.append("석 달 뒤를 기다린다")
+	return out
+
+
+static func give(w: World, cid: String, id: String) -> void:
+	var c: Dictionary = w.chars[cid]
+	if not c.has("relics"):
+		c["relics"] = []
+	if id in c.relics:
+		return
+	c.relics.append(id)
+	var st: Dictionary = relic(id).get("stats", {})
+	for k in st:
+		c[k] = mini(100, int(c[k]) + int(st[k]))
+
+
+## 숨은 사람 하나의 얼굴을 알게 된다(그 땅의 재야가 됨). 우리 땅에 숨은 사람을 먼저.
+static func _reveal(w: World, at: String) -> String:
+	var mine := []
+	var far := []
+	for cid in w.chars:
+		var c: Dictionary = w.chars[cid]
+		if c.status != "hidden" or (at != "" and c.at != at):
+			continue
+		if w.is_mine(c.at):
+			mine.append(cid)
+		else:
+			far.append(cid)
+	var from: Array = mine if not mine.is_empty() else far
+	if from.is_empty():
+		return ""
+	var hid: String = w.pick(from)
+	w.chars[hid].status = "free"
+	return hid

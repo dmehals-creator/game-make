@@ -31,6 +31,7 @@ var power := 0.8
 var wit := 0.8
 var hp := 240.0
 var max_hp := 240.0
+var speed_k := 1.0
 var gauge := 35.0
 var yaw := PI
 var state := "idle"        # idle · attack · skill · taunt · down
@@ -138,7 +139,7 @@ func tick(delta: float, hero) -> void:
 	_cd = maxf(0.0, _cd - delta)
 	var live: bool = battle.phase in ["hold", "signal_ready", "chase"]
 	if live and up() and state != "skill":
-		gauge = minf(100.0, gauge + FILL * delta)
+		gauge = minf(100.0, gauge + FILL * (1.0 if battle.war == null else 0.62) * delta)
 	var p := pos2()
 	var o := {"p": p, "pose": Hero.GUARD, "rate": 24.0, "spin": 0.0, "lift": 0.0}
 	match state:
@@ -215,7 +216,7 @@ func _think(delta: float, o: Dictionary, hero, live: bool) -> void:
 		return
 	var sp := 0.0
 	if d > stop:
-		sp = SPEED * clampf((d - stop) / 1.5 + 0.35, 0.0, 1.0) * (1.35 if not foe and d > 8.0 else 1.0)
+		sp = SPEED * speed_k * clampf((d - stop) / 1.5 + 0.35, 0.0, 1.0) * (1.35 if not foe and d > 8.0 else 1.0)
 	# 한신과 겹치지 않게
 	var push := Vector2.ZERO
 	for q in [hp2] + battle.allies_at(self):

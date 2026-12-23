@@ -6,6 +6,7 @@ extends Control
 signal province_clicked(pid: String)
 ## 가까이 본 우리 도시의 빈 터·지은 터를 눌렀을 때
 signal lot_clicked(pid: String, idx: int)
+signal meet_clicked(id: String)
 ## 오른쪽 단추: 물러나기
 signal back_clicked
 
@@ -25,6 +26,7 @@ var selected := ""
 var targets: Array = []
 var hover := ""
 var hover_lot := -1
+var hover_meet := ""
 ## 달이 바뀐 뒤 땅마다 뜨는 쪽지: [{pid, lines:[[글, 색]], t0, pos(왼쪽 위), size}]
 var _notes: Array = []
 ## 완공 도장: [{pid, glyph, idx(칸 번호), t0}]
@@ -463,7 +465,7 @@ func _process(delta: float) -> void:
 		_notes = _notes.filter(func(n): return _t - float(n.t0) < NOTE_LIFE)
 	if not _stamps.is_empty():
 		_stamps = _stamps.filter(func(s): return _t - float(s.t0) < STAMP_LIFE)
-	if moving or not targets.is_empty() or not _notes.is_empty() or not _stamps.is_empty() or not w.chu_army.is_empty() or selected != "":
+	if moving or not targets.is_empty() or not _notes.is_empty() or not _stamps.is_empty() or not w.chu_army.is_empty() or not w.meets.is_empty() or selected != "":
 		queue_redraw()
 
 
@@ -593,10 +595,12 @@ func _gui_input(event: InputEvent) -> void:
 			return
 		var h := _pick(event.position)
 		var l := _pick_lot(event.position)
-		if h != hover or l != hover_lot:
+		var mt := _pick_meet(event.position)
+		if h != hover or l != hover_lot or mt != hover_meet:
 			hover = h
 			hover_lot = l
-			mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if h != "" or l >= 0 else Control.CURSOR_ARROW
+			hover_meet = mt
+			mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if h != "" or l >= 0 or mt != "" else Control.CURSOR_ARROW
 			queue_redraw()
 	elif event is InputEventMouseButton:
 		if event.pressed:
@@ -631,6 +635,11 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _click(pos: Vector2) -> void:
+	var mt := _pick_meet(pos)
+	if mt != "":
+		Game.sfx("ui_ok", -6.0)
+		meet_clicked.emit(mt)
+		return
 	var l := _pick_lot(pos)
 	if l >= 0:
 		Game.sfx("ui_ok", -6.0)
@@ -640,6 +649,24 @@ func _click(pos: Vector2) -> void:
 	if p != "":
 		Game.sfx("ui_ok", -6.0)
 		province_clicked.emit(p)
+
+
+## 기연 표시(奇)의 가운데
+func _meet_px(pid: String) -> Vector2:
+	var r := _label_rect(pid)
+	return Vector2(r.position.x - 20.0, r.get_center().y + sin(_t * 2.4) * 3.0)
+
+
+func _pick_meet(pos: Vector2) -> String:
+	for m in w.meets:
+		if _meet_shown(m.at) and pos.distance_to(_meet_px(m.at)) < 26.0:
+			return m.id
+	return ""
+
+
+## 가까이 들여다보는 도시는 이름표가 없으니 옆 칸의 단추로만
+func _meet_shown(pid: String) -> bool:
+	return targets.is_empty() and w.provs.has(pid) and not (pid == selected and far_k() <= 0.12)
 
 
 func _pick(pos: Vector2) -> String:
@@ -683,6 +710,10 @@ func _lot_count(pid: String) -> int:
 
 
 func _get_tooltip(at_position: Vector2) -> String:
+	var mt := _pick_meet(at_position)
+	if mt != "":
+		var d := Encounters.meet(mt)
+		return "기연 「%s」 — %s\n%d달 안에 떠난다. 할 일을 쓰지 않는다." % [d.get("title", ""), d.get("sign", ""), Encounters.left(w, Encounters.find_open(w, mt))]
 	var l := _pick_lot(at_position)
 	if l < 0:
 		return ""
@@ -712,6 +743,7 @@ func _draw() -> void:
 		_draw_lots(selected)
 		_draw_city_title(selected)
 	_draw_chu_army()
+	_draw_meets()
 	_draw_stamps()
 	_draw_notes()
 
@@ -1048,6 +1080,23 @@ func _draw_stamps() -> void:
 		var sz := int(24.0 * s)
 		var ts := f.get_string_size(st.glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, sz)
 		draw_string(f, cc + Vector2(-ts.x / 2.0, sz * 0.36), st.glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, Color(Game.PAPER, a))
+
+
+## 기연이 머무는 땅: 이름표 왼쪽에 '奇' 도장이 천천히 떠오르내린다
+func _draw_meets() -> void:
+	var f: Font = Game.font_title
+	var col := Color("#7A3B6B")
+	for m in w.meets:
+		if not _meet_shown(m.at):
+			continue
+		var c := _meet_px(m.at)
+		var k := fposmod(_t * 0.6, 1.0)
+		draw_arc(c, 19.0 + 13.0 * k, 0, TAU, 32, Color(col, 0.55 * (1.0 - k)), 3.0, true)
+		var hot: bool = m.id == hover_meet
+		draw_circle(c, 21.0 if hot else 19.0, Game.PAPER)
+		draw_circle(c, 19.0 if hot else 17.0, Game.HAN if hot else col)
+		var ts := f.get_string_size("奇", HORIZONTAL_ALIGNMENT_LEFT, -1, 24)
+		draw_string(f, c + Vector2(-ts.x / 2.0, 8.5), "奇", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Game.PAPER)
 
 
 func _draw_chu_army() -> void:

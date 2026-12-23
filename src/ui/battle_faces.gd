@@ -162,6 +162,39 @@ func ally_cut(who: String, name: String, title: String, small: String, sec: floa
 	_label(_cut_txt, 92, Game.HAN, Game.font_brush).text = title
 
 
+## 협공: 두 사람의 눈매가 양쪽에서 마주 스치고 가운데에 큰 붓글씨
+func duo_cut(a: String, b: String, title: String, small: String, sec: float = 1.35) -> void:
+	_new_cut("duo", 0.12, 268.0, sec, Game.HAN)
+	var S := size
+	var box := Control.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cut.add_child(box)
+	_cut_pic = box
+	box.set_meta("x", 0.0)
+	var k := 0
+	for who in [a, b]:
+		if Portrait.has_pic(who):
+			var p := Portrait.make(who, Vector2(S.x * 0.40, 228), Portrait.EYES)
+			p.on_paper = true
+			p.edge = 0.07
+			p.position = Vector2(S.x * (0.02 if k == 0 else 0.60), 20)
+			box.add_child(p)
+		k += 1
+	_cut_txt = VBoxContainer.new()
+	(_cut_txt as VBoxContainer).add_theme_constant_override("separation", -26)
+	(_cut_txt as VBoxContainer).alignment = BoxContainer.ALIGNMENT_CENTER
+	cut.add_child(_cut_txt)
+	var l1 := _label(_cut_txt, 168, Game.HAN, Game.font_brush)
+	l1.text = title
+	l1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var l2 := _label(_cut_txt, 34, Game.INK, Game.font_title)
+	l2.text = small
+	l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_cut_txt.reset_size()
+	_cut_txt.set_meta("x", S.x * 0.5 - _cut_txt.size.x * 0.5)
+	_cut_txt.position = Vector2(S.x * 0.5 - _cut_txt.size.x * 0.5, 6)
+
+
 ## x0·x1: 띠가 시작하고 끝나는 곳(화면 너비의 몇 할)
 func _new_cut(kind: String, y: float, h: float, sec: float, col: Color, x0: float = 0.0, x1: float = 1.0) -> void:
 	if cut != null:
@@ -215,9 +248,17 @@ func _process(delta: float) -> void:
 		_cut_mat.set_shader_parameter("head", (1.0 - pow(1.0 - hd, 2.0)) * (0.86 if _cut_kind == "ally" else 1.0))
 		_cut_mat.set_shader_parameter("tail", tl)
 		var e := 1.0 - pow(1.0 - hd, 3.0)
-		var drift := cut_t * (12.0 if _cut_kind == "officer" else 46.0)
+		var drift := cut_t * (12.0 if _cut_kind == "officer" else (0.0 if _cut_kind == "duo" else 46.0))
 		var fade := e * (1.0 - tl)
 		_cut_pic.position.x = float(_cut_pic.get_meta("x")) + (1.0 - e) * 420.0 - drift
+		if _cut_kind == "duo":
+			# 두 얼굴이 가운데로 다가든다
+			_cut_pic.position.x = 0.0
+			for i in _cut_pic.get_child_count():
+				var c: Control = _cut_pic.get_child(i)
+				if not c.has_meta("x"):
+					c.set_meta("x", c.position.x)
+				c.position.x = float(c.get_meta("x")) + (-1.0 if i == 0 else 1.0) * ((1.0 - e) * 360.0 - cut_t * 26.0)
 		_cut_pic.modulate.a = fade
 		_cut_txt.position.x = float(_cut_txt.get_meta("x")) - (1.0 - e) * 140.0 + drift * 0.5
 		_cut_txt.modulate.a = fade

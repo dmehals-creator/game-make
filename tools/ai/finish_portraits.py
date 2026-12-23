@@ -98,8 +98,10 @@ def main(src, alt, haar):
         a = os.path.join(alt, cid + ".png") if alt != "-" else ""
         if a and os.path.exists(a):
             info[cid].update(finish_alt(cid, a, f, surf, fx, box, out))
-    json.dump({k: {a: b for a, b in v.items() if a not in ("box", "eyes_n")} for k, v in info.items()},
-              open(os.path.join(ROOT, "data", "portraits.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=0)
+    fp = os.path.join(ROOT, "data", "portraits.json")
+    d = json.load(open(fp, encoding="utf-8")) if os.path.exists(fp) else {}               # 이번에 만들지 않은 사람은 그대로 둔다
+    d.update({k: {a: b for a, b in v.items() if a not in ("box", "eyes_n")} for k, v in info.items()})
+    json.dump({k: d[k] for k in sorted(d)}, open(fp, "w", encoding="utf-8"), ensure_ascii=False, indent=0)
     print("그림", len(info), {k: v["box"] for k, v in info.items() if v["eyes_n"] < 2})
 
 
@@ -118,6 +120,19 @@ def changed(diff, x, y, zone, grow, bw):
     l, t = min(q[0] for q in big), min(q[1] for q in big)
     r, u = max(q[0] + q[2] for q in big), max(q[1] + q[3] for q in big)
     return [x + x0 + (l + r) / 2, y + y0 + (t + u) / 2, max(bw * 0.10, (r - l) / 2 * grow[0]), max(bw * 0.06, (u - t) / 2 * grow[1])]
+
+
+def skin_match(o, b, s=15.0):
+    """다시 그린 조각의 살빛을 곳곳에서 원본에 맞춘다: 달라진 데(눈·입)는 빼고 둘레의 색 비율을 부드럽게 번지게 해서 곱한다"""
+    d = np.abs(cv2.GaussianBlur(b, (0, 0), 2.5) - cv2.GaussianBlur(o, (0, 0), 2.5))
+    line = np.minimum(o.mean(2), b.mean(2)) < 0.42                                     # 먹선·수염은 살빛이 아니다
+    shape = d.max(2) > 0.24
+    k = 1.0 - cv2.dilate((line | shape).astype(np.float32), np.ones((3, 3), np.uint8))
+    k = np.clip(k, 0.0, 1.0)[..., None] + 1e-3
+    blur = lambda v: cv2.GaussianBlur(v, (0, 0), s)
+    den = blur(k[..., 0])[..., None]
+    r = (blur(o * k) / den) / np.maximum(blur(b * k) / den, 1e-3)
+    return np.clip(b * np.clip(r, 0.62, 1.45), 0, 1)
 
 
 def finish_alt(cid, a, f, surf, fx, box, out):
@@ -142,6 +157,7 @@ def finish_alt(cid, a, f, surf, fx, box, out):
     for c in range(3):
         mb, sb, mo, so = b[..., c][same].mean(), b[..., c][same].std() + 1e-4, o[..., c][same].mean(), o[..., c][same].std() + 1e-4
         b[..., c] = np.clip((b[..., c] - mb) * np.clip(so / sb, 0.8, 1.25) + mo, 0, 1)
+    b = skin_match(o, b)
     # 눈·입 자리: 원본과 가장 크게 달라진 곳을 찾아 넉넉한 타원으로(얼굴이 비스듬해도 맞게)
     diff = np.abs(cv2.GaussianBlur(b, (0, 0), 2.2) - cv2.GaussianBlur(o, (0, 0), 2.2)).max(2)
     bx, by, bw, bh = box
@@ -158,3 +174,6 @@ def finish_alt(cid, a, f, surf, fx, box, out):
 
 if __name__ == "__main__":
     main(*sys.argv[1:4])
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import mouth_marks
+    mouth_marks.main()

@@ -15,6 +15,7 @@ var cid := ""
 var glyph := ""                 # 그림이 없을 때 보여 줄 글자
 var mode := FACE
 var live := false               # 눈 깜박임과 말하기
+static var test_mouth := Vector2.INF   # 시험·사진용: 입 모양을 이대로(벌림, 오므림)
 var speaking := false           # 이 사람이 지금 말하는 중(Game.voice의 소리 크기로 입이 움직임)
 var flip := false               # 좌우로 뒤집어 마주 보게
 var edge := 0.0                 # 가장자리가 종이로 스미는 너비
@@ -29,7 +30,9 @@ var _reveal := -1.0
 var _rect: TextureRect
 var _mat: ShaderMaterial
 var _blink_t := 2.0
-var _talk := 0.0
+var _open := 0.0                # 지금 입: 벌림
+var _round := 0.0               # 지금 입: 오므림(오·우) + / 옆으로 벌림(이·에) −
+var _nod := 0.0
 var _breath := 0.0
 
 
@@ -126,7 +129,9 @@ func _apply() -> void:
 		if has_alt:
 			_mat.set_shader_parameter("alt", load(DIR + cid + "_t.webp"))
 			_mat.set_shader_parameter("alt_rect", _v4(inf.alt))
-			_mat.set_shader_parameter("mouth", _v4(inf.mouth))
+			var lp: Array = inf.get("lips", [float(inf.mouth[0]), float(inf.mouth[1]) - 0.012, float(inf.mouth[1]) + 0.012, 0.04, float(inf.mouth[1])])
+			_mat.set_shader_parameter("lips", _v4(lp))
+			_mat.set_shader_parameter("lip_line", float(lp[4]))
 			_mat.set_shader_parameter("eyes", _v4(inf.eyes))
 	_layout()
 	queue_redraw()
@@ -184,16 +189,23 @@ func _process(delta: float) -> void:
 		if _blink_t < -0.11:
 			_blink_t = randf_range(1.8, 5.0) if randf() > 0.15 else 0.12
 	_mat.set_shader_parameter("blink", b)
-	var want := 0.0
+	# 말하기: 소리에 맞춘 입 모양(Game.voice_mouth)을 부드럽게 따라간다
 	speaking = Game.voice_who == cid and cid != ""
-	if speaking:
-		want = clampf(Game.voice_amp() * 5.5, 0.0, 1.0)
-	_talk = lerpf(_talk, want, 1.0 - exp(-delta * (28.0 if want > _talk else 16.0)))
-	_mat.set_shader_parameter("talk", smoothstep(0.18, 0.55, _talk))
-	# 숨쉬기: 아주 조금 오르내린다
+	var want := Game.voice_mouth() if speaking else Vector2.ZERO
+	if test_mouth != Vector2.INF:
+		want = test_mouth
+	elif speaking and bool(_info.get(cid, {}).get("grin", false)):
+		want.x = maxf(want.x, 0.22)      # 이를 드러내고 웃는 얼굴은 말하는 동안 그 웃음으로 돌아가지 않는다
+	_open = lerpf(_open, want.x, 1.0 - exp(-delta * (34.0 if want.x > _open else 26.0)))
+	_round = lerpf(_round, want.y, 1.0 - exp(-delta * 20.0))
+	_mat.set_shader_parameter("open_", _open)
+	_mat.set_shader_parameter("round_", _round)
+	# 숨쉬기: 아주 조금 오르내린다. 말할 때는 말의 힘에 따라 고개가 조금 움직인다
 	_breath += delta
+	_nod = lerpf(_nod, want.x if speaking else 0.0, 1.0 - exp(-delta * 5.0))
 	_rect.pivot_offset = Vector2(size.x * 0.5, size.y)
-	_rect.scale = Vector2.ONE * (1.012 + 0.006 * sin(_breath * 1.7))
+	_rect.scale = Vector2.ONE * (1.012 + 0.006 * sin(_breath * 1.7) + 0.008 * _nod)
+	_rect.rotation = (0.006 * sin(_breath * 2.3) + 0.004 * sin(_breath * 3.7)) * _nod
 
 
 ## 먹이 번지며 드러나는 등장

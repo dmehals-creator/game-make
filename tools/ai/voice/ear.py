@@ -57,7 +57,7 @@ class Heart:
         return {EMO.get(l.split("/")[-1], l): round(float(s), 3) for l, s in zip(r["labels"], r["scores"]) if s > 0.02}
 
 
-FEMALE = {"yuji", "piaomu"}
+FEMALE = {"yuji", "piaomu", "e_facereader", "e_granny", "e_mother"}
 
 
 def name(f, d):

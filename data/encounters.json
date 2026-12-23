@@ -1,0 +1,213 @@
+{
+  "_설명": "기연(뜻밖의 만남)과 보물. 규칙은 src/strategy/encounters.gd. 우리 땅에 '奇' 표시로 석 달 머물다 사라진다(놓쳐도 손해 없음, 할 일을 쓰지 않음). 고르기마다 시험하는 능력(stat)과 어려움(need), 잘됐을 때(ok)·안 됐을 때(no). 효과: stat·loyalty·treasure(간 사람) · prov(그 땅) · gold·grain·troops·chu·flag · all_loyalty · reveal(숨은 사람) · later(몇 달 뒤). 글의 {who}는 간 사람, {place}는 땅. 글은 모두 새로 썼고 근거는 docs/history.md 15절.",
+  "treasures": {
+    "strategy_book": {"name": "낡은 죽간 병서", "glyph": "書", "pic": "scroll", "stats": {"int": 6}, "perk": "plot", "desc": "끈이 세 번 끊어지도록 읽은 병서. 직접 싸울 때 비책을 한 번 더 쓴다."},
+    "night_sword": {"name": "밤에 우는 검", "glyph": "劍", "pic": "sword", "stats": {"str": 6}, "perk": "sword", "desc": "사흘 밤낮을 두드려 벼린 칼. 직접 싸울 때 베는 힘 +15%."},
+    "black_horse": {"name": "먹빛 말", "glyph": "馬", "pic": "horse", "stats": {"str": 4, "cha": 2}, "perk": "horse", "desc": "주인을 스스로 고른 말. 직접 싸울 때 더 빨리 달린다(+12%)."},
+    "mohist_plan": {"name": "묵가의 쇠뇌 그림", "glyph": "弩", "pic": "bow", "stats": {"int": 3, "pol": 2}, "perk": "volley", "desc": "여러 살을 잇달아 거는 쇠뇌의 짜임새. 직접 싸울 때 일제사격이 잦아진다."},
+    "salve": {"name": "떠돌이 의원의 고약", "glyph": "藥", "pic": "gourd", "stats": {"cha": 2}, "perk": "salve", "desc": "칼 상처에 바르면 이튿날 말을 탄다. 직접 싸울 때 체력 +15%."},
+    "wall_books": {"name": "벽 속의 책", "glyph": "籍", "pic": "scroll", "stats": {"pol": 7}, "perk": "", "desc": "불길을 피해 벽 속에 숨겼던 옛 법률과 노래. 태수로 있으면 고을이 더 잘 다스려진다."},
+    "tiger_skin": {"name": "흰 호랑이 가죽", "glyph": "虎", "pic": "hide", "stats": {"str": 3, "cha": 4}, "perk": "awe", "desc": "이 가죽을 두른 사람이 나서면 적이 움찔한다. 직접 싸울 때 적의 첫 사기가 낮다."},
+    "rice_ball": {"name": "식지 않는 주먹밥", "glyph": "飯", "pic": "rice", "stats": {"cha": 5}, "perk": "breath", "desc": "빨래터의 그 밥을 싸던 잎. 직접 싸울 때 부대 곁에서 숨을 고르면 두 배로 빨리 낫는다."}
+  },
+  "meets": [
+    {
+      "id": "shoe", "title": "다리 위의 노인", "person": "e_oldman", "name": "다리 위의 노인", "glyph": "翁", "at": ["nanzheng", "chengdu"], "weight": 3,
+      "sign": "다리 위에서 낯선 노인이 지나가는 사람마다 붙들고 신을 주워 달라 한다고 한다.",
+      "text": "{place} 개울의 흙다리. 노인 하나가 {who}의 얼굴을 물끄러미 보더니 신 한 짝을 다리 아래로 툭 떨어뜨린다.\n\n“젊은이, 내려가서 신을 주워 오게.”\n\n발을 쭉 내민다. 신겨 달라는 것이다.",
+      "choices": [
+        {"label": "내려가 주워 와서 신겨 드린다", "stat": "cha", "need": 76,
+         "ok": {"text": "노인은 신을 신고 웃으며 가 버린다. 닷새 뒤 새벽, 같은 자리에 죽간 한 묶음이 놓여 있었다. “가르칠 만한 사람이로다.”", "effects": [{"treasure": "strategy_book"}]},
+         "no": {"text": "신을 신긴 손끝에 언짢은 기색이 묻어났다. 노인이 혀를 차고는 짧은 구절 하나만 일러 주고 떠났다.", "effects": [{"stat": "int", "n": 2}]}},
+        {"label": "까닭부터 여쭌다", "stat": "int", "need": 86,
+         "ok": {"text": "“물을 줄 아는 사람은 드물지.” 노인은 밤새 군사 부리는 법을 이야기했다. 날이 밝자 노인은 없고 노란 돌 하나만 있었다.", "effects": [{"stat": "int", "n": 4}, {"loyalty": 6}]},
+         "no": {"text": "“묻기 전에 먼저 숙이는 법을 배우게.” 노인은 맨발로 휘적휘적 가 버렸다.", "effects": []}},
+        {"label": "바쁘니 그냥 지나간다", "ok": {"text": "뒤에서 노인의 웃음소리가 들렸다. 돌아보니 다리 위에는 아무도 없었다.", "effects": []}}
+      ]
+    },
+    {
+      "id": "smith", "title": "밤마다 우는 쇠", "person": "e_smith", "name": "대장장이", "glyph": "冶", "at": [], "weight": 3,
+      "sign": "대장간의 쇳덩이가 밤마다 운다는 소문이 돈다. 대장장이가 메를 잡아 줄 사람을 찾는다.",
+      "text": "{place} 성 밖 대장간. 식은 쇳덩이에서 낮게 우는 소리가 난다.\n\n“하늘에서 떨어진 쇠요. 사흘 밤낮 쉬지 않고 두드려야 소리가 멎는데, 이틀을 버틴 사람이 없소.”",
+      "choices": [
+        {"label": "웃통을 벗고 메를 잡는다", "stat": "str", "need": 84,
+         "ok": {"text": "사흘째 새벽, 울음이 뚝 그쳤다. 물에서 건져 낸 칼에 새벽빛이 흘렀다. 대장장이가 두 손으로 바친다. “이 칼은 이제 당신 목소리로 울 거요.”", "effects": [{"treasure": "night_sword"}]},
+         "no": {"text": "이틀째 밤에 메를 놓쳤다. 칼은 되지 못했지만, 쇠를 나누어 창날 수백 개를 얻었다.", "effects": [{"prov": "train", "delta": 6}, {"stat": "str", "n": 1}]}},
+        {"label": "창날로 만들어 병사들에게 나눠 준다", "stat": "pol", "need": 80,
+         "ok": {"text": "하늘의 쇠로 만든 창을 쥔 병사들의 눈빛이 달라졌다. ({place}의 훈련이 크게 오른다)", "effects": [{"prov": "train", "delta": 14}]},
+         "no": {"text": "쇠가 너무 단단해 절반은 깨졌다. 그래도 남은 창날은 날카롭다.", "effects": [{"prov": "train", "delta": 5}]}}
+      ]
+    },
+    {
+      "id": "horse", "title": "주인을 고르는 말", "person": "e_herder", "name": "말 치는 사람", "glyph": "牧", "at": ["nanzheng", "haozhi", "gaonu", "chencang"], "weight": 3,
+      "sign": "아무도 태우지 않는 먹빛 말이 산기슭에 나타났다. 벌써 열두 사람이 떨어졌다고 한다.",
+      "text": "말 치는 사람이 고개를 젓는다. “고삐를 잡으면 물고, 올라타면 던집니다. 그런데도 달아나지는 않아요. 누굴 기다리는 것처럼.”\n\n먹빛 말이 {who} 쪽으로 귀를 세운다.",
+      "choices": [
+        {"label": "갈기를 움켜쥐고 뛰어오른다", "stat": "str", "need": 86,
+         "ok": {"text": "말이 벼랑 끝까지 내달리다 앞발을 치켜들었다. {who}는 떨어지지 않았다. 숨을 고른 말이 천천히 고개를 숙였다.", "effects": [{"treasure": "black_horse"}]},
+         "no": {"text": "하늘과 땅이 세 번 뒤집혔다. 말은 한 번 돌아보더니 산 너머로 사라졌다. 온몸이 쑤시지만 담은 커졌다.", "effects": [{"stat": "str", "n": 1}]}},
+        {"label": "고삐를 풀고 곁에 앉아 기다린다", "stat": "cha", "need": 78,
+         "ok": {"text": "해가 지고 별이 떴다. 새벽녘, 어깨에 따뜻한 콧김이 닿았다. 말이 먼저 등을 내주었다.", "effects": [{"treasure": "black_horse"}, {"loyalty": 5}]},
+         "no": {"text": "졸다 깨어 보니 말은 없고 풀밭에 발자국만 남았다. 말 치는 사람이 망아지 몇 마리를 내주었다.", "effects": [{"gold": 120}]}}
+      ]
+    },
+    {
+      "id": "hermits", "title": "버섯 캐는 네 노인", "person": "e_hermit", "name": "네 노인", "glyph": "隱", "at": ["xianyang", "haozhi", "yueyang", "nanzheng"], "weight": 2,
+      "sign": "산에 숨어 사는 네 노인이 천하의 인물을 손바닥처럼 꿰고 있다고 한다.",
+      "text": "눈썹까지 흰 노인 넷이 버섯 바구니를 내려놓는다. 진나라 때 벼슬을 버리고 산에 들어온 사람들이라 한다.\n\n“한왕은 선비 갓에 오줌을 눈다던데, 그런 사람이 무얼 물으러 왔나?”",
+      "choices": [
+        {"label": "숨은 인재가 어디 있는지 묻는다", "stat": "int", "need": 84,
+         "ok": {"text": "노인들이 서로 눈을 맞추더니 한 사람이 지팡이로 땅에 이름 하나를 썼다.", "effects": [{"reveal": 1}, {"stat": "int", "n": 2}]},
+         "no": {"text": "“좋은 나무를 찾기 전에 좋은 그늘부터 되게.” 버섯 한 바구니만 얻어 왔다.", "effects": [{"loyalty": 4}]}},
+        {"label": "한왕의 무례를 대신 사과한다", "stat": "cha", "need": 78,
+         "ok": {"text": "노인들이 껄껄 웃었다. “그대 같은 사람을 쓴다면 아주 못쓸 사람은 아니겠군.” 그날부터 산골 마을들이 한을 달리 보았다.", "effects": [{"prov": "support", "delta": 15}, {"stat": "cha", "n": 3}]},
+         "no": {"text": "“사과는 본인이 해야지.” 문이 닫혔다.", "effects": [{"prov": "support", "delta": 4}]}}
+      ]
+    },
+    {
+      "id": "doctor", "title": "떠돌이 의원", "person": "e_doctor", "name": "떠돌이 의원", "glyph": "醫", "at": [], "weight": 3,
+      "sign": "떠돌이 의원이 성문 곁에 자리를 폈다. 병자는 돈을 받지 않고, 장수에게는 어려운 값을 부른다고 한다.",
+      "text": "약 냄새가 밴 수레 곁에서 의원이 병든 아이의 맥을 짚고 있다.\n\n“장군의 상처는 이레면 아물겠소. 이 아이는 오늘 밤을 못 넘길지도 모르고. 누구부터 볼까요?”",
+      "choices": [
+        {"label": "아이부터 보라 하고 밤새 물을 끓인다", "stat": "cha", "need": 72,
+         "ok": {"text": "새벽에 아이가 물을 찾았다. 의원이 고약 한 항아리를 내민다. “값은 받았소.”", "effects": [{"treasure": "salve"}, {"prov": "support", "delta": 6}]},
+         "no": {"text": "아이는 살았고 의원은 말없이 떠났다. 마을 사람들이 길에 나와 절했다.", "effects": [{"prov": "support", "delta": 10}]}},
+        {"label": "군중에 머물러 달라 청한다", "stat": "pol", "need": 84,
+         "ok": {"text": "“반년만 있겠소.” 의원이 군막을 돌자 앓아눕던 병사들이 일어섰다.", "effects": [{"troops": 1500}, {"prov": "train", "delta": 5}]},
+         "no": {"text": "“나는 깃발 아래서는 약을 못 씁니다.” 처방 몇 줄만 남기고 갔다.", "effects": [{"troops": 400}]}}
+      ]
+    },
+    {
+      "id": "facereader", "title": "관상 보는 할머니", "person": "e_facereader", "name": "허부", "glyph": "相", "at": [], "weight": 3,
+      "sign": "얼굴만 보고 앞날을 맞힌다는 할머니가 시장에 앉아 있다. 이름을 허부라 한다.",
+      "text": "허부가 {who}의 얼굴을 한참 들여다본다. 시장의 떠드는 소리가 멀어지는 것 같다.\n\n“한 가지만 봐 주지. 무엇을 알고 싶은가?”",
+      "choices": [
+        {"label": "내 앞날", "stat": "gi", "need": 62,
+         "ok": {"text": "“이마는 넓은데 눈이 자꾸 뒤를 보는구먼. 아직 쓰지 않은 힘이 있어.” 그 말이 오래 귀에 남았다.", "effects": [{"best": 4}, {"loyalty": 5}]},
+         "no": {"text": "“스스로 믿지 않는 상이야. 그것부터 고치게.” 뼈아픈 말이 약이 되었다.", "effects": [{"best": 2}]}},
+        {"label": "우리 가운데 떠날 사람", "stat": "int", "need": 78,
+         "ok": {"text": "허부가 이름 하나를 속삭였다. 그 밤, 그 사람을 불러 술을 따르며 속마음을 들었다.", "effects": [{"mend": 25}]},
+         "no": {"text": "“마음은 얼굴보다 빨리 바뀌지.” 그래도 누구를 살펴야 할지는 알 것 같다.", "effects": [{"mend": 10}]}},
+        {"label": "항왕의 앞날", "stat": "pol", "need": 80,
+         "ok": {"text": "“눈동자가 둘인 사람은 뒤를 두 번 돌아보지 않아.” 이 말이 팽성까지 번졌다. 초의 사람들이 수군거린다.", "effects": [{"chu": -10}]},
+         "no": {"text": "허부는 입을 다물었다. 소문만 조금 새어 나갔다.", "effects": [{"chu": -4}]}}
+      ]
+    },
+    {
+      "id": "mohist", "title": "성을 지키는 사람들", "person": "e_mohist", "name": "묵가의 우두머리", "glyph": "墨", "at": [], "weight": 3,
+      "sign": "묵가의 후예라는 무리가 무너진 성벽을 말없이 고치고 있다고 한다.",
+      "text": "짧은 베옷에 짚신. 손마디가 굵은 사람들이 성벽 틈에 흙을 다지고 있다. 우두머리가 흙 묻은 손을 턴다.\n\n“우리는 치는 쪽을 돕지 않소. 지키는 쪽만 돕소.”",
+      "choices": [
+        {"label": "성벽 쌓는 법을 배운다", "stat": "pol", "need": 82,
+         "ok": {"text": "한 달 뒤, 성벽이 한 길 높아졌다. 그들은 품삯 대신 백성이 다닐 작은 문 하나를 내 달라고 했다.", "effects": [{"prov": "wall", "delta": 25}, {"prov": "support", "delta": 5}]},
+         "no": {"text": "말은 통하지 않았지만 흙은 함께 졌다. 성벽이 조금 두꺼워졌다.", "effects": [{"prov": "wall", "delta": 12}]}},
+        {"label": "쇠뇌 만드는 그림을 보여 달라 청한다", "stat": "int", "need": 90,
+         "ok": {"text": "“지키는 데만 쓰겠다고 약속하시오.” {who}가 고개를 끄덕이자 품에서 낡은 비단을 꺼냈다.", "effects": [{"treasure": "mohist_plan"}]},
+         "no": {"text": "우두머리가 고개를 저었다. “그 눈은 지키는 사람의 눈이 아니오.” 이튿날 그들은 떠나고 없었다.", "effects": [{"prov": "wall", "delta": 5}]}}
+      ]
+    },
+    {
+      "id": "merchant", "title": "쫓기는 상인", "person": "e_merchant", "name": "소금 상인", "glyph": "商", "at": [], "weight": 3,
+      "sign": "소금 수레를 끄는 상인이 삼진 군사에게 쫓겨 우리 땅으로 들어왔다고 한다.",
+      "text": "상인이 땀에 젖은 채 엎드린다. “관문에서 세를 세 번 뜯기고, 네 번째는 못 내겠다 했더니 목을 치겠답니다.”\n\n멀리서 말발굽 소리가 들린다.",
+      "choices": [
+        {"label": "수레째 숨겨 준다", "stat": "int", "need": 78,
+         "ok": {"text": "뒤쫓던 군사들은 빈 길만 보고 돌아갔다. 상인이 사라지며 말했다. “석 달만 기다려 주십시오.”", "effects": [{"later": {"months": 3, "text": "숨겨 주었던 상인이 약속대로 돌아왔다. 수레 다섯 대에 금과 곡식이 실려 있다. (돈 +700 · 곡식 +4,000)", "effects": [{"gold": 700}, {"grain": 4000}]}}]},
+         "no": {"text": "군사들이 수레를 찾아냈다. 상인은 달아났고, 소금 몇 섬이 남았다.", "effects": [{"gold": 120}]}},
+        {"label": "칼을 뽑아 뒤쫓는 군사를 막는다", "stat": "str", "need": 80,
+         "ok": {"text": "길목에 선 {who} 한 사람을 보고 군사들이 말머리를 돌렸다. 상인이 금 자루를 풀어 놓았다.", "effects": [{"gold": 350}, {"loyalty": 5}]},
+         "no": {"text": "서로 칼을 겨누다 물러났다. 상인이 고맙다며 가진 것을 나누었다.", "effects": [{"gold": 150}]}},
+        {"label": "수레를 거두고 돌려보낸다", "ok": {"text": "소금과 금은 남았고, 상인들 사이에 소문도 남았다.", "effects": [{"gold": 400}, {"prov": "support", "delta": -8}]}}
+      ]
+    },
+    {
+      "id": "bandit", "title": "산채의 두목", "person": "e_bandit", "name": "산채의 두목", "glyph": "賊", "at": [], "weight": 3,
+      "sign": "진나라 군사였던 도적 떼가 고갯길을 막고 있다. 그런데 가난한 사람은 그냥 보내 준다고 한다.",
+      "text": "바위 위에서 두목이 내려다본다. 낡은 진나라 갑옷에 이가 빠진 칼.\n\n“신안에서 스무 만이 묻히던 밤에 나만 기어 나왔소. 그 뒤로는 어느 깃발도 믿지 않소.”",
+      "choices": [
+        {"label": "묻힌 사람들 이야기를 끝까지 듣는다", "stat": "cha", "need": 80,
+         "ok": {"text": "날이 샐 때쯤 두목이 칼을 거꾸로 내밀었다. “장한은 살고 내 형제는 죽었소. 그자를 치는 깃발이라면 따르겠소.”", "effects": [{"troops": 2800}, {"flag": "qin_ghosts"}]},
+         "no": {"text": "두목은 이야기만 하고 안개 속으로 사라졌다. 고갯길은 다시 열렸다.", "effects": [{"prov": "support", "delta": 6}]}},
+        {"label": "한 판 겨루자고 한다", "stat": "str", "need": 88,
+         "ok": {"text": "서른 합 만에 두목의 칼이 날아갔다. 산채의 사람들이 하나둘 무릎을 꿇었다.", "effects": [{"troops": 2000}, {"stat": "str", "n": 2}]},
+         "no": {"text": "해 질 때까지 승부가 나지 않았다. 두목이 웃으며 길을 내주었다.", "effects": [{"stat": "str", "n": 2}]}},
+        {"label": "못 본 척 다른 길로 간다", "ok": {"text": "등 뒤에서 진나라 노래가 낮게 들렸다.", "effects": []}}
+      ]
+    },
+    {
+      "id": "wallbooks", "title": "벽 속의 책", "person": "e_scholar", "name": "늙은 선비", "glyph": "儒", "at": ["xianyang", "yueyang", "luoyang"], "weight": 5,
+      "sign": "무너진 집의 벽 속에서 죽간이 쏟아져 나왔다고 한다. 진나라가 태우라 했던 책이다.",
+      "text": "흙벽 틈에 죽간이 빼곡하다. 늙은 선비가 두 팔로 가로막고 서 있다.\n\n“책을 지닌 자는 저자에서 목을 베던 때에도 숨겨 온 것이오. 장군은 이것으로 무얼 하시려오?”",
+      "choices": [
+        {"label": "밤새 옮겨 적고 책은 두고 간다", "stat": "pol", "need": 88,
+         "ok": {"text": "등잔이 세 번 꺼지고 세 번 켜졌다. 선비가 마지막 묶음을 직접 내주었다. “당신 같은 사람을 기다렸소.”", "effects": [{"treasure": "wall_books"}]},
+         "no": {"text": "반도 적지 못하고 날이 밝았다. 그래도 고을을 다스리는 법 몇 조목은 건졌다.", "effects": [{"stat": "pol", "n": 3}]}},
+        {"label": "선비에게 돌려주고 집을 고쳐 준다", "stat": "cha", "need": 76,
+         "ok": {"text": "소문이 퍼지자 숨어 있던 선비들이 하나둘 고을로 내려왔다. 아이들 글 읽는 소리가 들린다.", "effects": [{"prov": "support", "delta": 18}, {"flag": "scholars_trust"}]},
+         "no": {"text": "선비는 책을 안고 산으로 들어갔다. 고친 집에는 다른 식구가 들었다.", "effects": [{"prov": "support", "delta": 8}]}}
+      ]
+    },
+    {
+      "id": "tigers", "title": "흰 호랑이", "person": "e_hunter", "name": "판순 사냥꾼", "glyph": "獵", "at": ["jiangzhou", "chengdu"], "weight": 4,
+      "sign": "흰 호랑이 두 마리가 소 한 마리를 두고 으르렁댄다. 판순 사냥꾼들이 사람을 청한다.",
+      "text": "대나무 활을 멘 사냥꾼이 숲을 가리킨다. “큰 놈과 작은 놈입니다. 벌써 여러 사람이 상했습니다.”\n\n소의 울음이 들린다. 두 마리가 마주 보고 이를 드러낸다.",
+      "choices": [
+        {"label": "둘이 싸우기를 기다린다", "stat": "int", "need": 80,
+         "ok": {"text": "작은 놈이 쓰러지고 큰 놈이 비틀거릴 때 한 번에 찔렀다. 한 번 창을 써서 두 마리를 얻었다. 사냥꾼들이 {who}를 어깨에 태웠다.", "effects": [{"treasure": "tiger_skin"}, {"prov": "support", "delta": 8}, {"reveal_at": "jiangzhou"}]},
+         "no": {"text": "바람이 바뀌어 냄새를 들켰다. 두 마리 모두 숲으로 사라졌지만, 마을은 그 뒤로 조용했다.", "effects": [{"prov": "support", "delta": 6}]}},
+        {"label": "창 한 자루로 나선다", "stat": "str", "need": 92,
+         "ok": {"text": "큰 놈의 발톱이 갑옷을 찢는 사이 창이 먼저 닿았다. 그날의 이야기는 노래가 되었다.", "effects": [{"treasure": "tiger_skin"}, {"stat": "str", "n": 2}, {"reveal_at": "jiangzhou"}]},
+         "no": {"text": "창대가 부러졌다. 사냥꾼들의 화살이 아니었으면 큰일 날 뻔했다.", "effects": [{"prov": "support", "delta": 4}]}}
+      ]
+    },
+    {
+      "id": "zhu", "title": "축을 타는 사람", "person": "e_musician", "name": "눈먼 악사", "glyph": "樂", "at": [], "weight": 3,
+      "sign": "눈먼 악사가 축(筑)을 타면 창을 든 군사들이 주저앉아 운다고 한다.",
+      "text": "대나무 채가 줄을 때린다. 떠드는 소리가 하나둘 멎고, 늙은 병사가 얼굴을 가린다. 고향의 노래다.\n\n“곡조는 같아도 듣는 사람마다 제 집을 봅니다. 어느 집을 보여 드릴까요?”",
+      "choices": [
+        {"label": "우리 병사들의 고향을 들려 달라", "stat": "cha", "need": 74,
+         "ok": {"text": "그 밤 달아난 병사가 한 사람도 없었다. 돌아가려면 이겨야 한다고, 저마다 말했다.", "effects": [{"all_loyalty": 5}, {"prov": "train", "delta": 8}]},
+         "no": {"text": "모두 울었고, 몇은 정말로 집에 갔다. 남은 사람들은 더 단단해졌다.", "effects": [{"all_loyalty": 2}]}},
+        {"label": "적병의 고향 노래를 가르쳐 달라", "stat": "int", "need": 82,
+         "ok": {"text": "악사가 삼진의 어머니들이 부르는 노래를 가르쳐 주었다. “이 노래는 성벽보다 높이 넘어갑니다.” (계략 「고향 노래」의 성공률이 오른다)", "effects": [{"flag": "song_master"}]},
+         "no": {"text": "노래는 배웠으나 가락이 자꾸 엇나간다. 그래도 부를 줄 아는 사람은 생겼다.", "effects": [{"stat": "cha", "n": 1}]}}
+      ]
+    },
+    {
+      "id": "washerwoman", "title": "회음에서 온 사람", "person": "e_granny", "name": "빨래터 할머니", "glyph": "漂", "at": ["nanzheng", "chencang", "feiqiu", "xianyang", "haozhi"], "weight": 4, "only": "hanxin",
+      "sign": "회음에서 왔다는 할머니가 한신이라는 사람을 찾는다.",
+      "text": "“대장군이 되었다더니 얼굴은 더 말랐구나.”\n\n빨래터에서 수십 날 밥을 나누어 주던 그 할머니다. 보자기 안에 아직 따뜻한 것이 있다. 한신이 한동안 말을 잇지 못한다.",
+      "choices": [
+        {"label": "함께 밥을 먹는다",
+         "ok": {"text": "“갚으려거든 배고픈 사람한테 갚아라.” 할머니는 하룻밤만 묵고 떠났다. 잎에 싼 주먹밥 하나가 남았다.", "effects": [{"treasure": "rice_ball"}, {"loyalty": 12}]}},
+        {"label": "돈을 쥐여 드린다", "cost": 300,
+         "ok": {"text": "할머니가 손사래를 치다 끝내 받아, 길가의 배고픈 사람들에게 모두 나누어 주었다. 고을마다 그 이야기를 한다.", "effects": [{"prov": "support", "delta": 25}, {"loyalty": 8}, {"stat": "cha", "n": 4}]}}
+      ]
+    },
+    {
+      "id": "firewell", "title": "불을 뿜는 우물", "person": "e_wellman", "name": "우물 파는 사람", "glyph": "井", "at": ["chengdu"], "weight": 5,
+      "sign": "성도 서쪽 우물에서 불길이 솟는다. 백성들은 용의 숨이라며 가까이 가지 않는다.",
+      "text": "우물 위로 푸른 불이 일렁인다. 곁의 다른 우물에서는 짠물이 난다. 우물 파는 사람이 눈을 빛낸다.\n\n“이 불로 저 물을 달이면 하루에 소금이 몇 섬은 나옵니다. 아무도 제 말을 안 믿어요.”",
+      "choices": [
+        {"label": "대나무 통을 이어 소금을 굽는다", "stat": "pol", "need": 78,
+         "ok": {"text": "첫 솥에서 흰 소금이 긁혀 나왔다. 상인들이 산을 넘어 찾아온다. (성도의 돈이 매달 +45)", "effects": [{"well": 45}]},
+         "no": {"text": "불길이 한 번 크게 솟아 오두막이 탔다. 고생 끝에 작은 솥 하나는 걸었다. (성도의 돈이 매달 +20)", "effects": [{"well": 20}]}},
+        {"label": "용신에게 제사를 올리고 메운다", "ok": {"text": "백성들이 가슴을 쓸어내린다. 우물 파는 사람만 한숨을 쉬었다.", "effects": [{"prov": "support", "delta": 12}]}}
+      ]
+    },
+    {
+      "id": "refugees", "title": "강을 건너온 사람들", "person": "e_mother", "name": "아이 업은 어머니", "glyph": "母", "at": [], "weight": 3, "from": [-205, 1],
+      "sign": "흉년을 피해 온 사람들이 성문 앞에 모여 있다.",
+      "text": "아이를 업은 어머니가 앞장서 있다. 뒤로 천 명은 되어 보인다.\n\n“쌀 한 섬이 만 전입니다. 일을 시켜 주시면 무엇이든 하겠습니다. 그냥 달라는 게 아니에요.”",
+      "choices": [
+        {"label": "곳간을 연다", "cost_grain": 2500, "stat": "cha", "need": 66,
+         "ok": {"text": "죽 끓는 냄새가 성 밖까지 퍼졌다. 사람들은 떠나지 않고 빈 땅에 씨를 뿌렸다.", "effects": [{"prov": "support", "delta": 18}, {"pop": 1.5}]},
+         "no": {"text": "죽을 받은 사람들 절반이 남아 집을 지었다.", "effects": [{"prov": "support", "delta": 10}, {"pop": 0.8}]}},
+        {"label": "성 쌓는 일을 맡기고 품삯으로 밥을 준다", "cost_grain": 1200, "stat": "pol", "need": 80,
+         "ok": {"text": "일하는 사람마다 아이 몫까지 챙겨 갔다. 성벽도 마을도 함께 높아졌다.", "effects": [{"prov": "wall", "delta": 14}, {"prov": "support", "delta": 8}, {"pop": 0.8}]},
+         "no": {"text": "일이 서툴러 더디다. 그래도 굶는 사람은 없었다.", "effects": [{"prov": "wall", "delta": 7}, {"prov": "support", "delta": 5}]}},
+        {"label": "다른 고을로 가라 한다", "ok": {"text": "사람들은 말없이 짐을 졌다. 업힌 아이가 오래 돌아보았다.", "effects": [{"prov": "support", "delta": -5}]}}
+      ]
+    }
+  ]
+}

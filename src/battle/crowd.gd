@@ -18,6 +18,25 @@ const GH := 56
 const ORIGIN := Vector2(-80.0, -112.0)
 const REACH := 1.75
 const SEP := 0.8
+## 병종(0 극병 · 1 검방패병 · 2 부대장 · 3 쇠뇌병 · 4 기병)의 갈래와 몸
+enum { C_INF, C_BOW, C_CAV }
+const CLASS := [0, 0, 0, 1, 2]
+const MARCH := [2.4, 2.4, 2.4, 2.4, 6.2]
+const RUN := [4.2, 4.2, 4.4, 4.2, 10.5]
+const BODY := [0.8, 0.8, 0.8, 0.8, 1.9]
+## 때리는 갈래 → 맞는 갈래: 기병 > 쇠뇌 > 보병 > 기병
+const VERSUS := [[1.0, 1.3, 1.7], [1.25, 1.0, 0.75], [0.7, 1.7, 1.0]]
+## 대열(隊列): 단단한 대열은 앞에서 치면 잘 버티고, 흐트러지면(open) 크게 다친다
+const RANK_FRONT := 0.6
+const RANK_OPEN := 1.55
+const OPEN_SEC := 7.0
+## 한신과 동료가 부대에 주는 아픔 [앞, 옆, 뒤]. 대열이 선 부대의 앞은 벽이고, 흐트러지면 무더기로 쓰러진다.
+const CHAMP := [0.34, 0.36, 0.48]
+const CHAMP_OPEN := 1.35
+const WALL_BLOCK := 0.6           # 대열이 선 부대의 앞을 약하게 칠 때 막힐 확률
+const CLEAVE := [4, 9]            # 대열이 선 병사는 한 번 휘둘러 이만큼까지만 닿는다 [약, 강]
+const BLAST_OPEN := 0.6          # 흐트러진 부대에서는 이만큼
+const BLAST := 0.22               # 필살기 한가운데서도 대열이 선 병사는 이만큼만 쓰러진다(나머지는 나동그라진다)
 const ATTACK_T := 0.85
 const RIVER_Z := 22.0
 
@@ -25,6 +44,10 @@ signal soldier_killed(idx: int, team: int, by_hero: bool)
 signal hero_struck(dmg: float, from: Vector2)
 ## 한군의 동료 장수가 맞음(k = 몇째 동료)
 signal ally_struck(k: int, dmg: float)
+## 분대의 대열이 흐트러짐 · 분대가 달아남 · 부대장이 쓰러짐
+signal ranks_opened(s: int)
+signal squad_routed(s: int)
+signal captain_fell(s: int, by_hero: bool)
 ## 동료 장수의 자리와, 싸울 수 있는가. 병사의 과녁 번호는 -2 한신 · -3 첫째 동료 · -4 둘째 …
 var ally_pos := PackedVector2Array()
 var ally_up := PackedByteArray()
@@ -74,6 +97,25 @@ var sq_bearer := PackedInt32Array()
 var sq_engaged := PackedInt32Array()
 var sq_rout_dir := PackedVector2Array()
 var sq_fallen := PackedVector3Array()
+## 부대 싸움(army.gd)에서만 쓰는 것: 대열·흐트러진 시간·힘·버팀·빠르기·창 세우기·둥근진·부대 번호
+var ranks := false
+var quick := false                    # 시험용: 그림은 그리지 않고 셈만
+var sq_kind := PackedByteArray()
+var sq_coh := PackedFloat32Array()
+var sq_open := PackedFloat32Array()
+var sq_power := PackedFloat32Array()
+var sq_guard := PackedFloat32Array()
+var sq_speed := PackedFloat32Array()
+var sq_brace := PackedByteArray()
+var sq_round := PackedByteArray()
+var sq_unit := PackedInt32Array()
+var sq_quiet := PackedByteArray()     # 1 = 싸움을 피하고 물러나는 중(적을 찾지 않음)
+var sq_captain := PackedInt32Array()
+var sq_first := PackedInt32Array()    # 분대 첫 병사 번호(분대원은 이어서 놓인다. 부대장만 떨어져 있을 수 있음)
+var sq_side := PackedFloat32Array()   # 요즘 옆·뒤를 맞은 정도(부대 표시용, 저절로 줄어듦)
+var vel := PackedVector2Array()
+var imp := PackedFloat32Array()
+var blast_t := PackedFloat32Array()   # 방금 필살기에 휩쓸림(남은 시간)
 
 var cell_start := PackedInt32Array()
 var cell_items := PackedInt32Array()
@@ -147,13 +189,38 @@ func add_squad(t: int, k: int, center: Vector2, facing: float, cols: int, rows: 
 	sq_engaged.append(0)
 	sq_rout_dir.append(Vector2.ZERO)
 	sq_fallen.append(Vector3(0, 0, -1))
+	sq_kind.append(k)
+	sq_coh.append(100.0)
+	sq_open.append(0.0)
+	sq_power.append(1.0)
+	sq_guard.append(1.0)
+	sq_speed.append(1.0)
+	sq_brace.append(0)
+	sq_round.append(0)
+	sq_unit.append(-1)
+	sq_quiet.append(0)
+	sq_captain.append(-1)
+	sq_first.append(count)
+	sq_side.append(0.0)
+	var gap := 1.35 if k != 4 else 2.5
 	for r in rows:
 		for c in cols:
-			var local := Vector2((c - (cols - 1) * 0.5) * 1.35, -r * 1.35)
+			var local := Vector2((c - (cols - 1) * 0.5) * gap, -r * (gap if k != 4 else 3.2))
 			var i := _add_soldier(t, k, center + _rot(local, facing), facing, s, local, hp_each)
 			if r == rows - 1 and c == cols / 2:
 				sq_bearer[s] = i
 	return s
+
+
+## 분대 앞에 부대장 한 사람을 세운다(자리가 모자라면 -1)
+func add_captain(s: int, h: float) -> int:
+	if mm_counts.size() < 3 or mm_counts[2] >= mm_caps[2]:
+		return -1
+	var i := _add_soldier(sq_team[s], 2, sq_anchor[s] + _rot(Vector2(0, 1.9), sq_face[s]), sq_face[s], s, Vector2(0, 1.9), h)
+	sq_captain[s] = i
+	sq_alive[s] += 1
+	sq_size[s] += 1
+	return i
 
 
 func _add_soldier(t: int, k: int, p: Vector2, f: float, s: int, local: Vector2, h: float) -> int:
@@ -179,6 +246,9 @@ func _add_soldier(t: int, k: int, p: Vector2, f: float, s: int, local: Vector2, 
 	retarget.append(randf() * 0.5)
 	rnd.append(randf())
 	fly_t.append(0.0)
+	vel.append(Vector2.ZERO)
+	imp.append(0.0)
+	blast_t.append(0.0)
 	mm_counts[k] += 1
 	var km: PackedInt32Array = kind_members[k]
 	km.append(i)
@@ -325,6 +395,8 @@ func tick(delta: float) -> void:
 	_update_squads(delta)
 	for i in count:
 		_update_soldier(i, delta)
+	if quick:
+		return
 	_write_buffers()
 	_update_flags()
 
@@ -348,15 +420,20 @@ func _update_squads(delta: float) -> void:
 		if mode == M_ROUT:
 			continue
 		var speed := 0.0
+		var kd := sq_kind[s]
 		if mode == M_ADVANCE:
-			speed = 2.3
+			speed = MARCH[kd] if ranks else 2.3
 		elif mode == M_CHARGE:
-			speed = 4.0
+			speed = RUN[kd] * 0.96
 		elif mode == M_FOLLOW:
-			speed = 4.6
+			speed = 4.6 if kd != 4 else 7.5
 			sq_goal[s] = hero_pos + _rot(Vector2(0, -4.0), sq_face[s])
 		var eng := float(sq_engaged[s]) / float(maxi(1, sq_alive[s]))
-		speed *= clampf(1.0 - eng * 1.6, 0.0, 1.0)
+		if kd != 4:
+			speed *= clampf(1.0 - eng * 1.6, 0.0, 1.0)
+		speed *= sq_speed[s]
+		if ranks:
+			_ranks_tick(s, delta, eng)
 		var to := sq_goal[s] - sq_anchor[s]
 		var d := to.length()
 		if d > 0.3 and speed > 0.0:
@@ -368,6 +445,77 @@ func _update_squads(delta: float) -> void:
 		sq_morale[s] = maxf(sq_morale[s], sq_floor[s])
 
 
+## 대열: 싸우지 않는 동안 다시 서고, 흐트러진 지 OPEN_SEC가 지나면 절반쯤 추스른다.
+## 맞붙은 분대는 적이 몰린 쪽으로 아주 천천히 돌아선다(옆을 치인 것이 한동안 아프도록).
+func _ranks_tick(s: int, delta: float, eng: float) -> void:
+	sq_side[s] = maxf(0.0, sq_side[s] - delta * 0.6)
+	if sq_open[s] > 0.0:
+		sq_open[s] -= delta
+		if sq_open[s] <= 0.0:
+			sq_open[s] = 0.0
+			sq_coh[s] = 55.0
+	else:
+		sq_coh[s] = minf(100.0, sq_coh[s] + delta * (5.0 if eng < 0.1 else 0.6))
+	if eng > 0.15 and sq_kind[s] != 4:
+		var sum := Vector2.ZERO
+		var b := sq_first[s]
+		for q in sq_size[s]:
+			var i := b + q
+			if i < count and squad[i] == s and tgt[i] >= 0 and alive(i):
+				sum += pos[tgt[i]] - pos[i]
+		if sum.length_squared() > 0.5:
+			var d := angle_difference(sq_face[s], yaw_of(sum))
+			sq_face[s] += clampf(d, -0.16 * delta, 0.16 * delta)
+
+
+## 사기를 꺾는다. 까닭마다 모아 두어 난이도를 맞출 때 본다(tests/autotest.gd)
+var morale_log := [{}, {}]
+var kill_log := [{}, {}]
+var killer := ""                      # 지금 때리는 쪽(셈 기록용): 보병 · 쇠뇌 · 기병 · 동료
+
+func lower(s: int, amount: float, why: String) -> void:
+	sq_morale[s] -= amount
+	if ranks and sq_mode[s] != M_ROUT:
+		var d: Dictionary = morale_log[sq_team[s]]
+		d[why] = float(d.get(why, 0.0)) + amount
+
+
+## 대열을 흔든다. 다 흔들리면 흐트러진다(signal ranks_opened)
+func shake_ranks(s: int, amount: float) -> void:
+	if not ranks or sq_open[s] > 0.0 or sq_mode[s] == M_ROUT:
+		return
+	sq_coh[s] -= amount
+	if sq_coh[s] <= 0.0:
+		sq_coh[s] = 0.0
+		sq_open[s] = OPEN_SEC
+		lower(s, 8.0, "흐트러짐")
+		var b := sq_first[s]
+		for q in sq_size[s]:
+			var i := b + q
+			if i < count and squad[i] == s and alive(i) and state[i] != S_ROUT and lock_t[i] <= 0.0 and randf() < 0.6:
+				state[i] = S_HIT
+				st_t[i] = randf() * 0.1
+		ranks_opened.emit(s)
+
+
+## 어디서 맞는가: 0 앞 · 1 옆 · 2 뒤 (from = 맞는 쪽에서 때리는 쪽으로의 방향)
+func side_of(s: int, from: Vector2) -> int:
+	if sq_round[s] == 1:
+		return 0
+	var d := Vector2(sin(sq_face[s]), cos(sq_face[s])).dot(from)
+	return 0 if d > 0.3 else (1 if d > -0.45 else 2)
+
+
+## 대열과 방향에 따라 얼마나 아픈가
+func rank_mult(s: int, side: int) -> float:
+	if not ranks:
+		return 1.0
+	var m: float = [1.0, 1.35, 1.7][side]
+	if sq_open[s] > 0.0:
+		return m * RANK_OPEN
+	return m * (RANK_FRONT if side == 0 else 0.9)
+
+
 func rout_squad(s: int) -> void:
 	sq_mode[s] = M_ROUT
 	# 조군은 진(북동)을 피해 북서쪽으로 달아난다
@@ -376,7 +524,9 @@ func rout_squad(s: int) -> void:
 	for i in count:
 		if squad[i] == s and alive(i):
 			state[i] = S_ROUT
+			lock_t[i] = 0.0
 			st_t[i] = randf() * 0.4
+	squad_routed.emit(s)
 
 
 func _update_soldier(i: int, delta: float) -> void:
@@ -386,6 +536,7 @@ func _update_soldier(i: int, delta: float) -> void:
 		flash[i] = maxf(0.0, flash[i] - delta * 4.0)
 		return
 	flash[i] = maxf(0.0, flash[i] - delta * 4.0)
+	blast_t[i] = maxf(0.0, blast_t[i] - delta)
 	st_t[i] += delta
 	var p := pos[i]
 	# 밀려남
@@ -450,15 +601,26 @@ func _update_soldier(i: int, delta: float) -> void:
 	cd[i] = maxf(0.0, cd[i] - delta)
 	retarget[i] -= delta
 	var mode := sq_mode[s]
+	var kd := kind[i]
+	if kd == 4 and _ride(i, s, p, mode, delta):
+		return
 	var engage_r := 2.6 if mode == M_HOLD else 7.0
+	if ranks:
+		engage_r = 3.4 if mode == M_HOLD else (5.5 if mode == M_CHARGE else 3.0)
+		if kd == 3:
+			engage_r = 2.2
+		elif sq_open[s] > 0.0:
+			engage_r = maxf(engage_r, 5.0)
 	if retarget[i] <= 0.0:
 		retarget[i] = 0.35 + rnd[i] * 0.3
 		tgt[i] = nearest_enemy(i, engage_r)
-		if team[i] == ZHAO and hero_alive:
+		if ranks and sq_quiet[s] == 1:
+			tgt[i] = -1
+		elif team[i] == ZHAO and hero_alive:
 			var dh := hero_pos.distance_to(p)
 			if dh < engage_r and (tgt[i] < 0 or dh < pos[tgt[i]].distance_to(p) * 0.8 or rnd[i] < 0.45):
 				tgt[i] = -2
-		if team[i] == ZHAO and tgt[i] != -2:
+		if team[i] == ZHAO and tgt[i] != -2 and sq_quiet[s] == 0:
 			for q in ally_pos.size():
 				if ally_up[q] == 0:
 					continue
@@ -495,16 +657,19 @@ func _update_soldier(i: int, delta: float) -> void:
 		if a >= 1.0:
 			state[i] = S_IDLE
 			st_t[i] = 0.0
-			cd[i] = randf_range(0.7, 1.6)
+			cd[i] = randf_range(0.7, 1.6) if not ranks or t > -2 or sq_open[s] > 0.0 else randf_range(0.35, 0.9)
 		if has_t:
 			face[i] = lerp_angle(face[i], yaw_of(tp - p), 1.0 - exp(-8.0 * delta))
 		pos[i] = _clamp_field(_separate(i, p, delta), i)
 		return
 	var want := Vector2.ZERO
 	var speed := 2.3
-	if mode == M_CHARGE or mode == M_FOLLOW:
+	if ranks:
+		speed = (RUN[kd] if mode == M_CHARGE or mode == M_FOLLOW else MARCH[kd] * 1.15) * sq_speed[s]
+	elif mode == M_CHARGE or mode == M_FOLLOW:
 		speed = 4.2
-	var reach := REACH + (0.5 if t <= -2 else 0.0)
+	var firm := ranks and t <= -2 and sq_open[s] <= 0.0
+	var reach := REACH + (0.5 if t <= -2 else 0.0) + (0.7 if kd == 4 else 0.0) + (0.55 if firm else 0.0)
 	if has_t:
 		var to := tp - p
 		var d := to.length()
@@ -536,8 +701,93 @@ func _update_soldier(i: int, delta: float) -> void:
 	pos[i] = _clamp_field(p, i)
 
 
+## 말 탄 병사: 돌격하는 동안은 저마다 적을 찾지 않고 대열로 내달리며, 부딪친 적을 튕겨 낸다.
+## 멈추거나 느려지면 false를 돌려줘 보병처럼 맞붙어 싸운다.
+func _ride(i: int, s: int, p: Vector2, mode: int, delta: float) -> bool:
+	imp[i] = maxf(0.0, imp[i] - delta)
+	if mode == M_HOLD or (mode == M_FOLLOW and hero_pos.distance_to(p) < 9.0):
+		vel[i] = vel[i].lerp(Vector2.ZERO, 1.0 - exp(-3.0 * delta))
+		if vel[i].length() < 1.5:
+			return false
+	else:
+		var sp := sq_anchor[s] + _rot(slot[i], sq_face[s])
+		var to := sp - p
+		var d := to.length()
+		var top: float = (RUN[4] if mode == M_CHARGE else MARCH[4]) * sq_speed[s] * (0.94 + rnd[i] * 0.12)
+		var want := to / maxf(d, 0.01) * minf(top * (1.18 if d > 3.0 else 1.0), d * 2.2 + 0.4)
+		vel[i] = vel[i].lerp(want, 1.0 - exp(-3.4 * delta))
+	var v := vel[i]
+	var sp2 := v.length()
+	if sp2 < 0.8:
+		if mode != M_HOLD and sq_goal[s].distance_to(sq_anchor[s]) < 1.0:
+			return false
+		face[i] = lerp_angle(face[i], sq_face[s], 1.0 - exp(-4.0 * delta))
+	else:
+		face[i] = lerp_angle(face[i], yaw_of(v), 1.0 - exp(-9.0 * delta))
+	if sp2 > 4.5 and imp[i] <= 0.0:
+		_ram(i, s, p, v, sp2)
+	p += vel[i] * delta
+	tgt[i] = -1
+	state[i] = S_WALK if sp2 > 0.5 else S_IDLE
+	phase[i] = fmod(phase[i] + delta * maxf(sp2 / 7.2, 0.35), 1.0)
+	pos[i] = _clamp_field(_separate(i, p, delta), i)
+	return true
+
+
+## 말의 부딪침
+func _ram(i: int, s: int, p: Vector2, v: Vector2, sp: float) -> void:
+	var dir := v / sp
+	var enemy := 1 - team[i]
+	if enemy == HAN and hero_alive:
+		var dh := hero_pos - p
+		if dh.length() < 1.9 and dh.normalized().dot(dir) > 0.1:
+			imp[i] = 1.6
+			hero_struck.emit(13.0 * clampf(sp / 9.0, 0.6, 1.2), p)
+			return
+	if enemy == HAN:
+		for q in ally_pos.size():
+			if ally_up[q] == 1 and ally_pos[q].distance_to(p) < 1.9:
+				imp[i] = 1.6
+				ally_struck.emit(q, 11.0)
+				return
+	killer = "기병 돌격"
+	for j in query(p + dir * 0.9, 1.5, enemy):
+		var sj := squad[j]
+		var side := side_of(sj, -dir) if ranks else 0
+		var braced: bool = ranks and CLASS[kind[j]] == C_INF and sq_brace[sj] == 1 and side == 0 and sq_open[sj] <= 0.0
+		imp[i] = 0.85
+		if braced:
+			# 세워 둔 창에 부딪친다: 말이 다치고 멈춘다
+			vel[i] = -dir * 2.0
+			imp[i] = 1.0
+			kb[i] -= dir * 3.0
+			_hit_side = 0
+			damage(j, 2.6 * sq_power[s] / sq_guard[sj], dir, 2.0, 0.0, false)
+			shake_ranks(sj, 2.4)
+			killer = "세운 창"
+			damage(i, 5.2 * sq_power[sj] / sq_guard[s], -dir, 1.0, 0.0, false)
+			lower(s, 60.0 / float(maxi(8, sq_size[s])) * 0.5, "창에 걸림")
+			return
+		var foot: bool = CLASS[kind[j]] != C_CAV
+		_hit_side = side
+		var dmg: float = [1.4, 2.5, 1.7][CLASS[kind[j]]] * clampf(sp / 9.0, 0.5, 1.15) * sq_power[s] / sq_guard[sj]
+		if side > 0 or sq_open[sj] > 0.0:
+			dmg *= 1.3
+		damage(j, dmg, dir.rotated(randf_range(-0.6, 0.6)), 6.5 if foot else 3.0, randf_range(2.6, 4.6) if foot and randf() < 0.4 else 0.0, false)
+		shake_ranks(sj, 6.0 if side == 0 else 14.0)
+		sq_side[sj] = minf(1.0, sq_side[sj] + 0.12 * side)
+		lower(sj, [0.7, 1.3, 1.9][side], "말에 치임")
+		vel[i] = v * (0.88 if foot else 0.7)
+		# 말도 상한다: 앞에서 부딪친 보병의 창, 상대 기병
+		if side == 0 and sq_open[sj] <= 0.0:
+			damage(i, [1.5, 0.5, 1.2][CLASS[kind[j]]] * randf_range(0.4, 1.6) / sq_guard[s], -dir, 0.4, 0.0, false)
+		return
+
+
 func _separate(i: int, p: Vector2, delta: float) -> Vector2:
 	var push := Vector2.ZERO
+	var body: float = BODY[kind[i]]
+	var riding := kind[i] == 4 and vel[i].length_squared() > 16.0
 	var c := cell_of[i]
 	if c < 0:
 		return p
@@ -558,9 +808,14 @@ func _separate(i: int, p: Vector2, delta: float) -> Vector2:
 					continue
 				var d := p - pos[j]
 				var l2 := d.length_squared()
-				if l2 < SEP * SEP and l2 > 0.0001:
+				var gap := SEP
+				if kind[j] == 4 or body > SEP:
+					if riding and team[j] != team[i]:
+						continue
+					gap = 1.9 if kind[j] == 4 and body > SEP else 1.3
+				if l2 < gap * gap and l2 > 0.0001:
 					var l := sqrt(l2)
-					push += d / l * (SEP - l)
+					push += d / l * (gap - l)
 	if hero_alive:
 		var dh := p - hero_pos
 		var lh := dh.length()
@@ -578,7 +833,7 @@ func _clamp_field(p: Vector2, i: int) -> Vector2:
 func _resolve_attack(i: int, t: int, tp: Vector2, has_t: bool) -> void:
 	if not has_t:
 		return
-	if pos[i].distance_to(tp) > REACH + 0.7:
+	if pos[i].distance_to(tp) > REACH + 0.7 + (0.5 if ranks and t <= -2 else 0.0):
 		return
 	if t == -2:
 		hero_struck.emit(5.0 if kind[i] != 2 else 12.0, pos[i])
@@ -590,8 +845,78 @@ func _resolve_attack(i: int, t: int, tp: Vector2, has_t: bool) -> void:
 	var dmg := 1.0
 	if team[i] == HAN:
 		dmg *= han_bonus
+	if ranks:
+		var sa := squad[i]
+		var st := squad[t]
+		var side := side_of(st, (pos[i] - tp).normalized())
+		dmg *= VERSUS[CLASS[kind[i]]][CLASS[kind[t]]] * sq_power[sa] / sq_guard[st] * rank_mult(st, side)
+		if kind[i] == 3:
+			dmg *= 0.45
+		elif kind[i] == 2:
+			dmg *= 2.2
+		_hit_side = side
+		if side > 0:
+			sq_side[st] = minf(1.0, sq_side[st] + 0.05 * side)
+			shake_ranks(st, 1.2 * side)
 	if randf() < chance:
+		killer = ["보병", "쇠뇌병 칼", "기병 칼"][CLASS[kind[i]]]
 		damage(t, dmg, (tp - pos[i]).normalized(), 2.0, 0.0, false)
+	_hit_side = 0
+
+
+## 다음 damage가 어느 쪽에서 들어오는가(0 앞 · 1 옆 · 2 뒤): 쓰러질 때 사기가 꺾이는 크기를 정한다
+var _hit_side := 0
+var _steady := false
+
+
+## 영웅·동료·쇠뇌처럼 밖에서 주는 피해. 방향과 대열을 따져 곱한 뒤 damage로 넘긴다.
+func smite(j: int, amount: float, from: Vector2, dir: Vector2, knock: float, lift: float, by_hero: bool, pierce: float = 0.0) -> bool:
+	if not ranks:
+		return damage(j, amount, dir, knock, lift, by_hero)
+	var s := squad[j]
+	var side := side_of(s, from)
+	_hit_side = side
+	var closed := sq_open[s] <= 0.0 and sq_mode[s] != M_ROUT
+	var m: float = CHAMP[side] + pierce if closed else CHAMP_OPEN
+	# 대열이 선 앞줄은 가볍게 맞아서는 움찔하지 않는다
+	_steady = closed and side == 0 and pierce < 0.2
+	var dead := damage(j, amount * m / sq_guard[s], dir, knock * (0.35 if _steady else 1.0), lift, by_hero)
+	_steady = false
+	_hit_side = 0
+	return dead
+
+
+## 필살기처럼 한꺼번에 휩쓰는 것: 흐트러진 부대는 모두 날아가고, 대열이 선 부대는 일부만 쓰러지고 나머지는 나동그라진다
+func blast(j: int, amount: float, from: Vector2, dir: Vector2, knock: float, lift: float, by_hero: bool, odds: float = BLAST) -> bool:
+	if not ranks:
+		return damage(j, amount, dir, knock, lift, by_hero)
+	var s := squad[j]
+	_hit_side = mini(1, side_of(s, from))
+	var all: bool = sq_mode[s] == M_ROUT or odds >= 0.5 or blast_t[j] <= 0.0
+	if all and sq_mode[s] != M_ROUT:
+		all = randf() < (maxf(odds, BLAST_OPEN) if sq_open[s] > 0.0 else odds)
+	blast_t[j] = 1.4
+	var dead := damage(j, amount if all else 0.9, dir, knock * (1.0 if all else 0.7), lift, by_hero)
+	_hit_side = 0
+	return dead
+
+
+## 이 병사가 단단한 대열의 앞줄인가(방패와 창의 벽)
+func wall(j: int, from: Vector2) -> bool:
+	if not ranks or kind[j] >= 3:
+		return false
+	var s := squad[j]
+	return sq_open[s] <= 0.0 and sq_mode[s] != M_ROUT and side_of(s, from) == 0
+
+
+## 쇠뇌를 겨누어 쏘는 동작(맞는 셈은 부대 쪽에서 화살이 닿을 때)
+func shoot(i: int, at: Vector2) -> bool:
+	if not alive(i) or state[i] in [S_HIT, S_ROUT, S_ATTACK] or tgt[i] != -1:
+		return false
+	face[i] = yaw_of(at - pos[i])
+	state[i] = S_ATTACK
+	st_t[i] = randf_range(-0.12, 0.1)
+	return true
 
 
 ## 방패로 막음: 조금 밀리고 번쩍일 뿐 다치지 않는다
@@ -646,7 +971,7 @@ func damage(j: int, amount: float, dir: Vector2, knock: float, lift: float, by_h
 		_kill(j, dir, lift, by_hero)
 		return true
 	# 찌르기를 준비하는 극병은 움찔하지 않는다(쓰러뜨려야 멈춘다)
-	if state[j] != S_ROUT and lock_t[j] <= 0.0:
+	if state[j] != S_ROUT and lock_t[j] <= 0.0 and not _steady:
 		state[j] = S_HIT
 		st_t[j] = 0.0
 	return false
@@ -654,6 +979,9 @@ func damage(j: int, amount: float, dir: Vector2, knock: float, lift: float, by_h
 
 func _kill(j: int, dir: Vector2, lift: float, by_hero: bool) -> void:
 	var s := squad[j]
+	if kind[j] == 4:
+		lift = 0.0
+		kb[j] = kb[j] * 0.3 + vel[j] * 0.4
 	if lift > 0.0:
 		state[j] = S_FLY
 		vy[j] = lift
@@ -664,9 +992,19 @@ func _kill(j: int, dir: Vector2, lift: float, by_hero: bool) -> void:
 		st_t[j] = 0.0
 	face[j] = yaw_of(-dir) if dir.length_squared() > 0.001 else face[j]
 	kills[1 - team[j]] += 1
-	sq_morale[s] -= 2.2 if not by_hero else 3.0
+	if ranks:
+		var by: String = "한신" if by_hero else killer
+		kill_log[team[j]][by] = int(kill_log[team[j]].get(by, 0)) + 1
+		var loss: float = 68.0 / float(maxi(10, sq_size[s])) * [1.0, 1.4, 1.9][_hit_side]
+		lower(s, loss, "쓰러짐(한신)" if by_hero else "쓰러짐")
+		shake_ranks(s, [2.0, 5.0, 8.0][_hit_side] * (0.5 if by_hero else 1.0))
+		if sq_captain[s] == j:
+			sq_captain[s] = -2
+			captain_fell.emit(s, by_hero)
+	else:
+		sq_morale[s] -= 2.2 if not by_hero else 3.0
 	if sq_bearer[s] == j:
-		sq_morale[s] -= 10.0
+		lower(s, 10.0, "기수")
 		sq_fallen[s] = Vector3(pos[j].x, pos[j].y, face[j])
 		sq_bearer[s] = -2
 	soldier_killed.emit(j, team[j], by_hero)

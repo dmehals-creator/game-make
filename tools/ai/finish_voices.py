@@ -1,6 +1,7 @@
 """녹음 마무리: WAV(<인물>__<대사 이름>.wav) → assets/voice/<인물>/<대사 이름>.ogg
 
 앞뒤 빈 소리를 자르고(앞 0.03초·뒤 0.12초 남김), 말 사이가 너무 길면 줄이고, 낮은 웅웅거림을 빼고, 모두 같은 크기로 맞춘다.
+가슴소리를 살리고(body) 방 안의 울림을 아주 조금 얹어(room) 얇게 들리지 않게 한다. 몸집이 큰 장수는 반음쯤 낮춘다(LOWER).
 싸움터의 말(b_*·enter·taunt·fall)은 북소리와 함성 위로 들리게 조금 더 단단하게 누른다.
 
 쓰는 법: python finish_voices.py <WAV 폴더>        (필요: numpy scipy soundfile, ffmpeg)
@@ -8,7 +9,7 @@
 import glob, os, subprocess, sys, tempfile
 import numpy as np
 import soundfile as sf
-from scipy.signal import butter, lfilter, sosfiltfilt
+from scipy.signal import butter, fftconvolve, lfilter, resample_poly, sosfiltfilt
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TARGET = -18.0            # LUFS
@@ -41,6 +42,53 @@ def lufs(x, sr):
     return float(-0.691 + 10 * np.log10(g.mean()))
 
 
+# 반음 단위로 낮추는 폭(말이 그만큼 느려져 더 묵직해진다)
+LOWER = {"xiangyu": 0.9, "fankuai": 0.9, "zhanghan": 0.4, "longju": 0.8, "wangling": 0.5}
+
+
+def biquad(x, sr, kind, f0, g, q=0.8):
+    """한 자리만 키우거나 줄이는 거르개(RBJ): low = 아래쪽 전체 · peak = 그 언저리"""
+    a = 10 ** (g / 40); w = 2 * np.pi * f0 / sr; al = np.sin(w) / (2 * q); c = np.cos(w)
+    if kind == "low":
+        r = 2 * np.sqrt(a) * al
+        b = [a * ((a + 1) - (a - 1) * c + r), 2 * a * ((a - 1) - (a + 1) * c), a * ((a + 1) - (a - 1) * c - r)]
+        d = [(a + 1) + (a - 1) * c + r, -2 * ((a - 1) + (a + 1) * c), (a + 1) + (a - 1) * c - r]
+    else:
+        b = [1 + al * a, -2 * c, 1 - al * a]
+        d = [1 + al / a, -2 * c, 1 - al / a]
+    return lfilter(np.array(b) / d[0], np.array(d) / d[0], x)
+
+
+def body(x, sr):
+    """가슴소리를 살린다: 160Hz 아래를 키우고, 코맹맹이(430Hz)를 덜고, 말뜻이 들리는 2.8kHz를 살짝 올리고, 찌르는 7kHz를 누른다"""
+    for kind, f, g, q in (("low", 175.0, 4.2, 0.7), ("peak", 430.0, -2.0, 0.9), ("peak", 2800.0, 1.0, 0.8), ("peak", 7200.0, -3.0, 1.0)):
+        x = biquad(x, sr, kind, f, g, q)
+    return x
+
+
+_ir = {}
+
+
+def room(x, sr, wet=0.10):
+    """작은 방의 울림: 첫 반사 넷과 0.3초 꼬리. 귀에 띄지 않을 만큼만"""
+    if sr not in _ir:
+        n = int(sr * 0.32); t = np.arange(n) / sr; rng = np.random.default_rng(7)
+        h = rng.standard_normal(n) * np.exp(-t / 0.055) * (t > 0.012) * 0.10
+        h = sosfiltfilt(butter(2, [160.0, 3800.0], "band", fs=sr, output="sos"), h)
+        for ms, g in ((9.7, 0.55), (15.3, -0.42), (22.9, 0.34), (31.1, -0.25)):
+            h[int(sr * ms / 1000)] += g
+        _ir[sr] = h / np.sqrt((h ** 2).sum())
+    return x + wet * fftconvolve(np.concatenate([x, np.zeros(len(_ir[sr]))]), _ir[sr])[:len(x)] if wet > 0 else x
+
+
+def lower(x, sr, st):
+    """테이프를 천천히 돌리듯 낮춘다"""
+    if st <= 0:
+        return x
+    up = int(round(1000 * 2 ** (st / 12)))
+    return resample_poly(x, up, 1000)
+
+
 def squeeze(x, sr, thr=-22.0, ratio=2.6):
     """부드러운 눌러 주기: 큰 데를 눌러 작은 말끝도 들리게"""
     e = np.sqrt(lfilter([1 - np.exp(-1 / (sr * 0.012))], [1, -np.exp(-1 / (sr * 0.012))], x ** 2) + 1e-10)
@@ -64,19 +112,21 @@ def tighten(x, sr, quiet, keep):
     return y
 
 
-def finish(fn, dst, battle, keep):
+def finish(fn, dst, battle, keep, who="", codec=("-c:a", "libvorbis", "-q:a", "4")):
     x, sr = sf.read(fn)
     x = (x if x.ndim == 1 else x.mean(1)).astype(np.float64)
-    x = sosfiltfilt(butter(2, 65.0, "high", fs=sr, output="sos"), x)
+    x = lower(x, sr, LOWER.get(who, 0.0))
+    x = sosfiltfilt(butter(2, 60.0, "high", fs=sr, output="sos"), x)
+    x = body(x, sr)
     r = np.sqrt(np.convolve(x ** 2, np.ones(int(sr * 0.02)) / int(sr * 0.02), "same"))
     on = np.where(r > r.max() * 0.022)[0]
     a, b = max(0, on[0] - int(sr * 0.03)), min(len(x), on[-1] + int(sr * 0.12))
     x = tighten(x[a:b], sr, r[a:b] <= r.max() * 0.022, keep)
-    fi, fo = int(sr * 0.006), int(sr * 0.05)
+    x = room(np.concatenate([x, np.zeros(int(sr * 0.14))]), sr)
+    fi, fo = int(sr * 0.006), int(sr * 0.12)
     x[:fi] *= np.linspace(0, 1, fi); x[-fo:] *= np.linspace(1, 0, fo) ** 1.5
     x *= 10 ** ((-20.0 - lufs(x, sr)) / 20)
-    if battle:
-        x = squeeze(x, sr)
+    x = squeeze(x, sr) if battle else squeeze(x, sr, -20.0, 1.8)
     x *= 10 ** (((BATTLE if battle else TARGET) - lufs(x, sr)) / 20)
     pk = np.abs(x).max()
     if pk > 0.84:                                             # 튀는 끝만 둥글게(-1.5dB)
@@ -84,7 +134,7 @@ def finish(fn, dst, battle, keep):
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     with tempfile.NamedTemporaryFile(suffix=".wav") as t:
         sf.write(t.name, x, sr, subtype="PCM_16")
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", t.name, "-ac", "1", "-c:a", "libvorbis", "-q:a", "4", "-map_metadata", "-1", dst], check=True)
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", t.name, "-ac", "1", *codec, "-map_metadata", "-1", dst], check=True)
     return len(x) / sr, lufs(x, sr), float(np.abs(x).max())
 
 
@@ -94,7 +144,7 @@ if __name__ == "__main__":
         c, k = os.path.splitext(os.path.basename(fn))[0].split("__", 1)
         battle = k.startswith("b_") or k in ("enter", "taunt", "fall", "sally")
         keep = 0.36 if battle or k == "skill" else 0.75 if k.startswith(("p_", "ev_")) else 0.55     # 싸움터의 말은 바짝, 이야기는 여유 있게
-        s, l, p = finish(fn, os.path.join(out, c, k + ".ogg"), battle, keep)
+        s, l, p = finish(fn, os.path.join(out, c, k + ".ogg"), battle, keep, c)
         tot += s; n += 1
         if abs(l - TARGET) > 3.5 or s < 0.5:
             print("살펴볼 것", c, k, round(s, 2), "초", round(l, 1), "LUFS", round(p, 2))

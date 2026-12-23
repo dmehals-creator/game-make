@@ -66,7 +66,9 @@ static func finish_month(w: World) -> void:
 	_loyalty(w)
 	_betrayals(w)
 	_timers(w)
+	Plots.month(w)
 	_advance(w)
+	Encounters.month(w)
 	Events.check(w)
 
 
@@ -78,7 +80,7 @@ static func next_month(w: World) -> void:
 
 # ---------- 다음 달 ----------
 ## 이번 달을 넘기면 일어날 일 가운데 미리 알 수 있는 것: [[종류, 글, 자리], ...]. 지도 아래 '다음 달' 줄에 쓴다.
-## 종류: betray(조심) · build · harvest · back · scheme · chu · soon(머지않아)
+## 종류: betray(조심) · build · harvest · back · scheme · meet(기연) · chu · soon(머지않아)
 static func ahead(w: World) -> Array:
 	var out := []
 	for cid in w.chars_of(w.player):
@@ -94,6 +96,11 @@ static func ahead(w: World) -> Array:
 			out.append(["scheme", "%s의 둑이 터진다" % w.pname(s.target), s.target])
 		elif int(s.left) == 1 and s.kind == "plank_ruse":
 			out.append(["scheme", "장한이 잔도가 속임수임을 알아챈다", ""])
+		elif int(s.left) == 1 and s.kind == "song":
+			out.append(["scheme", "%s에 부르는 고향 노래가 이번 달로 끝난다" % w.pname(s.target), s.target])
+	for m in w.meets:
+		if Encounters.left(w, m) == 1:
+			out.append(["meet", "%s의 기연 「%s」 — 이번 달까지" % [w.pname(m.at), Encounters.meet(m.id).get("title", "")], m.at])
 	if w.now() >= World.key(-205, 1) and w.alive("chu"):
 		for t in [60, 85]:
 			if w.chu < t and w.chu + 2 >= t:
@@ -235,6 +242,7 @@ static func _defect(w: World, cid: String) -> void:
 # ---------- 시간이 걸리는 것 ----------
 static func _timers(w: World) -> void:
 	for s in w.schemes.duplicate():
+		Plots.tick(w, s)
 		s.left = int(s.left) - 1
 		if int(s.left) > 0:
 			continue
@@ -246,6 +254,8 @@ static func _timers(w: World) -> void:
 				w.say("잔도를 고치는 시늉을 그만두었다. 장한도 속임수였음을 알아챘다.", "")
 			"flood":
 				_flood(w, s.target)
+			"bait":
+				w.say("%s 골짜기에 숨겼던 군사를 거두었다. 적이 미끼를 물지 않았다." % w.pname(s.target), "")
 	if w.now() >= World.key(-205, 1):
 		w.chu = mini(100, w.chu + 2)
 

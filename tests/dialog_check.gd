@@ -1,11 +1,15 @@
 ## 지도 창 시험: 창과 사건을 하나씩 열어 보고, 화면을 넘치는 창이 없는지 잰다(넘치면 종료 코드 1).
 ##   godot --headless --path . -- --autotest --dialogs
 ## 처음 나라(열한 명)와 다 모인 나라(서른여섯 명·긴 숫자·포로 넷) 두 벌로 본다.
+## 나누어 함께 돌리기: --part 1/3 · 2/3 · 3/3 (명부 굴리기는 첫 묶음에서만)
 extends Node
 
 const BIG := ["--map-people", "36", "--map-nums", "112858,1170454,264000"]
 const KINDS := [
 	["none"], ["attack"], ["move"], ["scheme"], ["recruit", "--join", "longju,xiangbo,jibu,xiangyu"], ["reward"], ["trade"], ["chronicle"], ["menu"],
+	["scheme", "--kind", "counter"], ["scheme", "--kind", "song"], ["scheme", "--kind", "supply"], ["scheme", "--kind", "bait"], ["scheme", "--kind", "north"],
+	["scheme", "--kind", "lure"], ["scheme", "--kind", "flood"], ["scheme", "--kind", "bluff"],
+	["roster", "--join", "hanxin", "--relics", "hanxin:strategy_book,hanxin:night_sword,hanxin:black_horse"],
 	["defend"], ["end"], ["build"], ["facility"], ["join"], ["found"], ["persuade", "--join", "zhonglimei", "--asker", "hanxin"],
 	["persuade", "--join", "zhonglimei", "--won", "0"], ["report"], ["roster"], ["roster", "--join", "hanxin"],
 	["news", "--map-months", "2"], ["news", "--map-months", "5"], ["news", "--map-months", "8"], ["news", "--map-months", "13"],
@@ -28,6 +32,14 @@ func run() -> void:
 	var cases := KINDS.duplicate()
 	for e in World.read_scenario("hanzhong").get("events", []):
 		cases.append(["event:" + String(e.id)])
+	for e in Encounters.data().get("meets", []):
+		cases.append(["meet", "--meet", e.id])
+		for i in e.choices.size():
+			cases.append(["met", "--meet", e.id, "--pick", str(i)])
+	var part := Game.arg_value("--part", "1/1").split("/")
+	var k := int(part[0]) - 1
+	var parts := maxi(1, int(part[1]))
+	cases = range(cases.size()).filter(func(i): return i % parts == k).map(func(i): return cases[i])
 	for big in [false, true]:
 		for c in cases:
 			Game.args = base + PackedStringArray(["--seed", "3", "--map-sel", "nanzheng", "--map-dlg"] + c + (BIG if big else []))
@@ -51,7 +63,8 @@ func run() -> void:
 			if pc.size.x > scr.x - 16.0 or pc.size.y > scr.y - 16.0:
 				bad += 1
 				print("[창] 화면을 넘침: %s — %d×%d(화면 %d×%d)" % [tag, pc.size.x, pc.size.y, scr.x, scr.y])
-	bad += await _roster_scroll(base)
+	if k == 0:
+		bad += await _roster_scroll(base)
 	var vs := get_viewport().get_visible_rect().size
 	if vs != Vector2(1920, 1080):
 		bad += 1

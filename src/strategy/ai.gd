@@ -45,7 +45,7 @@ static func _governors(w: World, fid: String) -> void:
 	for pid in w.provs_of(fid):
 		var p: Dictionary = w.provs[pid]
 		var g: String = p.governor
-		if g == "" or not w.active(g) or w.chars[g].at != pid or w.chars[g].faction != fid:
+		if g == "" or not w.active(g) or w.chars[g].at != pid or w.chars[g].faction != fid or Plots.shut(w, g):
 			p.governor = BattleCalc.best_governor(w, pid, fid)
 
 
@@ -127,13 +127,15 @@ static func _bluffed(w: World, pid: String) -> bool:
 
 ## 이길 만한 곳 하나를 친다(한 달에 한 번). 우리 땅을 치면 w.incoming에 쌓는다.
 static func _attack(w: World, fid: String, need: float) -> void:
+	if Plots.fooled(w, fid):
+		return
 	var best := {}
 	var bscore := 0.0
 	for pid in w.provs_of(fid):
 		var p: Dictionary = w.provs[pid]
-		if int(p.troops) < 4000 or p.offmap:
+		if int(p.troops) < 4000 or p.offmap or Plots.cut_off(w, pid):
 			continue
-		var cs := w.chars_at(pid, fid)
+		var cs := w.chars_at(pid, fid).filter(func(x): return not Plots.shut(w, x))
 		cs.sort_custom(func(a, b): return BattleCalc.lead(w.chars[a]) > BattleCalc.lead(w.chars[b]))
 		var leader: String = cs[0] if not cs.is_empty() else ""
 		var lieuts := cs.slice(1, 1 + BattleCalc.MAX_LIEUTS)
@@ -150,6 +152,10 @@ static func _attack(w: World, fid: String, need: float) -> void:
 			# 남은 병사로 자기 땅을 지킬 수 있어야
 			if float(int(p.troops) - send) < threat(w, pid, fid) * 0.5 and q != w.player:
 				ratio *= 0.8
+			# 비어 보이는 땅은 만만해 보인다(유인과 매복)
+			if Plots.baited(w, q):
+				ratio *= Plots.BAIT_PULL
+				a["trapped"] = true
 			if ratio > need and ratio > bscore:
 				bscore = ratio
 				best = a
@@ -210,11 +216,11 @@ static func _chu(w: World) -> void:
 	var step := chu_next(w, army.at)
 	if step == "":
 		return
-	var cs: Array = army.chars.filter(func(x): return w.active(x) and w.chars[x].faction == "chu")
+	var cs: Array = army.chars.filter(func(x): return w.active(x) and w.chars[x].faction == "chu" and not Plots.shut(w, x))
 	if w.is_mine(step):
 		var a := {"faction": "chu", "from": "", "to": step, "troops": int(army.troops), "train": float(army.train),
 			"leader": cs[0] if not cs.is_empty() else "", "lieuts": cs.slice(1, 1 + BattleCalc.MAX_LIEUTS),
-			"road": w.road(army.at, step).get("kind", ""), "surprise": false, "chu_army": true}
+			"road": w.road(army.at, step).get("kind", ""), "surprise": false, "chu_army": true, "trapped": Plots.baited(w, step)}
 		w.incoming.append(a)
 		w.say("항우의 군대 %s명이 %s 덮친다!" % [Rules.fmt(int(army.troops)), World.eul(w.pname(step))], "warn")
 	else:

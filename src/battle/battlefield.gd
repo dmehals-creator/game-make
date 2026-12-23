@@ -18,6 +18,12 @@ const PASS_Z := -36.0
 const PASS_HALF := 36.0
 
 
+## 다투는 언덕(부대 싸움). INF면 없음. 전장 모양에 따라 battle.gd가 정한다.
+static var hill := Vector2.INF
+const HILL_R := 15.0
+const HILL_H := 2.7
+
+
 static func has_camp() -> bool:
 	return layout == "" or layout == "field" or layout == "ambush"
 
@@ -140,6 +146,8 @@ func _build_ground() -> void:
 	var m := ground_material()
 	g.material_override = m
 	add_child(g)
+	if hill != Vector2.INF:
+		_build_hill(m)
 	# 조나라 진 언덕(진이 있는 전장에만. 공성·지키기에는 없다)
 	if not has_camp():
 		return
@@ -156,18 +164,59 @@ func _build_ground() -> void:
 	add_child(mound)
 
 
+## 다투는 언덕: ground_at과 똑같은 높이로 만든 둥근 땅
+func _build_hill(m: Material) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rings := 14
+	var seg := 40
+	for r in rings + 1:
+		var rr := HILL_R * 1.02 * r / rings
+		for a in seg:
+			var an := TAU * a / seg
+			var x := cos(an) * rr
+			var z := sin(an) * rr
+			var h := ground_at(hill.x + x, hill.y + z)
+			st.set_uv(Vector2(x, z))
+			st.add_vertex(Vector3(x, h - (0.06 if r == rings else 0.0) + 0.015, z))
+	for r in rings:
+		for a in seg:
+			var a2 := (a + 1) % seg
+			var i0 := r * seg + a
+			var i1 := r * seg + a2
+			var j0 := (r + 1) * seg + a
+			var j1 := (r + 1) * seg + a2
+			for i in [i0, j0, i1, i1, j0, j1]:
+				st.add_index(i)
+	st.generate_normals()
+	st.generate_tangents()
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = m
+	mi.position = Vector3(hill.x, 0.0, hill.y)
+	add_child(mi)
+
+
 func mound_height(p: Vector3) -> float:
 	return ground_at(p.x, p.z)
 
 
 ## 땅 높이(조나라 진 언덕만 솟아 있다). 군중·영웅·부장이 함께 쓴다.
 static func ground_at(x: float, z: float) -> float:
+	var up := 0.0
+	if hill != Vector2.INF:
+		var hx := x - hill.x
+		var hz := z - hill.y
+		var hd := sqrt(hx * hx + hz * hz)
+		if hd < HILL_R:
+			# 위는 평평하고 기슭은 완만하게
+			up = HILL_H * smoothstep(HILL_R, HILL_R * 0.42, hd)
 	if not has_camp():
-		return 0.0
+		return up
 	var dx := (x - ZHAO_CAMP.x) / MOUND_R.x
 	var dz := (z - ZHAO_CAMP.z) / MOUND_R.y
 	var k := 1.0 - dx * dx - dz * dz
-	return MOUND_H * sqrt(k) if k > 0.0 else 0.0
+	return maxf(up, MOUND_H * sqrt(k)) if k > 0.0 else up
 
 
 ## 목책은 벽: 밖에 있던 것은 밖에, 안에 있던 것은 안에 머문다

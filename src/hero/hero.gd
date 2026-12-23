@@ -13,6 +13,7 @@ var max_hp := 320.0
 var momentum := 0.0
 var yaw := PI
 var vel := Vector2.ZERO
+var speed_k := 1.0             # 보물 「먹빛 말」
 var state := "idle"
 var act := {}
 var act_t := 0.0
@@ -216,7 +217,7 @@ func tick(delta: float) -> void:
 				pass
 			elif wish.length() > 0.0:
 				state = "move"
-				var target := wish.normalized() * SPEED * minf(1.0, mi.length())
+				var target := wish.normalized() * SPEED * speed_k * minf(1.0, mi.length())
 				vel = vel.lerp(target, 1.0 - exp(-14.0 * delta))
 				yaw = lerp_angle(yaw, atan2(wish.x, wish.y), 1.0 - exp(-14.0 * delta))
 			else:

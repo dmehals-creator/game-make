@@ -1,6 +1,6 @@
 extends SceneTree
-## 병사 무리(GPU 스킨) 시험: 종류 3 × 동작 7을 한 줄씩 세워 찍는다(그래픽 확인용).
-## 실행: xvfb-run godot --path . --resolution 960x540 --script tests/visual/crowd_view.gd -- --out 폴더
+## 병사 무리(GPU 스킨) 시험: 종류마다 동작 7을 한 줄씩 세워 찍는다(그래픽 확인용).
+## 실행: xvfb-run godot --path . --resolution 960x540 --script tests/visual/crowd_view.gd -- --out 폴더 [--kinds 3,4]
 ## 찍는 것: 동작 순서(서기·걷기·공격·맞음·쓰러짐·달아남·날아감)를 앞(a)·옆(b)에서, 시간값을 바꿔 두 번(1·2)
 const M = preload("res://src/render/mannequin.gd")
 
@@ -10,6 +10,7 @@ var cam: Camera3D
 var shots := []
 var mms: Array[MultiMesh] = []
 var set_k := -1
+var kinds: Array = [0, 1, 2]
 const TIMES := [
 	[0.0, 0.25, 0.62, 0.5, 1.0, 0.3, 0.5],
 	[0.0, 0.75, 0.3, 0.9, 0.45, 0.8, 0.25],
@@ -21,6 +22,8 @@ func _init() -> void:
 	for i in args.size():
 		if args[i] == "--out":
 			out = args[i + 1]
+		if args[i] == "--kinds":
+			kinds = Array(args[i + 1].split(",")).map(func(x): return int(x))
 	var root3 := Node3D.new()
 	get_root().add_child(root3)
 	var env := WorldEnvironment.new()
@@ -46,10 +49,10 @@ func _init() -> void:
 	print("rows ", b["rows"], " stride ", b["stride"])
 	print("clips ", b["clips"])
 	print("cycle rate at 2.3: ", M.crowd_cycle_rate(2.3), " at 4.2: ", M.crowd_cycle_rate(4.2), " at 4.9: ", M.crowd_cycle_rate(4.9))
-	for kk in 6:
-		var k := kk % 3
-		var am := M.crowd_mesh(k, kk >= 3)
-		print("kind ", k, " far " if kk >= 3 else " near ", " verts ", am.surface_get_array_len(0), " tris ", am.surface_get_array_index_len(0) / 3)
+	for kk in kinds.size() * 2:
+		var k: int = kinds[kk % kinds.size()]
+		var am := M.crowd_mesh(k, kk >= kinds.size())
+		print("kind ", k, " far " if kk >= kinds.size() else " near ", " verts ", am.surface_get_array_len(0), " tris ", am.surface_get_array_index_len(0) / 3)
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_custom_data = true
@@ -67,6 +70,18 @@ func _init() -> void:
 	cam = Camera3D.new()
 	cam.fov = 40
 	root3.add_child(cam)
+	if OS.get_cmdline_user_args().has("--lod"):
+		# 먼 모델 줄만 가까이에서
+		var z := 2.6 - kinds.size() * 2.6
+		shots = [["lod_a", Vector3(-6.0, 1.8, z + 5.0), Vector3(-6.0, 1.0, z), 0], ["lod_b", Vector3(-3.0, 9.0, z + 7.0), Vector3(-3.0, 0.5, z - 4.0), 0]]
+		for k in kinds.size():
+			mms[k].visible_instance_count = 0
+		return
+	if kinds != [0, 1, 2]:
+		shots = [["1a", Vector3(0, 3.6, 13.0), Vector3(0, 1.1, 0), 0], ["1b", Vector3(-9.0, 2.2, 8.5), Vector3(-5.5, 1.2, 1.5), 0],
+			["2a", Vector3(0, 3.6, 13.0), Vector3(0, 1.1, 0), 1], ["2b", Vector3(-2.0, 2.0, 7.0), Vector3(-3.0, 1.2, 1.0), 1],
+			["side", Vector3(-15.0, 2.0, 1.4), Vector3(-9.0, 1.2, 1.0), 0]]
+		return
 	shots = [["1a", Vector3(0, 3.2, 11.5), Vector3(0, 0.9, 0), 0], ["1b", Vector3(-11.0, 2.5, 3.0), Vector3(-1.0, 0.9, 0), 0],
 		["1c", Vector3(-5.2, 1.6, 4.2), Vector3(-5.2, 1.0, 0), 0],
 		["2a", Vector3(0, 3.2, 11.5), Vector3(0, 0.9, 0), 1], ["2b", Vector3(-11.0, 2.5, 3.0), Vector3(-1.0, 0.9, 0), 1],
@@ -77,7 +92,7 @@ func _init() -> void:
 ## 줄(z) = 종류, 칸(x) = 동작. 홀수 칸은 조군(흰옷)
 func _place(set_i: int) -> void:
 	set_k = set_i
-	for k in 6:
+	for k in mms.size():
 		var mm := mms[k]
 		for a in 7:
 			var x := -9.0 + a * 3.0

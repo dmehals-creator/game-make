@@ -84,6 +84,8 @@ static func power(w: World, side: Dictionary, troops: float) -> float:
 			m *= float(TERRAIN_DEF.get(terrain, 1.0))
 	elif not side.get("surprise", false):
 		m *= float(ROAD_ATTACK.get(side.get("road", ""), 1.0))
+	if side.get("trapped", false):
+		m *= Plots.TRAP_POWER
 	return p * m
 
 
@@ -92,7 +94,12 @@ static func morale0(w: World, side: Dictionary) -> float:
 	var l: String = side.get("leader", "")
 	if l != "" and w.chars.has(l):
 		m += (float(w.chars[l].cha) - 50.0) / 5.0
-	return clampf(m, 30.0, 95.0)
+	m = clampf(m, 30.0, 95.0)
+	if side.get("sung", false):
+		m -= Plots.SUNG_MORALE
+	if side.get("trapped", false):
+		m -= Plots.TRAP_MORALE
+	return m
 
 
 ## 싸움 한 번. 이긴 쪽("att"/"def")과 남은 병사를 돌려준다. rng를 따로 주면 미리 굴려 보기에 쓴다.
@@ -139,7 +146,7 @@ static func fight(w: World, att: Dictionary, def: Dictionary, rng: RandomNumberG
 	if routed == "def":
 		dt *= 1.0 - (0.25 if "cavalry" in a_sk else 0.15)
 	elif routed == "att":
-		at *= 1.0 - (0.2 if "cavalry" in d_sk else 0.1)
+		at *= 1.0 - (0.2 if "cavalry" in d_sk else 0.1) - (0.2 if att.get("trapped", false) else 0.0)
 	return {"win": winner == "att", "att_left": int(at), "def_left": int(dt), "rounds": rounds, "routed": routed,
 		"att_start": int(att.troops), "def_start": int(def.troops)}
 
@@ -147,7 +154,7 @@ static func fight(w: World, att: Dictionary, def: Dictionary, rng: RandomNumberG
 ## 땅을 지키는 편: 그 땅의 병사와 장수(가장 잘 부리는 장수가 대장, 무력 높은 둘이 부장)
 static func defender_side(w: World, pid: String, surprise: bool = false) -> Dictionary:
 	var p: Dictionary = w.provs[pid]
-	var cs := w.chars_at(pid, p.owner)
+	var cs := w.chars_at(pid, p.owner).filter(func(x): return not Plots.shut(w, x))
 	var leader := ""
 	var best := -1.0
 	for cid in cs:
@@ -159,14 +166,14 @@ static func defender_side(w: World, pid: String, surprise: bool = false) -> Dict
 	rest.sort_custom(func(a, b): return w.chars[a]["str"] > w.chars[b]["str"])
 	return {"faction": p.owner, "troops": int(p.troops), "train": float(p.train), "leader": leader,
 		"lieuts": rest.slice(0, MAX_LIEUTS), "attacking": false, "terrain": p.terrain, "wall": float(p.wall),
-		"surprise": surprise, "forge": Rules.count(p, "forge") > 0}
+		"surprise": surprise, "forge": Rules.count(p, "forge") > 0, "sung": p.owner != w.player and Plots.sung(w, pid)}
 
 
 static func attacker_side(w: World, a: Dictionary) -> Dictionary:
 	var p: Dictionary = w.provs[a.to]
 	return {"faction": a.faction, "troops": int(a.troops), "train": float(a.train), "leader": a.get("leader", ""),
 		"lieuts": a.get("lieuts", []), "attacking": true, "terrain": p.terrain, "road": a.get("road", ""),
-		"surprise": a.get("surprise", false), "forge": a.get("forge", false)}
+		"surprise": a.get("surprise", false), "forge": a.get("forge", false), "trapped": a.get("trapped", false)}
 
 
 ## 미리 굴려 본 이길 가능성(0~1). 게임의 주사위는 건드리지 않는다.
@@ -193,17 +200,20 @@ static func resolve(w: World, a: Dictionary) -> Dictionary:
 
 
 ## 직접 싸울 전장 설정(전투 장면에 넘김). 땅 모양·병력·적장.
+## ratio = 지키는 쪽의 힘 ÷ 치는 쪽의 힘(병력·훈련·장수·성벽·길까지, 맡기기와 같은 셈) — 직접 싸울 때 적의 수가 이것을 따른다.
 static func prepare_direct(w: World, a: Dictionary) -> Dictionary:
 	var def := defender_side(w, a.to, a.get("surprise", false))
+	var att := attacker_side(w, a)
+	var ratio := power(w, def, maxf(1.0, float(def.troops))) / maxf(1.0, power(w, att, maxf(1.0, float(att.troops))))
 	var p: Dictionary = w.provs[a.to]
 	var kind := "field"
 	if not a.get("surprise", false) and float(p.wall) >= 50.0:
 		kind = "siege"
-	if a.get("surprise", false):
+	if a.get("surprise", false) or a.get("trapped", false):
 		kind = "ambush"
-	return {"kind": kind, "terrain": p.terrain, "prov": a.to, "att_troops": int(a.troops), "def_troops": int(def.troops),
+	return {"sung": def.sung, "trapped": a.get("trapped", false), "kind": kind, "terrain": p.terrain, "prov": a.to, "att_troops": int(a.troops), "def_troops": int(def.troops),
 		"att_train": float(a.train), "def_train": float(def.train), "enemy_leader": def.leader, "enemy_lieuts": def.lieuts,
-		"odds": odds(w, a)}
+		"ratio": ratio, "odds": odds(w, a)}
 
 
 ## 직접 싸운 결과를 넣는다. result = {win, ally_left(0~1), enemy_left(0~1)}
@@ -227,6 +237,7 @@ static func apply_direct(w: World, a: Dictionary, result: Dictionary) -> Diction
 ## 싸움 결과를 세상에 넣는다
 static func apply(w: World, a: Dictionary, r: Dictionary, def: Dictionary) -> void:
 	var pid: String = a.to
+	Plots.spring(w, pid)
 	var p: Dictionary = w.provs[pid]
 	var dfid: String = p.owner
 	var afid: String = a.faction
@@ -322,6 +333,8 @@ static func apply(w: World, a: Dictionary, r: Dictionary, def: Dictionary) -> vo
 			w.say("%s 치다가 물러났다. (우리 잃음 %s · 적 잃음 %s)" % [World.eul(w.pname(pid)), Rules.fmt(r.att_loss), Rules.fmt(r.def_loss)], "lose")
 		elif dfid == w.player:
 			w.stats.won += 1
+			if a.get("trapped", false):
+				w.say("숨어 있던 군사가 골짜기 양쪽에서 일어났다. %s 군대가 길 위에서 무너졌다!" % w.fname(afid), "win")
 			w.say("%s군이 %s 쳤으나 막아 냈다. (우리 잃음 %s · 적 잃음 %s)" % [w.fname(afid), World.eul(w.pname(pid)), Rules.fmt(r.def_loss), Rules.fmt(r.att_loss)], "win")
 			for cid in w.chars_at(pid, w.player):
 				_merit(w, cid, 4)
@@ -357,7 +370,7 @@ static func best_governor(w: World, pid: String, fid: String) -> String:
 	var best := ""
 	var bv := -1
 	for cid in w.chars_at(pid, fid):
-		if w.is_lord(cid):
+		if w.is_lord(cid) or Plots.shut(w, cid):
 			continue
 		var v: int = int(w.chars[cid].pol)
 		if v > bv:

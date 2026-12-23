@@ -214,10 +214,43 @@ def sfx():
     write(os.path.join(S, "ui_ok.wav"), wood)
 
 
-# ---------- 음악 ----------
-PENTA = [0, 3, 5, 7, 10]  # 단조 오음계(라·도·레·미·솔 꼴)
+def sfx_more():
+    """12/23에 더한 것: 기병이 내닫는 말발굽, 동전. 앞의 소리가 달라지지 않게 난수를 따로 쓴다"""
+    global rng
+    rng = np.random.default_rng(23)
+    S = os.path.join(ROOT, "sfx")
+    # 말발굽: 한 마리가 '다가닥' 세 박을 되풀이하고, 여러 마리가 조금씩 어긋난다. 멀리서 다가와 지나간다
+    d = 2.6
+    out = np.zeros(int((d + 0.4) * SR))
+    for h in range(9):
+        step = rng.uniform(0.36, 0.43)
+        at = rng.uniform(0.0, step)
+        f = rng.uniform(62, 84)
+        g = rng.uniform(0.5, 1.0)
+        while at < d:
+            for off, k in ((0.0, 0.7), (0.085, 0.75), (0.185, 1.0)):
+                n = int(0.13 * SR)
+                thud = pitch_sine(0.13, f * 1.9, f, 7) * env(n, 0.002, 0.10, curve=6)
+                clop = bandpass(noise(0.045), 380, 1500) * env(int(0.045 * SR), 0.001, 0.035, curve=6) * 0.55
+                swell = min(1.0, 0.25 + at / 0.9) * min(1.0, max(0.0, (d - at) / 0.7))
+                place(out, mix(thud, clop) * g * k * swell * rng.uniform(0.75, 1.1), at + off)
+            at += step * rng.uniform(0.97, 1.03)
+    rumble = lowpass(noise(d + 0.4), 130) * np.interp(np.linspace(0, 1, len(out)), [0, 0.35, 0.7, 1], [0, 1, 0.8, 0]) * 1.4
+    write(os.path.join(S, "gallop.wav"), reverb(mix(out, rumble * 0.5), 0.16, 0.7))
+    # 동전: 구리 돈 몇 닢이 손바닥에 떨어진다
+    out = np.zeros(int(0.9 * SR))
+    for k, at in enumerate((0.0, 0.07, 0.125, 0.22, 0.34)):
+        f = rng.uniform(2300, 3100)
+        t = t_(0.32)
+        ring = sum(a * np.sin(2 * np.pi * f * m * t) * np.exp(-t * dcy) for m, a, dcy in ((1, 1.0, 16), (1.52, 0.6, 20), (2.31, 0.35, 28)))
+        tick = bandpass(noise(0.012), 2500, 9000) * env(int(0.012 * SR), 0.0005, 0.01, curve=6)
+        place(out, mix(ring * 0.6, tick * 0.5) * rng.uniform(0.6, 1.0), at)
+    write(os.path.join(S, "coin.wav"), reverb(out, 0.10, 0.4))
 
 
 if __name__ == "__main__":
-    sfx()
+    import sys
+    if "more" not in sys.argv:          # "more"만 주면 뒤에 더한 소리만 만든다
+        sfx()
+    sfx_more()
     print("효과음을 만들었다:", ROOT)

@@ -499,8 +499,22 @@ static func trade_grain(w: World, n: int) -> Dictionary:
 
 
 # ---------- 계략 ----------
-static func scheme_cost(w: World, kind: String) -> int:
-	return int(w.scen.get("schemes", {}).get(kind, {}).get("cost", 100))
+static func scheme_cost(w: World, kind: String, target: String = "") -> int:
+	var n := int(w.scen.get("schemes", {}).get(kind, {}).get("cost", 100))
+	if kind == "counter" and target != "" and Plots.agent(w, Plots.faction_of_target(w, target)):
+		n /= 2
+	return n
+
+
+## 그 계략에서 보는 능력
+static func scheme_stat(kind: String) -> String:
+	return {"supply": "str", "song": "cha", "lure": "cha"}.get(kind, "int")
+
+
+## 그 계략에 도움이 되는 특기
+static func scheme_skill(kind: String, sk: String) -> bool:
+	return sk in {"discord": ["divine", "discord"], "lure": ["persuade"], "counter": ["divine", "discord"], "rumor": ["divine"], "supply": ["cavalry"],
+		"north": ["divine", "persuade"], "plank": ["divine"], "flood": ["divine"]}.get(kind, [])
 
 
 ## 계략의 성공 가능성(화면 표시와 판정에 같이 씀)
@@ -508,7 +522,13 @@ static func scheme_chance(w: World, kind: String, cid: String, target: String) -
 	var c: Dictionary = w.chars[cid]
 	var ci := float(c["int"])
 	var bonus := 0.2 if c.skill == "divine" else 0.0
+	if kind in ["discord", "rumor", "lure"] and Plots.agent(w, Plots.faction_of_target(w, target)):
+		bonus += Plots.AGENT_BONUS
+	if kind in ["discord", "rumor"] and w.flags.has("qin_ghosts") and Plots.faction_of_target(w, target) == "yong":
+		bonus += 0.1
 	match kind:
+		"counter", "supply", "song", "bait", "north":
+			return Plots.chance(w, kind, c, target)
 		"discord":
 			var t: Dictionary = w.chars[target]
 			bonus += 0.3 if c.skill == "discord" else 0.0
@@ -522,6 +542,7 @@ static func scheme_chance(w: World, kind: String, cid: String, target: String) -
 			var p := (70.0 - float(t.loyalty)) / 70.0 * (0.6 + (float(c.cha) - 50.0) / 100.0)
 			p += 0.15 if c.skill == "persuade" else 0.0
 			p += 0.10 if w.flags.has("mourning") else 0.0
+			p += Plots.AGENT_BONUS * 0.6 if Plots.agent(w, t.faction) else 0.0
 			return clampf(p, 0.02, 0.9)
 		"plank":
 			return clampf(0.75 + (ci - 80.0) / 100.0 + bonus, 0.3, 0.97)
@@ -539,9 +560,11 @@ static func can_scheme(w: World, kind: String, cid: String, target: String) -> S
 	var e := _ready_char(w, cid)
 	if e != "":
 		return e
-	if w.gold() < scheme_cost(w, kind):
-		return "돈이 모자란다(%d금)" % scheme_cost(w, kind)
+	if w.gold() < scheme_cost(w, kind, target):
+		return "돈이 모자란다(%d금)" % scheme_cost(w, kind, target)
 	match kind:
+		"counter", "supply", "song", "bait", "north":
+			return Plots.can(w, kind, target)
 		"discord", "lure":
 			if not w.active(target) or w.chars[target].faction == w.player or w.chars[target].faction == "":
 				return "적 장수를 골라야 한다"
@@ -568,6 +591,8 @@ static func can_scheme(w: World, kind: String, cid: String, target: String) -> S
 		"bluff":
 			if not w.is_mine(target):
 				return "우리 땅을 골라야 한다"
+			if Plots.baited(w, target):
+				return "군사를 숨기고 기다리는 중이다"
 		"flood":
 			if not w.provs.has(target) or w.is_mine(target) or not w.provs[target].riverside:
 				return "강가의 적 성만"
@@ -603,7 +628,7 @@ static func scheme(w: World, kind: String, cid: String, target: String = "") -> 
 	if why != "":
 		return _fail(why)
 	var p := scheme_chance(w, kind, cid, target)
-	w.factions[w.player].gold = w.gold() - scheme_cost(w, kind)
+	w.factions[w.player].gold = w.gold() - scheme_cost(w, kind, target)
 	_use(w, [cid])
 	var c: Dictionary = w.chars[cid]
 	var name: String = w.scen.schemes[kind].name
@@ -613,9 +638,12 @@ static func scheme(w: World, kind: String, cid: String, target: String = "") -> 
 		if kind in ["discord", "lure"]:
 			var t: Dictionary = w.chars[target]
 			t.loyalty = mini(100, int(t.loyalty) + 5)
+		Plots.fail(w, kind, cid, target)
 		return {"ok": true, "msg": "실패", "success": false}
 	w.stats.schemes_ok += 1
 	match kind:
+		"counter", "supply", "song", "bait", "north":
+			Plots.succeed(w, kind, cid, target, name)
 		"discord":
 			var t: Dictionary = w.chars[target]
 			var d := w.rand_i(10, 25)

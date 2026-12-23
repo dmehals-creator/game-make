@@ -12,6 +12,10 @@ var econ := false
 var errors := 0
 var ahead_n := 0
 var ahead_months := 0
+var meet_log: Dictionary = {}
+var meet_empty := 0
+var spy_log: Dictionary = {}
+var scheme_log: Dictionary = {}
 
 
 func _init() -> void:
@@ -134,6 +138,12 @@ func _resolve(w: World, rng: RandomNumberGenerator) -> void:
 				for i in cs.size():
 					if cs[i].get("history", false):
 						idx = i
+			if q.id == "spy_caught":
+				var t: String = Events.fill(w, e.text) + Events.fill(w, cs[idx].hint)
+				if t.contains("{") or w.spy.is_empty():
+					_err(0, "첩자 사건 글에 빈칸이 남음")
+				var sk := "%s/%s" % [w.spy.get("from", ""), ["우리 사람", "거짓 소식", "목"][idx]]
+				spy_log[sk] = int(spy_log.get(sk, 0)) + 1
 			Events.choose(w, q.id, idx)
 		else:
 			Events.ack(w, q.id)
@@ -156,6 +166,7 @@ func _resolve(w: World, rng: RandomNumberGenerator) -> void:
 
 # ---------- 생각하는 봇 ----------
 func _think(w: World, rng: RandomNumberGenerator, history: bool) -> void:
+	_meets(w, rng)
 	_governors(w)
 	_builds(w)
 	# 충성이 낮은 장수에게 상(할 일을 쓰지 않는다), 곡식이 모자라면 사고 남으면 판다
@@ -219,7 +230,29 @@ func _one_order(w: World, rng: RandomNumberGenerator, history: bool) -> bool:
 	# 8) 앞으로 병사 모으기
 	if _push_front(w):
 		return true
-	# 8) 이웃 적 장수 이간·회유, 적 땅에 유언비어
+	# 8) 칠 땅에 미리 고향 노래, 이길 수 없는 땅은 군량을 끊고, 태수를 반간으로 묶는다
+	if w.gold() > 500 and not w.flags.has("_bot_new_%d" % w.now()):
+		w.flags["_bot_new_%d" % w.now()] = true
+		for pid in w.provs:
+			if w.is_mine(pid) or w.provs[pid].offmap or not w.at_war(w.player, w.owner(pid)) or not Orders._near_me(w, pid):
+				continue
+			for kind in ["song", "supply"]:
+				var stat: String = {"song": "cha", "supply": "str"}[kind]
+				var who := _best_free(w, stat)
+				if who != "" and Orders.can_scheme(w, kind, who, pid) == "" and Orders.scheme_chance(w, kind, who, pid) >= 0.5:
+					_log_scheme(kind, Orders.scheme(w, kind, who, pid))
+					return true
+			var g: String = w.provs[pid].governor
+			var who2 := _best_free(w, "int")
+			if g != "" and who2 != "" and Orders.can_scheme(w, "counter", who2, g) == "" and Orders.scheme_chance(w, "counter", who2, g) >= 0.45:
+				_log_scheme("counter", Orders.scheme(w, "counter", who2, g))
+				return true
+	if w.gold() > 600 and w.chu >= 55:
+		var who := _best_free(w, "int")
+		if who != "" and Orders.can_scheme(w, "north", who, "") == "":
+			_log_scheme("north", Orders.scheme(w, "north", who, ""))
+			return true
+	# 9) 이웃 적 장수 이간·회유, 적 땅에 유언비어
 	if w.gold() > 600:
 		var tgt := _discord_target(w)
 		var who := _best_free(w, "int")
@@ -238,6 +271,39 @@ func _one_order(w: World, rng: RandomNumberGenerator, history: bool) -> bool:
 				Orders.scheme(w, "rumor", who, pid)
 				return true
 	return false
+
+
+## 기연: 고르기마다 가장 알맞은 사람을 보고, 가장 잘될 것을 고른다(아무 봇은 아무거나)
+func _meets(w: World, rng: RandomNumberGenerator) -> void:
+	for m in w.meets.duplicate():
+		var d := Encounters.meet(m.id)
+		var gs := Encounters.goers(w, m.id)
+		if d.is_empty() or gs.is_empty():
+			continue
+		var idx := 0
+		var who: String = gs[rng.randi_range(0, gs.size() - 1)]
+		if bot == "random":
+			idx = rng.randi_range(0, d.choices.size() - 1)
+		else:
+			var bv := -1.0
+			for i in d.choices.size():
+				var ch: Dictionary = d.choices[i]
+				if Encounters.can_choose(w, ch) != "" or not ch.has("stat"):
+					continue
+				var b := Encounters.best_for(w, m.id, ch)
+				var v := Encounters.chance(w, b, ch)
+				if v > bv:
+					bv = v
+					idx = i
+					who = b
+		var r := Encounters.go(w, m.id, who, idx)
+		if r.get("ok", false):
+			var key := "%s/%d/%s" % [m.id, idx, "잘됨" if r.success else "안 됨"]
+			meet_log[key] = int(meet_log.get(key, 0)) + 1
+			if String(r.text).contains("{"):
+				_err(0, "기연 글에 빈칸이 남음: " + r.text)
+			if r.gains.is_empty():
+				meet_empty += 1
 
 
 func _governors(w: World) -> void:
@@ -281,6 +347,11 @@ func _want_build(w: World, pid: String) -> String:
 	if Rules.grain_income_of(w, w.player) < Rules.grain_use(w, w.player) * 1.2 or Rules.count(p, "farm") <= Rules.count(p, "market"):
 		return "farm"
 	return "market"
+
+
+func _log_scheme(kind: String, r: Dictionary) -> void:
+	var key := "%s/%s" % [kind, "성공" if r.get("success", false) else "실패"]
+	scheme_log[key] = int(scheme_log.get(key, 0)) + 1
 
 
 func _is_front(w: World, pid: String) -> bool:
@@ -458,6 +529,8 @@ func _discord_target(w: World) -> String:
 
 # ---------- 아무렇게나 하는 봇 ----------
 func _random(w: World, rng: RandomNumberGenerator) -> void:
+	if rng.randf() < 0.6:
+		_meets(w, rng)
 	var facs: Array = Rules.FAC_ORDER
 	for pid in w.provs_of(w.player):
 		match rng.randi_range(0, 5):
@@ -498,9 +571,11 @@ func _random(w: World, rng: RandomNumberGenerator) -> void:
 				Orders.reward(w, [t, cid])
 				Orders.trade_grain(w, rng.randi_range(-12, 12) * 1000)
 			5:
-				var kinds := ["discord", "rumor", "lure", "plank", "bluff", "flood"]
+				var kinds: Array = w.scen.schemes.keys()
 				var k: String = kinds[rng.randi_range(0, kinds.size() - 1)]
-				Orders.scheme(w, k, cid, t if k in ["discord", "lure"] else tp)
+				var sr := Orders.scheme(w, k, cid, t if k in ["discord", "lure", "counter"] else tp)
+				if sr.get("ok", false):
+					_log_scheme(k, sr)
 			6:
 				if rng.randf() < 0.2:
 					Orders.execute(w, t)
@@ -535,8 +610,16 @@ func _check_ahead(w: World, seed_value: int, list: Array, works: Dictionary) -> 
 				if w.chars[a[2]].status == "away":
 					_err(seed_value, "'다음 달'과 다름: %s" % a[1])
 			"scheme":
-				if a[2] != "" and not w.is_mine(a[2]) and not w.flags.has("flooded_" + a[2]):
+				if String(a[1]).contains("고향 노래"):
+					# 노래가 끝나는지(그달에 다시 건 것은 left가 2라 여기 오지 않는다)
+					if Plots.sung(w, a[2]):
+						_err(seed_value, "'다음 달'과 다름: %s" % a[1])
+				elif a[2] != "" and not w.is_mine(a[2]) and not w.flags.has("flooded_" + a[2]):
 					_err(seed_value, "'다음 달'과 다름: %s" % a[1])
+			"meet":
+				for m in w.meets:
+					if m.at == a[2] and String(a[1]).contains("「%s」" % Encounters.meet(m.id).title):
+						_err(seed_value, "'다음 달'과 다름: %s" % a[1])
 	ahead_n += list.size()
 	ahead_months += 1
 	if verbose and not list.is_empty():
@@ -583,6 +666,18 @@ func _invariants(w: World, seed_value: int) -> void:
 			_err(seed_value, "%s 포로인데 잡은 세력 없음" % cid)
 	if w.orders_left < 0:
 		_err(seed_value, "할 일 수 음수")
+	if w.meets.size() > Encounters.MAX_OPEN:
+		_err(seed_value, "열린 기연이 너무 많음")
+	for m in w.meets:
+		if Encounters.meet(m.id).is_empty() or not w.provs.has(m.at) or w.met.has(m.id):
+			_err(seed_value, "기연 이상 %s" % str(m))
+	for cid in w.chars:
+		for r in Encounters.relics_of(w, cid):
+			if Encounters.relic(r).is_empty():
+				_err(seed_value, "없는 보물 %s" % r)
+		for k in ["str", "int", "pol", "cha"]:
+			if int(w.chars[cid][k]) > 100:
+				_err(seed_value, "%s 능력이 100을 넘음" % cid)
 	for q in w.queue:
 		if Events.find(w, q.id).is_empty():
 			_err(seed_value, "대기열에 없는 사건 %s" % q.id)
@@ -607,6 +702,9 @@ func _summary(rows: Array) -> void:
 	if not months_win.is_empty():
 		avg /= float(months_win.size())
 	months_win.sort()
+	print("     기연 %s · 빈손 %d" % [str(meet_log), meet_empty])
+	print("     첩자 %s" % str(spy_log))
+	print("     계략 %s" % str(scheme_log))
 	print("     '다음 달' 줄: 달마다 평균 %.1f가지" % (float(ahead_n) / maxf(1.0, ahead_months)))
 	print("==== %s 봇 %d판: %s · 이긴 판 평균 %.1f달(가장 빠름 %s, 가장 늦음 %s) · 항우 침공 %d판 · 배신 %d번 · 규칙 위반 %d" % [bot, n, str(tally), avg,
 		str(months_win[0]) if not months_win.is_empty() else "-", str(months_win[-1]) if not months_win.is_empty() else "-", inv, bet, errors])
