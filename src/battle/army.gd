@@ -206,7 +206,10 @@ func outlook(u: Unit, v: Unit) -> Array:
 		[INF, CAV]:
 			return ["창은 기병에 강하다", 1]
 		[BOW, INF]:
-			return ["쇠뇌는 보병에 강하다", 1]
+			# 앞을 막아 주는 보병이 있거나 적이 이미 붙잡혀 있을 때만 이긴다(tests/army_sim.gd의 bow_line · bow_inf)
+			if v.engaged > 0.2 or _screened(u):
+				return ["쇠뇌는 보병에 강하다", 1]
+			return ["앞을 막아 줄 보병이 없다 — 붙잡히면 무너진다", 0]
 		[CAV, INF]:
 			if v.engaged > 0.2:
 				return ["보병이 붙잡은 적을 돌아 친다", 1]
@@ -216,6 +219,14 @@ func outlook(u: Unit, v: Unit) -> Array:
 		[INF, BOW]:
 			return ["다가가는 동안 화살을 맞는다", -1]
 	return ["비슷하다", 0]
+
+
+## 이 쇠뇌대 곁에 앞을 막아 줄 우리 보병이 있나
+func _screened(u: Unit) -> bool:
+	for w in units:
+		if w.team == u.team and w.kind == INF and not w.broken and w.pos.distance_to(u.pos) < 20.0:
+			return true
+	return false
 
 
 ## 지금 무엇을 하고 있나(부대 카드)
@@ -666,7 +677,7 @@ func _run_bow(u: Unit, delta: float) -> void:
 
 
 func shoot(u: Unit, v: Unit) -> void:
-	u.cd = RELOAD * randf_range(0.92, 1.1) * (pow(battle.perk_volley, 0.6) if u.team == 0 else 1.0)
+	u.cd = RELOAD * randf_range(0.92, 1.1) * (pow(battle.perk_volley, 0.6) if u.team == 0 and battle != null else 1.0)
 	var from := PackedVector2Array()
 	for s in u.squads:
 		if crowd.sq_mode[s] == Crowd.M_ROUT:

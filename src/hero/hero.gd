@@ -195,6 +195,8 @@ func tick(delta: float) -> void:
 		battle.command("volley")
 	if _pressed("interact"):
 		battle.interact()
+	if _pressed("chance") and battle.war != null:
+		battle.war.take_chance()
 	var mi := _move_input()
 	var wish := _world_dir(mi) if mi.length() > 0.15 else Vector2.ZERO
 	# 공격 끝자락(끊기 가능 구간)에서는 바로 막기로 넘어갈 수 있다

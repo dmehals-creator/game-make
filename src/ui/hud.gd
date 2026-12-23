@@ -32,6 +32,7 @@ var notes: Array = []          # {text, red, t}
 var unit_flash := 0.0
 var marked = null              # 방금 나타난 부대(복병) — 몇 초 동안 화살표로 가리킨다
 var mark_t := 0.0
+var notes_y := 262.0           # 오른쪽 알림의 자리(큰 글씨가 나오면 그 아래로 비킨다)
 var plan_face: Portrait
 const NOTE_SEC := 4.6
 
@@ -122,7 +123,8 @@ func pop(text: String, red: bool = false) -> void:
 
 func _process(delta: float) -> void:
 	var real := delta / maxf(Engine.time_scale, 0.0001)
-	if banners.size() > 0:
+	# 눈매 띠가 지나가는 동안 큰 글씨는 기다린다(띠에 가려 못 읽는다)
+	if banners.size() > 0 and faces.cut == null:
 		banners[0].t += real
 		if banners[0].t >= banners[0].life:
 			banners.pop_front()
@@ -139,6 +141,7 @@ func _process(delta: float) -> void:
 	hurt_flash = maxf(0.0, hurt_flash - real * 2.0)
 	unit_flash = maxf(0.0, unit_flash - real * 0.8)
 	mark_t = maxf(0.0, mark_t - real)
+	notes_y = move_toward(notes_y, 262.0 if banners.is_empty() else 408.0, real * 900.0)
 	for q in notes:
 		q.t += real
 	while notes.size() > 0 and notes[0].t > NOTE_SEC:
@@ -334,6 +337,7 @@ func _draw_hud() -> void:
 			_draw_units()
 			_draw_tide(S)
 			_draw_plan(S)
+			_draw_chance(S)
 			_draw_notes(S)
 		else:
 			_draw_objective(S)
@@ -351,7 +355,7 @@ func _draw_hud() -> void:
 		var y: float = S.y * 0.42 - p.t * 40.0
 		_t(Vector2(0, y), p.text, 64, Color(red.r, red.g, red.b, a) if p.red else Color(ink.r, ink.g, ink.b, a), Game.font_brush, HORIZONTAL_ALIGNMENT_CENTER, S.x, 10)
 	# 큰 알림
-	if banners.size() > 0:
+	if banners.size() > 0 and faces.cut == null:
 		var b: Dictionary = banners[0]
 		var a2 := minf(1.0, minf(b.t / 0.25, (b.life - b.t) / 0.5))
 		var by := S.y * 0.3
@@ -482,8 +486,30 @@ func _draw_plan(S: Vector2) -> void:
 		canvas.draw_rect(Rect2(tx, y + 78, (x + PLAN_W - 18.0 - tx) * k, 4), Color("#8a1c12"))
 
 
+## 틈: 한신이 알아본 적의 빈 곳. 버튼 하나로 그 부대를 보낸다(가는 줄이 다 줄면 사라진다)
+func _draw_chance(S: Vector2) -> void:
+	var c: Dictionary = battle.war.chance
+	if c.is_empty() or battle.phase != "hold":
+		return
+	var into := clampf(float(c.t) / 0.2, 0.0, 1.0)
+	var bt := Game.button_name("chance")
+	var fb := Game.font_bold
+	var w := 40.0 + 52.0 + 16.0 + maxf(fb.get_string_size(c.title, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 25).x, fb.get_string_size(c.act, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 21).x)
+	var x := S.x * 0.5 - w * 0.5
+	var y := S.y * 0.7 + (1.0 - into) * 20.0
+	_panel(Rect2(x, y, w, 78), into)
+	var beat := 0.5 + 0.5 * sin(float(c.t) * 7.0)
+	var key := Rect2(x + 14, y + 12, 52, 50)
+	canvas.draw_rect(key, Game.HAN.lerp(Color("#c8321e"), beat))
+	canvas.draw_rect(key, Game.INK, false, 2.0)
+	_t(Vector2(key.position.x, y + 47), bt, 28 if bt.length() < 2 else 23, Game.PAPER, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, 52.0)
+	_t(Vector2(x + 82, y + 34), c.title, 25, Color("#8a1c12"), Game.font_bold)
+	_t(Vector2(x + 82, y + 61), c.act, 21, Game.INK2, Game.font_bold)
+	canvas.draw_rect(Rect2(x + 14, y + 69, (w - 28.0) * (1.0 - float(c.t) / battle.war.CHANCE_LIFE), 4), Game.HAN)
+
+
 func _draw_notes(S: Vector2) -> void:
-	var y := 262.0
+	var y := notes_y
 	for i in notes.size():
 		var q: Dictionary = notes[notes.size() - 1 - i]
 		var a := minf(1.0, (NOTE_SEC - float(q.t)) / 0.5)
@@ -535,7 +561,7 @@ func _draw_orders(S: Vector2) -> void:
 		canvas.draw_rect(Rect2(x, y, ks + ls, 38), Color(Game.INK, a), false, 2.0)
 		x += ks + ls + 8.0
 	# 처음 얼마 동안만: 손에 익힐 조작
-	if battle.phase_t < 26.0 or battle.hint != "":
+	if (battle.phase_t < 26.0 or battle.hint != "") and not faces.sub.visible:
 		var s: String = battle.hint if battle.hint != "" else "%s 베기 · %s 세게 · %s 구르기 · %s 막기 · 기세가 차면 %s" % [Game.button_name("light"), Game.button_name("heavy"), Game.button_name("dodge"), Game.button_name("guard"), Game.button_name("ultimate")]
 		var tw := Game.font_bold.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 20).x
 		var hx := 24.0 + 470.0 + FACE_PX + 6.0 + 16.0
@@ -574,8 +600,10 @@ func _draw_hero(S: Vector2) -> void:
 	if battle.war != null and battle.war.alone > 0.45 and battle.phase == "hold":
 		var ak: float = clampf((battle.war.alone - 0.45) * 3.0, 0.0, 1.0)
 		var pulse := 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.009)
-		canvas.draw_rect(Rect2(x + 18, y - 42.0, 300, 34), Color(Game.HAN, 0.92 * ak * pulse))
-		_t(Vector2(x + 30, y - 17.0), "홀로 적진에 있다 — 더 아프다", 20, Color(Game.PAPER, ak), Game.font_bold)
+		var n: int = battle.allies.size()
+		var ay := (_ally_rect(0, n).position.y if n > 0 else y) - 44.0
+		canvas.draw_rect(Rect2(24.0, ay, 366, 36), Color(Game.HAN, 0.92 * ak * pulse))
+		_t(Vector2(24.0, ay + 26.0), "홀로 적진에 있다 — 더 아프다", 21, Color(Game.PAPER, ak), Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, 366.0)
 	_t(Vector2(x + 18, y + 118), "기세" + ("  · 대기술 「배수일격」 %s" % Game.button_name("ultimate") if full else ""), 18, Game.INK if full else Game.INK3, Game.font_bold)
 
 

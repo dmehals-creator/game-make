@@ -28,47 +28,92 @@
  "liubang": {
   "type": "plan",
   "name": "약법삼장",
-  "hanja": "約法三章"
+  "hanja": "約法三章",
+  "duo": {
+   "name": "해의추식",
+   "hanja": "解衣推食",
+   "mean": "옷을 벗어 주고 밥을 밀어 준 사이"
+  }
  },
  "xiaohe": {
   "type": "rally",
   "name": "끊이지 않는 군량",
-  "hanja": "不絶糧道"
+  "hanja": "不絶糧道",
+  "duo": {
+   "name": "월하추신",
+   "hanja": "月下追信",
+   "mean": "달밤에 쫓아가 붙잡은 벗"
+  }
  },
  "zhangliang": {
   "type": "plan",
   "name": "운주유악",
-  "hanja": "運籌帷幄"
+  "hanja": "運籌帷幄",
+  "duo": {
+   "name": "결승천리",
+   "hanja": "決勝千里",
+   "mean": "천 리 밖의 승부를 정한다"
+  }
  },
  "fankuai": {
   "type": "break",
   "name": "두주불사",
-  "hanja": "斗酒不辭"
+  "hanja": "斗酒不辭",
+  "duo": {
+   "name": "쾌등위오",
+   "hanja": "噲等爲伍",
+   "mean": "번쾌와 한 줄에 서다"
+  }
  },
  "xiahouying": {
   "type": "charge",
   "name": "병거돌격",
-  "hanja": "兵車突擊"
+  "hanja": "兵車突擊",
+  "duo": {
+   "name": "석이불참",
+   "hanja": "釋而不斬",
+   "mean": "칼 아래서 살려 준 은인"
+  }
  },
  "caoshen": {
   "type": "break",
   "name": "칠십창",
-  "hanja": "七十創"
+  "hanja": "七十創",
+  "duo": {
+   "name": "선등함진",
+   "hanja": "先登陷陣",
+   "mean": "먼저 올라 적진을 무너뜨린다"
+  }
  },
  "zhoubo": {
   "type": "arrow",
   "name": "강궁",
-  "hanja": "引彊"
+  "hanja": "引彊",
+  "duo": {
+   "name": "중후소문",
+   "hanja": "重厚少文",
+   "mean": "말은 적고 무게는 무겁다"
+  }
  },
  "guanying": {
   "type": "charge",
   "name": "질풍기병",
-  "hanja": "疾風騎兵"
+  "hanja": "疾風騎兵",
+  "duo": {
+   "name": "병가제구",
+   "hanja": "竝駕齊驅",
+   "mean": "나란히 말을 달린다"
+  }
  },
  "lishang": {
   "type": "charge",
   "name": "사천의 무리",
-  "hanja": "四千之衆"
+  "hanja": "四千之衆",
+  "duo": {
+   "name": "사천동심",
+   "hanja": "四千同心",
+   "mean": "사천 명이 한마음"
+  }
  },
  "liyiji": {
   "type": "plan",
@@ -153,7 +198,12 @@
  "zhonglimei": {
   "type": "break",
   "name": "옛 벗",
-  "hanja": "故人"
+  "hanja": "故人",
+  "duo": {
+   "name": "고우동진",
+   "hanja": "故友同陣",
+   "mean": "옛 벗이 한 진에 서다"
+  }
  },
  "jibu": {
   "type": "charge",
@@ -168,7 +218,12 @@
  "chenping": {
   "type": "plan",
   "name": "반간계",
-  "hanja": "反間計"
+  "hanja": "反間計",
+  "duo": {
+   "name": "육출기계",
+   "hanja": "六出奇計",
+   "mean": "기이한 꾀를 여섯 번 내다"
+  }
  },
  "fanmu": {
   "type": "charge",
@@ -208,6 +263,11 @@
  "zhanger": {
   "type": "charge",
   "name": "문경지교",
-  "hanja": "刎頸之交"
+  "hanja": "刎頸之交",
+  "duo": {
+   "name": "정형동진",
+   "hanja": "井陘同陣",
+   "mean": "정형에서 한 진에 서다"
+  }
  }
 }

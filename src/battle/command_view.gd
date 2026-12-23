@@ -571,13 +571,14 @@ func _draw_view() -> void:
 	var a := smoothstep(0.6, 1.0, k)
 	var S := canvas.size
 	if not council:
-		canvas.draw_rect(Rect2(0, 0, S.x, 74), Color(Game.PAPER, 0.86 * a))
+		canvas.draw_rect(Rect2(0, 0, S.x, 104), Color(Game.PAPER, 0.86 * a))
 		var msg := "부대를 골라 적이나 땅을 누르십시오 · 끌어다 놓아도 됩니다"
 		if aim_plot:
 			msg = "불을 놓을 적 부대를 누르십시오"
 		elif sel != null:
 			msg = "「%s」 — 적을 누르면 치고, 땅을 누르면 그리로 갑니다 · %s 돌격 · %s 지켜라 · %s 따르라" % [sel.name, Game.button_name("cmd_charge"), Game.button_name("cmd_hold"), Game.button_name("cmd_follow")]
-		canvas.draw_string(Game.font_bold, Vector2(0, 48), msg, HORIZONTAL_ALIGNMENT_CENTER, S.x, 28, Color(Game.INK, a))
+		canvas.draw_string(Game.font_bold, Vector2(0, 46), msg, HORIZONTAL_ALIGNMENT_CENTER, S.x, 28, Color(Game.INK, a))
+		canvas.draw_string(Game.font_bold, Vector2(0, 84), "기병 > 쇠뇌 > 보병 > 기병   ·   쇠뇌는 보병 뒤에서 쏘아야 산다   ·   맞붙은 적의 옆과 뒤가 약하다   ·   「지켜라」를 받은 보병은 화살을 반만 맞는다", HORIZONTAL_ALIGNMENT_CENTER, S.x, 21, Color(Game.INK2, a))
 	# 언덕
 	if war.army.hill != Vector2.INF:
 		_ground_ring(war.army.hill, war.army.HILL_R, [Game.HAN, Game.INK][war.army.hill_owner] if war.army.hill_owner >= 0 else Game.GOLD, 0.8 * a, 3.0)
@@ -615,7 +616,7 @@ func _draw_view() -> void:
 		elif hover == null and war.army.hill != Vector2.INF and to_ground(cursor).distance_to(war.army.hill) < war.army.HILL_R:
 			_tag(cursor + Vector2(0, -52), "언덕 위: 쇠뇌가 멀리 나가고 전세가 기운다", 23, Game.HAN)
 	elif hover != null and not council:
-		var kind: String = ["보병 — 기병에 강하고 쇠뇌에 약하다", "쇠뇌 — 보병에 강하고 기병에 약하다", "기병 — 쇠뇌에 강하고, 세워 둔 창에 약하다"][hover.kind]
+		var kind: String = ["보병 — 기병에 강하고 쇠뇌에 약하다", "쇠뇌 — 보병 뒤에서 쏘면 보병을 이긴다. 홀로 두면 약하다", "기병 — 쇠뇌에 강하고, 세워 둔 창에 약하다"][hover.kind]
 		_tag(cursor + Vector2(0, -46), kind, 22, Game.INK)
 	if Game.pad and not council:
 		canvas.draw_arc(cursor, 17.0, 0, TAU, 32, Game.HAN, 4.0, true)

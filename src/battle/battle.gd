@@ -1337,7 +1337,10 @@ func on_ultimate(_h) -> void:
 func _duo() -> void:
 	_ult_at = -99.0
 	_ally_at = -99.0
-	hud.faces.duo_cut("hanxin", _ally_who, "협공", "挾 攻")
+	# 벗이나 은인이면 고사에서 온 이름이 따로 있다(data/skills.json의 duo)
+	var d2: Dictionary = Companion.info(_ally_who).get("duo", {})
+	hud.faces.duo_cut("hanxin", _ally_who, String(d2.get("name", "협공")), String(d2.get("hanja", "挾 攻")), String(d2.get("mean", "")))
+	say(_ally_who, "duo", 5, 1.15)
 	hit_stats["duo"] = int(hit_stats.get("duo", 0)) + 1
 	Game.slowmo(0.22, 1.0)
 	Game.add_shake(1.8)

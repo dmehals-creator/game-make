@@ -2,7 +2,7 @@ extends Node
 ## 자동 시험 봇: 한신을 조작해 핵심 전장 5분을 끝까지 한다.
 ## 실행: godot --headless --path . --fixed-fps 60 -- --autotest [--seed N] [--shots 폴더]
 ## 승리하면 종료 코드 0, 지거나 시간이 넘으면 1. 단계마다 기록을 찍는다.
-## 지도 싸움(부대 싸움)의 지휘: --bot plan(기본. 몇 초마다 부대에 명령하고 적의 작전을 받아친다) · solo(명령 없이 혼자 벤다) · idle(한신은 막고 서 있기만).
+## 지도 싸움(부대 싸움)의 지휘: --bot plan(기본. 몇 초마다 부대에 명령하고 적의 작전을 받아친다) · solo(명령 없이 혼자 벤다) · hint(solo처럼 싸우며 화면이 짚어 주는 틈만 버튼으로 친다) · idle(한신은 막고 서 있기만).
 
 const LIMIT := 600.0
 
@@ -14,6 +14,12 @@ var _plan: Array = []
 var _last_phase := ""
 var _phase_log := {}
 var _shots_dir := ""
+var _seen_ev := {}
+var _awake := false
+var _duo_n := 0
+var _duo_t := -1.0
+var _rescue_n := 0
+var _rescue_t := -1.0
 var _shot_marks := {}
 var _ult_used := 0
 var _parry_try := 0
@@ -132,7 +138,9 @@ func _general(h, delta: float) -> void:
 	for u in a.units:
 		if u.engaged > 0.1 and not _first_eng.has(u.id):
 			_first_eng[u.id] = t
-	if _style in ["solo", "idle"]:
+	if _style == "hint" and not battle.war.chance.is_empty() and float(battle.war.chance.t) > 1.0:
+		battle.war.take_chance()
+	if _style in ["solo", "idle", "hint"]:
 		return
 	_cmd_cd -= delta
 	if _cmd_cd > 0.0:
@@ -352,7 +360,7 @@ func _fight(h, delta: float) -> Array:
 				hold.append("guard_wait")
 				return [Vector2.ZERO, press, hold]
 	# 지휘하는 봇은 우리 부대 곁에서 싸운다: 벗과 맞붙은 적을 먼저, 너무 깊이 들어갔으면 돌아온다
-	var with_us: bool = battle.war != null and _style != "solo" and battle.phase == "hold"
+	var with_us: bool = battle.war != null and not _style in ["solo", "hint"] and battle.phase == "hold"
 	if with_us:
 		# 지치면 싸우지 않는 우리 부대 뒤로 물러나 숨을 고른다
 		if h.hp < h.max_hp * 0.38:
@@ -490,6 +498,8 @@ func _shots() -> void:
 		"03c_thrust": ph == "hold" and _thrust_showing(),
 		"07_melee": _in_the_thick(),
 	}
+	if battle.war != null:
+		conds.merge(_war_conds())
 	# --shots-want 이름: 그 사진 한 장만 찍고 끝낸다
 	var only := Game.arg_value("--shots-want", "")
 	for want in conds:
@@ -503,12 +513,62 @@ func _shots() -> void:
 			return
 
 
+## 부대 싸움의 볼거리: 하늘에서 본 지휘 화면 · 적장의 작전 알림 · 망치와 모루 · 협공 · 구해 냄 · 홀로 싸움.
+## 먼저 --no3d로 한 판을 돌리면 "볼거리:" 줄에 때가 찍힌다 → 그 때로 --shots-after를 주고 다시 돌린다(같은 씨앗이면 같은 싸움).
+func _war_conds() -> Dictionary:
+	var after := float(Game.arg_value("--shots-after", "0"))
+	if _shots_dir != "" and after > 0.0:
+		_wake(after - 1.0)
+	var top := ""
+	if not battle.hud.banners.is_empty():
+		var b: Dictionary = battle.hud.banners[0]
+		if float(b.t) > 0.5 and float(b.t) < 1.2:
+			top = String(b.title)
+	var v = battle.war.view
+	if Game.arg_value("--shots-want", "") == "11_view" and battle.phase == "hold" and battle.time > after and not v.on and not _shot_marks.has("11_view"):
+		v.open()
+		v.sel = battle.war.army.alive_units(0)[-1]
+	var now := {
+		"11_view": v.on and not v.council and v.k > 0.99,
+		"12_plan": not battle.war.plan_now.is_empty() and float(battle.war.plan_now.t) > 1.2 and float(battle.war.plan_now.t) < 2.2,
+		"13_hammer": top == "망치와 모루",
+		"14_duo": _duo_t > 0.0 and battle.time - _duo_t < 1.0 and battle.time - _duo_t > 0.25,
+		"15_rescue": _rescue_t > 0.0 and battle.time - _rescue_t < 2.4 and battle.time - _rescue_t > 1.0,
+		"16_alone": battle.war.alone > 0.95,
+	}
+	if int(battle.hit_stats.get("duo", 0)) > _duo_n:
+		_duo_n = int(battle.hit_stats.duo)
+		_duo_t = battle.time
+	if battle.war.rescues < _rescue_n:
+		_rescue_t = battle.time
+	_rescue_n = battle.war.rescues
+	for n in now:
+		if now[n] and not _seen_ev.has(n):
+			_seen_ev[n] = battle.time
+			note("볼거리: %s %.1f초" % [n, battle.time])
+		if battle.time < after:
+			now[n] = false
+	return now
+
+
+## --no3d와 함께 사진을 찍을 때: 때가 될 때까지는 그리지 않고 셈만 빨리 흘려 보낸다
+func _wake(at: float) -> void:
+	if not Game.has_arg("--no3d") or _awake:
+		return
+	if battle.time < at:
+		RenderingServer.render_loop_enabled = false
+		return
+	_awake = true
+	RenderingServer.render_loop_enabled = true
+	get_viewport().disable_3d = false
+
+
 ## 한창 싸우는 순간: 한신의 큰 기술이 막 들어갔고 둘레에 적이 많다. --shots-after 초 뒤부터 본다.
 ## --no3d를 함께 주면 그 시간 직전까지는 입체 그림 없이 빨리 흘려 보낸다
 func _in_the_thick() -> bool:
 	var after := float(Game.arg_value("--shots-after", "20"))
-	if get_viewport().disable_3d and battle.time > after - 1.5:
-		get_viewport().disable_3d = false
+	if Game.arg_value("--shots-want", "") == "07_melee":
+		_wake(after - 1.5)
 	if not battle.phase in ["hold", "chase"] or battle.time < after:
 		return false
 	var h = battle.hero
@@ -545,7 +605,7 @@ func on_finished(result: Dictionary) -> void:
 		print("동료 %s · 처치 %d · 필살기 「%s」 %d번 · 쓰러짐 %d번 · 맞은 것 %d" % [a.name, a.kills, a.skill, a.skills, a.downs, int(a.hurt)])
 	print("맞은 기록: %s · 받아치기 시도 %d · 쇠뇌로 쓰러뜨림 %d" % [str(battle.hit_stats), _parry_try, int(result.get("volley_kills", 0))])
 	if battle.war != null:
-		print("홀로 싸운 시간 %.0f초" % _alone_sec)
+		print("홀로 싸운 시간 %.0f초 · 보인 틈 %d · 친 틈 %d" % [_alone_sec, int(battle.war.stats.get("seen", 0)), int(battle.war.stats.get("taken", 0))])
 		for k in 2:
 			var d: Dictionary = battle.crowd.morale_log[k]
 			var keys := d.keys()

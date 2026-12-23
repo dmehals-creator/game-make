@@ -71,6 +71,13 @@ var rescues := 1               # 한신이 쓰러져도 호위병이 구해 내�
 var alone := 0.0               # 우리 부대와 떨어져 적에게 둘러싸인 정도(0~1): 더 아프고 기세가 더디 찬다
 var breath := 0.0              # 우리 부대 곁에서 숨을 고른 시간(1초가 넘으면 체력이 찬다)
 var stats := {"orders": 0, "plans": 0, "countered": 0, "duo": 0}
+## 틈: 적의 옆이 비거나 대열이 흐트러진 순간을 한신이 알아본다. 버튼 하나(E · RT)로 그 틈을 칠 부대를 보낸다.
+## 어려움에서는 알려 주지 않는다(스스로 찾는다).
+const CHANCE_LIFE := 7.0
+const CHANCE_CD := 11.0
+var chance := {}               # {u(보낼 우리 부대), v(칠 적 부대), title, act, t}
+var chance_cd := 9.0
+var _chance_arrow: Node3D = null
 var advisor := ""
 
 
@@ -105,7 +112,7 @@ func spawn() -> void:
 	# 지도에서 셈한 힘의 비(적 ÷ 우리: 병력·훈련·장수·성벽). 1이면 맞수
 	var ratio := clampf(float(cfg.get("ratio", 1.0)), 0.1, 4.0)
 	var lv := clampi(int(Game.settings.difficulty), 0, 2)
-	rescues = [2, 1, 1][lv]
+	rescues = [2, 1, 1][lv] + (1 if ratio < 0.75 else 0)      # 우리가 훨씬 많으면 호위병도 넉넉하다
 	var m_us := 48.0 + float(cfg.get("us_train", 50.0)) * 0.4
 	var m_em: float = 58.0 + float(cfg.get("them_train", 50.0)) * 0.4 + [-6.0, 0.0, 6.0][lv]
 	if cfg.get("sung", false):
@@ -331,6 +338,7 @@ func tick(delta: float) -> void:
 	_plot_tick(delta)
 	_fire_tick(delta)
 	_lead_tick(delta)
+	_chance_tick(delta)
 	if not plan_now.is_empty():
 		plan_now.t += delta
 		if plan_now.t > float(plan_now.life):
@@ -392,6 +400,89 @@ func _lead_tick(delta: float) -> void:
 		if u.pos.distance_to(h) < 13.0:
 			for s in u.squads:
 				crowd.sq_morale[s] = minf(95.0, crowd.sq_morale[s] + 1.1)
+
+
+## 틈이 보이는가: 붙들려 앞만 보는 적의 옆, 흐트러진 대열, 창이 지키지 않는 쇠뇌대
+func _chance_tick(delta: float) -> void:
+	if not chance.is_empty():
+		chance.t += delta
+		var cu = chance.u
+		var cv = chance.v
+		if chance.t > CHANCE_LIFE or cu.broken or cv.broken or cu.engaged > 0.4 or (cu.order == Army.ATTACK and cu.target == cv) or army.over:
+			_drop_chance()
+		return
+	chance_cd -= delta
+	if chance_cd > 0.0 or army.over or int(Game.settings.difficulty) >= 2 or battle.phase != "hold":
+		return
+	chance_cd = 0.7
+	var best := {}
+	var bs := 0.0
+	for u in army.alive_units(0):
+		if u.kind == Army.BOW or u.men < 12 or u.engaged > 0.12 or u.frozen > 0.0 or u.order in [Army.ATTACK, Army.CHARGE] and u.order_t < 14.0:
+			continue
+		var cav: bool = u.kind == Army.CAV
+		for v in army.alive_units(1):
+			var d: float = u.pos.distance_to(v.pos)
+			if v.men < 10 or d < 9.0 or d > (62.0 if cav else 30.0):
+				continue
+			var q := 0.0
+			var title := ""
+			var act := "옆을 친다"
+			if v.open > 2.0:
+				q = 3.0
+				title = "적 %s의 대열이 흐트러졌다" % v.name
+				act = "들이친다"
+			elif v.engaged > 0.28 and v.kind != Army.CAV and foe_form != "circle" and (cav or crowd.side_of(v.squads[0], (u.pos - v.pos).normalized()) > 0):
+				q = 2.6 if cav else 2.0
+				title = "적 %s의 옆이 비었다" % v.name
+			elif cav and v.kind == Army.BOW and v.engaged < 0.1 and not army.alive_units(1).any(func(w): return w.kind == Army.INF and w.engaged < 0.2 and w.pos.distance_to(v.pos) < 17.0):
+				q = 2.2
+				title = "적 %s를 지키는 창이 없다" % v.name
+				act = "덮친다"
+			else:
+				continue
+			q -= d / 60.0
+			if cav:
+				q -= 0.45 * army._spears_on(u, v, u.pos, v.pos)
+			if q > bs:
+				bs = q
+				best = {"u": u, "v": v, "title": title, "act": "%s 보내 %s" % [World.eul(u.name), act], "t": 0.0}
+	if bs < 1.0:
+		return
+	chance = best
+	stats["seen"] = int(stats.get("seen", 0)) + 1
+	battle.hud.mark_unit(best.v)
+	Game.sfx("ui_move", 0.0, 1.5)
+	# 돌아 들어갈 길을 땅에 그려 보인다
+	var a: Vector2 = best.u.pos
+	var b: Vector2 = best.v.pos
+	var across := Vector2(-(b - a).y, (b - a).x).normalized()
+	var out: Vector2 = across * (1.0 if across.dot(a - b) + across.x * signf(a.x - b.x) >= 0.0 else -1.0)
+	_chance_arrow = battle.fx.path_arrow([a, (a + b) * 0.5 + out * minf(12.0, a.distance_to(b) * 0.3), b], Color(Game.HAN, 0.85), 4.5, battle.ground_y, CHANCE_LIFE)
+
+
+func _drop_chance() -> void:
+	chance = {}
+	chance_cd = CHANCE_CD
+	if is_instance_valid(_chance_arrow):
+		_chance_arrow.queue_free()
+	_chance_arrow = null
+
+
+## 틈을 친다: 짚어 둔 부대를 곧바로 보낸다
+func take_chance() -> bool:
+	if chance.is_empty() or army.over:
+		return false
+	var u = chance.u
+	var v = chance.v
+	army.order(u, Army.ATTACK, Vector2.INF, v, "player")
+	stats["orders"] += 1
+	stats["taken"] = int(stats.get("taken", 0)) + 1
+	battle.say("hanxin", "b_flank", 3)
+	battle.hud.pop("틈을 친다", true)
+	Game.sfx("gallop" if u.kind == Army.CAV else "drum", -2.0)
+	_drop_chance()
+	return true
 
 
 ## 아직 오지 않은 적의 수

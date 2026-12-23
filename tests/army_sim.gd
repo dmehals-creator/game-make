@@ -24,7 +24,7 @@ func _go() -> void:
 		return
 	var n := int(arg.get("n", "4"))
 	var want: String = arg.get("case", "")
-	for c in ["inf_inf", "cav_bow", "cav_inf_front", "cav_inf_flank", "cav_inf_walk", "bow_inf", "bow_cav", "cav_cav", "hammer", "pinned_only"]:
+	for c in ["inf_inf", "cav_bow", "cav_inf_front", "cav_inf_flank", "cav_inf_walk", "bow_inf", "bow_cav", "cav_cav", "hammer", "pinned_only", "bow_line"]:
 		if want != "" and want != c:
 			continue
 		var win := [0, 0]
@@ -91,6 +91,10 @@ func _duel(c: String) -> Dictionary:
 		"pinned_only":
 			ours = [[I, Vector2(0, 0), 50], [I, Vector2(20, 0), 50]]
 			foes = [[I, Vector2(0, -30), 50], [I, Vector2(-20, -30), 50]]
+		"bow_line":
+			# 앞줄 보병이 막고 뒤에서 쇠뇌가 쏜다(적은 보병 둘)
+			ours = [[I, Vector2(0, 0), 50], [B, Vector2(0, 12), 45]]
+			foes = [[I, Vector2(0, -30), 50], [I, Vector2(-20, -30), 50]]
 	for o in ours:
 		army.add_unit(0, o[0], "우리", o[1], up, o[2], 70.0)
 	for o in foes:
@@ -107,6 +111,11 @@ func _duel(c: String) -> Dictionary:
 		"bow_inf", "bow_cav":
 			army.order(mine[0], Army.HOLD)
 			army.order(them[0], Army.ATTACK, Vector2.INF, mine[0])
+		"bow_line":
+			army.order(mine[0], Army.HOLD)
+			army.order(mine[1], Army.HOLD)
+			army.order(them[0], Army.ATTACK, Vector2.INF, mine[0])
+			army.order(them[1], Army.ATTACK, Vector2.INF, mine[0])
 		"cav_inf_front", "cav_bow":
 			army.order(mine[0], Army.ATTACK, Vector2.INF, them[0])
 		_:

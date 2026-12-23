@@ -174,7 +174,7 @@ func _setup_input() -> void:
 	var keys := {
 		"move_left": [KEY_A], "move_right": [KEY_D], "move_up": [KEY_W], "move_down": [KEY_S],
 		"light": [KEY_J], "heavy": [KEY_K], "dodge": [KEY_SPACE], "guard": [KEY_SHIFT],
-		"ultimate": [KEY_Q], "lock": [KEY_F], "interact": [KEY_E],
+		"ultimate": [KEY_Q], "lock": [KEY_F], "interact": [KEY_E], "chance": [KEY_E],
 		"cmd_view": [KEY_TAB], "stratagem": [KEY_R],
 		"cmd_charge": [KEY_1], "cmd_hold": [KEY_2], "cmd_follow": [KEY_3], "cmd_volley": [KEY_4],
 		"ally_1": [KEY_Z], "ally_2": [KEY_X], "ally_3": [KEY_C],
@@ -195,7 +195,7 @@ func _setup_input() -> void:
 		"move_up": [JOY_AXIS_LEFT_Y, -1.0], "move_down": [JOY_AXIS_LEFT_Y, 1.0],
 		"cam_left": [JOY_AXIS_RIGHT_X, -1.0], "cam_right": [JOY_AXIS_RIGHT_X, 1.0],
 		"cam_up": [JOY_AXIS_RIGHT_Y, -1.0], "cam_down": [JOY_AXIS_RIGHT_Y, 1.0],
-		"command": [JOY_AXIS_TRIGGER_LEFT, 1.0],
+		"command": [JOY_AXIS_TRIGGER_LEFT, 1.0], "chance": [JOY_AXIS_TRIGGER_RIGHT, 1.0],
 	}
 	var mouse := {"light": MOUSE_BUTTON_LEFT, "heavy": MOUSE_BUTTON_RIGHT}
 	var names := {}
@@ -244,10 +244,10 @@ func _input(event: InputEvent) -> void:
 ## 버튼 이름(키보드·패드 자동 전환)
 func button_name(action: String) -> String:
 	var k := {"light": "J·좌클릭", "heavy": "K·우클릭", "dodge": "Space", "guard": "Shift", "ultimate": "Q",
-		"cmd_view": "Tab", "stratagem": "R", "interact": "E", "cmd_charge": "1", "cmd_hold": "2", "cmd_follow": "3", "cmd_volley": "4", "lock": "F",
+		"cmd_view": "Tab", "stratagem": "R", "interact": "E", "chance": "E", "cmd_charge": "1", "cmd_hold": "2", "cmd_follow": "3", "cmd_volley": "4", "lock": "F",
 		"ally_1": "Z", "ally_2": "X", "ally_3": "C"}
 	var p := {"light": "X", "heavy": "Y", "dodge": "A", "guard": "B", "ultimate": "RB",
-		"command": "LT", "cmd_view": "LB", "stratagem": "L3", "interact": "LB", "cmd_charge": "↑", "cmd_hold": "↓", "cmd_follow": "←", "cmd_volley": "→", "lock": "R3",
+		"command": "LT", "cmd_view": "LB", "stratagem": "L3", "interact": "LB", "chance": "RT", "cmd_charge": "↑", "cmd_hold": "↓", "cmd_follow": "←", "cmd_volley": "→", "lock": "R3",
 		"ally_1": "LT+X", "ally_2": "LT+Y", "ally_3": "LT+B"}
 	var d: Dictionary = p if pad else k
 	return d.get(action, action)
@@ -276,7 +276,7 @@ func load_settings() -> void:
 				settings[k] = v
 		for i in 3:
 			best_scores[i] = maxi(0, int(cf.get_value("records", "best_%d" % i, 0)))
-	settings.difficulty = clampi(int(settings.difficulty), 0, 2)
+	settings.difficulty = clampi(int(arg_value("--difficulty", str(settings.difficulty))), 0, 2)
 	settings.volume = clampf(float(settings.volume), 0.0, 1.0)
 	settings.voice = clampf(float(settings.voice), 0.0, 1.0)
 	apply_volume()

@@ -163,7 +163,7 @@ func ally_cut(who: String, name: String, title: String, small: String, sec: floa
 
 
 ## 협공: 두 사람의 눈매가 양쪽에서 마주 스치고 가운데에 큰 붓글씨
-func duo_cut(a: String, b: String, title: String, small: String, sec: float = 1.35) -> void:
+func duo_cut(a: String, b: String, title: String, small: String, mean: String = "", sec: float = 1.6) -> void:
 	_new_cut("duo", 0.12, 268.0, sec, Game.HAN)
 	var S := size
 	var box := Control.new()
@@ -184,12 +184,17 @@ func duo_cut(a: String, b: String, title: String, small: String, sec: float = 1.
 	(_cut_txt as VBoxContainer).add_theme_constant_override("separation", -26)
 	(_cut_txt as VBoxContainer).alignment = BoxContainer.ALIGNMENT_CENTER
 	cut.add_child(_cut_txt)
-	var l1 := _label(_cut_txt, 168, Game.HAN, Game.font_brush)
+	var l1 := _label(_cut_txt, 168 if title.length() <= 2 else 122, Game.HAN, Game.font_brush)
 	l1.text = title
 	l1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var l2 := _label(_cut_txt, 34, Game.INK, Game.font_title)
 	l2.text = small
 	l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if mean != "":
+		(_cut_txt as VBoxContainer).add_theme_constant_override("separation", -12)
+		var l3 := _label(_cut_txt, 24, Game.INK2, Game.font_bold)
+		l3.text = mean
+		l3.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_cut_txt.reset_size()
 	_cut_txt.set_meta("x", S.x * 0.5 - _cut_txt.size.x * 0.5)
 	_cut_txt.position = Vector2(S.x * 0.5 - _cut_txt.size.x * 0.5, 6)
