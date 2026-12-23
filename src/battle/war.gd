@@ -130,7 +130,7 @@ func spawn() -> void:
 	for i in n_inf:
 		army.add_unit(1, Army.INF, ["선봉", "왼쪽 선봉", "오른쪽 선봉", "왼쪽 뒷줄", "오른쪽 뒷줄"][i], Vector2(0, -34), 0.0, 60, m_em, hp, 34.0)
 	for i in n_bow:
-		army.add_unit(1, Army.BOW, "쇠뇌대" if n_bow == 1 else ["왼쪽 쇠뇌대", "오른쪽 쇠뇌대"][i], Vector2(0, -44), 0.0, 45, m_em, hp, 26.0)
+		army.add_unit(1, Army.BOW, "쇠뇌대" if n_bow == 1 else ["왼쪽 쇠뇌대", "오른쪽 쇠뇌대"][i], Vector2(0, -44), 0.0, 45 if n_bow == 1 else 32, m_em, hp, 26.0)
 	for i in n_cav:
 		army.add_unit(1, Army.CAV, "기병대" if n_cav == 1 else ["왼쪽 기병대", "오른쪽 기병대"][i], Vector2(0, -40), 0.0, 30, m_em, hp * 1.05, 40.0)
 	waves = []

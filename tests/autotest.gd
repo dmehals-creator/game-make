@@ -195,7 +195,7 @@ func _general(h, delta: float) -> void:
 		if u.kind != Army.CAV or u.ride in ["run", "past"]:
 			continue
 		var near_rider: bool = foes.any(func(v): return v.kind == Army.CAV and v.engaged < 0.2 and v.men > u.men * 0.7 and v.pos.distance_to(u.pos) < 34.0)
-		if near_rider and u.engaged < 0.15:
+		if near_rider and u.engaged < 0.15 and not (u.order == Army.ATTACK and u.target != null and u.target.pos.distance_to(u.pos) < 26.0):
 			var wall = _pick(ours, u.pos, [Army.INF])
 			if wall != null and wall.pos.distance_to(u.pos) > 13.0:
 				a.order(u, Army.MOVE, wall.pos + Vector2(0, 11.0))
@@ -211,6 +211,8 @@ func _general(h, delta: float) -> void:
 				s += -25.0 if v.engaged > 0.2 else 80.0
 			elif v.kind == Army.BOW:
 				s += -8.0 if v.engaged < 0.2 else -15.0
+				if foes.any(func(w): return w.kind == Army.INF and w.engaged < 0.15 and w.pos.distance_to(v.pos) < 18.0):
+					s += 60.0
 			else:
 				s += 0.0 if v.engaged > 0.2 else 40.0
 			if s < bs:
@@ -378,8 +380,46 @@ func _fight(h, delta: float) -> Array:
 			if dd < md:
 				md = dd
 				mate = u
-		if mate != null and mate.pos.distance_to(p) > 13.0:
+		var c = battle.crowd
+		var close := false
+		for j in c.query(p, 2.9, 1):
+			close = close or c.state[j] != c.S_ROUT
+		# 둘레에 벨 적이 없으면, 지키는 보병이 없는 쇠뇌를 베러 간다(서서 화살만 맞지 않게)
+		if not close and h.hp > h.max_hp * 0.45:
+			var prey = null
+			var pd := 44.0
+			for v in battle.war.army.alive_units(1):
+				if v.kind != Army.BOW or v.pos.distance_to(p) > pd:
+					continue
+				if battle.war.army.alive_units(1).any(func(w): return w.kind == Army.INF and w.engaged < 0.15 and w.pos.distance_to(v.pos) < 16.0):
+					continue
+				pd = v.pos.distance_to(p)
+				prey = v
+			if prey != null and not battle.war.army.alive_units(1).any(func(w): return w.kind == Army.INF and w.pos.distance_to(p) < 14.0):
+				if prey.pos.distance_to(p) > 7.0:
+					return [_to_input((prey.pos - p).normalized(), h.cam_yaw), press, hold]
+				mate = null
+		if mate != null and not close and mate.pos.distance_to(p) > 9.0:
 			return [_to_input((mate.pos - p).normalized(), h.cam_yaw), press, hold]
+		# 우리 부대가 붙잡은 적의 옆과 뒤, 흐트러진 대열부터 벤다(앞은 벽이다). 칼이 닿는 적이 있으면 그 가운데서,
+		# 없으면 우리 부대 곁까지 온 적만 — 홀로 앞에 나가 맞지 않는다
+		var bs := 1e9
+		for j in c.query(p, 3.1 if close else 17.0, 1):
+			if c.state[j] == c.S_ROUT or (not close and mate != null and c.pos[j].distance_to(mate.pos) > 13.0):
+				continue
+			var q: int = c.squad[j]
+			var d: float = c.pos[j].distance_to(p)
+			if c.sq_open[q] > 0.0:
+				d -= 7.0
+			elif c.side_of(q, (p - c.pos[j]).normalized()) == 0:
+				d += 4.0
+			if c.sq_engaged[q] > 3:
+				d -= 3.0
+			if d < bs:
+				bs = d
+				target = c.pos[j]
+		if target == null and mate != null:
+			return [Vector2.ZERO, press, hold]
 	if target == null:
 		var best = null
 		var bd := 1e9

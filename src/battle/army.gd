@@ -17,8 +17,9 @@ const KIND_NAME := ["보병", "쇠뇌", "기병"]
 const RANGE := 27.0
 const HILL_RANGE := 8.0
 const RELOAD := 4.8
-const SHOT_HIT := 0.24         # 한 사람이 쏜 화살이 맞을 확률
+const SHOT_HIT := 0.21         # 한 사람이 쏜 화살이 맞을 확률
 const SHOT_DMG := 2.8
+const SHIELD_UP := 0.55        # 지키라는 명령을 받고 선 보병은 방패를 들어 화살을 덜 맞는다
 const BREAK_FRAC := 0.24       # 이만큼만 남으면 부대가 무너진 것으로 친다
 const URGE := 1.33             # 장수의 명령을 받은 부대는 잠시 힘껏 싸운다
 const URGE_SEC := 10.0
@@ -60,6 +61,9 @@ class Unit:
 	var broken := false
 	var ride := ""                 # 기병: "" · go(줄 맞추러) · run(돌격) · past(지나감)
 	var ride_t := 0.0
+	var look_cd := 0.0             # 기병: 돌아갈 길을 다시 살필 때까지
+	var plan_way := false          # 기병: 적장의 작전대로 정해진 길을 도는 중(길을 다시 고르지 않는다)
+	var retry := 0
 	var dir := Vector2.ZERO
 	var cd := 0.0
 	var by := ""                   # 마지막 명령: "player" · "mind" · "auto"
@@ -248,6 +252,9 @@ func order(u: Unit, what: int, at: Vector2 = Vector2.INF, target: Unit = null, b
 	u.by = by
 	u.order_t = 0.0
 	u.via = via.duplicate()
+	u.plan_way = not via.is_empty()
+	u.retry = 0
+	u.look_cd = 0.0
 	u.ride = ""
 	u.target = target if what == ATTACK else null
 	for s in u.squads:
@@ -706,6 +713,9 @@ func _volley_land(a: Dictionary) -> void:
 	if pool.is_empty():
 		return
 	var p: float = SHOT_HIT * vigor[u.team] * Crowd.VERSUS[1][v.kind] * (1.25 if formation[u.team] == "geese" else 1.0) * (1.2 if a.high else 1.0)
+	var shields: bool = v.kind == INF and v.order == HOLD and v.engaged < 0.15
+	if shields:
+		p *= SHIELD_UP
 	var hits := 0
 	crowd.killer = "쇠뇌"
 	for k in int(a.n):
@@ -738,7 +748,13 @@ func _run_cav(u: Unit, delta: float) -> void:
 			_put(u, u.goal, u.face, Crowd.M_ADVANCE if u.pos.distance_to(u.goal) > 4.5 and u.engaged < 0.2 else Crowd.M_HOLD, 0.05)
 			return
 		MOVE, BACK:
-			_go(u, Crowd.M_CHARGE if u.order == BACK else Crowd.M_ADVANCE)
+			# 말은 창을 피해 돌아가고, 적 보병이 가까우면 내달려 빠져나간다
+			u.look_cd -= delta
+			if u.look_cd <= 0.0 and not u.plan_way:
+				u.look_cd = 0.7
+				var round_ := _way_round(u, null, u.goal)
+				u.via = [round_] if round_ != Vector2.INF else []
+			_go(u, Crowd.M_CHARGE if u.order == BACK or _spears_on(u, null, u.pos, u.pos) > 0 else Crowd.M_ADVANCE)
 			return
 		FOLLOW:
 			_follow(u)
@@ -754,27 +770,39 @@ func _run_cav(u: Unit, delta: float) -> void:
 		order_done.emit(u)
 		return
 	var t := u.target
-	u.ride_t += delta
+	if u.via.is_empty():
+		u.ride_t += delta
+	u.look_cd -= delta
+	# 적 보병은 움직인다: 돌아가는 동안에도 창 앞을 스치지 않게 길을 다시 고른다
+	if u.ride == "go" and u.look_cd <= 0.0 and not u.plan_way:
+		u.look_cd = 0.7
+		var again := _way_round(u, t, t.pos - u.dir * 18.0)
+		u.via = [again] if again != Vector2.INF else []
 	if not u.via.is_empty():
-		if u.pos.distance_to(u.via[0]) < 10.0:
+		if u.pos.distance_to(u.via[0]) < (10.0 if u.plan_way else 6.0):
 			u.via.pop_front()
 		else:
 			_put(u, u.via[0], Crowd.yaw_of(u.via[0] - u.pos), Crowd.M_ADVANCE, 0.08)
 			return
+	u.plan_way = false
 	match u.ride:
 		"":
 			u.dir = _ride_dir(u, t)
 			u.ride = "go"
 			u.ride_t = 0.0
-			var round_ := _way_round(u, t, t.pos - u.dir * 18.0)
-			if round_ != Vector2.INF:
-				u.via = [round_]
+			u.look_cd = 0.0
 		"go":
 			# 적에게서 18m 떨어진 곳에 줄을 맞추고, 그 방향으로 내달린다
 			var line := t.pos - u.dir * 18.0
 			var off := u.pos.distance_to(line)
 			var along := (t.pos - u.pos).dot(u.dir)
-			if off < 6.0 or u.ride_t > 7.0 or (along > 10.0 and along < 24.0 and absf((t.pos - u.pos).cross(u.dir)) < 5.0):
+			if off < 6.0 or u.ride_t > 9.0 or (along > 10.0 and along < 24.0 and absf((t.pos - u.pos).cross(u.dir)) < 5.0):
+				# 그사이 적 보병이 내달릴 길을 막아섰으면 한 번 더 다른 쪽을 찾는다
+				if u.retry < 2 and _spears_on(u, t, u.pos, t.pos) > 0:
+					u.retry += 1
+					u.ride = ""
+					return
+				u.retry = 0
 				u.dir = (t.pos - u.pos).normalized()
 				u.ride = "run"
 				u.ride_t = 0.0
@@ -827,10 +855,22 @@ func _hunt_ride(u: Unit, delta: float) -> void:
 	_put(u, h + u.dir * 16.0, Crowd.yaw_of(u.dir), Crowd.M_CHARGE, 0.12)
 
 
-## 어느 쪽에서 칠까: 붙잡힌 보병이면 옆·뒤로 돌아가고, 아니면 곧장
+## 어느 쪽에서 칠까: 붙잡힌 보병이면 옆·뒤로 돌아가고, 쇠뇌나 기병이면 보병의 창이 없는 쪽으로
 func _ride_dir(u: Unit, t: Unit) -> Vector2:
 	var straight := (t.pos - u.pos).normalized()
-	if t.kind != INF or t.squads.is_empty() or formation[t.team] == "circle":
+	if t.kind != INF:
+		var best := straight
+		var bc := 1e9
+		for a in [0.0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9, 2.6, -2.6]:
+			var d := straight.rotated(a)
+			var line := t.pos - d * 18.0
+			var c := u.pos.distance_to(line) + clamp_field(line).distance_to(line) * 4.0
+			c += 45.0 * _spears_on(u, t, line, t.pos) + 14.0 * _spears_on(u, t, u.pos, line)
+			if c < bc:
+				bc = c
+				best = d
+		return best
+	if t.squads.is_empty() or formation[t.team] == "circle":
 		return straight
 	var f := Vector2(sin(t.face), cos(t.face))
 	var side: int = crowd.side_of(t.squads[0], -straight)
@@ -839,6 +879,17 @@ func _ride_dir(u: Unit, t: Unit) -> Vector2:
 	# 가까운 옆구리로
 	var r := Vector2(f.y, -f.x)
 	return -r if (u.pos - t.pos).dot(r) > 0.0 else r
+
+
+## 이 길을 가로막는 적 보병 부대가 몇인가(칠 부대는 빼고)
+func _spears_on(u: Unit, t: Unit, from: Vector2, to: Vector2) -> int:
+	var n := 0
+	for v in units:
+		if v.team == u.team or v.broken or v.kind != INF or v == t:
+			continue
+		if Geometry2D.get_closest_point_to_segment(v.pos, from, to).distance_to(v.pos) < SPEAR_REACH - 2.0:
+			n += 1
+	return n
 
 
 ## 곧 덮칠 적 기병(없으면 null)

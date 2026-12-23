@@ -464,6 +464,8 @@ func army_volley(u, v, from: PackedVector2Array, fly: float) -> void:
 
 func army_volley_land(_u, v, hits: int) -> void:
 	var d: float = v.pos.distance_to(hero.pos2())
+	if v.team == 0 and v.kind == 0 and v.order != 0 and hits >= 5:
+		war.tip("shield", "화살비다 — 「지켜라」를 명하면 방패를 들어 반만 맞는다", false)
 	if d < 40.0:
 		Game.sfx("arrows", -6.0 - d * 0.25)
 	if hits > 0 and d < 25.0:
@@ -1014,6 +1016,10 @@ func auto_target(p: Vector2, f: Vector2):
 	return best
 
 
+## 부대 싸움에서 한 명을 벨 때 차는 기세: 벽처럼 선 앞줄은 두드려도 조금, 옆·뒤와 흐트러진 대열은 크게
+const MOMENTUM_HIT := {"front": 0.12, "side": 0.35, "back": 0.45, "open": 0.75, "ult": 0.0}
+
+
 func strike(src, shape: String, rng: float, half: float, dmg: float, knock: float, lift: float, heavy: bool, name: String) -> int:
 	var p: Vector2 = src.pos2()
 	var f: Vector2 = src.forward2()
@@ -1056,7 +1062,7 @@ func strike(src, shape: String, rng: float, half: float, dmg: float, knock: floa
 				if killed:
 					hit_stats["k_" + how] = int(hit_stats.get("k_" + how, 0)) + 1
 				swept[sq] = [maxi(side, int(swept.get(sq, [0, 0])[0])), int(swept.get(sq, [0, 0])[1]) + 1]
-				hero.momentum = minf(100.0, hero.momentum + 0.06 * perk_momentum * (1.0 - 0.5 * war.alone))
+				hero.momentum = minf(100.0, hero.momentum + float(MOMENTUM_HIT[how]) * perk_momentum * (1.0 - 0.5 * war.alone))
 			n += 1
 			if killed:
 				_hero_kill()

@@ -21,7 +21,7 @@
 ## 생성형 AI로 만든 것 (운영자 승인 12/22, 자세한 기록은 docs/AI_DISCLOSURE.md)
 
 - **인물 얼굴 그림** (`assets/portraits/`): FLUX.2 [klein] 4B — Black Forest Labs, Apache License 2.0, https://huggingface.co/black-forest-labs/FLUX.2-klein-4B . 글은 `tools/ai/portraits.py`, 마무리는 `tools/ai/finish_portraits.py`(모두 이 저장소에서 직접 씀). 모델 파일은 게임에 넣지 않음.
-- **인물 목소리** (`assets/voice/`): Qwen3-TTS-12Hz-1.7B VoiceDesign·Base — Alibaba Qwen, Apache License 2.0, https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign · https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base . 목소리 주문과 대사는 `tools/ai/voices_src.py`(직접 씀). 잘 읽었는지 재는 데만 Whisper large-v3-turbo(OpenAI, MIT)와 UTMOS(사루와타리 연구실, MIT)를 씀. 모델 파일은 게임에 넣지 않음.
+- **인물 목소리** (`assets/voice/`): VoxCPM2 — OpenBMB, Apache License 2.0, https://huggingface.co/openbmb/VoxCPM2 . 본 목소리의 주문과 대사마다의 연기 지시는 `tools/ai/acting.py`, 대사는 `tools/ai/voices_src.py`(모두 직접 씀). 고를 때 재는 데만 Whisper large-v3-turbo(OpenAI, MIT) · UTMOS(사루와타리 연구실, MIT) · WeSpeaker(CC-BY 4.0) · emotion2vec+ large(FunASR 모델 라이선스)를 씀. 모델 파일은 게임에 넣지 않음. M3-3까지의 목소리는 Qwen3-TTS 1.7B(Alibaba Qwen, Apache License 2.0)로 만들었고 12/23에 모두 새로 녹음함.
 
 ## 쓰는 도구
 

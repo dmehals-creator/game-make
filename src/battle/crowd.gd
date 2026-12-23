@@ -996,6 +996,9 @@ func _kill(j: int, dir: Vector2, lift: float, by_hero: bool) -> void:
 		var by: String = "한신" if by_hero else killer
 		kill_log[team[j]][by] = int(kill_log[team[j]].get(by, 0)) + 1
 		var loss: float = 68.0 / float(maxi(10, sq_size[s])) * [1.0, 1.4, 1.9][_hit_side]
+		# 벽처럼 선 대열은 한신 혼자 앞에서 몇을 베어도 덜 흔들린다
+		if by_hero and _hit_side == 0 and sq_open[s] <= 0.0:
+			loss *= 0.6
 		lower(s, loss, "쓰러짐(한신)" if by_hero else "쓰러짐")
 		shake_ranks(s, [2.0, 5.0, 8.0][_hit_side] * (0.5 if by_hero else 1.0))
 		if sq_captain[s] == j:
