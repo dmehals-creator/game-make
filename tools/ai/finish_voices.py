@@ -2,7 +2,7 @@
 
 앞뒤 빈 소리를 자르고(앞 0.03초·뒤 0.12초 남김), 말 사이가 너무 길면 줄이고, 낮은 웅웅거림을 빼고, 모두 같은 크기로 맞춘다.
 가슴소리를 살리고(body) 방 안의 울림을 아주 조금 얹어(room) 얇게 들리지 않게 한다. 몸집이 큰 장수는 반음쯤 낮춘다(LOWER).
-싸움터의 말(b_*·enter·taunt·fall)은 북소리와 함성 위로 들리게 조금 더 단단하게 누른다.
+싸움터의 말(b_*·명령 c_*·부대 소식 o_*·비책 s_*·적장의 작전 m_*·skill·enter·taunt·fall·sally)은 북소리와 함성 위로 들리게 조금 더 단단하게 누른다.
 
 쓰는 법: python finish_voices.py <WAV 폴더>        (필요: numpy scipy soundfile, ffmpeg)
 """
@@ -142,7 +142,7 @@ if __name__ == "__main__":
     out = os.path.join(ROOT, "assets", "voice"); tot = n = 0
     for fn in sorted(glob.glob(os.path.join(sys.argv[1], "*__*.wav"))):
         c, k = os.path.splitext(os.path.basename(fn))[0].split("__", 1)
-        battle = k.startswith("b_") or k in ("enter", "taunt", "fall", "sally")
+        battle = k.startswith(("b_", "o_", "c_", "s_", "m_")) or k in ("enter", "taunt", "fall", "sally", "skill")
         keep = 0.36 if battle or k == "skill" else 0.75 if k.startswith(("p_", "ev_")) else 0.55     # 싸움터의 말은 바짝, 이야기는 여유 있게
         s, l, p = finish(fn, os.path.join(out, c, k + ".ogg"), battle, keep, c)
         tot += s; n += 1

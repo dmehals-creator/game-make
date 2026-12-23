@@ -8,6 +8,7 @@ var bad := 0
 
 func _init() -> void:
 	var voices := _json("res://data/voices.json")
+	var lips := _json("res://data/lips.json")      # 입 모양 표(tools/ai/voice/lips.py)
 	var n := 0
 	var sec := 0.0
 	var longest := ["", 0.0]
@@ -27,6 +28,12 @@ func _init() -> void:
 					syl += 1
 			if t < syl * 0.06 or t > syl * 0.55 + 1.6:
 				_no("길이가 이상함 %s %.1f초 (%d글자)" % [path, t, syl])
+			# 입 모양은 1초에 25번, 두 글자씩. 녹음을 바꾸고 표를 다시 만들지 않으면 입이 어긋난다
+			var lip := String(lips.get(who, {}).get(key, ""))
+			if lip == "":
+				_no("입 모양 없음 %s/%s" % [who, key])
+			elif absf(lip.length() / 50.0 - t) > 0.25:
+				_no("입 모양과 녹음의 길이가 다름 %s/%s %.1f초·%.1f초" % [who, key, lip.length() / 50.0, t])
 			n += 1
 			sec += t
 			if t > float(longest[1]):
@@ -53,6 +60,8 @@ func _init() -> void:
 		var fc: Array = faces[id].face
 		if fc[0] < 0.2 or fc[0] > 0.8 or fc[1] < 0.12 or fc[1] > 0.55 or fc[2] < 0.15 or fc[2] > 0.6:
 			_no("얼굴 자리가 이상함 %s %s" % [id, fc])
+		if not faces[id].has("lips"):
+			_no("입 자리 표시 없음 %s(tools/ai/mouth_marks.py)" % id)
 		if faces[id].has("alt"):
 			alt += 1
 			if not ResourceLoader.exists("res://assets/portraits/%s_t.webp" % id):
@@ -74,7 +83,15 @@ func _init() -> void:
 		for k in need:
 			if not voices[id].lines.has(k):
 				_no("%s의 말이 없음: %s" % [id, k])
-	print("시나리오 사람 %d명 확인 · 문제 %d" % [ids.size(), bad])
+	# 기연에서 만나는 사람도 얼굴과 목소리가 있어야 한다
+	var enc := _json("res://data/encounters.json")
+	for m in enc.get("meets", []):
+		var who := String(m.get("person", ""))
+		if not faces.has(who):
+			_no("얼굴 없는 사람(기연) %s" % who)
+		if not voices.has(who) or not voices[who].lines.has("meet"):
+			_no("목소리 없는 사람(기연) %s" % who)
+	print("시나리오 사람 %d명 · 기연 %d 확인 · 문제 %d" % [ids.size(), (enc.get("meets", []) as Array).size(), bad])
 	quit(1 if bad > 0 else 0)
 
 

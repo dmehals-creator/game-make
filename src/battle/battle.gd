@@ -490,6 +490,31 @@ func army_surprise(u, t) -> void:
 	fx.dust(gpos(t.pos, 0.0), 6.0, 24, 1.6)
 
 
+## 붙잡힌 보병의 옆을 기병이 들이쳤다
+func army_hammer(u, t) -> void:
+	fx.dust(gpos(t.pos, 0.0), 6.5, 30, 1.8)
+	if u.team == 0:
+		hud.banner("망치와 모루", "보병이 붙잡고 기병이 옆을 쳤다 — 적 %s의 대열이 무너진다" % t.name, true, 1.9)
+		Game.sfx("drum", 0.0, 1.15)
+		Game.add_shake(0.25)
+	else:
+		hud.note("적 기병이 우리 %s의 옆을 쳤다" % t.name, false)
+		Game.sfx("drum", -4.0, 0.7)
+
+
+## 보병이 맞붙은 적의 옆으로 붙었다
+func army_flank(u, t) -> void:
+	if u.team == 0:
+		hud.note("%s 적 %s의 옆을 쳤다 — 대열이 흔들린다" % [World.i_ga(u.name), t.name], true)
+	elif t.pos.distance_to(hero.pos2()) < 45.0:
+		hud.note("적 %s 우리 %s의 옆에 붙었다" % [World.i_ga(u.name), t.name], false)
+
+
+## 나아가던 보병이 기병을 보고 멈춰 창을 세웠다
+func army_brace(u, _r) -> void:
+	hud.note("%s 멈춰 창을 세운다" % World.i_ga(u.name), true)
+
+
 func army_hill(own: int) -> void:
 	if own == 0:
 		hud.note("언덕을 차지했다 — 쇠뇌가 멀리 나가고 전세가 기운다", true)

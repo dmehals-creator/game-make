@@ -25,6 +25,8 @@ const URGE_SEC := 10.0
 const URGE_CD := 15.0
 const IDLE_SEC := 22.0         # 우리 부대는 이만큼 명령이 없으면 머뭇거린다
 const IDLE_POWER := 0.64
+const HAMMER := [[15.0, 130.0], [9.0, 70.0]]       # 붙잡힌 보병의 옆을 기병이 쳤을 때 꺾는 사기·대열 [우리, 적]
+const FLANK_SHOCK := [[8.0, 60.0], [5.0, 35.0]]    # 보병이 옆으로 붙었을 때
 const SPEAR_REACH := 12.5      # 기병은 적 보병에게 이보다 가까이 지나가지 않게 돌아간다
 const HILL_R := 11.0
 const HILL_TIDE := 0.45        # 언덕을 차지한 쪽으로 1초에 기우는 전세
@@ -71,6 +73,9 @@ class Unit:
 	var idle_t := 0.0              # 장수의 명령을 받은 지 얼마나 됐나(오래되면 머뭇거린다)
 	var urged := 0.0               # 다음 북돋움까지 남은 시간(명령을 막 받은 부대는 힘껏 싸운다)
 	var surprise := false          # 돌아 들어온 돌격(처음 부딪칠 때 크게 흔든다)
+	var struck := false            # 이번 돌격이 벌써 부딪쳤나
+	var reflex := 0.0              # 덮쳐 오는 기병을 보고 멈춰 창을 세운 시간
+	var flank_cd := 0.0            # 옆을 친 보병의 흔들기는 한동안에 한 번만
 
 
 var battle = null
@@ -336,6 +341,8 @@ func _measure(u: Unit, delta: float) -> void:
 	u.urged = maxf(0.0, u.urged - delta)
 	u.idle_t += delta
 	u.frozen = maxf(0.0, u.frozen - delta)
+	u.reflex = maxf(0.0, u.reflex - delta)
+	u.flank_cd = maxf(0.0, u.flank_cd - delta)
 	if men <= int(u.men0 * BREAK_FRAC):
 		_break(u)
 
@@ -433,7 +440,7 @@ func _put(u: Unit, at: Vector2, face: float, mode: int, turn: float) -> void:
 
 func _run(u: Unit, delta: float) -> void:
 	var pw := u.pow if u.pow_t > 0.0 else (IDLE_POWER if waiting(u) else 1.0)
-	var brace := u.order == HOLD and u.kind == INF and u.frozen <= 0.0
+	var brace := (u.order == HOLD or u.reflex > 0.0) and u.kind == INF and u.frozen <= 0.0
 	var high := on_hill(u.pos)
 	for s in u.squads:
 		crowd.sq_brace[s] = 1 if brace else 0
@@ -493,6 +500,17 @@ func _watch(u: Unit, delta: float) -> void:
 
 
 func _run_inf(u: Unit, delta: float) -> void:
+	# 나아가던 보병도 덮쳐 오는 기병을 보면 스스로 멈춰 창을 세운다(명령은 그대로 두고, 지나가면 이어서 간다).
+	# 맞붙어 있을 때는 그럴 겨를이 없다 — 그래서 붙잡힌 보병의 옆이 약하다
+	if u.order != BACK and u.engaged < 0.15:
+		var r := _rider_at(u)
+		if r != null:
+			if u.reflex <= 0.0 and u.order != HOLD and battle != null and u.team == HAN:
+				battle.army_brace(u, r)
+			u.reflex = 0.8
+			u.face += clampf(angle_difference(u.face, Crowd.yaw_of(r.pos - u.pos)), -2.4 * delta, 2.4 * delta)
+			_put(u, u.pos, u.face, Crowd.M_HOLD, 2.4 * delta)
+			return
 	match u.order:
 		HOLD:
 			_watch(u, delta)
@@ -572,6 +590,14 @@ func _chase(u: Unit, _delta: float) -> void:
 	var d := to.length()
 	var f := Crowd.yaw_of(to)
 	u.face = f
+	# 다른 부대가 붙잡은 적의 옆·뒤로 붙으면 그 대열이 크게 흔들린다
+	if d < 9.5 and u.flank_cd <= 0.0 and u.engaged < 0.15 and t.engaged > 0.15 and t.kind == INF and t.open <= 0.0 and not t.squads.is_empty():
+		u.flank_cd = 14.0
+		if crowd.side_of(t.squads[0], -to / maxf(d, 0.1)) > 0:
+			shock(t, FLANK_SHOCK[u.team][0], FLANK_SHOCK[u.team][1], "옆을 친 보병")
+			log.flank += 1
+			if battle != null:
+				battle.army_flank(u, t)
 	_put(u, t.pos if u.via.is_empty() else u.via[0], f, Crowd.M_CHARGE if d < 17.0 else Crowd.M_ADVANCE, 0.05)
 	if not u.via.is_empty() and u.pos.distance_to(u.via[0]) < 8.0:
 		u.via.pop_front()
@@ -707,6 +733,7 @@ func _run_cav(u: Unit, delta: float) -> void:
 				u.dir = (r.pos - u.pos).normalized()
 				u.ride = "run"
 				u.ride_t = 0.0
+				u.struck = true
 				return
 			_put(u, u.goal, u.face, Crowd.M_ADVANCE if u.pos.distance_to(u.goal) > 4.5 and u.engaged < 0.2 else Crowd.M_HOLD, 0.05)
 			return
@@ -751,6 +778,7 @@ func _run_cav(u: Unit, delta: float) -> void:
 				u.dir = (t.pos - u.pos).normalized()
 				u.ride = "run"
 				u.ride_t = 0.0
+				u.struck = false
 				log.charges += 1
 				if battle != null:
 					battle.army_charge(u, t)
@@ -758,10 +786,19 @@ func _run_cav(u: Unit, delta: float) -> void:
 				_put(u, line, Crowd.yaw_of(line - u.pos) if off > 9.0 else Crowd.yaw_of(u.dir), Crowd.M_ADVANCE, 0.08)
 		"run":
 			_put(u, t.pos + u.dir * 15.0, Crowd.yaw_of(u.dir), Crowd.M_CHARGE, 0.2)
-			if u.surprise and u.pos.distance_to(t.pos) < 7.0 and not t.squads.is_empty():
-				u.surprise = false
+			if not u.struck and u.pos.distance_to(t.pos) < 7.0 and not t.squads.is_empty():
+				u.struck = true
 				var side: int = crowd.side_of(t.squads[0], -u.dir)
-				if side > 0 or t.kind != INF or t.order != HOLD:
+				var sneak := u.surprise
+				u.surprise = false
+				if not sneak:
+					# 망치와 모루: 우리 보병이 붙잡은 적의 옆·뒤를 기병이 들이치면 대열이 단번에 무너진다
+					if side > 0 and t.kind == INF and t.engaged > 0.12:
+						shock(t, HAMMER[u.team][0], HAMMER[u.team][1], "망치와 모루")
+						add_tide(3.0 if u.team == HAN else -2.0)
+						if battle != null:
+							battle.army_hammer(u, t)
+				elif side > 0 or t.kind != INF or (t.order != HOLD and t.reflex <= 0.0):
 					shock(t, 20.0, 120.0, "우회 돌격")
 					if battle != null:
 						battle.army_surprise(u, t)

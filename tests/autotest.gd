@@ -31,6 +31,8 @@ var _resting := false
 var _alone_sec := 0.0
 var _plan_log := {}
 var _first_eng := {}
+var _line := {}                # 부대 번호 → 작전 회의에서 선 자리
+var _pulled := {}              # 부대 번호 → 뒤로 뺀 때
 var _log_cd := 10.0
 
 
@@ -140,6 +142,9 @@ func _general(h, delta: float) -> void:
 	var foes: Array = a.alive_units(1)
 	if ours.is_empty() or foes.is_empty():
 		return
+	for u in ours:
+		if not _line.has(u.id):
+			_line[u.id] = u.goal
 	var left := 2
 	# 적의 작전을 받아친다
 	var p: Dictionary = war.mind.plan
@@ -174,65 +179,77 @@ func _general(h, delta: float) -> void:
 	if war.plot_ready() and (locked.size() >= 2 or a.tide < -15.0) and battle.phase_t > 14.0:
 		war.use_plot()
 		left -= 1
-	# 기병: 붙잡힌 보병의 옆, 아니면 드러난 쇠뇌. 적 기병이 가까우면 우리 보병의 창 뒤로 뺀다
+	# 지친 부대는 무너지기 전에 뒤로 뺀다(부대가 무너지면 전세가 크게 기운다)
 	for u in ours:
 		if left <= 0:
 			break
-		if u.kind == Army.CAV and u.ride != "run" and u.engaged < 0.15 and foes.any(func(v): return v.kind == Army.CAV and v.engaged < 0.2 and v.men > u.men * 0.7 and v.pos.distance_to(u.pos) < 34.0):
+		if u.kind != Army.CAV and ours.size() > 2 and t - float(_pulled.get(u.id, -99.0)) > 30.0 and u.engaged > 0.08 and (u.morale < 18.0 or u.men < u.men0 * 0.42):
+			_pulled[u.id] = t
+			a.order(u, Army.BACK, u.pos + Vector2(0, 20.0))
+			note("뒤로 뺌: %s 남은 %d · 사기 %d" % [u.name, u.men, int(u.morale)])
+			left -= 1
+	# 기병: 우리 보병이 붙잡은 적의 옆, 아니면 드러난 쇠뇌. 할 일이 없으면 보병 뒤에서 기다린다
+	for u in ours:
+		if left <= 0:
+			break
+		if u.kind != Army.CAV or u.ride in ["run", "past"]:
+			continue
+		var near_rider: bool = foes.any(func(v): return v.kind == Army.CAV and v.engaged < 0.2 and v.men > u.men * 0.7 and v.pos.distance_to(u.pos) < 34.0)
+		if near_rider and u.engaged < 0.15:
 			var wall = _pick(ours, u.pos, [Army.INF])
 			if wall != null and wall.pos.distance_to(u.pos) > 13.0:
 				a.order(u, Army.MOVE, wall.pos + Vector2(0, 11.0))
 				left -= 1
 			continue
-		if u.kind == Army.CAV and (u.order == Army.HOLD or u.target == null):
-			var best = null
-			var bs := 60.0
-			for v in foes:
-				var s: float = v.pos.distance_to(u.pos)
-				if v.kind == Army.INF:
-					s += -25.0 if v.engaged > 0.2 else 80.0
-				elif v.kind == Army.BOW:
-					s += -8.0 if v.engaged < 0.2 else -15.0
-				if s < bs:
-					bs = s
-					best = v
-			if best != null:
-				a.order(u, Army.ATTACK, Vector2.INF, best)
-				left -= 1
-	# 보병: 싸우는 벗을 돕고, 무너지기 직전인 적을 친다. 언덕이 비었으면 하나를 올린다
-	# 풀려 있는 적 기병이 가까우면 보병은 나서지 않고 버틴다(창을 세운 보병은 기병을 막는다)
-	var riders: Array = foes.filter(func(v): return v.kind == Army.CAV and v.engaged < 0.25)
-	for u in ours:
-		if left <= 0:
-			break
-		if u.kind == Army.INF and u.engaged < 0.1 and u.order in [Army.ATTACK, Army.CHARGE] and riders.any(func(v): return v.pos.distance_to(u.pos) < 24.0) and (u.target == null or u.target.pos.distance_to(u.pos) > 12.0):
-			a.order(u, Army.HOLD)
-			left -= 1
-	for u in ours:
-		if left <= 0:
-			break
-		if u.kind != Army.INF or u.engaged > 0.1 or u.order in [Army.ATTACK, Army.CHARGE, Army.MOVE]:
+		if u.order == Army.ATTACK and u.target != null and not u.target.broken:
 			continue
-		if riders.any(func(v): return v.pos.distance_to(u.pos) < 26.0):
+		var best = null
+		var bs := 62.0
+		for v in foes:
+			var s: float = v.pos.distance_to(u.pos)
+			if v.kind == Army.INF:
+				s += -25.0 if v.engaged > 0.2 else 80.0
+			elif v.kind == Army.BOW:
+				s += -8.0 if v.engaged < 0.2 else -15.0
+			else:
+				s += 0.0 if v.engaged > 0.2 else 40.0
+			if s < bs:
+				bs = s
+				best = v
+		if best != null:
+			a.order(u, Army.ATTACK, Vector2.INF, best)
+			left -= 1
+		elif u.pos.distance_to(_line[u.id]) > 16.0:
+			a.order(u, Army.MOVE, _line[u.id])
+			left -= 1
+	# 보병: 벗이 붙잡은 적의 옆을 친다. 맞붙은 부대는 거듭 북돋고, 적이 멀면 처음 자리로 돌아와 줄을 다시 세운다
+	for u in ours:
+		if left <= 0:
+			break
+		if u.kind != Army.INF or u.engaged > 0.1 or u.order in [Army.ATTACK, Army.CHARGE, Army.MOVE, Army.BACK]:
 			continue
 		var t = null
-		var bs := 34.0
+		var bs := 24.0
 		for v in foes:
-			if v.kind == Army.CAV and v.engaged < 0.2:
+			if v.kind == Army.CAV or (v.engaged < 0.2 and v.open <= 0.0):
 				continue
-			var s: float = v.pos.distance_to(u.pos) - (14.0 if v.engaged > 0.2 else 0.0) - (8.0 if v.open > 0.0 else 0.0) + (8.0 if v.kind == Army.BOW else 0.0)
-			if v.engaged <= 0.2 and v.open <= 0.0 and battle.phase_t < 40.0:
-				s += 20.0
+			var s: float = v.pos.distance_to(u.pos) - (6.0 if v.open > 0.0 else 0.0)
 			if s < bs:
 				bs = s
 				t = v
 		if t != null:
 			a.order(u, Army.ATTACK, Vector2.INF, t)
 			left -= 1
-		elif a.hill != Vector2.INF and a.hill_owner != 0 and battle.phase_t > 6.0 and u == _pick(ours, a.hill, [Army.INF]):
-			a.order(u, Army.MOVE, a.hill)
+		elif u.pos.distance_to(_line[u.id]) > 9.0 and not foes.any(func(v): return v.pos.distance_to(u.pos) < 26.0):
+			a.order(u, Army.MOVE, _line[u.id])
 			left -= 1
-	if left > 0 and a.tide > 45.0:
+	for u in ours:
+		if left <= 0:
+			break
+		if u.kind == Army.INF and u.urged <= 0.0 and u.engaged > 0.12:
+			a.order(u, Army.HOLD)
+			left -= 1
+	if left > 0 and a.tide > 45.0 and war.waves.is_empty():
 		press_all(ours)
 
 

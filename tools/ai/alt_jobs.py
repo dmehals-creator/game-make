@@ -12,7 +12,7 @@ PROMPT = ("Edit this ink wash portrait. Keep everything exactly the same: the sa
           "same beard, same hair, same clothes, same colors, same paper background, same framing. Change only two things: "
           "both eyes are gently closed with calm lowered eyelids, and the mouth is open in the middle of speaking, showing the dark inside of the mouth.")
 # 수염이 없는 사람: '같은 수염'이라고 하면 없던 수염을 그려 넣는다
-BARE = ("zhangliang", "baizhi", "yuji")
+BARE = ("zhangliang", "baizhi", "yuji", "e_facereader", "e_granny", "e_mother", "e_hunter")
 PROMPT_BARE = PROMPT.replace("same beard, same hair", "same smooth hairless chin and upper lip with no beard and no moustache, same hair")
 # 콧수염만 있는 사람
 LIP = ("guanying",)

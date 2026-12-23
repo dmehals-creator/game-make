@@ -770,11 +770,11 @@ func _ram(i: int, s: int, p: Vector2, v: Vector2, sp: float) -> void:
 			return
 		var foot: bool = CLASS[kind[j]] != C_CAV
 		_hit_side = side
-		var dmg: float = [1.4, 2.5, 1.7][CLASS[kind[j]]] * clampf(sp / 9.0, 0.5, 1.15) * sq_power[s] / sq_guard[sj]
+		var dmg: float = [0.85, 2.2, 1.5][CLASS[kind[j]]] * clampf(sp / 9.0, 0.5, 1.15) * sq_power[s] / sq_guard[sj]
 		if side > 0 or sq_open[sj] > 0.0:
 			dmg *= 1.3
 		damage(j, dmg, dir.rotated(randf_range(-0.6, 0.6)), 6.5 if foot else 3.0, randf_range(2.6, 4.6) if foot and randf() < 0.4 else 0.0, false)
-		shake_ranks(sj, 6.0 if side == 0 else 14.0)
+		shake_ranks(sj, 6.0 if side == 0 else 16.0)
 		sq_side[sj] = minf(1.0, sq_side[sj] + 0.12 * side)
 		lower(sj, [0.7, 1.3, 1.9][side], "말에 치임")
 		vel[i] = v * (0.88 if foot else 0.7)
