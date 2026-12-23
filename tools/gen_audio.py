@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""배수진 효과음 만들기: numpy로 합성해 assets/audio/sfx/에 WAV로 쓴다.
-외부 녹음을 쓰지 않으므로 저작권 걱정이 없다. 실행: python3 tools/gen_audio.py
+"""배수진 효과음 만들기(합성하는 것만): 피하기·징·주먹밥·메뉴·말발굽·동전 → assets/audio/sfx/*.wav
+실행: python3 tools/gen_audio.py ["more"]
+치고 막고 쏘는 소리와 함성·북·전장 소음은 실제 녹음(CC0)을 섞는 tools/mix_sfx.py가 만든다(12/23에 바꿈).
 음악은 tools/music/render.py가 만든다(악보 → MuseScore General 음원).
 """
 import os, wave, struct, math
@@ -114,53 +115,10 @@ def place(out, x, at):
 # ---------- 효과음 ----------
 def sfx():
     S = os.path.join(ROOT, "sfx")
-    # 휘두름: 주파수가 올라가는 바람 소리
-    for k in range(3):
-        d = 0.24
-        n = noise(d)
-        cut = np.linspace(700 + k * 150, 3200 + k * 300, len(n))
-        x = bandpass(n, cut * 0.35, cut) * env(len(n), 0.06, 0.16, curve=5)
-        write(os.path.join(S, f"swing_{k}.wav"), x)
-    for k in range(2):
-        d = 0.42
-        n = noise(d)
-        cut = np.linspace(400 + k * 100, 2200, len(n))
-        x = bandpass(n, cut * 0.3, cut) * env(len(n), 0.12, 0.28, curve=4)
-        x += 0.4 * pitch_sine(d, 120, 70) * env(len(n), 0.1, 0.3)
-        write(os.path.join(S, f"swing_heavy_{k}.wav"), x)
-    # 벰: 둔탁한 타격 + 짧은 파열
-    for k in range(4):
-        d = 0.22
-        thump = pitch_sine(d, 160 + k * 15, 55) * env(int(d * SR), 0.002, 0.12, curve=6)
-        crack = bandpass(noise(0.05), 600, 4000) * env(int(0.05 * SR), 0.001, 0.04, curve=6)
-        flesh = bandpass(noise(0.12), 200, 1200) * env(int(0.12 * SR), 0.002, 0.08, curve=5) * 0.6
-        write(os.path.join(S, f"hit_{k}.wav"), mix(thump, crack * 0.8, flesh))
-    for k in range(2):
-        d = 0.5
-        thump = pitch_sine(d, 120, 38, 4) * env(int(d * SR), 0.002, 0.35, curve=5)
-        crack = bandpass(noise(0.12), 300, 5000) * env(int(0.12 * SR), 0.001, 0.08, curve=5)
-        write(os.path.join(S, f"hit_heavy_{k}.wav"), reverb(mix(thump * 1.2, crack), 0.18, 0.6))
-    # 받아치기: 쇠가 부딪는 맑은 소리
-    t = t_(0.9)
-    metal = sum(a * np.sin(2 * np.pi * f * t) * np.exp(-t * dcy) for f, a, dcy in
-                [(820, 1.0, 5), (1312, 0.7, 6), (2150, 0.5, 7), (3270, 0.35, 9), (4410, 0.25, 11)])
-    metal += bandpass(noise(0.9), 2000, 8000) * np.exp(-t * 40) * 0.6
-    write(os.path.join(S, "clang.wav"), reverb(metal * env(len(t), 0.001, 0.8, curve=3), 0.2, 0.5))
-    # 맞음
-    d = 0.3
-    write(os.path.join(S, "hurt.wav"), mix(pitch_sine(d, 110, 60) * env(int(d * SR), 0.002, 0.2), bandpass(noise(d), 150, 900) * env(int(d * SR), 0.01, 0.2) * 0.5))
     # 피하기
     d = 0.3
     n = noise(d)
     write(os.path.join(S, "dodge.wav"), bandpass(n, np.linspace(300, 900, len(n)), np.linspace(1200, 3000, len(n))) * env(len(n), 0.08, 0.2) * 0.6)
-    # 전고(큰 북)
-    for k in range(3):
-        d = 1.2
-        n = int(d * SR)
-        body = pitch_sine(d, 95 + k * 6, 62 + k * 3, 5) * env(n, 0.003, 0.8, curve=4)
-        body += 0.4 * pitch_sine(d, 160 + k * 8, 100, 8) * env(n, 0.003, 0.3, curve=5)
-        skin = bandpass(noise(0.08), 100, 2500) * env(int(0.08 * SR), 0.001, 0.06, curve=6)
-        write(os.path.join(S, f"drum_{k}.wav"), reverb(mix(body, skin * 0.7), 0.3, 1.0))
     # 징
     d = 3.5
     t = t_(d)
@@ -168,46 +126,8 @@ def sfx():
             [(176, 1.0, 0.8), (181, 0.6, 0.9), (352, 0.4, 1.4), (529, 0.25, 1.8), (707, 0.15, 2.4), (1093, 0.08, 3.0)])
     g *= np.minimum(1.0, t / 0.05)
     write(os.path.join(S, "gong.wav"), reverb(g, 0.25, 1.5))
-    # 함성: 여러 목소리의 '와아'
-    d = 2.2
-    n = int(d * SR)
-    out = np.zeros(n)
-    for v in range(14):
-        src = noise(d)
-        f1 = 650 + rng.uniform(-80, 80)
-        f2 = 1150 + rng.uniform(-120, 120)
-        vo = bandpass(src, f1 * 0.85, f1 * 1.15) + 0.6 * bandpass(src, f2 * 0.9, f2 * 1.1)
-        buzz = np.sign(np.sin(2 * np.pi * (110 + v * 9) * t_(d))) * 0.15
-        e = env(n, 0.25 + rng.uniform(0, 0.25), 1.6, sustain=0.5, curve=2)
-        out += (vo + lowpass(buzz, 900)) * e
-    write(os.path.join(S, "roar.wav"), reverb(out, 0.3, 1.2))
-    # 부장의 기합
-    d = 0.45
-    n = int(d * SR)
-    src = noise(d)
-    vo = bandpass(src, 500, 900) + 0.7 * bandpass(src, 1000, 1400) + 0.3 * lowpass(np.sign(np.sin(2 * np.pi * 135 * t_(d))), 1200)
-    write(os.path.join(S, "officer_shout.wav"), reverb(vo * env(n, 0.03, 0.35, curve=3), 0.2, 0.6))
-    # 쇠뇌 발사: 여러 현이 튕기는 소리
-    out = np.zeros(int(0.9 * SR))
-    for k in range(10):
-        place(out, pluck(rng.uniform(280, 520), 0.18, 0.9, 0.97) * 0.7, k * 0.028)
-        place(out, bandpass(noise(0.12), 800, 3000) * env(int(0.12 * SR), 0.01, 0.1) * 0.3, k * 0.028)
-    write(os.path.join(S, "bow.wav"), out)
-    # 화살 비: 짧은 탁탁 소리가 흩어짐
-    out = np.zeros(int(0.8 * SR))
-    for k in range(40):
-        tick = bandpass(noise(0.03), 400, 3000) * env(int(0.03 * SR), 0.001, 0.02, curve=6)
-        place(out, tick * rng.uniform(0.3, 1.0), rng.uniform(0, 0.4))
-    write(os.path.join(S, "arrows.wav"), out)
     # 주먹밥: 밝은 퉁김 두 번
     write(os.path.join(S, "eat.wav"), mix(pluck(784, 0.5, 0.6), np.concatenate([np.zeros(int(0.09 * SR)), pluck(1175, 0.5, 0.6)])))
-    # 대기술: 낮게 깔렸다가 터지는 소리
-    d = 2.0
-    n = int(d * SR)
-    boom = pitch_sine(d, 70, 28, 2) * env(n, 0.004, 1.4, curve=3)
-    blast = bandpass(noise(0.5), 80, 4000) * env(int(0.5 * SR), 0.002, 0.4, curve=4)
-    pre = bandpass(noise(0.5), 200, 1500) * np.linspace(0, 1, int(0.5 * SR)) ** 2 * 0.5
-    write(os.path.join(S, "ult.wav"), reverb(mix(np.concatenate([pre, boom * 1.3]), np.concatenate([np.zeros(len(pre)), blast])), 0.3, 1.5))
     # 메뉴
     write(os.path.join(S, "ui_move.wav"), bandpass(noise(0.05), 1500, 5000) * env(int(0.05 * SR), 0.001, 0.03) * 0.5)
     wood = sum(a * np.sin(2 * np.pi * f * t_(0.25)) * np.exp(-t_(0.25) * dcy) for f, a, dcy in [(820, 1, 18), (1460, 0.5, 25), (2300, 0.3, 30)])

@@ -10,11 +10,18 @@
 | Universal Animation Library 2 [Standard] (`assets/models/ual/UAL2_Standard.glb`) — 방패 들기·베기·날아가기 동작 | Quaternius | https://opengameart.org/content/universal-animation-library-2 | CC0 1.0 | 파일 이름만 바꿈. 뼈 이름을 첫 묶음에 맞춰 동작만 씀 |
 | Farm Animals pack 가운데 말 한 마리(`assets/models/horse/horse.fbx`) — 기병의 말과 달리기·서기·쓰러지기 동작 | Quaternius | https://opengameart.org/content/lowpoly-animated-farm-animal-pack | CC0 1.0 (`assets/models/horse/LICENSE.txt`) | 파일 이름만 바꿈. 게임 안에서 크기를 맞추고 면을 부드럽게 하고, 안장 천과 탄 사람을 코드로 얹음(`src/render/mannequin.gd`) |
 | 음원 MuseScore General (SoundFont) — 음악을 연주한 악기 소리 | S. Christian Collins(편집), Fluid R3: Frank Wen·Michael Cowgill 외, VSCO·VCSL: Sam Gossner 외 | https://musescore.org/en/handbook/3/soundfonts-and-sfz-files#gm_soundfonts (Debian/Ubuntu 패키지 `musescore-general-soundfont`) | MIT(일부 CC0·퍼블릭 도메인) — 전문 `assets/audio/music/LICENSE-MuseScore_General.txt` | 음원 파일은 게임에 넣지 않음. 직접 쓴 악보를 이 음원으로 연주해 녹음한 결과만 씀 |
+| 37 hits/punches — 칼과 주먹이 살·갑옷에 부딪는 소리(`hit_*`·`hit_heavy_*`) | Independent.nu | https://opengameart.org/content/37-hitspunches | CC0 1.0 | 잘라서 높낮이를 바꾸고 다른 녹음·합성한 낮은 울림과 섞음(`tools/mix_sfx.py`, 아래 여섯 묶음도 같음) |
+| 20 Sword Sound Effects (Attacks and Clashes) — 칼 휘두르는 바람과 쇳소리 | StarNinjas | https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes | CC0 1.0 | 위와 같음 |
+| RPG Sound Pack — 칼·방패 소리 | artisticdude | https://opengameart.org/content/rpg-sound-pack | CC0 1.0 | 위와 같음 |
+| Battle Sound Effects — 활·칼·방패 소리 | Ogrebane | https://opengameart.org/content/battle-sound-effects | CC0 1.0(여러 허락 가운데 CC0를 고름) | 위와 같음 |
+| Medieval sound effects: Weapon impacts — 쇠와 쇠, 방패 막는 소리 | Ben Jaszczak, Brian Nelson (Still North Media) | https://opengameart.org/content/medieval-sound-effects-weapon-impacts | CC0 1.0 | 위와 같음 |
+| Male Grunt/Yelling sounds — 함성과 외침(`roar_*`·`officer_shout_*`) | HaelDB | https://opengameart.org/content/male-gruntyelling-sounds | CC0 1.0(OGA-BY 3.0과 함께 준 것 가운데 CC0를 고름) | 위와 같음. 함성은 여러 사람 목소리를 겹쳐 만듦 |
+| Grunts (male death and pain) — 쓰러지는 소리(`fall_*`·`hurt_*`) | thebardofblasphemy | https://opengameart.org/content/grunts-male-death-and-pain | CC0 1.0 | 위와 같음 |
 | 땅 사진 질감 4종(`assets/textures/ground/`): withered_grass, grass_ground, dry_mud_field_001, brown_mud_02 — 색·법선 1k | Poly Haven | https://polyhaven.com/a/withered_grass · /a/grass_ground · /a/dry_mud_field_001 · /a/brown_mud_02 | CC0 1.0 | 없음(셰이더에서 섞고 밝기를 맞춤) |
 
 ## 직접 만든 것
 
-- **효과음** (`assets/audio/sfx/`): 외부 소리 파일을 쓰지 않고 `tools/gen_audio.py`가 수식으로 합성했습니다(뜯는 현, 북, 징, 바람 소리 등). 생성형 AI는 쓰지 않았습니다.
+- **효과음** (`assets/audio/sfx/`): 싸움 소리(베기·막기·함성·화살·쓰러짐·큰 북·전장 소음 `din.ogg`)는 위의 CC0 녹음과 MuseScore General의 큰 북을 `tools/mix_sfx.py`가 섞어 만들었습니다. 회피·징·먹기·단추·말발굽·동전 소리는 외부 소리 없이 `tools/gen_audio.py`가 수식으로 합성했습니다. 생성형 AI는 쓰지 않았습니다.
 - **음악** (`assets/audio/music/`): 「천하」(지도·제목), 「출진」(전투), 「개선」(승리). 악보를 코드로 직접 썼고(`tools/music/pieces.py`), 위 음원으로 연주해 녹음했습니다(`tools/music/render.py`). 12/16 운영자가 듣기 페이지에서 공개 곡 8개와 함께 듣고 이 세 곡을 골랐습니다. 생성형 AI는 쓰지 않았습니다.
 - **그림·모델·화풍**: 사람 몸은 위 마네킹(CC0)이고, 옷·찰갑·관·무기·방패·풀·바위·나무·깃발·진영·산은 코드로 만든 도형과 셰이더(`src/render/`, `src/battle/battlefield.gd`)입니다. 도시·지도·전장·병사 그림에는 생성형 AI를 쓰지 않았습니다(천하 지도의 땅과 도시도 `src/map3d/`의 코드가 만든 도형입니다).
 

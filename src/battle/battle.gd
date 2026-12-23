@@ -239,6 +239,7 @@ func _exit_tree() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if not _ended:
 		Game.voice_stop()
+	Game.din(0.0)
 	Game.reset_time()
 
 
@@ -892,9 +893,11 @@ func _physics_process(delta: float) -> void:
 		return
 	if war != null and war.view.freezes():
 		# 지휘 화면을 여는 동안 싸움은 멈춘다
+		Game.din(0.12)
 		_update_camera(delta)
 		return
 	time += delta
+	_din_tick(delta)
 	hero.cam_yaw = cam_yaw
 	if phase in ["intro", "flags"]:
 		hero.control = false
@@ -1107,7 +1110,7 @@ func strike(src, shape: String, rng: float, half: float, dmg: float, knock: floa
 		Game.add_shake(1.6)
 	if blocked > 0:
 		hit_stats["shield_block"] = int(hit_stats.get("shield_block", 0)) + blocked
-		Game.sfx("clang", -9.0 if n > 0 else -5.0, 1.35)
+		Game.sfx("block", -5.0 if n > 0 else -1.0)
 		if n == 0:
 			Game.hitstop(0.03)
 		if not _shield_tip:
@@ -1368,7 +1371,38 @@ func slowmo(scale: float, sec: float) -> void:
 	Game.slowmo(scale, sec)
 
 
+var _din_cd := 0.0
+var _cry_at := -9.0
+
+
+## 지금 맞붙어 싸우는 병사가 많고 가까울수록 전장 소음을 크게
+func _din_tick(delta: float) -> void:
+	_din_cd -= delta
+	if _din_cd > 0.0:
+		return
+	_din_cd = 0.2
+	var n := 0.0
+	var at: Vector2 = hero.pos2()
+	for s in crowd.sq_team.size():
+		if crowd.sq_engaged[s] > 0:
+			n += float(crowd.sq_engaged[s]) * clampf(1.25 - crowd.sq_anchor[s].distance_to(at) / 90.0, 0.25, 1.0)
+	Game.din(0.0 if _ended or phase in ["intro", "flags", "victory", "defeat"] else clampf(n / 90.0, 0.0, 1.0))
+
+
+## 쓰러지는 병사의 짧은 신음: 한신이 벤 적은 자주, 둘레의 다른 병사는 드물게
+func _cry(at: Vector2, by_hero: bool) -> void:
+	if time - _cry_at < (0.26 if by_hero else 0.7):
+		return
+	if by_hero and randf() < 0.55:
+		_cry_at = time
+		Game.sfx("fall", -4.0)
+	elif not by_hero and randf() < 0.12 and at.distance_to(hero.pos2()) < 16.0:
+		_cry_at = time
+		Game.sfx("fall", -12.0, 0.96)
+
+
 func _on_killed(idx: int, team: int, by_hero: bool) -> void:
+	_cry(crowd.pos[idx], by_hero)
 	if by_hero and team == Crowd.ZHAO:
 		# 영웅 둘레 조군이 겁을 먹는다
 		var s: int = crowd.squad[idx]

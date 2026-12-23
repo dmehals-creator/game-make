@@ -39,6 +39,7 @@ var battle_setup: Dictionary = {}
 ## 천하 지도의 3D 그림이 다 만들어졌는가(시험 사진용)
 var map_ready := false
 var pad := false
+var pad_id := 0
 var shake := 0.0
 var _hitstop := 0.0
 var _slow_t := 0.0
@@ -88,6 +89,9 @@ func _ready() -> void:
 	_voice.bus = "Voice"
 	add_child(_voice)
 	_voice.finished.connect(_voice_end)
+	_din = AudioStreamPlayer.new()
+	_din.volume_db = -60.0
+	add_child(_din)
 	var fl := CanvasLayer.new()
 	fl.layer = 100
 	add_child(fl)
@@ -147,11 +151,15 @@ func reset_time() -> void:
 func add_shake(v: float) -> void:
 	if settings.shake:
 		shake = maxf(shake, v)
+		# 게임패드도 함께 떤다: 약공격은 작은 모터만 톡, 강공격부터 큰 모터까지
+		if pad and v >= 0.25:
+			Input.start_joy_vibration(pad_id, clampf(v * 0.35, 0.1, 0.65), clampf((v - 0.45) * 0.6, 0.0, 0.85), 0.05 + minf(v, 2.0) * 0.1)
 
 
 func _process(delta: float) -> void:
 	var real := delta / maxf(Engine.time_scale, 0.0001)
 	_duck_music(real)
+	_din_tick(real)
 	if _fps_label.visible:
 		_fps_acc += real
 		if _fps_acc > 0.5:
@@ -234,9 +242,11 @@ func _input(event: InputEvent) -> void:
 		_fps_label.text = "초당 …장"
 	if event is InputEventJoypadButton:
 		pad = true
+		pad_id = event.device
 	elif event is InputEventJoypadMotion:
 		if absf(event.axis_value) > 0.5:
 			pad = true
+			pad_id = event.device
 	elif event is InputEventKey or event is InputEventMouseButton:
 		pad = false
 
@@ -262,7 +272,7 @@ func _load_sfx() -> void:
 		var base := f.trim_suffix(".import")
 		if base.ends_with(".wav") or base.ends_with(".ogg"):
 			var key := base.get_basename()
-			if not _sfx.has(key):
+			if key != "din" and not _sfx.has(key):
 				_sfx[key] = load("res://assets/audio/sfx/" + base)
 
 
@@ -337,6 +347,11 @@ func quit(code: int = 0) -> void:
 	if _music != null:
 		_music.stop()
 		_music.stream = null
+	if _din != null:
+		_din_want = 0.0
+		_din_now = 0.0
+		_din.stop()
+		_din.stream = null
 	voice_stop()
 	_music_name = ""
 	_music_file = ""
@@ -511,6 +526,34 @@ func voice_amp() -> float:
 
 
 var _duck := 0.0
+
+
+# ---------- 전장 소음 ----------
+## 멀리서 뒤엉켜 싸우는 소리(tools/mix_sfx.py의 din). 싸움이 붙은 만큼(0~1) 크게 깔리고, 말하는 동안은 음악처럼 낮아진다.
+const DIN_TOP := -5.0
+var _din: AudioStreamPlayer
+var _din_want := 0.0
+var _din_now := 0.0
+
+
+func din(level: float) -> void:
+	_din_want = clampf(level, 0.0, 1.0)
+
+
+func _din_tick(delta: float) -> void:
+	var want := 0.0 if get_tree().paused else _din_want * (0.62 if voice_playing() else 1.0)
+	_din_now = lerpf(_din_now, want, 1.0 - exp(-delta * (2.6 if want > _din_now else 1.7)))
+	if _din_now < 0.012:
+		if _din.playing and want <= 0.0:
+			_din.stop()
+		return
+	if not _din.playing:
+		if _din.stream == null:
+			_din.stream = load("res://assets/audio/sfx/din.ogg")
+			if _din.stream is AudioStreamOggVorbis:
+				(_din.stream as AudioStreamOggVorbis).loop = true
+		_din.play(randf() * 20.0)
+	_din.volume_db = DIN_TOP + linear_to_db(sqrt(_din_now))
 
 
 ## 말하는 동안 음악을 조금 낮춘다
