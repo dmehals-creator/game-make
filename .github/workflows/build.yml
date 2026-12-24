@@ -71,6 +71,16 @@ jobs:
           # 지도 창을 하나씩 다 열어 화면을 넘치는 것이 없는지(작은 나라와 큰 나라)
           timeout 400 "$GODOT" --headless --path . --fixed-fps 60 -- --autotest --dialogs 2>&1 | grep "창\]"
 
+      - name: 단추를 진짜로 눌러 보는 시험 (키보드·게임패드)
+        run: |
+          set -o pipefail
+          # 봇은 함수를 바로 부르므로, 단추가 안 먹는 것은 이 시험만 안다
+          for r in pad_tale key_tale pad_map pad_end; do
+            timeout 240 "$GODOT" --headless --path . --fixed-fps 30 --script tests/press.gd -- --route "$r" 2>&1 | grep -E "단추 길|어긋남"
+          done
+          # 글꼴에 없는 글자가 없는지
+          python3 tools/check_glyphs.py
+
       - name: 봇 시험 (3판)
         run: OUT=build/bot tools/bot_runs.sh "$GODOT" 3 2
 

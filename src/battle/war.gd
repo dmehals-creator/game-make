@@ -451,6 +451,10 @@ func _lead_tick(delta: float) -> void:
 
 ## 틈이 보이는가: 붙들려 앞만 보는 적의 옆, 흐트러진 대열, 창이 지키지 않는 쇠뇌대
 func _chance_tick(delta: float) -> void:
+	if battle.story != null and battle.story.fleeing():
+		if not chance.is_empty():
+			_drop_chance()
+		return
 	if not chance.is_empty():
 		chance.t += delta
 		var cu = chance.u
@@ -752,7 +756,7 @@ func _on_broken(u) -> void:
 
 
 func _on_opened(u) -> void:
-	if u.team == 1 and u.men > 12:
+	if u.team == 1 and u.men > 12 and not (battle.story != null and battle.story.fleeing()):
 		tip("open", "%s의 대열이 흐트러졌다 — 지금 치면 크게 무너진다" % u.name)
 
 

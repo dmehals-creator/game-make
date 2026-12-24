@@ -20,7 +20,6 @@ var bar: HBoxContainer         # 아래 단추 줄
 var cursor := Vector2(960, 540)
 var _center := Vector2(0, -16)
 var _dist := 72.0
-var _shift := 0.0
 var _press_at := Vector2.INF
 var _press_unit = null
 var _form_btn := {}
@@ -30,6 +29,7 @@ var _tight := false             # 대계 칸이 놓여 칸이 많은 작전 회�
 var _note: Label
 var _bar_btn := {}
 var _t := 0.0
+var _plate := {}                   # 부대 번호 → 표의 자리
 
 
 func setup(w) -> void:
@@ -112,7 +112,6 @@ func _fit() -> void:
 	_center = (lo + hi) * 0.5
 	var asp := 1.72 if not council else 1.2
 	_dist = clampf(maxf((hi.x - lo.x) / asp, (hi.y - lo.y) * 0.95) / 1.1 + 6.0, 46.0, 92.0)
-	_shift = 0.0
 
 
 func sky() -> Transform3D:
@@ -630,8 +629,43 @@ func _pad_click() -> void:
 
 
 # ---------- 그리기 ----------
+## 부대 표의 자리. 가까이 선 부대의 표가 서로 가리지 않게 벌려 둔 것(_spread)
 func plate_at(u) -> Vector2:
-	return to_screen(u.pos, 3.4) + Vector2(0, -30)
+	return _plate.get(u.id, to_screen(u.pos, 3.4) + Vector2(0, -30))
+
+
+func _spread(keep: Array) -> void:
+	_plate.clear()
+	var ids := []
+	var ps := PackedVector2Array()
+	for u in war.army.units:
+		if not u.broken:
+			ids.append(u.id)
+			ps.append(to_screen(u.pos, 3.4) + Vector2(0, -30))
+	for turn in 5:
+		var moved := false
+		for i in ps.size():
+			for j in range(i + 1, ps.size()):
+				var d := ps[j] - ps[i]
+				var o := Vector2(130.0, 50.0) - d.abs()
+				if o.x <= 0.0 or o.y <= 0.0:
+					continue
+				moved = true
+				# 덜 겹친 쪽으로 반씩 비킨다
+				var push := Vector2(0, o.y * (1.0 if d.y >= 0.0 else -1.0)) if o.y <= o.x else Vector2(o.x * (1.0 if d.x >= 0.0 else -1.0), 0)
+				ps[i] -= push * 0.5
+				ps[j] += push * 0.5
+			# 영웅의 표시와 자리 이름은 움직이지 않는다: 표가 비켜선다
+			for q: Rect2 in keep:
+				var e := ps[i] - q.get_center()
+				var o2 := Vector2(65.0, 25.0) + q.size * 0.5 - e.abs()
+				if o2.x > 0.0 and o2.y > 0.0:
+					moved = true
+					ps[i] += Vector2(0, o2.y * (1.0 if e.y >= 0.0 else -1.0)) if o2.y <= o2.x else Vector2(o2.x * (1.0 if e.x >= 0.0 else -1.0), 0)
+		if not moved:
+			break
+	for i in ids.size():
+		_plate[ids[i]] = ps[i]
 
 
 func _draw_view() -> void:
@@ -653,11 +687,18 @@ func _draw_view() -> void:
 		_ground_ring(war.army.hill, war.army.HILL_R, [Game.ours, Game.INK][war.army.hill_owner] if war.army.hill_owner >= 0 else Game.GOLD, 0.8 * a, 3.0)
 		var hp := to_screen(war.army.hill, 2.5)
 		_tag(hp + Vector2(0, 26), "언덕" + ("" if war.army.hill_owner < 0 else " — " + ["우리", "적"][war.army.hill_owner]), 20, Color(Game.INK, a))
+	var h := to_screen(battle.hero.pos2(), 1.0)
+	var keep: Array = [Rect2(h - Vector2(18, 18), Vector2(36, 36))]
 	# 다투는 자리(열전)
 	if battle.story != null:
 		for q in battle.story.rings():
 			_ground_ring(q.at, q.r, q.col, 0.9 * a, 5.0)
-			_tag(to_screen(q.at, 3.0) + Vector2(0, 30), String(q.text), 21, Color((q.col as Color).darkened(0.3), a))
+			# 글은 동그라미 아래에(가운데에는 그 자리를 지키는 부대의 표가 선다)
+			var foot := to_screen(q.at + Vector2(0, q.r)) + Vector2(0, 40)
+			if foot.y > S.y - 120.0:          # 화면보다 큰 동그라미(팽성의 에움)는 위쪽 가운데에
+				foot = Vector2((S.x + 630.0) * 0.5, 62.0) if council else Vector2(S.x * 0.5, 146.0)
+			keep.append(_tag(foot, String(q.text), 21, Color((q.col as Color).darkened(0.3), a)))
+	_spread(keep)
 	# 명령 줄
 	for u in war.army.units:
 		if u.broken or u.team != 0 or council:
@@ -671,8 +712,7 @@ func _draw_view() -> void:
 			to = battle.hero.pos2()
 		if to != Vector2.INF:
 			_arrow(to_screen(u.pos), to_screen(to), Color(Game.HAN, 0.75 * a) if u.order in [Army.ATTACK, Army.CHARGE] else Color(Game.GOLD.darkened(0.2), 0.8 * a), 6.0)
-	# 한신
-	var h := to_screen(battle.hero.pos2(), 1.0)
+	# 영웅
 	canvas.draw_circle(h, 15.0, Color(Game.ours, a))
 	canvas.draw_arc(h, 15.0, 0, TAU, 24, Color(Game.PAPER, a), 3.0, true)
 	canvas.draw_string(Game.font_title, h + Vector2(-9, 8), String(battle.hero.info.hanja).left(1), HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(Game.PAPER, a))
@@ -697,12 +737,14 @@ func _draw_view() -> void:
 		canvas.draw_circle(cursor, 3.5, Game.HAN)
 
 
-func _tag(p: Vector2, s: String, size: int, col: Color) -> void:
+## 글 한 줄을 종이 조각에. 돌려줌: 그 자리
+func _tag(p: Vector2, s: String, size: int, col: Color) -> Rect2:
 	var w := Game.font_bold.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 	var x := clampf(p.x - w * 0.5, 14.0, canvas.size.x - w - 14.0)
 	canvas.draw_rect(Rect2(x - 12, p.y - size, w + 24, size + 14), Color(Game.PAPER, 0.93 * col.a))
 	canvas.draw_rect(Rect2(x - 12, p.y - size, w + 24, size + 14), Color(Game.INK, 0.8 * col.a), false, 2.0)
 	canvas.draw_string(Game.font_bold, Vector2(x, p.y + 1), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
+	return Rect2(x - 12, p.y - size, w + 24, size + 14)
 
 
 func _arrow(a: Vector2, b: Vector2, col: Color, w: float) -> void:

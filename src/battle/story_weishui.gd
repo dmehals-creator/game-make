@@ -143,6 +143,10 @@ func mute() -> bool:
 	return stage == SURGE
 
 
+func fleeing() -> bool:
+	return stage in [FEIGN, FLED, SURGE]
+
+
 func locked() -> bool:
 	return not slain
 

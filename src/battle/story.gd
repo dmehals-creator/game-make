@@ -157,6 +157,11 @@ func mute_foe() -> bool:
 	return false
 
 
+## 달아나거나 꾀어내는 때인가 — 이때는 "지금 쳐라"고 짚어 주지 않는다(틈 E, 흐트러진 적)
+func fleeing() -> bool:
+	return mute_foe()
+
+
 ## 영웅이 한 번 휘둘렀다. inside(자리)는 그 자리가 칼에 닿았는지 알려 준다. 돌려줌: 이 싸움에만 있는 것을 맞힌 수
 func hero_swung(_inside: Callable, _dir: Vector2, _heavy: bool) -> int:
 	return 0

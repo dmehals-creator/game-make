@@ -60,6 +60,7 @@ var han_bonus := 1.0
 var freeze_t := 0.0
 var freeze_pt := Vector2.ZERO
 var time := 0.0
+var turn := 0                          # 몇 번째 장인가
 var count := 0
 
 var pos := PackedVector2Array()
@@ -77,6 +78,8 @@ var squad := PackedInt32Array()
 var slot := PackedVector2Array()
 var phase := PackedFloat32Array()
 var hgt := PackedFloat32Array()
+var gnd := PackedFloat32Array()        # 선 자리의 땅 높이(그릴 때 잰 것)
+var nudge := PackedVector2Array()      # 곁의 병사에게 밀리는 힘(_separate)
 var vy := PackedFloat32Array()
 var kb := PackedVector2Array()
 var flash := PackedFloat32Array()
@@ -247,6 +250,8 @@ func _add_soldier(t: int, k: int, p: Vector2, f: float, s: int, local: Vector2, 
 	slot.append(local)
 	phase.append(randf())
 	hgt.append(0.0)
+	gnd.append(0.0)
+	nudge.append(Vector2.ZERO)
 	vy.append(0.0)
 	kb.append(Vector2.ZERO)
 	flash.append(0.0)
@@ -397,6 +402,7 @@ func nearest_enemy(i: int, r: float) -> int:
 # ---------- 매 프레임 ----------
 func tick(delta: float) -> void:
 	time += delta
+	turn += 1
 	freeze_t = maxf(0.0, freeze_t - delta)
 	_rebuild_hash()
 	_update_squads(delta)
@@ -808,12 +814,17 @@ func _ram(i: int, s: int, p: Vector2, v: Vector2, sp: float) -> void:
 		return
 
 
+## 곁의 병사와 겹치지 않게 비켜선다. 곁을 살피는 셈이 가장 무거우므로 두 장에 한 번(영웅에게서 먼 병사는 네 장에 한 번)만 하고,
+## 그 사이에는 기억해 둔 힘으로 고르게 밀린다
 func _separate(i: int, p: Vector2, delta: float) -> Vector2:
+	if (i + turn) & (1 if hero_pos.distance_squared_to(p) < 484.0 else 3) != 0:
+		return p + nudge[i] * minf(1.0, delta * 10.0)
 	var push := Vector2.ZERO
 	var body: float = BODY[kind[i]]
 	var riding := kind[i] == 4 and vel[i].length_squared() > 16.0
 	var c := cell_of[i]
 	if c < 0:
+		nudge[i] = Vector2.ZERO
 		return p
 	var cx := c % GW
 	var cz := c / GW
@@ -845,10 +856,13 @@ func _separate(i: int, p: Vector2, delta: float) -> Vector2:
 		var lh := dh.length()
 		if lh < 1.1 and lh > 0.001:
 			push += dh / lh * (1.1 - lh) * 2.0
+	nudge[i] = push
 	return p + push * minf(1.0, delta * 10.0)
 
 
 func _clamp_field(p: Vector2, i: int) -> Vector2:
+	if p == pos[i]:          # 움직이지 않았다
+		return p
 	p.x = clampf(p.x, ORIGIN.x + 2.0, ORIGIN.x + GW * CELL - 2.0)
 	p.y = clampf(p.y, ORIGIN.y + 2.0, RIVER_Z - 6.2)
 	return Battlefield.camp_wall(p, pos[i], 0.6)
@@ -1209,7 +1223,10 @@ func _write_buffers() -> void:
 			buf[o + 4] = 0.0
 			buf[o + 5] = sc
 			buf[o + 6] = 0.0
-			buf[o + 7] = hgt[i] + Battlefield.ground_at(p.x, p.y)
+			# 누운 병사는 움직이지 않으니 땅 높이를 한 번만 잰다
+			if state[i] != S_DEAD or st_t[i] < 1.0:
+				gnd[i] = Battlefield.ground_at(p.x, p.y)
+			buf[o + 7] = hgt[i] + gnd[i]
 			buf[o + 8] = -s * sc
 			buf[o + 9] = 0.0
 			buf[o + 10] = c * sc

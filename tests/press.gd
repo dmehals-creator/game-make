@@ -1,0 +1,166 @@
+extends SceneTree
+## 단추를 진짜로 눌러 보는 시험: 키보드·게임패드·마우스 입력을 엔진에 그대로 넣고, 가야 할 곳에 갔는지 본다.
+## 봇(tests/autotest.gd)은 함수를 바로 부르므로 "단추가 안 눌리는 것"은 모른다.
+## (12/24에 이 방법으로 게임패드 A·B가 처음부터 모든 창에서 먹지 않던 것을 찾았다)
+##   godot --headless --path . --fixed-fps 30 --script tests/press.gd -- --route pad_tale     (다 맞으면 종료 코드 0)
+##   손으로 눌러 보기: -- --keys "1:pad_a,2:down,3:ok" --sec 5 [--jump map --seed 3 …]        (바뀔 때마다 상태를 적는다)
+## 적는 법 "초:할 일" — 키 up down left right ok esc space tab, 게임패드 pad_a pad_b pad_x pad_y pad_up … pad_lb pad_rb pad_l3 pad_back pad_start,
+## 막대 ax1=-1(왼쪽 막대를 위로), 마우스 click960x540, 확인 ?이름=값(같다) · ?이름~값(들어 있다) — 이름은 _state()의 것
+
+const ROUTES := {
+	# 게임패드: 처음 화면 → 열전 → 한신 → 유수 → 앞 이야기를 넘기고 → 작전 회의 → 하늘에서 명령 → 멈춤
+	"pad_tale": {"sec": 12.5, "keys": "0.8:?focus~천하,1:pad_down,1.3:?focus~열전,1.4:pad_a,2:?mode=select,2.2:pad_a,2.8:?focus~정형,3:pad_down,3.3:?focus~유수,3.5:pad_a,4.6:?story=weishui,4.6:?phase=intro,"
+		+ "5.4:pad_a,5.9:pad_a,6.4:pad_a,6.7:pad_a,6.9:?phase=council,7.4:pad_a,7.8:?phase=hold,8.4:pad_lb,8.7:?view=true,8.8:pad_rb,9:?unit=좌군,9.1:pad_down,9.4:?orders~0,9.5:pad_b,9.7:?unit=-,9.8:pad_lb,10.1:?view=false,"
+		+ "10.4:pad_start,10.8:?paused=true,11:pad_down,11.4:pad_start,11.9:?paused=false"},
+	# 키보드: 처음 화면 → 열전 → 뒤로 → 항우 → 거록
+	"key_tale": {"sec": 6.0, "keys": "0.8:?focus~천하,1:down,1.3:?focus~열전,1.4:ok,2:?mode=select,2.2:ok,2.8:?focus~정형,3:esc,3.5:?mode=select,3.6:right,3.9:ok,5.4:?story=julu"},
+	# 게임패드: 천하 지도 — 창을 넘기고, 땅을 고르고, 창을 열고 닫고, 달을 넘긴다
+	"pad_map": {"sec": 15.0, "args": ["--jump", "map", "--seed", "3"], "keys": "1:pad_a,1.6:pad_a,2.2:pad_a,2.8:pad_a,3.4:pad_a,4:pad_a,4.6:pad_a,5.4:?dlg=false,5.6:pad_rb,6.2:?focus!-,6.3:pad_start,6.7:?land=,6.9:pad_start,7.5:?dlg=true,7.7:pad_b,8.3:?dlg=false,"
+		+ "8.5:pad_back,9.6:?dlg=true"},
+	# 싸움이 끝난 화면: 칼을 쓰던 손이 첫 단추를 눌러 버리지 않고, 조금 뒤에는 단추가 잡힌다
+	"pad_end": {"sec": 3.0, "args": ["--jump", "results", "--campaign", "field", "--lose"], "keys": "0.2:pad_a,0.4:pad_a,0.6:pad_a,0.7:?focus=-,1.6:?focus~작전 회의부터,1.8:pad_right,2.1:?focus~물러난다"},
+}
+const PAD := {"pad_a": 0, "pad_b": 1, "pad_x": 2, "pad_y": 3, "pad_back": 4, "pad_start": 6, "pad_l3": 7, "pad_r3": 8, "pad_lb": 9, "pad_rb": 10, "pad_up": 11, "pad_down": 12, "pad_left": 13, "pad_right": 14}
+const KEYS := {"down": KEY_DOWN, "up": KEY_UP, "left": KEY_LEFT, "right": KEY_RIGHT, "ok": KEY_ENTER, "esc": KEY_ESCAPE, "space": KEY_SPACE, "tab": KEY_TAB}
+
+var n := 0
+var t := 0.0
+var sec := 20.0
+var m = null
+var keys: Array = []
+var last := ""
+var bad := 0
+var route := ""
+
+
+func _arg(k: String, d := "") -> String:
+	var a := OS.get_cmdline_user_args()
+	var i := a.find(k)
+	return a[i + 1] if i >= 0 and i + 1 < a.size() else d
+
+
+func _process(delta: float) -> bool:
+	n += 1
+	if n == 4:
+		route = _arg("--route")
+		var line := _arg("--keys")
+		sec = float(_arg("--sec", "20"))
+		if route != "":
+			if not ROUTES.has(route):
+				print("그런 길이 없다: ", route, " — ", ROUTES.keys())
+				quit(1)
+				return true
+			line = ROUTES[route].keys
+			sec = ROUTES[route].sec
+			root.get_node("Game").args.append_array(PackedStringArray(ROUTES[route].get("args", [])))
+		for s in line.split(",", false):
+			var i := s.find(":")
+			keys.append([float(s.left(i)), s.substr(i + 1)])
+		m = load(ProjectSettings.get_setting("application/run/main_scene")).instantiate()
+		root.add_child(m)
+	if m == null:
+		return false
+	t += delta
+	while not keys.is_empty() and t >= float(keys[0][0]):
+		var k: String = keys.pop_front()[1]
+		if k.begins_with("?"):
+			_check(k.substr(1))
+		else:
+			if route == "":
+				print("[%.1f] 누름 %s" % [t, k])
+			_press(k)
+	if route == "":
+		var s := str(_state())
+		if s != last:
+			last = s
+			print("[%.1f] %s" % [t, s])
+	if t > sec:
+		if route != "":
+			print("단추 길 %s: %s" % [route, "맞음" if bad == 0 else "어긋남 %d" % bad])
+		else:
+			print("끝")
+		root.get_node("Game").quit(1 if bad > 0 else 0) if root.get_node("Game").has_method("quit") and route == "" else quit(1 if bad > 0 else 0)
+	return false
+
+
+## 지금 어디에 있는가
+func _state() -> Dictionary:
+	var d := {"mode": str(m.get("mode")), "focus": _focus(), "paused": paused}
+	var mu = m.get("map_ui")
+	if mu != null and is_instance_valid(mu):
+		d["land"] = mu.sel
+		d["dlg"] = mu._dlg != null
+		d["pick"] = mu.pick_mode
+	var bt = m.get("current")
+	if bt != null and is_instance_valid(bt) and "phase" in bt:
+		d["phase"] = bt.phase
+		d["story"] = bt.story.id if bt.story != null else ""
+		if bt.war != null:
+			d["view"] = bt.war.view.on
+			d["unit"] = bt.war.view.sel.name if bt.war.view.sel != null else "-"
+			d["form"] = bt.war.form
+			d["orders"] = bt.war.army.alive_units(0).map(func(u): return u.order)
+	return d
+
+
+func _focus() -> String:
+	var f := root.gui_get_focus_owner()
+	if f == null:
+		return "-"
+	var s := str(f.get("text")).replace("\n", " ") if f.get("text") != null else ""
+	for c in f.find_children("*", "Label", true, false):
+		s += " " + String(c.text)
+	return s.strip_edges().left(80)
+
+
+func _check(q: String) -> void:
+	var st := _state()
+	var op := "="
+	for o in ["!", "~", "="]:
+		if q.contains(o):
+			op = o
+			break
+	var i := q.find(op)
+	var have := str(st.get(q.left(i), "없음"))
+	var want := q.substr(i + 1)
+	var ok := have == want if op == "=" else (have.contains(want) if op == "~" else have != want)
+	if not ok:
+		bad += 1
+	if route == "" or not ok:
+		print("[%.1f] %s — %s (지금 %s)" % [t, "맞음" if ok else "어긋남", q, str(st)])
+
+
+func _press(k: String) -> void:
+	if k.begins_with("pad_"):
+		for on in [true, false]:
+			var e := InputEventJoypadButton.new()
+			e.button_index = PAD[k]
+			e.pressed = on
+			Input.parse_input_event(e)
+	elif k.begins_with("ax"):
+		var q := k.trim_prefix("ax").split("=")
+		var a := InputEventJoypadMotion.new()
+		a.axis = int(q[0])
+		a.axis_value = float(q[1])
+		Input.parse_input_event(a)
+	elif k.begins_with("click"):
+		var p := k.trim_prefix("click").split("x")
+		var at := Vector2(float(p[0]), float(p[1]))
+		var mo := InputEventMouseMotion.new()
+		mo.position = at
+		mo.global_position = at
+		Input.parse_input_event(mo)
+		for on in [true, false]:
+			var b := InputEventMouseButton.new()
+			b.button_index = 1
+			b.pressed = on
+			b.position = at
+			b.global_position = at
+			Input.parse_input_event(b)
+	else:
+		for on in [true, false]:
+			var e2 := InputEventKey.new()
+			e2.keycode = KEYS[k]
+			e2.physical_keycode = KEYS[k]
+			e2.pressed = on
+			Input.parse_input_event(e2)
