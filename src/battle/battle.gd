@@ -179,6 +179,13 @@ func _ready() -> void:
 	if campaign:
 		var hx := 24.0 if randf() < 0.5 else -24.0
 		Battlefield.hill = {"field": Vector2(hx, -17.0), "siege": Vector2(hx, -20.0), "defend": Vector2(hx, -19.0)}.get(lay, Vector2.INF) if story == null else story.hill()
+	# 강을 낀 땅: 두 군대 사이로 얕은 강이 가로지른다(등 뒤의 강과 언덕은 없다)
+	var river: bool = campaign and lay in ["field", "siege", "defend"] and (bool(cfg.get("river", false)) or Game.has_arg("--bed")) and story == null
+	# 마른 갈대밭: 늦가을부터 이른 봄까지, 강이 없는 들
+	var reeds: bool = campaign and lay in ["field", "siege", "defend"] and (bool(cfg.get("reeds", false)) or Game.has_arg("--reeds")) and story == null
+	Battlefield.lay_bed(String(cfg.get("place", "")), river, reeds)
+	if river or reeds:
+		Battlefield.hill = Vector2.INF
 	field = Battlefield.new()
 	add_child(field)
 	crowd = Crowd.new()
@@ -242,6 +249,7 @@ func _ready() -> void:
 	hud.battle = self
 	add_child(hud)
 	if war != null:
+		war.grand.build()
 		war.add_view()
 	cam_focus = hero.position + Vector3(0, 1.6, 0)
 	var cv := Game.arg_value("--cam", "")
@@ -791,6 +799,8 @@ func _set_phase(p: String) -> void:
 func _phase_tick(delta: float) -> void:
 	phase_t += delta
 	_thrust_tick(delta)
+	if war != null and phase in ["intro", "council", "chase", "victory", "defeat"]:
+		war.grand.tick(delta)          # 싸우는 동안(hold)에는 war.tick이 부른다
 	match phase:
 		"intro" when story != null:
 			var shot: Array = story.intro_cam(phase_t)
@@ -1387,7 +1397,7 @@ func _shield_blocks(j: int, d: Vector2, heavy: bool, name: String) -> bool:
 	if heavy or name == "ult" or name == "l4" or crowd.kind[j] != 1 or crowd.team[j] != Crowd.ZHAO:
 		return false
 	var st: int = crowd.state[j]
-	if st == Crowd.S_HIT or st == Crowd.S_ROUT or st == Crowd.S_FLY or st == Crowd.S_DEAD:
+	if st in [Crowd.S_HIT, Crowd.S_ROUT, Crowd.S_FLY, Crowd.S_DEAD, Crowd.S_SWEPT]:
 		return false
 	if d.length() < 0.05:
 		return false

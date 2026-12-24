@@ -25,6 +25,7 @@ var _press_at := Vector2.INF
 var _press_unit = null
 var _form_btn := {}
 var _plot_btn := {}
+var _grand_btn := {}
 var _note: Label
 var _bar_btn := {}
 var _t := 0.0
@@ -147,6 +148,7 @@ func _wipe() -> void:
 		bar = null
 	_form_btn.clear()
 	_plot_btn.clear()
+	_grand_btn.clear()
 	_bar_btn.clear()
 
 
@@ -205,9 +207,10 @@ func _build() -> void:
 		var b := _btn("%s  %s" % [Game.button_name(d[1]), d[2]], func() -> void: _order_sel(what))
 		bar.add_child(b)
 		_bar_btn[what] = b
-	var p := _btn("%s  비책 「%s」" % [Game.button_name("stratagem"), war.PLOTS[war.plot].name], _plot_pressed)
-	p.disabled = war.plot_used
-	if war.plot_used:
+	var big: String = war.grand.id if war.grand.takes_key() else ""
+	var p := _btn("%s  비책 「%s」" % [Game.button_name("stratagem"), war.PLOTS[war.plot].name] if big == "" else "%s  %s" % [Game.button_name("stratagem"), war.grand.label()], _plot_pressed)
+	p.disabled = war.plot_used if big == "" else not war.plot_ready()
+	if war.plot_used and big == "":
 		p.text = "비책을 이미 썼다"
 	bar.add_child(p)
 	bar.add_child(_btn("%s  싸움으로" % Game.button_name("cmd_view"), close))
@@ -277,7 +280,7 @@ func _build_council() -> void:
 	v.add_child(tip)
 	var who: String = war.advisor if war.advisor != "" else battle.hero_id
 	tip.add_child(Portrait.make(who, Vector2(64, 64), Portrait.FACE))
-	_note = _lab("%s %s" % [_form_tip(), _plot_tip()], 21, Game.HAN, Game.font_bold, W - 80.0)
+	_note = _lab(war.grand.omen() if war.grand.omen() != "" else "%s %s" % [_form_tip(), _plot_tip()], 21, Game.HAN, Game.font_bold, W - 80.0)
 	tip.add_child(_note)
 	v.add_child(_lab("진형 — 우리 군사가 설 모양", 22, Game.INK3))
 	for f in war.FORM_ORDER:
@@ -297,6 +300,18 @@ func _build_council() -> void:
 		var b := _card(war.PLOTS[p].name, "잘 먹힌다" if m >= 1.2 else ("덜 먹힌다" if m <= 0.7 else ""), war.PLOTS[p]["do"], (W - 10.0) * 0.5, func() -> void: _pick_plot(id))
 		g.add_child(b)
 		_plot_btn[p] = b
+	# 대계: 비책 대신 하나를 고른다. 강이나 마른 갈대밭이 있는 땅에서만 보이고, 날씨 때문에 못 하면 까닭을 적어 둔다
+	for p in war.grand.ORDER:
+		if not war.grand.has_land(p):
+			continue
+		var id: String = p
+		var no: String = war.grand.why_not(p)
+		var info: Dictionary = war.grand.PLANS[p]
+		var b := _card("대계 「%s」" % info.name, "%s   비책 대신 쓴다" % info.hanja, no if no != "" else "%s / %s" % [info["do"], info.risk], W, func() -> void: _pick_grand(id))
+		b.disabled = no != ""
+		b.modulate.a = 1.0 if no == "" else 0.5
+		v.add_child(b)
+		_grand_btn[p] = b
 	var go := _btn("이대로 친다   %s" % ("A" if Game.pad else "Enter"), close, 30)
 	go.add_theme_stylebox_override("normal", _sb(Game.HAN, Game.INK, 2, 12))
 	go.add_theme_stylebox_override("hover", _sb(Game.HAN.lightened(0.12), Game.INK, 3, 11))
@@ -344,6 +359,14 @@ func _pick_form(f: String) -> void:
 
 func _pick_plot(p: String) -> void:
 	war.plot = p
+	war.grand.pick("")
+	_mark_cards()
+
+
+func _pick_grand(p: String) -> void:
+	if war.grand.why_not(p) != "":
+		return
+	war.grand.pick(p)
 	_mark_cards()
 
 
@@ -351,7 +374,9 @@ func _mark_cards() -> void:
 	for f in _form_btn:
 		_mark(_form_btn[f], f == war.form)
 	for p in _plot_btn:
-		_mark(_plot_btn[p], p == war.plot)
+		_mark(_plot_btn[p], p == war.plot and war.grand.id == "")
+	for p in _grand_btn:
+		_mark(_grand_btn[p], p == war.grand.id)
 
 
 func _mark(b: Button, yes: bool) -> void:
@@ -360,6 +385,10 @@ func _mark(b: Button, yes: bool) -> void:
 
 # ---------- 명령 ----------
 func _plot_pressed() -> void:
+	if war.grand.id != "":
+		war.use_plot()
+		close()
+		return
 	if war.plot_used:
 		return
 	if war.plot == "fire" and not aim_plot:
@@ -505,7 +534,14 @@ func _step_form(d: int) -> void:
 
 
 func _step_plot(d: int) -> void:
-	_pick_plot(war.PLOT_ORDER[posmod(war.PLOT_ORDER.find(war.plot) + d, 4)])
+	# 비책 넷과, 이 싸움에서 할 수 있는 대계를 한 줄로 돈다
+	var all: Array = war.PLOT_ORDER + war.grand.ORDER.filter(func(p): return war.grand.why_not(p) == "")
+	var now: String = war.grand.id if war.grand.id != "" else war.plot
+	var to: String = all[posmod(all.find(now) + d, all.size())]
+	if to in war.PLOT_ORDER:
+		_pick_plot(to)
+	else:
+		_pick_grand(to)
 
 
 func _cycle(d: int) -> void:

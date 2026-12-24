@@ -771,7 +771,7 @@ func _din_tick(delta: float) -> void:
 
 
 ## 날씨 소리: 빗소리 · 바람 소리를 되풀이해 깐다(name이 비면 잦아든다)
-const AIR_DB := {"rain": -13.0, "wind": -12.0}
+const AIR_DB := {"rain": -13.0, "wind": -12.0, "torrent": -9.0, "burning": -9.0}
 var _air: AudioStreamPlayer
 var _air_name := ""
 var _air_want := 0.0

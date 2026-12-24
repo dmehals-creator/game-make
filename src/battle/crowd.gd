@@ -8,7 +8,7 @@ const Battlefield = preload("res://src/battle/battlefield.gd")
 ## 카메라에서 이 거리 안의 병사는 얼굴·손까지 보이는 모델로 그린다
 const NEAR_DIST := 26.0
 
-enum { S_IDLE, S_WALK, S_ATTACK, S_HIT, S_DEAD, S_ROUT, S_FLY }
+enum { S_IDLE, S_WALK, S_ATTACK, S_HIT, S_DEAD, S_ROUT, S_FLY, S_SWEPT }
 enum { M_HOLD, M_ADVANCE, M_CHARGE, M_ROUT, M_FOLLOW }
 const HAN := 0
 const ZHAO := 1
@@ -138,6 +138,9 @@ var zhao_flag_col := Color("#F4F1E8")
 ## 무너진 조군이 달아나는 곳(공성: 성문). INF면 북서쪽 전장 밖으로.
 var rout_goal := Vector2.INF
 var flag_poles: MultiMeshInstance3D
+## 불어난 강물(flood.gd). 여기에 휩쓸린 병사는 물결을 타고 떠내려간다
+var water = null
+var swept := [0, 0]                     # 물에 쓸려 간 수(편마다)
 
 
 # ---------- 만들기 ----------
@@ -312,7 +315,7 @@ static func yaw_of(d: Vector2) -> float:
 
 
 func alive(i: int) -> bool:
-	return state[i] != S_DEAD and state[i] != S_FLY
+	return state[i] != S_DEAD and state[i] < S_FLY
 
 
 func _cell(p: Vector2) -> int:
@@ -550,6 +553,9 @@ func _update_soldier(i: int, delta: float) -> void:
 	flash[i] = maxf(0.0, flash[i] - delta * 4.0)
 	blast_t[i] = maxf(0.0, blast_t[i] - delta)
 	st_t[i] += delta
+	if stt == S_SWEPT:
+		_drift(i, delta)
+		return
 	var p := pos[i]
 	# 밀려남
 	var k := kb[i]
@@ -841,6 +847,49 @@ func _clamp_field(p: Vector2, i: int) -> Vector2:
 	p.x = clampf(p.x, ORIGIN.x + 2.0, ORIGIN.x + GW * CELL - 2.0)
 	p.y = clampf(p.y, ORIGIN.y + 2.0, RIVER_Z - 6.2)
 	return Battlefield.camp_wall(p, pos[i], 0.6)
+
+
+## 물에 휩쓸린다: 쓰러진 것으로 셈하고(사기·부대장·기수까지) 몸은 물결을 타고 떠내려간다
+func sweep(i: int) -> void:
+	if not alive(i):
+		return
+	var was := log_fallen
+	var by := killer
+	log_fallen = false              # 땅에 무기를 남기지 않는다
+	killer = "강물"
+	_hit_side = 0
+	_kill(i, Vector2.ZERO, 0.0, false)
+	killer = by
+	log_fallen = was
+	state[i] = S_SWEPT
+	st_t[i] = 0.0
+	fly_t[i] = 0.0
+	lock_t[i] = 0.0
+	kb[i] = Vector2.ZERO
+	swept[team[i]] += 1
+
+
+## 떠내려가는 몸: 물머리를 타고 구르다 뒤로 처지고, 숨이 다하면 가라앉는다
+func _drift(i: int, delta: float) -> void:
+	if hgt[i] < -50.0 or water == null:
+		state[i] = S_DEAD
+		hgt[i] = -100.0
+		return
+	fly_t[i] += delta
+	var p := pos[i]
+	var r := rnd[i]
+	var want: Vector2 = water.flow(p, r)
+	kb[i] = kb[i].lerp(want, 1.0 - exp(-(7.0 if fly_t[i] < 1.0 else 2.5) * delta))
+	p += kb[i] * delta
+	pos[i] = p
+	phase[i] = fmod(phase[i] + delta * (0.9 + r * 0.8), 1.0)
+	face[i] += delta * (r - 0.5) * 5.0 * clampf(1.6 - fly_t[i] * 0.25, 0.25, 1.0)
+	var sink := maxf(0.0, fly_t[i] - 5.0 - r * 4.0) * 0.45
+	hgt[i] = water.surface(p) - Battlefield.ground_at(p.x, p.y) - 0.12 - sink + sin(fly_t[i] * (3.0 + r * 2.0) + r * 20.0) * 0.16
+	if sink > 1.3 or absf(p.x) > 118.0:
+		state[i] = S_DEAD
+		st_t[i] = 1.0
+		hgt[i] = -100.0
 
 
 func _resolve_attack(i: int, t: int, tp: Vector2, has_t: bool) -> void:
@@ -1184,6 +1233,22 @@ func _write_buffers() -> void:
 				S_ROUT:
 					anim = 5.0
 					at = phase[i]
+				S_SWEPT:
+					# 무기를 놓치고 허우적거린다: 몸이 눕고 구르며 가운데가 물낯에 떠 있다
+					anim = 5.0
+					at = phase[i]
+					var tl := 1.25 + sin(fly_t[i] * (1.3 + rnd[i]) + rnd[i] * 9.0) * 0.75
+					var ct := cos(tl)
+					var sn := sin(tl)
+					buf[o + 1] = sn * s * sc
+					buf[o + 2] = ct * s * sc
+					buf[o + 5] = ct * sc
+					buf[o + 6] = -sn * sc
+					buf[o + 9] = sn * c * sc
+					buf[o + 10] = ct * c * sc
+					buf[o + 3] -= sn * s * 0.95
+					buf[o + 7] -= ct * 0.95
+					buf[o + 11] -= sn * c * 0.95
 				S_FLY:
 					anim = 6.0
 					# 남은 체공 시간으로 0~1 진행도(땅에 닿을 때 한 바퀴가 끝남)

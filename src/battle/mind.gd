@@ -5,7 +5,10 @@ extends RefCounted
 
 const Army = preload("res://src/battle/army.gd")
 const Crowd = preload("res://src/battle/crowd.gd")
+const Battlefield = preload("res://src/battle/battlefield.gd")
 const WARN := 5.0
+## 강 앞에서 머뭇거리는 시간(성격마다): 신중한 장수일수록 건너기를 꺼린다. 우리가 물러나면(꾀면) 곧바로 쫓는다
+const SHY := {"fierce": 7.0, "spear": 16.0, "guard": 24.0}
 ## 성격(대장 버릇에서 옴)마다 좋아하는 작전
 const LIKES := {
 	"fierce": {"assault": 3.0, "hunt": 2.4, "flank": 1.6, "hill": 0.6, "feint": 0.2},
@@ -82,9 +85,49 @@ func _habits() -> void:
 			Army.BOW:
 				_bow_habit(u, us, them)
 			Army.CAV:
-				_cav_habit(u, us, them)
+				var near := _this_side(u, them)
+				if near.is_empty() or battle.war.grand.foe_waits() and _shy(u):
+					_stay(u)
+				else:
+					_cav_habit(u, us, near)
 			_:
-				_inf_habit(u, us, them, taken)
+				var near := _this_side(u, them)
+				if near.is_empty() or _shy(u):
+					_stay(u)
+				else:
+					_inf_habit(u, us, near, taken)
+
+
+## 불어난 강이나 불길이 갈라놓았으면 이쪽의 상대만 본다
+func _this_side(u, them: Array) -> Array:
+	if not Battlefield.torrent and not Battlefield.ablaze:
+		return them
+	return them.filter(func(v): return not Battlefield.parted(u.pos, v.pos))
+
+
+## 강이나 갈대밭 앞에서 머뭇거리는가: 아직 들어서지 않은 보병이 건너편의 우리를 보며 망설인다
+func _shy(u) -> bool:
+	if not Battlefield.trap_on() or team != 1 or u.engaged > 0.1 or battle.war.grand.lured:
+		return false
+	if u.pos.y > Battlefield.trap_z(u.pos.x) - Battlefield.trap_half() * 0.6:
+		return false
+	if battle.war.grand.foe_waits():
+		return true                 # 둑을 막아 두고(불씨를 숨겨 두고) 우리가 들어서기를 기다린다
+	return time < float(SHY[temper])
+
+
+## 둑에서 물러나 줄을 맞추고 기다린다
+func _stay(u) -> void:
+	if u.engaged > 0.1:
+		return
+	var side := 1.0 if u.pos.y > Battlefield.trap_z(u.pos.x) else -1.0
+	var edge := Battlefield.trap_z(u.pos.x) + side * (Battlefield.trap_half() + 6.0)
+	var at := Vector2(u.pos.x, maxf(u.pos.y, edge) if side > 0.0 else minf(u.pos.y, edge))
+	if at.distance_to(u.pos) > 3.0:
+		if u.order != Army.MOVE:
+			army.order(u, Army.MOVE, Army.clamp_field(at), null, "mind")
+	elif u.order != Army.HOLD:
+		army.order(u, Army.HOLD, u.pos, null, "mind")
 
 
 func _inf_habit(u, us: Array, them: Array, taken: Dictionary) -> void:
@@ -238,6 +281,9 @@ func _nearest_kind(u, list: Array, k: int):
 # ---------- 작전 ----------
 func _choose() -> void:
 	next_t = randf_range(13.0, 20.0) * [1.5, 1.0, 0.75][level]
+	if Battlefield.torrent or Battlefield.ablaze or battle.war.grand.foe_waits():
+		next_t = 5.0                # 강이나 불길이 길을 끊은 동안, 덫을 놓고 기다리는 동안에는 작전을 벌이지 않는다
+		return
 	var us := mine()
 	var them := theirs()
 	if us.size() < 2 or them.is_empty():

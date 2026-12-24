@@ -228,6 +228,37 @@ static func sky(w: World, to: String) -> String:
 	return "clear"
 
 
+## 대계(수공·화공)를 벌일 수 있는 땅. 강은 늘 흐르고, 갈대는 가을부터 이른 봄까지만 말라 있다.
+## 폐구는 실제로 물에 잠겨 떨어진 성이다("물을 끌어 폐구에 대니 폐구가 항복했다" — 『사기』 고조본기)
+const GROUND := {"feiqiu": "river", "jiangzhou": "river", "luoyang": "river", "pingyang": "river",
+	"haozhi": "reeds", "yueyang": "reeds", "xianyang": "reeds", "chengdu": "reeds", "pengcheng": "reeds"}
+
+static func ground(w: World, to: String) -> String:
+	var g: String = GROUND.get(to, "")
+	return "" if g == "reeds" and w.month > 3 and w.month < 8 else g
+
+
+## 출병 창에 보일 한 줄("" = 없음)
+static func ground_line(w: World, to: String) -> String:
+	var s := sky(w, to)
+	match ground(w, to):
+		"river":
+			return "강을 끼고 싸운다 — 직접 싸우면 대계 「수공」을 쓸 수 있다" if s != "snow" else "강을 끼고 싸우지만 얼어붙었다 — 수공은 쓸 수 없다"
+		"reeds":
+			return "마른 갈대밭이 있다 — 직접 싸우면 대계 「화공」을 쓸 수 있다" if not s in ["rain", "snow", "mist"] else "마른 갈대밭이 있지만 젖었다 — 화공은 쓸 수 없다"
+	return ""
+
+
+## 지키는 적장이 몰래 꾸며 둔 대계: 꾀가 밝을수록 잦다. 판·달·땅으로만 정해져 다시 물어도 같다
+static func foe_grand(w: World, to: String, leader: String) -> String:
+	if leader == "" or not w.chars.has(leader) or int(Game.settings.difficulty) == 0:
+		return ""
+	var odds := clampf((float(w.chars[leader]["int"]) - 40.0) * 0.011, 0.08, 0.5) * (1.3 if int(Game.settings.difficulty) == 2 else 1.0)
+	if absi(hash("대계 %d %d %s" % [w.rng.seed, w.now(), to])) % 1000 >= int(odds * 1000.0):
+		return ""
+	return {"river": "flood", "reeds": "blaze"}.get(ground(w, to), "")
+
+
 ## 직접 싸울 전장 설정(전투 장면에 넘김). 땅 모양·병력·적장.
 ## ratio = 지키는 쪽의 힘 ÷ 치는 쪽의 힘(병력·훈련·장수·성벽·길까지, 맡기기와 같은 셈) — 직접 싸울 때 적의 수가 이것을 따른다.
 static func prepare_direct(w: World, a: Dictionary) -> Dictionary:
@@ -242,6 +273,7 @@ static func prepare_direct(w: World, a: Dictionary) -> Dictionary:
 		kind = "ambush"
 	return {"sung": def.sung, "trapped": a.get("trapped", false), "sky": sky(w, a.to), "kind": kind, "terrain": p.terrain, "prov": a.to, "att_troops": int(a.troops), "def_troops": int(def.troops),
 		"att_train": float(a.train), "def_train": float(def.train), "enemy_leader": def.leader, "enemy_lieuts": def.lieuts,
+		"ground": ground(w, a.to) if kind != "ambush" else "", "foe_grand": foe_grand(w, a.to, def.leader) if kind != "ambush" else "",
 		"ratio": ratio, "odds": odds(w, a)}
 
 

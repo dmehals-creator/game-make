@@ -460,6 +460,33 @@ func volley(from: PackedVector2Array, at: Vector2, spread: float, fly: float, he
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.extra_cull_margin = 60.0
 	add_child(mi)
+	# 불화살은 촉에 단 불덩이가 꼬리를 끌며 난다
+	var glow: MultiMesh = null
+	if fire:
+		glow = MultiMesh.new()
+		glow.transform_format = MultiMesh.TRANSFORM_3D
+		glow.use_colors = true
+		var gq := QuadMesh.new()
+		gq.size = Vector2(1.0, 1.0)
+		glow.mesh = gq
+		glow.instance_count = n * 4
+		var gm := StandardMaterial3D.new()
+		gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		gm.vertex_color_use_as_albedo = true
+		gm.albedo_texture = _flame_tex()
+		gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		gm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		gm.billboard_keep_scale = true
+		gm.render_priority = PRIO + 3
+		var gi := MultiMeshInstance3D.new()
+		gi.multimesh = glow
+		gi.material_override = gm
+		gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		gi.extra_cull_margin = 60.0
+		mi.add_child(gi)
+		for i in n:
+			for q in 4:
+				glow.set_instance_color(i * 4 + q, [Color(1.0, 0.86, 0.45, 1.0), Color(0.98, 0.52, 0.12, 0.85), Color(0.85, 0.24, 0.05, 0.6), Color(0.30, 0.10, 0.06, 0.38)][q])
 	var top: float = 5.0 + a[0].distance_to(b[0]) * 0.22
 	var put := func(k: float) -> void:
 		for i in n:
@@ -470,6 +497,10 @@ func volley(from: PackedVector2Array, at: Vector2, spread: float, fly: float, he
 			var d: Vector3 = (p1 - p0) + Vector3.UP * top * 4.0 * (1.0 - 2.0 * u)
 			var bs := Basis.looking_at(d.normalized(), Vector3.UP if absf(d.normalized().y) < 0.98 else Vector3.RIGHT)
 			mm.set_instance_transform(i, Transform3D(bs, pos))
+			if glow != null:
+				for q in 4:
+					var r: float = [0.42, 0.50, 0.46, 0.60][q] * (1.0 if u > 0.0 and u < 1.0 else 0.01)
+					glow.set_instance_transform(i * 4 + q, Transform3D(Basis().scaled(Vector3.ONE * r), pos + d.normalized() * (0.5 - q * 0.42)))
 	put.call(0.0)
 	var tw := mi.create_tween()
 	tw.tween_method(put, 0.0, 1.0, fly)

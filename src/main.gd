@@ -167,7 +167,7 @@ static func sample_setup(kind: String) -> Dictionary:
 	return {"place": "진창", "prov": "chencang", "kind": "ambush" if kind == "ambush" else ("siege" if kind == "siege" else "field"),
 		"terrain": "pass", "defending": kind == "defend", "us_troops": 15000, "them_troops": 12000, "us_train": 50.0,
 		"them_train": 55.0, "wall": 60.0 if kind == "siege" else 45.0, "ratio": float(Game.arg_value("--ratio", "1.0")), "surprise": kind == "ambush", "them_name": "옹", "them_color": "#2b2927",
-		"sung": Game.has_arg("--sung"), "trapped": Game.has_arg("--trapped"), "relics": _test_relics(),
+		"sung": Game.has_arg("--sung"), "trapped": Game.has_arg("--trapped"), "relics": _test_relics(), "river": Game.has_arg("--bed"),
 		"them_seal": "雍", "them_leader": Game.arg_value("--leader", "조분"), "them_id": _id_of(Game.arg_value("--leader", "조분")), "odds": 0.5, "hero": "한신",
 		"allies": ["fankuai", "zhangliang"]}
 

@@ -104,8 +104,8 @@ func setup(b) -> void:
 		elif id == "night":
 			_moon(f.sun_disc)
 	b.post_mat.set_shader_parameter("paper", s.paper)
-	f.ground_material().set_shader_parameter("snow", 1.0 if id == "snow" else 0.0)
-	f.ground_material().set_shader_parameter("wet", 1.0 if id == "rain" else 0.0)
+	f.set_ground("snow", 1.0 if id == "snow" else 0.0)
+	f.set_ground("wet", 1.0 if id == "rain" else 0.0)
 	f.set_grass({"rain": 1.5, "sand": 3.4, "snow": 0.7}.get(id, 1.0), 1.0 if id == "snow" else 0.0)
 	match id:
 		"rain":
@@ -115,9 +115,13 @@ func setup(b) -> void:
 			_fall(1500, Vector3(36, 18, 36), Vector3(-1.3, -1.7, 0.6), Vector2(0.075, 0.075), Color(0.99, 0.99, 0.98, 0.95), 0.55, true)
 		"sand":
 			_fall(760, Vector3(42, 11, 42), Vector3(17.0, -0.8, 5.0), Vector2(0.026, 2.6), Color(0.50, 0.37, 0.22, 0.42), 0.0, false, Color(0.96, 0.88, 0.72, 0.50))
+	air_back()
+
+
+## 날씨의 소리(비·바람). 대계의 물소리·불소리가 끝나면 다시 부른다
+func air_back() -> void:
 	var loop: String = {"rain": "rain", "sand": "wind", "snow": "wind"}.get(id, "")
-	if loop != "":
-		Game.air(loop, {"rain": 1.0, "sand": 1.0, "snow": 0.45}[id])
+	Game.air(loop, {"rain": 1.0, "sand": 1.0, "snow": 0.45}.get(id, 0.0))
 
 
 func _exit_tree() -> void:

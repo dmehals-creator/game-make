@@ -9,6 +9,7 @@ const Battlefield = preload("res://src/battle/battlefield.gd")
 const View = preload("res://src/battle/command_view.gd")
 const Companion = preload("res://src/battle/companion.gd")
 const Gift = preload("res://src/battle/gift.gd")
+const Grand = preload("res://src/battle/grand.gd")
 
 ## 부대 싸움에서 한신이 맞는 아픔(정형 연습의 몇 배). 혼자 뛰어들면 버티지 못하게
 const HERO_HURT := 2.0
@@ -46,6 +47,7 @@ var battle = null
 var crowd = null
 var army = null
 var mind = null
+var grand = null               # 대계(grand.gd): 수공·화공
 var view = null
 var temper := "guard"
 var form := ""                 # 고른 진형
@@ -97,6 +99,9 @@ func setup(b) -> void:
 	add_child(army)
 	gift = Gift.new()
 	gift.setup(b, self)
+	grand = Grand.new()
+	grand.setup(self)
+	add_child(grand)
 	army.unit_broken.connect(_on_broken)
 	army.unit_opened.connect(_on_opened)
 	army.tide_full.connect(_on_tide_full)
@@ -218,6 +223,8 @@ func _place_foes() -> void:
 			z = -44.0
 		"defend":
 			z = -40.0
+	if Battlefield.trap_on():
+		z = minf(z, -48.0)          # 강(갈대밭) 건너에 선다
 	var post: Array = battle.story.posts() if battle.story != null else []      # 요충지를 지키는 부대는 제자리에
 	var inf: Array = army.units.filter(func(u): return u.team == 1 and u.kind == Army.INF and not u in post)
 	var bow: Array = army.units.filter(func(u): return u.team == 1 and u.kind == Army.BOW and not u in post)
@@ -282,7 +289,7 @@ func set_form(f: String, snap: bool = false) -> void:
 	var bow: Array = ours.filter(func(u): return u.kind == Army.BOW)
 	var cav: Array = ours.filter(func(u): return u.kind == Army.CAV)
 	var sp := _form_spots(f, inf.size(), bow.size(), cav.size())
-	var o := Vector2(0, 1.0)
+	var o := Vector2(0, 1.0 if not Battlefield.bed_on else -5.0)      # 강이 가로지르면 강둑 가까이에 선다
 	for i in inf.size():
 		army.place(inf[i], o + Vector2(sp.inf[i].x, -sp.inf[i].y), PI)
 	for i in bow.size():
@@ -322,6 +329,7 @@ func council_tick(delta: float) -> void:
 ## 회의를 마치고 싸움을 시작한다
 func begin() -> void:
 	council_tick(9.0)
+	grand.begin()
 	for u in army.units:
 		if u.team == 1:
 			for s in u.squads:
@@ -359,6 +367,7 @@ func tick(delta: float) -> void:
 		_wave_tick(delta)
 		if battle.story != null:
 			battle.story.tick(delta)
+	grand.tick(delta)
 	_plot_tick(delta)
 	_fire_tick(delta)
 	_lead_tick(delta)
@@ -455,6 +464,8 @@ func _chance_tick(delta: float) -> void:
 			var d: float = u.pos.distance_to(v.pos)
 			if v.men < 10 or d < 9.0 or d > (62.0 if cav else 30.0):
 				continue
+			if grand.armed() and v.pos.y < Battlefield.trap_z(v.pos.x) + Battlefield.trap_half() + 2.0:
+				continue
 			var q := 0.0
 			var title := ""
 			var act := "옆을 친다"
@@ -517,7 +528,9 @@ func _lesson_tick(delta: float) -> void:
 			return
 	if clock > 5.0 and _unsaid("view"):
 		_teach("view", ["cmd_view"], "싸움을 멈추고 하늘에서 본다 — 부대를 고르고 적을 누르면 그리로 친다")
-	elif clock > 40.0 and plot_ready() and _unsaid("plot"):
+	elif grand.id != "" and not grand.foe and grand.stage == grand.FILL and clock > 9.0 and _unsaid("grand"):
+		_teach("grand", ["stratagem"], "대계 「%s」 — 먼저 적을 %s 꾀고, 몰렸을 때 한 번 더 눌러 %s" % ([grand.PLANS[grand.id].name] + (["강바닥으로", "둑을 튼다"] if grand.id == "flood" else ["갈대밭으로", "불을 놓는다"])))
+	elif clock > 40.0 and not grand.takes_key() and plot_ready() and _unsaid("plot"):
 		_teach("plot", ["stratagem"], "작전 회의에서 고른 비책 「%s」 — 적이 몰려들 때 한 번 쓴다" % PLOTS[plot].name)
 
 
@@ -568,7 +581,7 @@ func men_to_come() -> int:
 
 ## 적의 뒷물결: 먼지가 일고(9초 전) 몰려온다. 앞의 군대가 거의 무너졌으면 서둘러 온다
 func _wave_tick(delta: float) -> void:
-	if waves.is_empty():
+	if waves.is_empty() or grand.showing():
 		return
 	var v: Dictionary = waves[0]
 	v.t -= delta
@@ -602,7 +615,7 @@ func _wave_tick(delta: float) -> void:
 		if i % 2 == 0:
 			battle.fx.dust(battle.gpos(u.pos, 0.0), 7.0, 26, 2.4)
 		# 다가와서 줄을 맞춘 뒤 적장의 뜻대로 움직인다
-		army.order(u, Army.MOVE, Army.clamp_field(at.lerp(Vector2(at.x * 0.7, -30.0), 0.75) if not v.has("to") else at.lerp(aim, 0.4)), null, "mind")
+		army.order(u, Army.MOVE, Army.clamp_field(at.lerp(Vector2(at.x * 0.7, -30.0 if not Battlefield.trap_on() else -38.0), 0.75) if not v.has("to") else at.lerp(aim, 0.4)), null, "mind")
 	battle._rebuild_flags()
 	army.add_tide(-5.0)
 
@@ -624,7 +637,7 @@ func _wave_spot(v: Dictionary, i: int) -> Vector2:
 
 
 func _check_end() -> void:
-	if army.over:
+	if army.over or grand.showing():
 		return
 	var st = battle.story
 	if st != null and st.locked() and (st.alone_ok() or not army.alive_units(0).is_empty()):
@@ -649,7 +662,7 @@ func _on_tide_full(win: bool) -> void:
 
 
 func _on_broken(u) -> void:
-	if battle.story != null and battle.story.mute():
+	if battle.story != null and battle.story.mute() or grand.showing():
 		return
 	if u.team == 1:
 		battle.hud.banner("%s 무너졌다" % World.i_ga("적 " + u.name), "", true, 1.8)
@@ -795,6 +808,8 @@ func ally_decoy(p: Vector2) -> void:
 
 # ---------- 비책 ----------
 func plot_ready() -> bool:
+	if grand.takes_key():
+		return grand.stage == grand.FILL and battle.phase == "hold" and not army.over
 	return plot != "" and not plot_used and battle.phase == "hold" and not army.over and plot_state.is_empty() and clock - plot_at > 15.0
 
 
@@ -809,6 +824,9 @@ func plot_power() -> float:
 
 ## 비책을 쓴다. at = 노리는 곳(불화살), 없으면 가장 알맞은 적을 고른다
 func use_plot(target = null) -> void:
+	if grand.takes_key():
+		grand.use()
+		return
 	if not plot_ready():
 		if plot_used:
 			battle.hud.pop("비책은 한 싸움에 한 번뿐이다" if not battle.any_perk("plot") else "비책을 모두 썼다", false)
@@ -995,11 +1013,12 @@ func duo(at: Vector2, r: float) -> int:
 const CAUSE := {"쓰러짐(한신)": "hero", "한신이 쓰러짐": "hero", "망치와 모루": "horse", "우회 돌격": "horse", "말에 치임": "horse",
 	"옆을 친 보병": "foot", "창에 걸림": "foot", "화살 비": "bow", "비책": "plot", "진형": "plot", "유인": "plot", "매복": "plot",
 	"고향 노래": "plot", "적의 덫": "plot", "동료가 벰": "ally", "동료 화살": "ally", "동료 계책": "ally", "협공": "ally",
-	"군량이 끊김": "food", "양식이 떨어짐": "food", "장수를 잃음": "hero", "큰 바람": "wind", "초의 노래": "song", "노래가 멎음": "song", "팔백 기": "ride"}
+	"군량이 끊김": "food", "양식이 떨어짐": "food", "장수를 잃음": "hero", "큰 바람": "wind", "초의 노래": "song", "노래가 멎음": "song", "팔백 기": "ride",
+	"강물": "water", "불바다": "blaze"}
 const KILLER := {"한신": "hero", "동료": "ally", "쇠뇌": "bow", "쇠뇌병 칼": "bow", "화살 비": "bow", "보병": "foot", "세운 창": "foot",
-	"기병 돌격": "horse", "기병 칼": "horse", "큰 바람": "wind", "항우": "king", "팔백 기": "ride"}
+	"기병 돌격": "horse", "기병 칼": "horse", "큰 바람": "wind", "항우": "king", "팔백 기": "ride", "강물": "water", "불바다": "blaze"}
 ## food부터는 열전의 싸움에만 있는 까닭이다(글은 그 싸움의 story_<이름>.gd cause_text)
-const CAUSE_SEAL := {"hero": "將", "horse": "騎", "foot": "步", "bow": "弩", "plot": "計", "ally": "友", "food": "糧", "wind": "風", "song": "歌", "king": "王", "ride": "騎"}
+const CAUSE_SEAL := {"hero": "將", "horse": "騎", "foot": "步", "bow": "弩", "plot": "計", "ally": "友", "water": "水", "blaze": "火", "food": "糧", "wind": "風", "song": "歌", "king": "王", "ride": "騎"}
 
 
 ## 이기면 적의 사기를 꺾은 것, 지면 우리 사기를 꺾은 것을 큰 차례로 셋까지.
@@ -1041,6 +1060,15 @@ func review(win: bool) -> Dictionary:
 		sum.append("적의 작전 %d번 가운데 %d번 막음" % [stats.plans, stats.countered])
 	if int(stats.get("seen", 0)) > 0:
 		sum.append("알아본 틈 %d번 가운데 %d번 침" % [stats.seen, int(stats.get("taken", 0))])
+	var big := {"flood": "수공", "blaze": "화공"}
+	if stats.has("seized"):
+		sum.append("적의 %s을 빼앗음" % ("둑" if grand.id == "flood" else "매복"))
+	elif stats.has("dodged"):
+		sum.append("적의 %s을 피함" % big[grand.id])
+	elif grand.foe and stats.has("foe_grand"):
+		sum.append("적의 %s에 %d명을 잃음" % [big[grand.id], int(stats.foe_grand)])
+	elif grand.armed():
+		sum.append("적의 %s에 걸려들지 않음" % big[grand.id])
 	sum.append("무너진 부대 우리 %d · 적 %d" % army.log.broken)
 	return {"rows": rows, "sum": " · ".join(PackedStringArray(sum)), "tip": _next_tip(win, rows)}
 
@@ -1050,6 +1078,10 @@ func _cause_text(g: String, n: int, win: bool) -> String:
 	var own: String = battle.story.cause_text(g, n, win) if battle.story != null else ""
 	if own != "":
 		return own
+	if g == "water":
+		return "대계 「수공」 — 강물이 적 %d명을 쓸어 갔다" % n if win else "불어난 강물에 %d명을 잃었다" % n
+	if g == "blaze":
+		return "대계 「화공」 — 불바다에서 적 %d명을 쓰러뜨렸다" % n if win else "불바다에서 %d명을 잃었다" % n
 	if win:
 		match g:
 			"hero":
@@ -1095,7 +1127,11 @@ func _next_tip(win: bool, rows: Array) -> String:
 			"plot":
 				return "적의 작전은 5초 앞서 붉은 화살표로 보인다 — 그 길을 막는다"
 		return "맞붙은 적의 옆이나 뒤를 기병으로 치면 대열이 단번에 무너진다"
-	if not stats.has("plot"):
+	if grand.foe and int(stats.get("foe_grand", 0)) > 6:
+		return ("강물이 유난히 얕으면 상류를 의심한다 — 물소리가 나면 %s로 물리고, 작전 회의에서 수공을 고르면 그 둑을 빼앗는다" if grand.id == "flood" else "새 떼가 맴돌면 갈대밭을 의심한다 — 날아오르면 %s로 물리고, 작전 회의에서 화공을 고르면 먼저 태운다") % Game.button_name("stratagem")
+	if grand.id != "" and not grand.foe and not stats.has("grand"):
+		return ("상류에 막아 둔 물을 쓰지 않았다 — 적이 강바닥에 몰렸을 때 %s" if grand.id == "flood" else "불을 놓지 않았다 — 적이 갈대밭에 들고 바람이 적에게 불 때 %s") % Game.button_name("stratagem")
+	if not stats.has("plot") and (grand.id == "" or grand.foe):
 		return "쓰지 않은 비책이 있다 — 「%s」, 적이 몰려들 때 %s" % [PLOTS[plot].name, Game.button_name("stratagem")] if plot != "" else ""
 	if int(stats.duo) == 0 and not battle.allies.is_empty():
 		return "동료의 필살기 바로 뒤에 %s — 둘이 함께 치는 협공" % Game.button_name("ultimate")

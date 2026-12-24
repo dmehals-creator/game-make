@@ -28,6 +28,16 @@ const HILL_H := 2.7
 static func has_camp() -> bool:
 	return layout in ["", "field", "ambush", "julu"]
 
+## 전장을 가로지르는 얕은 강(대계 「수공」의 자리, 그림은 flood.gd). 가운데 줄 z = bed_c.x + bed_c.y·sin(x·bed_c.z + bed_c.w)
+static var bed_on := false
+static var bed_c := Vector4(-24.0, 3.5, 0.04, 0.0)
+const BED_HALF := 8.5             # 강바닥의 반폭
+const BED_DEEP := 1.05            # 한가운데의 깊이
+const BED_X := 228.0              # 여기까지만 파여 있다(그 너머는 안개)
+## 물이 불어 건널 수 없는 동안 참: 걸어서는 둑을 넘지 못한다. surge = 물머리의 x와 흐르는 쪽(아직 닿지 않은 곳은 걸을 수 있다)
+static var torrent := false
+static var surge := Vector2(1000.0, 1.0)
+
 ## 벽을 쌓은 길(거록의 용도) — julu_field.gd의 ROAD. 비어 있으면 없음
 static var road := {}
 ## 장수가 지나가지 못하는 둥근 자리(집·수레) [Vector3(x, z, 반지름)…]
@@ -54,7 +64,7 @@ func _ready() -> void:
 	blocks = []
 	_build_environment()
 	_build_ground()
-	if layout != "ambush":
+	if layout != "ambush" and not bed_on:
 		_build_river()
 	_build_mountains()
 	if has_camp():
@@ -69,6 +79,8 @@ func _ready() -> void:
 		extra.build(self)
 	else:
 		_build_han_camp()
+	if bed_on:
+		_build_fence()
 	_build_reeds()
 	_build_rocks()
 	_build_grass()
@@ -144,6 +156,13 @@ func set_grass(gale: float, snow: float) -> void:
 		_grass_mat.set_shader_parameter("snow", snow)
 
 
+## 바람이 도는 싸움(화공): 풀이 눕는 쪽
+func set_wind(w: Vector2) -> void:
+	if _grass_mat != null and w.length() > 0.1:
+		_grass_mat.set_shader_parameter("wind_dir", w.normalized())
+		_grass_mat.set_shader_parameter("gale", 0.8 + w.length() * 0.28)
+
+
 func grass_material() -> ShaderMaterial:
 	return _grass_mat
 
@@ -157,9 +176,12 @@ func ground_material() -> ShaderMaterial:
 	if _ground_mat == null:
 		_ground_mat = ShaderMaterial.new()
 		_ground_mat.shader = load("res://src/render/ground.gdshader")
+		if bed_on:
+			_ground_mat.set_shader_parameter("bed_c", bed_c)
+			_ground_mat.set_shader_parameter("bed_half", BED_HALF)
 		# 강·진영이 없는 전장(공성·지키기·산길)에는 그 자리의 흙자국도 없앤다
 		var far := Vector2(9999.0, 9999.0)
-		_ground_mat.set_shader_parameter("river_z", 9999.0 if layout == "ambush" else RIVER_Z)
+		_ground_mat.set_shader_parameter("river_z", 9999.0 if layout == "ambush" or bed_on else RIVER_Z)
 		_ground_mat.set_shader_parameter("zhao_camp", Vector2(ZHAO_CAMP.x, ZHAO_CAMP.z) if has_camp() else far)
 		_ground_mat.set_shader_parameter("han_camp", far if layout == "ambush" else Vector2(HAN_CAMP.x, HAN_CAMP.z))
 		var dir := "res://assets/textures/ground/"
@@ -179,6 +201,8 @@ func _build_ground() -> void:
 	var m := ground_material()
 	g.material_override = m
 	add_child(g)
+	if bed_on:
+		g.material_override = _build_bed(m)
 	if hill != Vector2.INF:
 		_build_hill(m)
 	# 조나라 진 언덕(진이 있는 전장에만. 공성·지키기에는 없다)
@@ -195,6 +219,162 @@ func _build_ground() -> void:
 	mound.scale = Vector3(MOUND_R.x, MOUND_H, MOUND_R.y)
 	mound.position = ZHAO_CAMP + Vector3(0, -0.02, 0)
 	add_child(mound)
+
+
+## 강바닥: 너른 땅에는 강 자리를 비워 두고(셰이더의 discard) 그 자리에 파인 땅을 끼운다.
+## 돌려줌: 강 자리를 비운 땅 재질(너른 땅에 쓸 것). 강이 없는 전장에는 discard가 없어 느려지지 않는다
+func _build_bed(m: ShaderMaterial) -> ShaderMaterial:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var xs := PackedFloat32Array()
+	var x := -BED_X
+	while x < BED_X + 0.01:
+		xs.append(x)
+		x += 2.0 if x >= -100.0 and x < 100.0 else 8.0
+	var cols := 20
+	for i in xs.size():
+		var c := bed_z(xs[i])
+		for j in cols + 1:
+			var d := (float(j) / cols * 2.0 - 1.0) * BED_HALF
+			st.set_uv(Vector2(xs[i], d))
+			st.add_vertex(Vector3(xs[i], -bed_dip(xs[i], c + d), c + d))
+	for i in xs.size() - 1:
+		for j in cols:
+			var a := i * (cols + 1) + j
+			for q in [a, a + cols + 1, a + 1, a + 1, a + cols + 1, a + cols + 2]:
+				st.add_index(q)
+	st.generate_normals()
+	st.generate_tangents()
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	# 자갈: 강바닥에 흩어진 잔돌
+	var stone := StandardMaterial3D.new()
+	stone.vertex_color_use_as_albedo = true
+	stone.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	stone.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	stone.roughness = 0.25
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 205
+	for v in 3:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = _rock_mesh(v)
+		mm.instance_count = 130
+		for i in 130:
+			var px := rng.randf_range(-110.0, 110.0)
+			var pz := bed_z(px) + rng.randfn(0.0, BED_HALF * 0.42)
+			var sc := rng.randf_range(0.10, 0.34) if rng.randf() < 0.9 else rng.randf_range(0.45, 0.8)
+			var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc * rng.randf_range(0.9, 1.5), sc * rng.randf_range(0.4, 0.7), sc))
+			mm.set_instance_transform(i, Transform3D(b, Vector3(px, ground_at(px, pz) - sc * 0.12, pz)))
+		var ri := MultiMeshInstance3D.new()
+		ri.multimesh = mm
+		ri.material_override = stone
+		add_child(ri)
+	var far := m.duplicate() as ShaderMaterial
+	var sh := Shader.new()
+	sh.code = (m.shader as Shader).code.replace("//@bed", "if (bed_d < bed_half - 0.05 && abs(p.x) < %.1f) { discard; }" % BED_X)
+	far.shader = sh
+	_bed_mats = [far]
+	return far
+
+
+## 강 자리를 비운 땅 재질(날씨·흔적이 땅 재질의 값을 바꿀 때 함께 바꾼다)
+var _bed_mats: Array = []
+
+func set_ground(key: String, v: Variant) -> void:
+	ground_material().set_shader_parameter(key, v)
+	for q in _bed_mats:
+		q.set_shader_parameter(key, v)
+
+
+## 강 가운데 줄의 z
+static func bed_z(x: float) -> float:
+	return bed_c.x + bed_c.y * sin(x * bed_c.z + bed_c.w)
+
+
+## 강바닥에서 파인 깊이(강 밖이면 0)
+static func bed_dip(x: float, z: float) -> float:
+	var d := absf(z - bed_z(x))
+	return BED_DEEP * smoothstep(BED_HALF, BED_HALF * 0.4, d) if d < BED_HALF else 0.0
+
+
+## 강바닥에 들어서 있는가(k = 반폭의 몇 할까지)
+static func in_bed(p: Vector2, k: float = 0.92) -> bool:
+	return bed_on and absf(p.y - bed_z(p.x)) < BED_HALF * k
+
+
+## 마른 갈대밭: 두 군대 사이에 띠처럼 우거진다(blaze.gd가 그리고 태운다). 강과 함께 있지는 않다
+static var reeds_on := false
+static var fire = null              # 불타는 갈대밭(blaze.gd). 불길 속으로는 아무도 걸어 들어가지 않는다
+static var ablaze := false          # 불길이 두 군대를 갈라놓은 동안 참
+const REED_C := -21.0
+const REED_HALF := 11.5
+
+
+## 갈대밭 안인가. loose = 가장자리를 얼마나 넉넉히 볼지. 군데군데 빈터가 있다
+static func in_reeds(p: Vector2, loose: float = 0.0) -> bool:
+	if not reeds_on:
+		return false
+	var c := REED_C + sin(p.x * 0.11 + 1.3) * 1.5 + sin(p.x * 0.27 + 4.0) * 0.9
+	if absf(p.y - c) > REED_HALF * (0.90 + 0.10 * sin(p.x * 0.19 + 2.0) + loose):
+		return false
+	return sin(p.x * 0.31 + p.y * 0.23) * sin(p.y * 0.37 - p.x * 0.13 + 2.0) < 0.84
+
+
+## 대계의 자리(강바닥 또는 갈대밭)가 있는 전장인가 · 그 가운데 z · 너비의 반 · 그 안인가
+static func trap_on() -> bool:
+	return bed_on or reeds_on
+
+
+static func trap_z(x: float) -> float:
+	return bed_z(x) if bed_on else REED_C
+
+
+static func trap_half() -> float:
+	return BED_HALF if bed_on else REED_HALF
+
+
+static func in_trap(p: Vector2) -> bool:
+	return in_bed(p, 1.0) if bed_on else in_reeds(p)
+
+
+## 불길 앞에서는 멈춘다. 이미 불길 속에 있으면 빠져나올 수 있다
+static func fire_wall(p: Vector2, prev: Vector2) -> Vector2:
+	return prev if ablaze and fire != null and fire.hot(p) > 0 and fire.hot(prev) == 0 else p
+
+
+## 불어난 물은 걸어서 넘지 못한다: 있던 쪽 둑에 머물고, 물속에 있던 사람은 조금씩 기어 나온다
+static func water_wall(p: Vector2, prev: Vector2, pad: float) -> Vector2:
+	if not torrent or (surge.x - p.x) * surge.y < 0.0:
+		return p
+	var c := bed_z(p.x)
+	var lim := BED_HALF * 0.86 + pad
+	var was := prev.y - bed_z(prev.x)
+	var side := 1.0 if was >= 0.0 else -1.0
+	var off := (p.y - c) * side
+	if off < lim:
+		p.y = c + side * maxf(off, minf(lim, was * side + 0.3))
+	return p
+
+
+## 불어난 강이나 불길이 두 자리를 갈라놓았는가
+static func parted(a: Vector2, b: Vector2) -> bool:
+	return (torrent or ablaze) and (a.y > trap_z(a.x)) != (b.y > trap_z(b.x))
+
+
+## 전장마다 강이 다르게 굽이친다(이름으로 정해 같은 땅은 늘 같은 강)
+static func lay_bed(name: String, on: bool, reeds: bool = false) -> void:
+	bed_on = on
+	reeds_on = reeds and not on
+	torrent = false
+	ablaze = false
+	fire = null
+	surge = Vector2(1000.0, 1.0)
+	var h := absi(name.hash())
+	bed_c = Vector4(-24.0, 2.4 + float(h % 17) * 0.09, 0.030 + float(h / 17 % 13) * 0.0011, float(h / 211 % 628) * 0.01)
 
 
 ## 다투는 언덕: ground_at과 똑같은 높이로 만든 둥근 땅
@@ -237,6 +417,10 @@ func mound_height(p: Vector3) -> float:
 ## 땅 높이(조나라 진 언덕만 솟아 있다). 군중·영웅·부장이 함께 쓴다.
 static func ground_at(x: float, z: float) -> float:
 	var up := 0.0
+	if bed_on:
+		var bd := absf(z - bed_c.x - bed_c.y * sin(x * bed_c.z + bed_c.w))
+		if bd < BED_HALF:
+			return -BED_DEEP * smoothstep(BED_HALF, BED_HALF * 0.4, bd)
 	if hill != Vector2.INF:
 		var hx := x - hill.x
 		var hz := z - hill.y
@@ -258,6 +442,10 @@ static func on_road(p: Vector3) -> bool:
 
 ## 목책은 벽: 밖에 있던 것은 밖에, 안에 있던 것은 안에 머문다
 static func camp_wall(p: Vector2, prev: Vector2, pad: float) -> Vector2:
+	if torrent:
+		p = water_wall(p, prev, pad)
+	if ablaze:
+		p = fire_wall(p, prev)
 	if layout == "siege":
 		p.y = maxf(p.y, WALL_Z + 3.0 + pad)
 	elif layout == "ambush" and p.y > PASS_Z:
@@ -692,6 +880,32 @@ func _build_han_camp() -> void:
 		add_child(stand)
 
 
+## 등 뒤에 강이 없는 전장(강이 앞을 가로지르는 싸움): 우리 진영 뒤의 목책
+func _build_fence() -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	var sm := CylinderMesh.new()
+	sm.top_radius = 0.03
+	sm.bottom_radius = 0.16
+	sm.height = 3.0
+	sm.radial_segments = 6
+	mm.mesh = sm
+	var pts := []
+	var x := -74.0
+	while x < 74.0:
+		if absf(x) > 5.0:           # 가운데는 진영의 문
+			pts.append(Vector3(x, 0, HAN_CAMP.z + 9.5 + sin(x * 0.06) * 1.6))
+		x += 0.56
+	mm.instance_count = pts.size()
+	for i in pts.size():
+		var tilt := Basis(Vector3(randf() - 0.5, 0, randf() - 0.5).normalized(), randf_range(0.0, 0.09))
+		mm.set_instance_transform(i, Transform3D(tilt, pts[i] + Vector3(0, 1.3, 0)))
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = toon(Color("#5a4632"))
+	add_child(mi)
+
+
 # ---------- 갈대와 바위 ----------
 func _build_reeds() -> void:
 	var mm := MultiMesh.new()
@@ -703,9 +917,14 @@ func _build_reeds() -> void:
 		var x := randf_range(-150, 150)
 		var side := -1.0 if randf() < 0.6 else 1.0
 		var z := RIVER_Z + side * (7.0 + absf(randfn(0.0, 1.6)))
+		if bed_on:
+			# 가로지르는 강의 두 둑: 싸움이 벌어지는 가운데는 성글게
+			if absf(x) < 34.0 and randf() < 0.72:
+				continue
+			z = bed_z(x) + side * (BED_HALF - 0.7 + absf(randfn(0.0, 1.5)))
 		if extra != null and extra.has_method("bare") and extra.bare(Vector2(x, z)):
 			continue
-		pts.append(Vector3(x, 0, z))
+		pts.append(Vector3(x, ground_at(x, z) if bed_on else 0.0, z))
 	mm.instance_count = pts.size()
 	for i in pts.size():
 		var s := randf_range(0.7, 1.5)
@@ -777,7 +996,7 @@ func _build_rocks() -> void:
 		var pts := []
 		for i in 40:
 			var p := Vector3(randf_range(-130, 130), 0, randf_range(-160, 60))
-			if absf(p.z - RIVER_Z) < 9.0:
+			if absf(p.z - RIVER_Z) < 9.0 or in_bed(Vector2(p.x, p.z), 1.15) or in_reeds(Vector2(p.x, p.z), 0.15):
 				continue
 			var big := randf() < 0.25
 			if not big and absf(p.x) < 34.0 and p.z > -30.0 and p.z < 20.0:
@@ -873,7 +1092,7 @@ func _build_grass() -> void:
 		var lush := smoothstep(-0.30, 0.42, patch.get_noise_2d(p.x, p.z) + randf_range(-0.10, 0.10))
 		if randf() > 0.10 + 0.90 * lush * lush:
 			continue
-		if absf(p.z - RIVER_Z) < 8.2:
+		if absf(p.z - RIVER_Z) < 8.2 and not bed_on or in_bed(Vector2(p.x, p.z), 0.97) or in_reeds(Vector2(p.x, p.z)):
 			continue
 		if Vector2(p.x - ZHAO_CAMP.x, p.z - ZHAO_CAMP.z).length() < RING_R + 1.0 or on_road(p):
 			continue

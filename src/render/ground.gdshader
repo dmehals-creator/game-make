@@ -23,6 +23,9 @@ uniform float wet = 0.0;           // 비에 젖은 땅
 uniform sampler2D scar : hint_default_transparent, filter_linear, repeat_disable;
 uniform vec4 scar_rect = vec4(-64.0, -112.0, 128.0, 128.0);
 uniform vec3 blot_col = vec3(0.235, 0.040, 0.034);
+// 전장을 가로지르는 강바닥(battlefield.gd의 bed_c): 가운데 줄 z = x + y·sin(x·z + w)
+uniform vec4 bed_c = vec4(9999.0, 0.0, 0.0, 0.0);
+uniform float bed_half = 8.5;
 varying vec3 wpos;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -42,6 +45,8 @@ void vertex() {
 
 void fragment() {
 	vec2 p = wpos.xz;
+	float bed_d = abs(p.y - bed_c.x - bed_c.y * sin(p.x * bed_c.z + bed_c.w));
+	//@bed
 	vec2 uv1 = p * tile;
 	// 두 번째 읽기: 37도 돌리고 0.71배
 	vec2 uv2 = mat2(vec2(0.799, 0.602), vec2(-0.602, 0.799)) * p * tile * 0.71 + vec2(0.37, 0.11);
@@ -51,6 +56,7 @@ void fragment() {
 
 	// 섞는 비율
 	float bank = 1.0 - smoothstep(0.0, 4.5, abs(p.y - river_z) - 7.5);
+	bank = max(bank, 1.0 - smoothstep(-2.6, 1.6, bed_d - bed_half + (n2 - 0.5) * 2.6));
 	// 밟힌 땅: 한군이 버티는 강가 앞, 두 진 안, 길처럼 난 줄
 	float line_zone = smoothstep(-6.0, 4.0, p.y) * (1.0 - smoothstep(16.0, 20.0, p.y)) * (1.0 - smoothstep(30.0, 46.0, abs(p.x)));
 	float camp_z = 1.0 - smoothstep(14.0, 22.0, length(p - zhao_camp));
@@ -84,6 +90,10 @@ void fragment() {
 	nm = mix(nm, m_dirt, dirt);
 	c = mix(c, c_mud * 1.8, bank);
 	nm = mix(nm, m_mud, bank);
+	// 강바닥: 가운데로 갈수록 물 먹은 진흙, 드문드문 밝은 자갈
+	float low_k = 1.0 - smoothstep(bed_half * 0.35, bed_half * 0.85, bed_d);
+	c *= 1.0 - low_k * 0.30;
+	c = mix(c, vec3(0.40, 0.37, 0.31), low_k * smoothstep(0.62, 0.78, vnoise(p * 3.3)) * 0.45);
 	// 넓은 얼룩(먹이 번진 듯 옅게)과 종이빛
 	c *= 0.86 + 0.24 * n;
 	c = mix(c, grade.rgb * dot(c, vec3(0.333)) * 1.35, grade_mix);

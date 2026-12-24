@@ -28,6 +28,7 @@ const ALLY_W := 366.0
 ## 부대 싸움(battle.war가 있을 때): 전세 띠 · 우리 부대 카드 · 적의 작전 띠 · 부대 머리 위 표 · 오른쪽 소식 줄
 const Army = preload("res://src/battle/army.gd")
 const View = preload("res://src/battle/command_view.gd")
+const Battlefield = preload("res://src/battle/battlefield.gd")
 var notes: Array = []          # {text, red, t}
 var unit_flash := 0.0
 var marked = null              # 방금 나타난 부대(복병) — 몇 초 동안 화살표로 가리킨다
@@ -353,6 +354,7 @@ func _draw_hud() -> void:
 			_draw_tide(S)
 			if battle.story != null and battle.phase == "hold":
 				_draw_story(S)
+			_draw_grand(S)
 			_draw_plan(S)
 			_draw_chance(S)
 			_draw_notes(S)
@@ -561,9 +563,56 @@ func _draw_plan(S: Vector2) -> void:
 
 
 ## 틈: 한신이 알아본 적의 빈 곳. 버튼 하나로 그 부대를 보낸다(가는 줄이 다 줄면 사라진다)
+## 대계: 전세 띠 왼쪽의 칸(상류의 물 · 강바닥의 적)과, 때가 왔을 때 아래 가운데에 뜨는 큰 단추
+func _draw_grand(S: Vector2) -> void:
+	var g = battle.war.grand
+	if battle.phase != "hold":
+		return
+	var l: Dictionary = g.panel()
+	if not l.is_empty() and (battle.story == null or battle.story.left().is_empty()):
+		var r := Rect2(S.x * 0.5 - 380.0 - 266.0, 16, 256, 106)
+		_panel(r)
+		_t(r.position + Vector2(14 if not l.has("wind") else 54, 32), String(l.title), 23, Game.INK, Game.font_bold)
+		_bar(Rect2(r.position + Vector2(14, 48), Vector2(228, 16)), float(l.k), l.col)
+		_t(r.position + Vector2(14, 90), String(l.say), 20, l.get("say_col", Game.INK2), Game.font_bold)
+		if l.has("wind"):
+			# 바람이 부는 쪽(카메라가 보는 쪽이 위)
+			var w: Vector2 = l.wind
+			var f := Vector2(-sin(battle.cam_yaw), -cos(battle.cam_yaw))
+			var up := Vector2(w.dot(Vector2(-f.y, f.x)), -w.dot(f)).normalized()
+			var o := r.position + Vector2(29, 25)
+			var sd := Vector2(-up.y, up.x)
+			canvas.draw_circle(o, 19.0, Color(0.937, 0.902, 0.824, 0.9))
+			canvas.draw_arc(o, 19.0, 0.0, TAU, 32, Game.INK, 2.0, true)
+			canvas.draw_colored_polygon(PackedVector2Array([o + up * 15.0, o - up * 9.0 + sd * 9.0, o - up * 4.0, o - up * 9.0 - sd * 9.0]), l.col)
+	var c: Dictionary = g.call_out()
+	if c.is_empty():
+		return
+	if c.get("wait", false):
+		# 아직 때가 아니다: 작은 쪽지로
+		var tw := Game.font_bold.get_string_size(c.say, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 23).x + 36.0
+		_panel(Rect2(S.x * 0.5 - tw * 0.5, S.y * 0.72, tw, 46), 0.9)
+		_t(Vector2(S.x * 0.5 - tw * 0.5, S.y * 0.72 + 32), c.say, 23, Game.INK2, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, tw)
+		return
+	var bt := Game.button_name("stratagem")
+	var fb := Game.font_bold
+	var w := 40.0 + 60.0 + 18.0 + maxf(fb.get_string_size(c.title, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 32).x, fb.get_string_size(c.say, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 21).x)
+	var x := S.x * 0.5 - w * 0.5
+	var y := S.y * 0.69
+	var beat := 0.5 + 0.5 * sin(battle.time * 8.0)
+	_panel(Rect2(x, y, w, 92))
+	canvas.draw_rect(Rect2(x - 4, y - 4, w + 8, 100), Color(Game.HAN, 0.35 + 0.5 * beat), false, 4.0)
+	var key := Rect2(x + 14, y + 16, 60, 60)
+	canvas.draw_rect(key, Game.HAN.lerp(Color("#e0452e"), beat))
+	canvas.draw_rect(key, Game.INK, false, 2.0)
+	_t(Vector2(key.position.x, y + 58), bt, 34 if bt.length() < 2 else 25, Game.PAPER, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, 60.0)
+	_t(Vector2(x + 92, y + 42), c.title, 32, Color("#8a1c12"), Game.font_bold)
+	_t(Vector2(x + 92, y + 74), c.say, 21, c.get("col", Game.INK2), Game.font_bold)
+
+
 func _draw_chance(S: Vector2) -> void:
 	var c: Dictionary = battle.war.chance
-	if c.is_empty() or battle.phase != "hold":
+	if c.is_empty() or battle.phase != "hold" or not battle.war.grand.call_out().is_empty():
 		return
 	var into := clampf(float(c.t) / 0.2, 0.0, 1.0)
 	var bt := Game.button_name("chance")
@@ -623,6 +672,23 @@ func _draw_notes(S: Vector2) -> void:
 ## 전장 지도 위의 부대: 병종 글자 칸(붉은 우리, 먹빛 적)
 func _radar_units(put: Callable, _c: Vector2) -> void:
 	var a = battle.war.army
+	if Battlefield.bed_on:
+		# 가로지르는 강
+		var wet: bool = Battlefield.torrent
+		for i in 16:
+			var x0 := -60.0 + i * 7.5
+			var p0: Vector2 = put.call(Vector2(x0, Battlefield.bed_z(x0)), 3.0)
+			var p1: Vector2 = put.call(Vector2(x0 + 7.5, Battlefield.bed_z(x0 + 7.5)), 3.0)
+			if p0.distance_to(p1) > 2.0:
+				canvas.draw_line(p0, p1, Color("#23435c", 0.75 if wet else 0.38), 13.0 if wet else 10.0)
+	if Battlefield.reeds_on:
+		for i in 17:
+			for k in 3:
+				var g := Vector2(-51.0 + i * 6.4, Battlefield.REED_C + (k - 1) * 7.0)
+				var q: Vector2 = put.call(g, 3.0)
+				if q.distance_to(_c) < RADAR_R - 4.0 and Battlefield.in_reeds(g):
+					var fl: int = Battlefield.fire.hot(g) if Battlefield.fire != null else 0
+					canvas.draw_circle(q, 7.0, Color("#d9541e", 0.85) if fl == 1 else Color("#8a6a2c", 0.30))
 	if a.hill != Vector2.INF:
 		var hp: Vector2 = put.call(a.hill, 8.0)
 		canvas.draw_arc(hp, 13.0, 0.0, TAU, 24, Game.GOLD if a.hill_owner < 0 else [Game.ours, Game.INK][a.hill_owner], 3.0, true)
@@ -643,7 +709,7 @@ func _draw_orders(S: Vector2) -> void:
 	var vcd: float = battle.han_volley_cd
 	var items := [["cmd_view", "지휘", true], ["cmd_charge", "돌격", true], ["cmd_hold", "지켜라", true], ["cmd_follow", "따르라", true],
 		["cmd_volley", "쇠뇌" if vcd <= 0.0 else "쇠뇌 %d" % ceili(vcd), vcd <= 0.0 and w.has_bows()],
-		["stratagem", String(w.PLOTS[w.plot].name) if not w.plot_used else "비책 씀", w.plot_ready()]]
+		["stratagem", w.grand.label() if w.grand.takes_key() else (String(w.PLOTS[w.plot].name) if not w.plot_used else "비책 씀"), w.plot_ready()]]
 	var x := 24.0 + 470.0 + FACE_PX + 6.0 + 16.0
 	for it in items:
 		var key := Game.button_name(it[0])

@@ -40,12 +40,14 @@ func setup(b) -> void:
 	tex = ImageTexture.create_from_image(Image.create_from_data(N, N, false, Image.FORMAT_RGBA8, data))
 	var rect := Vector4(RECT.position.x, RECT.position.y, RECT.size.x, RECT.size.y)
 	var ink := Vector3(0.235, 0.040, 0.034) if Game.settings.blood else Vector3(0.075, 0.068, 0.062)
-	for m in [b.field.ground_material(), b.field.grass_material()]:
+	for m in [b.field.ground_material(), b.field.grass_material()] + b.field._bed_mats:
 		if m == null:
 			continue
 		m.set_shader_parameter("scar", tex)
 		m.set_shader_parameter("scar_rect", rect)
 		m.set_shader_parameter("blot_col", ink)
+	if b.war != null and b.war.grand.blaze != null:
+		b.war.grand.blaze.shade(1.0 if b.weather.id == "snow" else 0.0, 1.0 if b.weather.id in ["rain", "mist"] else 0.0, tex)
 	_arrow_mm = _pool(_arrow_mesh(), ARROWS, false)
 	_spear_mm = _pool(_spear_mesh(), ARMS, true)
 	_shield_mm = _pool(_shield_mesh(), ARMS, true)
@@ -77,7 +79,7 @@ func _tread() -> void:
 	_turn = (_turn + 1) % PART
 	for i in range(_turn, c.count, PART):
 		var st: int = c.state[i]
-		if st == Crowd.S_IDLE or st == Crowd.S_DEAD or st == Crowd.S_FLY:
+		if st == Crowd.S_IDLE or st == Crowd.S_DEAD or st >= Crowd.S_FLY:
 			continue
 		var p: Vector2 = c.pos[i]
 		var x := int((p.x - RECT.position.x) * 2.0)

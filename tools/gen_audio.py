@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """배수진 효과음 만들기(합성하는 것만): 피하기·징·주먹밥·메뉴·말발굽·동전 → assets/audio/sfx/*.wav
-실행: python3 tools/gen_audio.py ["more" | "air" | "storm"]     # more = 말발굽·동전만, air = 날씨 소리(rain.ogg·wind.ogg)만,
-                                                       # storm = 한바탕 큰 바람·꺾이는 나무·깨지는 독·뿔나팔만
+실행: python3 tools/gen_audio.py ["more" | "air" | "storm" | "grand"]     # more = 말발굽·동전만, air = 날씨 소리(rain.ogg·wind.ogg)만,
+                                                       # storm = 한바탕 큰 바람·꺾이는 나무·깨지는 독·뿔나팔만,
+                                                       # grand = 대계(밀려오는 물·번지는 불, 불어난 강과 타는 들의 되풀이 소리)만
 치고 막고 쏘는 소리와 함성·북·전장 소음은 실제 녹음(CC0)을 섞는 tools/mix_sfx.py가 만든다(12/23에 바꿈).
 음악은 tools/music/render.py가 만든다(악보 → MuseScore General 음원).
 """
@@ -282,8 +283,72 @@ def storm():
     write(os.path.join(S, "horn.wav"), reverb(lowpass(np.tanh(out * 0.5), 1500), 0.32, 1.4))
 
 
+def grand():
+    """12/24 대계의 소리: 둑이 터져 밀려오는 물(flood), 갈대밭에 번지는 불(blaze), 되풀이하는 강물(torrent)과 타는 들(burning)"""
+    global rng
+    rng = np.random.default_rng(203)
+    S = os.path.join(ROOT, "sfx")
+    band = lambda lo, hi: (lambda f: 1.0 / (1.0 + (lo / f) ** 4) / (1.0 + (f / hi) ** 4))
+    slow = lambda n, hz: np.abs(_ring(n, lambda f: 1.0 / (1.0 + (f / hz) ** 4)))
+
+    # 물머리: 땅울림이 먼저 오고, 물의 벽이 덮치고, 부딪쳐 부서지는 물소리가 길게 이어진다
+    d = 7.0
+    n = int(d * SR)
+    u = np.linspace(0, d, n)
+    swell = np.interp(u, [0, 0.9, 1.7, 2.3, 3.2, 4.6, d], [0.05, 0.28, 0.74, 1.0, 0.95, 0.6, 0.0])
+    out = _ring(n, band(28, 120)) * swell ** 0.7 * 1.25
+    out += _ring(n, band(130, 620)) * swell ** 1.3 * (0.6 + 0.4 * slow(n, 6.0)) * 1.0
+    out += _ring(n, band(700, 2600)) * swell ** 2.0 * (0.35 + 0.65 * slow(n, 11.0)) * 0.55
+    out += _ring(n, band(2800, 9000)) * swell ** 2.8 * (0.3 + 0.7 * slow(n, 17.0)) * 0.34
+    for _ in range(70):                               # 둑과 바위에 부딪치는 물 덩이
+        at = rng.uniform(1.6, 5.0)
+        m = rng.uniform(0.10, 0.34)
+        hit = _ring(int(m * SR), band(90, rng.uniform(500, 1700))) * env(int(m * SR), 0.012, m * 0.7, curve=5)
+        place(out, hit * rng.uniform(0.3, 1.1) * np.interp(at, u, swell), at)
+    write(os.path.join(S, "flood.wav"), np.tanh(out * 0.40))
+
+    def crackle(n, count, k):
+        """마른 줄기가 터지는 소리: 아주 짧은 딱 소리"""
+        o = np.zeros(n)
+        for _ in range(count):
+            m = rng.uniform(0.002, 0.012)
+            f = rng.uniform(500, 4200)
+            snap = np.sin(2 * np.pi * f * t_(m) + rng.uniform(0, 6)) * np.exp(-t_(m) * rng.uniform(260, 900))
+            i = int(rng.integers(max(1, n - len(snap))))
+            o[i : i + len(snap)] += snap * rng.uniform(0.1, 1.0) ** 2 * k
+        return o
+
+    # 불: 확 붙는 숨소리 → 바람을 타고 커지는 우르릉 → 잦아든다
+    d = 6.5
+    n = int(d * SR)
+    u = np.linspace(0, d, n)
+    swell = np.interp(u, [0, 0.18, 0.6, 2.4, 4.4, d], [0.0, 0.75, 0.5, 1.0, 0.8, 0.0])
+    flap = 0.55 + 0.45 * slow(n, 9.0)
+    out = _ring(n, band(45, 190)) * swell * flap * 1.2 + _ring(n, band(200, 800)) * swell ** 1.4 * flap * 0.62
+    out += _ring(n, band(1200, 5200)) * swell ** 2.2 * (0.3 + 0.7 * slow(n, 14.0)) * 0.20
+    out += crackle(n, 900, 5.5) * np.interp(u, [0, 0.5, 2.5, d], [0.2, 0.7, 1.0, 0.3])
+    write(os.path.join(S, "blaze.wav"), np.tanh(out * 0.42))
+
+    # 되풀이: 불어난 강 · 타는 들
+    n = 12 * SR
+    t = np.arange(n) / n
+    out = np.zeros((n, 2))
+    for c in range(2):
+        out[:, c] = _ring(n, band(60, 260)) * 0.9 * (0.75 + 0.25 * np.sin(2 * np.pi * (3 * t + 0.2 * c)))
+        out[:, c] += _ring(n, band(300, 1300)) * (0.35 + 0.65 * slow(n, 5.0)) * 0.7 + _ring(n, band(1600, 6000)) * (0.2 + 0.8 * slow(n, 9.0)) * 0.22
+    _ogg("torrent", out, -23.0)
+    out = np.zeros((n, 2))
+    for c in range(2):
+        out[:, c] = _ring(n, band(50, 240)) * (0.5 + 0.5 * slow(n, 7.0)) + _ring(n, band(260, 900)) * (0.4 + 0.6 * slow(n, 10.0)) * 0.42
+        out[:, c] += crackle(n, 700, 4.0)
+    _ogg("burning", out, -23.0)
+
+
 if __name__ == "__main__":
     import sys
+    if "grand" in sys.argv:
+        grand()
+        sys.exit()
     if "storm" in sys.argv:
         storm()
         sys.exit()

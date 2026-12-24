@@ -38,6 +38,7 @@ var _council_t := 0.0
 var _hooked := false
 var _resting := false
 var _alone_sec := 0.0
+var _rush_cd := 7.0
 var _plan_log := {}
 var _first_eng := {}
 var _line := {}                # 부대 번호 → 작전 회의에서 선 자리
@@ -113,12 +114,14 @@ func _general(h, delta: float) -> void:
 			var f := Game.arg_value("--form", "")
 			if f != "":
 				war.set_form(f)
-			note("작전 회의: %s(적 %s, %s) · 비책 %s · 적장 %s" % [war.form, war.foe_form, war.form_note, war.plot, war.temper])
+			war.grand.pick(Game.arg_value("--grand", ""))
+			note("작전 회의: %s(적 %s, %s) · 비책 %s · 대계 「%s」 · 적장 %s" % [war.form, war.foe_form, war.form_note, war.plot, war.grand.id, war.temper])
 			war.view.close()
 		return
 	if battle.phase != "hold":
 		return
 	var a = war.army
+	_big_plan(war)
 	_log_cd -= delta
 	_alone_sec += delta * war.alone
 	if _log_cd <= 0.0:
@@ -146,6 +149,12 @@ func _general(h, delta: float) -> void:
 	if _style == "hint" and not battle.war.chance.is_empty() and float(battle.war.chance.t) > 1.0:
 		battle.war.take_chance()
 	if _style in ["solo", "idle", "hint"]:
+		return
+	if _style == "rush":           # 무턱대고 모두 들이친다(적의 덫에 걸리는 사람)
+		_rush_cd -= delta
+		if _rush_cd <= 0.0 and battle.phase == "hold" and not (war.grand.foe and (war.grand.warn_t >= 0.0 or war.grand.stage in [war.grand.SURGE, war.grand.AFTER])):
+			_rush_cd = 9.0
+			a.order_all(0, Army.CHARGE, "player")
 		return
 	_cmd_cd -= delta
 	if _cmd_cd > 0.0:
@@ -337,6 +346,35 @@ func _go(h, p: Vector2, to: Vector2, o, press: Array, hold: Array) -> Array:
 		if late.size() >= 2:
 			return [Vector2.ZERO, press, hold]
 	return [_to_input(way, h.cam_yaw), press, hold]
+
+
+## 대계(--grand flood): 둑에 서서 기다리다가, 적이 오지 않으면 꾀고, 강바닥에 몰리면 둑을 튼다
+var _big_log := 0.0
+func _big_plan(war) -> void:
+	var g = war.grand
+	if g.id == "" or battle.phase != "hold":
+		return
+	if t - _big_log > 4.0 and g.active():
+		_big_log = t
+		note(("  적의 대계(기다림 %.0f초 · 미끼 %d): " % [g._wait_t, g._bait_st] if g.foe else "  대계: ") + "단계 %d · 물 %d%% · 바람 %.2f · 그 자리의 적 %d 우리 %d · 휩쓸림 %s · 꾐 %s%s" % [g.stage, int(g.store * 100.0), g.wind_k, g.in_foe, g.in_us, str(g.took), str(g.lured), " · 타는 칸 %d 탄 칸 %d" % [g.blaze.lit, g.blaze.burnt] if g.blaze != null else ""])
+	if g.stage != g.FILL:
+		return
+	if g.foe:
+		# 적의 대계: 사람처럼 1초쯤 늦게 물린다
+		if g.warn_t >= 0.0 and not g._pulled and g.warn_t < g.WARN_SEC[clampi(int(Game.settings.difficulty), 0, 2)] - 1.0 and not Game.has_arg("--deaf"):
+			war.use_plot()
+			note("대계: 낌새를 알아채고 물린다(우리 %d · 적 %d · 남은 %.1f초)" % [g.in_us, g.in_foe, g.warn_t])
+		return
+	var foes: int = battle.crowd.alive_count(1)
+	if g.label().begins_with("물러나는"):
+		if battle.phase_t > float(Game.arg_value("--grand-at", "14")):
+			war.use_plot()
+			note("대계: 물러나는 척 꾄다(그 자리의 적 %d · 물 %d%%)" % [g.in_foe, int(g.store * 100.0)])
+	elif g.id == "blaze" and g.wind_k < 0.35:
+		pass
+	elif g.in_foe >= maxi(g.MANY, int(foes * 0.42)) and g.in_us < g.in_foe * 0.25 or g.over > 15.0:
+		note("대계: 터뜨린다(그 자리의 적 %d / 산 적 %d · 우리 %d · 물 %d%% · 바람 %.2f)" % [g.in_foe, foes, g.in_us, int(g.store * 100.0), g.wind_k])
+		war.use_plot()
 
 
 ## 열전의 싸움: 다투는 자리로 기병과 가까운 보병 하나를 보낸다. 돌려줌: 쓴 명령 수
@@ -642,6 +680,9 @@ func _shots() -> void:
 	}
 	if battle.war != null:
 		conds.merge(_war_conds())
+	if Game.has_arg("--shots-list"):
+		await _listed()
+		return
 	# --shots-want 이름: 그 사진 한 장만 찍고 끝낸다
 	var only := Game.arg_value("--shots-want", "")
 	for want in conds:
@@ -699,6 +740,35 @@ func _war_conds() -> Dictionary:
 		if battle.time < after:
 			now[n] = false
 	return now
+
+
+## --shots-list g0.9,g3.2,a2,t45: 차례로 여러 장. g = 대계의 볼거리가 시작된 뒤 몇 초, a = 볼거리가 끝난 뒤 몇 초, t = 싸움이 시작된 뒤 몇 초
+var _list_n := 0
+var _list_busy := false
+var _shown_t := -1.0
+func _listed() -> void:
+	if _list_busy or battle.war == null:
+		return
+	var all := Game.arg_value("--shots-list", "").split(",")
+	var g = battle.war.grand
+	if g.stage > g.SURGE and _shown_t < 0.0:
+		_shown_t = battle.time
+	if _list_n >= all.size():
+		Game.quit(0)
+		return
+	var q: String = all[_list_n]
+	var at := float(q.substr(1))
+	var now: float = {"g": g._cine_t if g.showing() else -1.0, "a": battle.time - _shown_t if _shown_t >= 0.0 else -1.0, "t": battle.time}[q[0]]
+	# 때가 가까워질 때까지는 그리지 않는다(처음 몇 장은 버려지므로 조금 앞서 켠다)
+	var soon: bool = now >= at - (0.5 if q[0] == "g" else 0.8) or (q[0] == "g" and now >= 0.0 and at < 1.0)
+	RenderingServer.render_loop_enabled = soon
+	get_viewport().disable_3d = not soon
+	if now < at:
+		return
+	_list_busy = true
+	_list_n += 1
+	await _take(q.replace(".", "_"))
+	_list_busy = false
 
 
 ## --no3d와 함께 사진을 찍을 때: 때가 될 때까지는 그리지 않고 셈만 빨리 흘려 보낸다

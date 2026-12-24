@@ -7,6 +7,15 @@ extends Node
 ## 적의 생각은 mind.gd, 화면은 command_view.gd·hud.gd.
 
 const Crowd = preload("res://src/battle/crowd.gd")
+const Battlefield = preload("res://src/battle/battlefield.gd")
+
+## 강바닥에 든 부대: 걸음 · 힘 · 버팀에 곱하는 수(여울, 마른 바닥)와 기병의 걸음. 강을 건너는 적은 반쯤 건넜을 때 친다(半渡而擊)
+const FORDING := [0.72, 0.84, 0.88]
+const MUDDY := [0.86, 0.92, 0.94]
+const FORD_CAV := 0.8
+## 갈대밭: 걸음이 조금 더디고, 화살이 갈대에 걸린다
+const IN_REEDS := [0.90, 1.0, 1.0]
+const REED_SHOT := 0.62
 
 enum { INF, BOW, CAV }
 enum { HOLD, MOVE, ATTACK, CHARGE, FOLLOW, BACK, HUNT, PASS }      # PASS = 맞서지 않고 내달려 지나간다(기병, 열전)
@@ -244,6 +253,12 @@ func state_word(u: Unit) -> String:
 		return "흐트러졌다!"
 	if u.frozen > 0.0:
 		return "머뭇거린다"
+	if u.target != null and Battlefield.parted(u.pos, u.target.pos):
+		return "강에 막혔다" if Battlefield.torrent else "불길에 막혔다"
+	if u.engaged <= 0.2 and Battlefield.in_bed(u.pos, 0.85):
+		return "강을 건넌다"
+	if u.engaged <= 0.2 and Battlefield.in_reeds(u.pos):
+		return "갈대밭에 있다"
 	if waiting(u):
 		return "명령을 기다린다"
 	if u.engaged > 0.2:
@@ -500,11 +515,12 @@ func _run(u: Unit, delta: float) -> void:
 	var pw := u.pow if u.pow_t > 0.0 else (IDLE_POWER if waiting(u) else 1.0)
 	var brace := (u.order == HOLD or u.reflex > 0.0) and u.kind == INF and u.frozen <= 0.0
 	var high := on_hill(u.pos)
+	var wade: Array = _wading(u)
 	for s in u.squads:
 		crowd.sq_brace[s] = 1 if brace else 0
-		crowd.sq_power[s] = pw * _team_power(u) * (1.1 if high else 1.0)
-		crowd.sq_guard[s] = _team_guard(u) * (1.18 if brace else 1.0) * (1.12 if high else 1.0)
-		crowd.sq_speed[s] = _team_speed(u)
+		crowd.sq_power[s] = pw * _team_power(u) * (1.1 if high else 1.0) * wade[1]
+		crowd.sq_guard[s] = _team_guard(u) * (1.18 if brace else 1.0) * (1.12 if high else 1.0) * wade[2]
+		crowd.sq_speed[s] = _team_speed(u) * wade[0]
 	if u.frozen > 0.0:
 		_put(u, u.pos, u.face, Crowd.M_HOLD, 0.0)
 		return
@@ -515,6 +531,20 @@ func _run(u: Unit, delta: float) -> void:
 			_run_bow(u, delta)
 		_:
 			_run_inf(u, delta)
+
+
+const DRY_LAND := [1.0, 1.0, 1.0]
+
+## 강바닥을 건너는 중이면 느리고 약하다. 돌려줌: [걸음, 힘, 버팀]
+func _wading(u: Unit) -> Array:
+	if Battlefield.in_reeds(u.pos):
+		return IN_REEDS
+	if not Battlefield.in_bed(u.pos, 0.85):
+		return DRY_LAND
+	var k: Array = MUDDY if crowd.water != null and crowd.water.stage == crowd.water.DRY else FORDING
+	if u.kind == CAV:
+		return [k[0] * FORD_CAV, k[1], k[2]]
+	return k
 
 
 ## 명령을 기다리며 머뭇거리는가(우리 부대만)
@@ -776,6 +806,8 @@ func _volley_land(a: Dictionary) -> void:
 	var shields: bool = v.kind == INF and v.order == HOLD and v.engaged < 0.15
 	if shields:
 		p *= SHIELD_UP
+	if Battlefield.in_reeds(v.pos):
+		p *= REED_SHOT
 	var hits := 0
 	crowd.killer = "쇠뇌"
 	for k in int(a.n):
