@@ -328,6 +328,8 @@ func _plan_tick(delta: float) -> void:
 		if plan.t < WARN:
 			return
 		plan.go = true
+		plan["mark"] = {"side": army.log.side[team], "broken": army.log.broken[1 - team],
+			"hp": battle.hero.hp if battle != null else 0.0, "fallen": int(battle.war.stats.get("fallen", 0)) if battle != null else 0}
 		_go(us)
 		if battle != null:
 			battle.mind_go(plan)
@@ -408,7 +410,28 @@ func _feint_tick(run: float) -> void:
 		_end()
 
 
+## 작전이 통했나: 시작할 때와 견준다. 통하지 않았으면 우리가 막아 낸 것(결과 화면의 복기에 적는다)
+func _worked() -> bool:
+	var m: Dictionary = plan.get("mark", {})
+	if m.is_empty():
+		return false                # 벌이기도 전에 무너졌다
+	match String(plan.id):
+		"flank":
+			return army.log.side[team] > m.side
+		"hill":
+			return army.hill_owner == team
+		"hunt":
+			return battle.hero.hp < m.hp - battle.hero.max_hp * 0.35 or int(battle.war.stats.get("fallen", 0)) > m.fallen
+		"assault":
+			return army.log.broken[1 - team] > m.broken
+		"feint":
+			return plan.has("sprung")
+	return true
+
+
 func _end() -> void:
+	if battle != null and not army.over:
+		battle.mind_end(plan, _worked())
 	for u in plan.units:
 		_busy.erase(u.id)
 	plan = {}

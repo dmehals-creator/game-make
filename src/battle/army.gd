@@ -94,7 +94,8 @@ var time := 0.0
 var volleys: Array = []            # 날아가는 화살 [{t, at, team, n, u(쏜 부대), v(맞을 부대)}]
 var formation := ["", ""]          # wedge · geese · circle
 var vigor := [1.0, 1.0]            # 군대마다 힘(난이도)
-var log := {"broken": [0, 0], "flank": 0, "charges": 0, "volleys": [0, 0]}
+## 편마다 센 것 [우리, 적]: 무너진 부대 · 옆을 친 보병 · 기병 돌격 · 쏜 화살 · 옆과 뒤를 찌른 것 · 망치와 모루
+var log := {"broken": [0, 0], "flank": [0, 0], "charges": [0, 0], "volleys": [0, 0], "side": [0, 0], "hammer": [0, 0]}
 var _hill_t := 0.0
 
 
@@ -619,7 +620,7 @@ func _chase(u: Unit, _delta: float) -> void:
 		u.flank_cd = 14.0
 		if crowd.side_of(t.squads[0], -to / maxf(d, 0.1)) > 0:
 			shock(t, FLANK_SHOCK[u.team][0], FLANK_SHOCK[u.team][1], "옆을 친 보병")
-			log.flank += 1
+			log.flank[u.team] += 1
 			if battle != null:
 				battle.army_flank(u, t)
 	_put(u, t.pos if u.via.is_empty() else u.via[0], f, Crowd.M_CHARGE if d < 17.0 else Crowd.M_ADVANCE, 0.05)
@@ -824,7 +825,7 @@ func _run_cav(u: Unit, delta: float) -> void:
 				u.ride = "run"
 				u.ride_t = 0.0
 				u.struck = false
-				log.charges += 1
+				log.charges[u.team] += 1
 				if battle != null:
 					battle.army_charge(u, t)
 			else:
@@ -840,11 +841,14 @@ func _run_cav(u: Unit, delta: float) -> void:
 					# 망치와 모루: 우리 보병이 붙잡은 적의 옆·뒤를 기병이 들이치면 대열이 단번에 무너진다
 					if side > 0 and t.kind == INF and t.engaged > 0.12:
 						shock(t, HAMMER[u.team][0], HAMMER[u.team][1], "망치와 모루")
+						log.side[u.team] += 1
+						log.hammer[u.team] += 1
 						add_tide(3.0 if u.team == HAN else -2.0)
 						if battle != null:
 							battle.army_hammer(u, t)
 				elif side > 0 or t.kind != INF or (t.order != HOLD and t.reflex <= 0.0):
 					shock(t, 20.0, 120.0, "우회 돌격")
+					log.side[u.team] += 1
 					if battle != null:
 						battle.army_surprise(u, t)
 			if (u.pos - t.pos).dot(u.dir) > 7.0 or u.ride_t > 4.2:

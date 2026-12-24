@@ -606,6 +606,10 @@ func on_finished(result: Dictionary) -> void:
 	print("맞은 기록: %s · 받아치기 시도 %d · 쇠뇌로 쓰러뜨림 %d" % [str(battle.hit_stats), _parry_try, int(result.get("volley_kills", 0))])
 	if battle.war != null:
 		print("홀로 싸운 시간 %.0f초 · 보인 틈 %d · 친 틈 %d" % [_alone_sec, int(battle.war.stats.get("seen", 0)), int(battle.war.stats.get("taken", 0))])
+		var q: Dictionary = result.get("review", {})
+		for x in q.get("rows", []):
+			print("복기: %s %s %d%%" % [x.seal, x.text, int(round(float(x.share) * 100.0))])
+		print("복기: %s / 다음에는 %s" % [q.get("sum", ""), q.get("tip", "")])
 		for k in 2:
 			var d: Dictionary = battle.crowd.morale_log[k]
 			var keys := d.keys()

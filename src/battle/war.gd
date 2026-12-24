@@ -69,6 +69,7 @@ var _hint_t := 0.0
 var tips := {}
 var rescues := 1               # 한신이 쓰러져도 호위병이 구해 내는 횟수
 var alone := 0.0               # 우리 부대와 떨어져 적에게 둘러싸인 정도(0~1): 더 아프고 기세가 더디 찬다
+var alone_sec := 0.0           # 그렇게 싸운 시간(복기에 씀)
 var breath := 0.0              # 우리 부대 곁에서 숨을 고른 시간(1초가 넘으면 체력이 찬다)
 var stats := {"orders": 0, "plans": 0, "countered": 0, "duo": 0}
 ## 틈: 적의 옆이 비거나 대열이 흐트러진 순간을 한신이 알아본다. 버튼 하나(E · RT)로 그 틈을 칠 부대를 보낸다.
@@ -388,6 +389,7 @@ func _alone_tick(delta: float) -> void:
 		alone = maxf(0.0, alone - delta * 1.2)
 	else:
 		alone = minf(1.0, alone + delta * 0.6)
+		alone_sec += delta
 		if alone > 0.9:
 			tip("alone", "우리 부대와 떨어졌다 — 홀로 싸우면 크게 다치고 기세도 더디 찬다")
 
@@ -682,6 +684,17 @@ func warn(p: Dictionary) -> void:
 		plan_mark = battle.fx.path_arrow(pts, Color(0.72, 0.14, 0.1), 5.0, battle.ground_y, Mind.WARN + 5.0)
 
 
+const FOILED := {"flank": "기병이 옆을 찌르지 못했다", "hill": "언덕을 내주지 않았다", "hunt": "한신을 잡지 못했다",
+	"assault": "총공격을 버텨 냈다", "feint": "거짓 후퇴에 속지 않았다"}
+
+## 적의 작전이 끝났다. 통하지 않았으면 막아 낸 것으로 적고 알려 준다.
+func plan_over(p: Dictionary, worked: bool) -> void:
+	if worked:
+		return
+	stats.countered += 1
+	battle.hud.note("적의 작전을 막았다 — %s" % FOILED[p.id], true)
+
+
 func sprung(_p: Dictionary, v) -> void:
 	battle.hud.banner("덫이었다", "%s 갇혔다 — 도와라" % World.i_ga("우리 " + v.name), false, 2.0)
 	battle.foe_say("m_sprung")
@@ -948,3 +961,108 @@ func duo(at: Vector2, r: float) -> int:
 			n += 1
 	army.add_tide(6.0)
 	return n
+
+
+# ---------- 복기: 무엇이 이 싸움을 갈랐나(결과 화면) ----------
+## 사기를 꺾은 까닭 → 갈래. 여기 없는 것(흐트러짐 · 곁으로 번짐)은 다른 까닭이 부른 것이라 셈에서 뺀다.
+const CAUSE := {"쓰러짐(한신)": "hero", "한신이 쓰러짐": "hero", "망치와 모루": "horse", "우회 돌격": "horse", "말에 치임": "horse",
+	"옆을 친 보병": "foot", "창에 걸림": "foot", "화살 비": "bow", "비책": "plot", "진형": "plot", "유인": "plot", "매복": "plot",
+	"고향 노래": "plot", "적의 덫": "plot", "동료가 벰": "ally", "동료 화살": "ally", "동료 계책": "ally", "협공": "ally"}
+const KILLER := {"한신": "hero", "동료": "ally", "쇠뇌": "bow", "쇠뇌병 칼": "bow", "화살 비": "bow", "보병": "foot", "세운 창": "foot",
+	"기병 돌격": "horse", "기병 칼": "horse"}
+const CAUSE_SEAL := {"hero": "將", "horse": "騎", "foot": "步", "bow": "弩", "plot": "計", "ally": "友"}
+
+
+## 이기면 적의 사기를 꺾은 것, 지면 우리 사기를 꺾은 것을 큰 차례로 셋까지.
+## {"rows": [{"seal", "text", "share"}], "sum": 한 줄 셈, "tip": 다음에 해 볼 것}
+func review(win: bool) -> Dictionary:
+	var k := 1 if win else 0
+	var why: Dictionary = crowd.morale_log[k]
+	var by: Dictionary = crowd.kill_log[k]
+	var part := {}
+	for x in why:
+		if CAUSE.has(x):
+			part[CAUSE[x]] = float(part.get(CAUSE[x], 0.0)) + float(why[x])
+	# 쓰러뜨려서 꺾은 몫은 누가 쓰러뜨렸는지에 따라 나눈다
+	var n := {"hero": 0, "horse": 0, "foot": 0, "bow": 0, "plot": 0, "ally": 0}
+	for x in by:
+		n[KILLER.get(x, "foot")] += int(by[x])
+	var others := 0
+	for g in n:
+		if g != "hero":
+			others += n[g]
+	var fell := float(why.get("쓰러짐", 0.0)) + float(why.get("기수", 0.0)) + float(why.get("부대장", 0.0))
+	for g in n:
+		if g != "hero" and others > 0 and n[g] > 0:
+			part[g] = float(part.get(g, 0.0)) + fell * n[g] / others
+	var all := 0.0
+	for g in part:
+		all += part[g]
+	var order: Array = part.keys()
+	order.sort_custom(func(a, b): return part[a] > part[b])
+	var rows := []
+	for g in order:
+		var share: float = part[g] / maxf(1.0, all)
+		if rows.size() < 3 and share >= 0.05:
+			rows.append({"seal": CAUSE_SEAL[g], "text": _cause_text(g, n[g], win), "share": share, "id": g})
+	var sum := []
+	if int(stats.plans) > 0:
+		sum.append("적의 작전 %d번 가운데 %d번 막음" % [stats.plans, stats.countered])
+	if int(stats.get("seen", 0)) > 0:
+		sum.append("알아본 틈 %d번 가운데 %d번 침" % [stats.seen, int(stats.get("taken", 0))])
+	sum.append("무너진 부대 우리 %d · 적 %d" % army.log.broken)
+	return {"rows": rows, "sum": " · ".join(PackedStringArray(sum)), "tip": _next_tip(win, rows)}
+
+
+func _cause_text(g: String, n: int, win: bool) -> String:
+	var side: int = army.log.side[0 if win else 1]
+	if win:
+		match g:
+			"hero":
+				return "한신이 앞장서 %d명을 베었다" % n
+			"horse":
+				return "기병이 옆과 뒤를 %d번 찔렀다" % side if side > 0 else "기병이 들이쳐 %d명을 쓰러뜨렸다" % n
+			"foot":
+				return "보병이 붙잡고 %d명을 쓰러뜨렸다" % n
+			"bow":
+				return "쇠뇌를 %d번 쏘아 %d명을 쓰러뜨렸다" % [army.log.volleys[0], n]
+			"plot":
+				return "비책 「%s」에 적이 흔들렸다" % PLOTS[stats.plot].name if stats.has("plot") else "진형과 계략으로 앞섰다"
+		var who: Array = battle.allies.map(func(a): return a.title)
+		return "%s 함께 %d명을 베었다%s" % [World.wa("·".join(PackedStringArray(who))), n, " · 협공 %d번" % stats.duo if int(stats.duo) > 0 else ""]
+	match g:
+		"hero":
+			return "한신이 %d번 쓰러졌다" % (int(stats.get("fallen", 0)) + (1 if battle.hero.state == "dead" else 0))
+		"horse":
+			return "적 기병에게 옆과 뒤를 %d번 찔렸다" % side if side > 0 else "적 기병에게 %d명을 잃었다" % n
+		"foot":
+			return "보병끼리 맞붙어 %d명을 잃었다" % n
+		"bow":
+			return "적의 쇠뇌에 %d명을 잃었다" % n
+	return "적의 덫과 진형에 대열이 흔들렸다"
+
+
+## 다음에 해 볼 것 한 줄: 진 싸움은 가장 크게 밀린 까닭의 풀이, 이긴 싸움은 아직 안 써 본 수
+func _next_tip(win: bool, rows: Array) -> String:
+	var seen := int(stats.get("seen", 0))
+	var taken := int(stats.get("taken", 0))
+	if not win:
+		if battle.hero.state == "dead" or alone_sec > 45.0:
+			return "한신은 우리 부대 곁에서 싸울 때 덜 다치고 숨도 고른다"
+		if seen >= 3 and taken * 3 < seen:
+			return "틈이 보일 때 %s 하나만 눌러도 알맞은 부대가 바로 친다" % Game.button_name("chance")
+		match String(rows[0].id) if not rows.is_empty() else "":
+			"horse":
+				return "보병에게 「지켜라」(%s)를 내리면 창을 세워 기병을 막는다" % Game.button_name("cmd_hold")
+			"bow":
+				return "쇠뇌대는 기병이 덮치면 금방 무너진다"
+			"plot":
+				return "적의 작전은 5초 앞서 붉은 화살표로 보인다 — 그 길을 막는다"
+		return "맞붙은 적의 옆이나 뒤를 기병으로 치면 대열이 단번에 무너진다"
+	if not stats.has("plot"):
+		return "쓰지 않은 비책이 있다 — 「%s」, 적이 몰려들 때 %s" % [PLOTS[plot].name, Game.button_name("stratagem")] if plot != "" else ""
+	if int(stats.duo) == 0 and not battle.allies.is_empty():
+		return "동료의 필살기 바로 뒤에 %s — 둘이 함께 치는 협공" % Game.button_name("ultimate")
+	if army.log.hammer[0] == 0:
+		return "보병이 붙잡은 적의 등을 기병으로 치면 「망치와 모루」 — 대열이 단번에 무너진다"
+	return ""

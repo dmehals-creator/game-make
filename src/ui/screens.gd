@@ -426,10 +426,85 @@ func _campaign_results(r: Dictionary) -> void:
 	var secs := int(r.get("time", 0.0))
 	v.add_child(_label("걸린 시간 %d분 %d초 · 처치 %d명(이어 베기 %d) · 받아치기 %d번" % [secs / 60, secs % 60, int(r.get("kills", 0)), int(r.get("streak", 0)), int(r.get("parries", 0))], 26, Game.INK2, Game.font_body))
 	_ally_row(v, r)
+	_review(v, r.get("review", {}), win)
 	v.add_child(_label("느낀 점을 알려 주세요: 다시 하고 싶은 정도(0~10), 가장 짜릿했던 순간, 가장 답답했던 순간", 22, Game.HAN, Game.font_body, HORIZONTAL_ALIGNMENT_CENTER, 1000.0))
 	var back := _button("지도로 돌아간다", func() -> void: to_map.emit(false), 400)
 	v.add_child(back)
 	back.call_deferred("grab_focus")
+
+
+## 복기: 이 싸움을 가른 것 셋(war.gd의 review). 인장 · 한 일 · 붓 획 막대, 그 아래 셈 한 줄과 다음에 해 볼 것
+func _review(v: VBoxContainer, q: Dictionary, win: bool) -> void:
+	if q.is_empty() or q.rows.is_empty():
+		return
+	var col: Color = Game.HAN if win else Game.INK2
+	var pc := PanelContainer.new()
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(Game.INK, 0.045)
+	box.border_color = Color(Game.INK, 0.35)
+	box.border_width_top = 2
+	box.border_width_bottom = 2
+	box.content_margin_left = 26
+	box.content_margin_right = 26
+	box.content_margin_top = 12
+	box.content_margin_bottom = 12
+	pc.add_theme_stylebox_override("panel", box)
+	v.add_child(pc)
+	var b := VBoxContainer.new()
+	b.add_theme_constant_override("separation", 7)
+	pc.add_child(b)
+	b.add_child(_label("이 싸움을 가른 것" if win else "밀린 까닭", 28, col, Game.font_bold, HORIZONTAL_ALIGNMENT_LEFT))
+	var top := 0.01
+	for x in q.rows:
+		top = maxf(top, float(x.share))
+	for k in q.rows.size():
+		var x: Dictionary = q.rows[k]
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 16)
+		b.add_child(h)
+		var s := _seal(String(x.seal), 23)
+		var st: StyleBoxFlat = s.get_theme_stylebox("panel")
+		st.bg_color = col
+		st.set_content_margin_all(5)
+		s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(s)
+		var l := _label(String(x.text), 25, Game.INK, Game.font_bold, HORIZONTAL_ALIGNMENT_LEFT)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		h.add_child(l)
+		var bar := Control.new()
+		bar.custom_minimum_size = Vector2(300, 34)
+		h.add_child(bar)
+		var grow := {"v": 0.0}
+		bar.draw.connect(_stroke_bar.bind(bar, grow, float(x.share) / top, float(x.share), col))
+		var tw := bar.create_tween()
+		tw.tween_interval(0.25 + 0.22 * k)
+		tw.tween_method(func(t: float) -> void:
+			grow.v = t
+			bar.queue_redraw(), 0.0, 1.0, 0.5).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
+	b.add_child(_label(String(q.sum), 21, Game.INK2, Game.font_body, HORIZONTAL_ALIGNMENT_LEFT))
+	if String(q.tip) != "":
+		b.add_child(_label("다음에는  " + String(q.tip), 23, Game.HAN, Game.font_bold, HORIZONTAL_ALIGNMENT_LEFT, 940.0))
+
+
+## 붓으로 그은 막대: 앞은 굵고 끝은 갈라지며 가늘어진다. 오른쪽에 몇 할인지
+func _stroke_bar(bar: Control, grow: Dictionary, part: float, share: float, col: Color) -> void:
+	var full := 222.0
+	var w: float = maxf(10.0, full * part * float(grow.v))
+	var mid := bar.size.y * 0.5
+	bar.draw_line(Vector2(0, mid), Vector2(full, mid), Color(Game.INK, 0.12), 2.0)
+	var up := PackedVector2Array()
+	var dn := PackedVector2Array()
+	for i in 13:
+		var t := i / 12.0
+		var th: float = 9.5 * (0.55 + 0.45 * minf(1.0, t * 7.0)) * (1.0 - 0.55 * pow(t, 3.0)) + sin(t * 23.0) * 0.7
+		up.append(Vector2(w * t, mid - th))
+		dn.append(Vector2(w * t - 3.0 * t, mid + th * 0.92))
+	dn.reverse()
+	bar.draw_colored_polygon(up + dn, Color(col, 0.92))
+	for k in 2:
+		bar.draw_line(Vector2(w * (0.55 + 0.12 * k), mid - 3.0 + 6.0 * k), Vector2(w * 0.99, mid - 2.0 + 5.0 * k), Color(Game.PAPER, 0.55), 1.6)
+	bar.draw_string(Game.font_bold, Vector2(full + 14.0, mid + 8.0), "%d%%" % int(round(share * 100.0 * float(grow.v))), HORIZONTAL_ALIGNMENT_LEFT, -1.0, 23, Game.INK2)
 
 
 ## 함께 싸운 동료: 얼굴 · 벤 수 · 필살기를 쓴 번수. 가장 많이 벤 사람에게 붉은 테

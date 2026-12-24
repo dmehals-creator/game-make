@@ -556,6 +556,10 @@ func mind_sprung(p: Dictionary, v) -> void:
 	war.sprung(p, v)
 
 
+func mind_end(p: Dictionary, worked: bool) -> void:
+	war.plan_over(p, worked)
+
+
 func battle_unit_broken(_u) -> void:
 	hud.unit_flash = 1.0
 
@@ -892,6 +896,7 @@ func _finish(win: bool) -> void:
 		result["orders"] = war.stats
 		result["tide"] = war.army.tide
 		result["broken"] = war.army.log.broken
+		result["review"] = war.review(win)
 		if win:
 			# 화면에서 잃은 만큼 + 행군·부상 4%(이겨도 공짜는 아니다)
 			result["ally_left"] = clampf(us_frac - 0.04, 0.35, 0.97)

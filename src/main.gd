@@ -111,6 +111,14 @@ func _ready() -> void:
 					fake["cfg"] = sample_setup(camp)
 					fake["allies"] = [{"id": "fankuai", "name": "번쾌", "kills": 169, "skills": 3, "skill": "두주불사", "downs": 0},
 						{"id": "zhangliang", "name": "장량", "kills": 21, "skills": 2, "skill": "운주유악", "downs": 0}]
+					fake["review"] = {"rows": [{"seal": "將", "text": "한신이 앞장서 222명을 베었다", "share": 0.46}, {"seal": "騎", "text": "기병이 옆과 뒤를 3번 찔렀다", "share": 0.21},
+						{"seal": "計", "text": "비책 「거짓 후퇴」에 적이 흔들렸다", "share": 0.12}], "sum": "적의 작전 3번 가운데 2번 막음 · 알아본 틈 5번 가운데 4번 침 · 무너진 부대 우리 1 · 적 7",
+						"tip": "동료의 필살기 바로 뒤에 Q — 둘이 함께 치는 협공"}
+					if Game.has_arg("--lose"):
+						fake.win = false
+						fake["review"] = {"rows": [{"seal": "騎", "text": "적 기병에게 옆과 뒤를 3번 찔렸다", "share": 0.41}, {"seal": "弩", "text": "적의 쇠뇌에 33명을 잃었다", "share": 0.27},
+							{"seal": "將", "text": "한신이 2번 쓰러졌다", "share": 0.18}], "sum": "적의 작전 4번 가운데 1번 막음 · 알아본 틈 6번 가운데 1번 침 · 무너진 부대 우리 4 · 적 2",
+							"tip": "보병에게 「지켜라」(2)를 내리면 창을 세워 기병을 막는다"}
 				screens.show_results(fake)
 			_:
 				show_title()
