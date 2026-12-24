@@ -405,7 +405,7 @@ ACT = {
   "skill": "colossal roar, each word like a hammer blow, throat tearing"},
  "fanzeng": {
   "spy": "wicked wheezing cackle, sniffing out a liar",
-  "ev_chu_warning": "furiously scolding his young king, slamming his cane, out of breath, desperate",
+  "ev_chu_warning": "voice trembling with worry, slowly and bitterly begging a stubborn young king to listen, biting each word, almost choking at the end",
   "enter": "croaking old laughter, boastful, daring the young ones",
   "fall": "abandoned, a long broken sigh, weeping bitterly, strength failing, words dying away",
   "join": "bitter, tired, voice trembling with an old wound, then a sly test",
@@ -767,7 +767,7 @@ ACT_ZH = {
  "xiangyu": {"m_flank": "野兽般低吼，然后猛然咆哮",
   "m_assault": "狂暴地怒吼，震天动地，亲自率军冲杀",
   "m_sprung": "震天动地地狂笑，凶狠得意",
-  "enter": "爆发出震天动地的粗犷怒吼，狂傲无畏，一字一顿",
+  "enter": "低沉地大笑三声，然后用胸腔里的吼声一字一顿地报出名号，傲视千军，杀气腾腾，声音始终很低很沙哑",
   "fall": "浑身是血地倒下，哽咽喘息，仰天悲鸣，撕心裂肺地控诉苍天，至死不屈",
   "hello": "缓慢而狂傲，胸腔如闷雷滚动，气吞山河",
   "ev_chu_invasion": "暴怒，先是咬牙切齿地低吼，然后彻底爆发，狂怒地咆哮",
@@ -776,7 +776,7 @@ ACT_ZH = {
   "recruit": "居高临下，危险地低沉逼问，停顿令人窒息",
   "skill": "撕裂喉咙的惊天怒吼，每个字都像重锤"},
  "fanzeng": {"spy": "阴险地嘿嘿怪笑，喘着气，一眼看穿",
-  "ev_chu_warning": "用拐杖猛敲地面，痛心疾首地怒斥年轻的国王，气喘吁吁",
+  "ev_chu_warning": "压着嗓子，声音发颤，又急又痛心地苦苦劝谏固执的年轻国王，一字一顿，越说越重，最后几乎哽咽",
   "enter": "沙哑地哈哈大笑，倚老卖老，得意地挑衅",
   "fall": "被抛弃，长长地哀叹，老泪纵横，气力耗尽，话音渐渐消失",
   "join": "满腹辛酸，声音颤抖，长叹之后又狡黠地试探",
@@ -908,7 +908,7 @@ ACT_ZH = {
 MOOD = {q: m for m, qs in {
     "s": "hanxin.p_river hanxin.p_kneel hanxin.p_block hanxin.p_lamp fanzeng.join zhanghan.fall xiangbo.fall xiangbo.refuse chenyu.fall e_granny.meet",
     "c": "hanxin.hello hanxin.p_end xiaohe.guide_month zhanghan.join zhanghan.refuse",
-    "e": "hanxin.b_flags hanxin.c_hunt hanxin.s_decoy liubang.ok xiaohe.spy zhanghan.m_sprung",
+    "e": "hanxin.b_flags hanxin.c_hunt hanxin.s_decoy liubang.ok xiaohe.spy zhanghan.m_sprung fanzeng.ev_chu_warning",
 }.items() for q in qs.split()}
 
 # 영어 지시에 덧붙이는 말: 감정 갈래(moods.py)마다 몸으로 드러나는 것을 적어 연기를 키운다
