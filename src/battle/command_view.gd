@@ -26,6 +26,7 @@ var _press_unit = null
 var _form_btn := {}
 var _plot_btn := {}
 var _grand_btn := {}
+var _tight := false             # 대계 칸이 놓여 칸이 많은 작전 회의
 var _note: Label
 var _bar_btn := {}
 var _t := 0.0
@@ -250,21 +251,23 @@ func _plot_tip() -> String:
 
 func _build_council() -> void:
 	var S := canvas.get_viewport_rect().size
+	# 대계 칸까지 놓이면 칸이 하나 더 많다: 날씨 줄이 붙어도 화면(1080)을 넘지 않게 조금씩 좁힌다
+	_tight = war.grand.ORDER.any(func(p): return war.grand.has_land(p))
 	side = PanelContainer.new()
-	side.add_theme_stylebox_override("panel", _sb(Color(Game.PAPER, 0.95), Color(Game.INK, 0.9), 2, 22))
-	side.position = Vector2(26, 26)
+	side.add_theme_stylebox_override("panel", _sb(Color(Game.PAPER, 0.95), Color(Game.INK, 0.9), 2, 18 if _tight else 22))
+	side.position = Vector2(26, 16 if _tight else 26)
 	add_child(side)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 9)
+	v.add_theme_constant_override("separation", 6 if _tight else 9)
 	side.add_child(v)
 	var W := 560.0
-	v.add_child(_lab("작전 회의", 46, Game.INK, Game.font_brush))
+	v.add_child(_lab("작전 회의", 36 if _tight else 46, Game.INK, Game.font_brush))
 	# 적장
 	var foe := HBoxContainer.new()
 	foe.add_theme_constant_override("separation", 14)
 	v.add_child(foe)
 	if Portrait.has_pic(battle.foe_id):
-		foe.add_child(Portrait.make(battle.foe_id, Vector2(84, 84), Portrait.FACE))
+		foe.add_child(Portrait.make(battle.foe_id, Vector2(84, 84) if not _tight else Vector2(72, 72), Portrait.FACE))
 	var fv := VBoxContainer.new()
 	fv.add_theme_constant_override("separation", 0)
 	foe.add_child(fv)
@@ -279,7 +282,7 @@ func _build_council() -> void:
 	tip.add_theme_constant_override("separation", 14)
 	v.add_child(tip)
 	var who: String = war.advisor if war.advisor != "" else battle.hero_id
-	tip.add_child(Portrait.make(who, Vector2(64, 64), Portrait.FACE))
+	tip.add_child(Portrait.make(who, Vector2(64, 64) if not _tight else Vector2(58, 58), Portrait.FACE))
 	_note = _lab(war.grand.omen() if war.grand.omen() != "" else "%s %s" % [_form_tip(), _plot_tip()], 21, Game.HAN, Game.font_bold, W - 80.0)
 	tip.add_child(_note)
 	v.add_child(_lab("진형 — 우리 군사가 설 모양", 22, Game.INK3))
@@ -329,7 +332,7 @@ func _card(name: String, small: String, text: String, w: float, cb: Callable) ->
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_theme_constant_override("separation", 0)
 	b.add_child(v)
-	v.position = Vector2(14, 8)
+	v.position = Vector2(14, 5 if _tight else 8)
 	var h := HBoxContainer.new()
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.add_theme_constant_override("separation", 10)
@@ -344,7 +347,7 @@ func _card(name: String, small: String, text: String, w: float, cb: Callable) ->
 	# 줄바꿈 뒤의 높이에 단추를 맞춘다
 	var fit := func() -> void:
 		if is_instance_valid(b) and is_instance_valid(v):
-			b.custom_minimum_size.y = v.get_combined_minimum_size().y + 18.0
+			b.custom_minimum_size.y = v.get_combined_minimum_size().y + (12.0 if _tight else 18.0)
 	v.minimum_size_changed.connect(fit)
 	fit.call_deferred()
 	return b
