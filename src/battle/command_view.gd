@@ -54,6 +54,8 @@ func freezes() -> bool:
 func open(as_council: bool = false) -> void:
 	on = true
 	council = as_council
+	if not as_council:
+		Game.learned("view")
 	visible = true
 	sel = null
 	hover = null

@@ -75,6 +75,11 @@ var stats := {"orders": 0, "plans": 0, "countered": 0, "duo": 0}
 ## 어려움에서는 알려 주지 않는다(스스로 찾는다).
 const CHANCE_LIFE := 7.0
 const CHANCE_CD := 11.0
+## 새 조작 귀띔: 꼭 필요한 순간에 한 번씩. 해 보면 다시는 나오지 않는다(Game.learned)
+const LESSON_SEC := 9.0
+var lesson := {}               # {id, keys: [조작 이름…], text, t}
+var _lesson_cd := 5.0
+var _lesson_said := {}         # 이번 싸움에서 말해 준 횟수(한 싸움에 한 번, 금방 사라지는 틈만 두 번)
 var chance := {}               # {u(보낼 우리 부대), v(칠 적 부대), title, act, t}
 var chance_cd := 9.0
 var _chance_arrow: Node3D = null
@@ -344,6 +349,7 @@ func tick(delta: float) -> void:
 	_fire_tick(delta)
 	_lead_tick(delta)
 	_chance_tick(delta)
+	_lesson_tick(delta)
 	if not plan_now.is_empty():
 		plan_now.t += delta
 		if plan_now.t > float(plan_now.life):
@@ -466,6 +472,47 @@ func _chance_tick(delta: float) -> void:
 	_chance_arrow = battle.fx.path_arrow([a, (a + b) * 0.5 + out * minf(12.0, a.distance_to(b) * 0.3), b], Color(Game.HAN, 0.85), 4.5, battle.ground_y, CHANCE_LIFE)
 
 
+func _lesson_tick(delta: float) -> void:
+	if not lesson.is_empty():
+		lesson.t += delta
+		var done: bool = Game.knows(lesson.id) or (lesson.id == "chance" and chance.is_empty() and lesson.t > 3.0)
+		if done or lesson.t > LESSON_SEC:
+			lesson = {}
+			_lesson_cd = 7.0
+		return
+	_lesson_cd -= delta
+	if _lesson_cd > 0.0 or army.over or battle.phase != "hold":
+		return
+	if not chance.is_empty() and _unsaid("chance", 2):
+		_teach("chance", ["chance"], "적의 빈틈이 보인다 — 누르면 알맞은 부대가 바로 그곳을 친다")
+		return
+	for k in battle.allies.size():
+		var a = battle.allies[k]
+		if not a.can_skill():
+			continue
+		if battle.hero.momentum >= 100.0 and _unsaid("duo"):
+			_teach("duo", ["ally_%d" % (k + 1), "ultimate"], "잇달아 누르면 %s 함께 치는 협공" % World.wa(a.title))
+			return
+		if _unsaid("ally"):
+			_teach("ally", ["ally_%d" % (k + 1)], "%s의 필살기가 준비됐다" % a.title)
+			return
+	if clock > 5.0 and _unsaid("view"):
+		_teach("view", ["cmd_view"], "싸움을 멈추고 하늘에서 본다 — 부대를 고르고 적을 누르면 그리로 친다")
+	elif clock > 40.0 and plot_ready() and _unsaid("plot"):
+		_teach("plot", ["stratagem"], "작전 회의에서 고른 비책 「%s」 — 적이 몰려들 때 한 번 쓴다" % PLOTS[plot].name)
+
+
+func _unsaid(id: String, times := 1) -> bool:
+	return Game.untaught(id) and int(_lesson_said.get(id, 0)) < times
+
+
+func _teach(id: String, keys: Array, text: String) -> void:
+	lesson = {"id": id, "keys": keys, "text": text, "t": 0.0}
+	_lesson_said[id] = int(_lesson_said.get(id, 0)) + 1
+	Game.told(id)
+	Game.sfx("ui_move", -2.0, 1.2)
+
+
 func _drop_chance() -> void:
 	chance = {}
 	chance_cd = CHANCE_CD
@@ -483,6 +530,7 @@ func take_chance() -> bool:
 	army.order(u, Army.ATTACK, Vector2.INF, v, "player")
 	stats["orders"] += 1
 	stats["taken"] = int(stats.get("taken", 0)) + 1
+	Game.learned("chance")
 	battle.say("hanxin", "b_flank", 3)
 	battle.hud.pop("틈을 친다", true)
 	Game.sfx("gallop" if u.kind == Army.CAV else "drum", -2.0)
@@ -727,6 +775,7 @@ func use_plot(target = null) -> void:
 		elif plot_at > 0.0:
 			battle.hud.pop("앞의 꾀가 아직 끝나지 않았다", false)
 		return
+	Game.learned("plot")
 	plot_left -= 1
 	plot_used = plot_left <= 0
 	plot_at = clock

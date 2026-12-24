@@ -144,7 +144,22 @@ static func from_dict(d: Dictionary) -> World:
 			w.set(k, d[k].duplicate(true))
 	w.rng.seed = d.rng_seed
 	w.rng.state = d.rng_state
+	w._mend()
 	return w
+
+
+## 어긋난 채 저장된 옛 판을 바로잡는다: M3-3까지는 항우의 군대가 흩어질 때 그사이 우리 편이 된 장수도 팽성으로 돌아갔다
+func _mend() -> void:
+	var home := ""
+	for pid in provs_of(player):
+		if home == "" or (provs[pid].capital and not provs[home].capital):
+			home = pid
+	if home == "":
+		return
+	for cid in chars:
+		var c: Dictionary = chars[cid]
+		if c.status == "active" and c.faction == player and not is_mine(c.at):
+			c.at = home
 
 
 func save(slot: String) -> bool:
@@ -157,7 +172,11 @@ func save(slot: String) -> bool:
 
 
 static func load_slot(slot: String) -> World:
-	var f := FileAccess.open(SAVE_DIR + slot + ".sav", FileAccess.READ)
+	return load_file(SAVE_DIR + slot + ".sav")
+
+
+static func load_file(path: String) -> World:
+	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
 		return null
 	var d = f.get_var(false)

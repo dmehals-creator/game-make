@@ -93,6 +93,9 @@ func _ready() -> void:
 				_set_paused.call_deferred(true)
 			"select":
 				show_select()
+			"settings":
+				show_title()
+				screens.show_settings()
 			"map":
 				start_campaign(false)
 			"prologue":
@@ -388,7 +391,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if mode == "battle" and event.is_action_pressed("pause"):
 		_set_paused(not get_tree().paused)
 		get_viewport().set_input_as_handled()
-	elif mode == "select" and event.is_action_pressed("ui_cancel"):
+	elif (mode == "select" or mode == "title" and screens.in_settings) and event.is_action_pressed("ui_cancel"):
 		show_title()
 
 

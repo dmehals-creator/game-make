@@ -1,5 +1,6 @@
 ## 천하 지도 자동 시험: 화면 없이 시나리오를 처음부터 끝까지 돌리고, 판마다 결과와 규칙 위반을 센다.
 ##   godot --headless --path . --script tests/strategy_sim.gd -- --bot history --seeds 1-20 [--verbose] [--save-test]
+##   ... -- --bot smart --saves res://tests/saves/     지난 시험판에서 저장한 판을 불러와 이어 한다(운영자의 '이어 하기'가 끊기지 않는지)
 ## 봇: history(역사대로 고르고 역사처럼 싸움) · smart(사건은 아무거나, 싸움은 영리하게) · random(아무 명령이나 — 규칙이 깨지는지)
 ## 끝나면 종료 코드 0(위반 없음) 또는 1.
 extends SceneTree
@@ -8,6 +9,7 @@ var bot := "history"
 var seeds: Array = [1]
 var verbose := false
 var save_test := false
+var saves := ""
 var econ := false
 var errors := 0
 var ahead_n := 0
@@ -32,7 +34,21 @@ func _init() -> void:
 				save_test = true
 			"--econ":
 				econ = true
+			"--saves":
+				saves = a[i + 1]
 	var rows := []
+	if saves != "":
+		var files := Array(DirAccess.get_files_at(saves)).filter(func(x): return x.ends_with(".sav"))
+		if files.is_empty():
+			_err(0, "저장이 없음: " + saves)
+		for i in files.size():
+			var w := World.load_file(saves.path_join(files[i]))
+			if w == null:
+				_err(i + 1, "불러오지 못함: " + files[i])
+				continue
+			_invariants(w, i + 1)
+			rows.append(_play(i + 1, w))
+		seeds = []
 	for s in seeds:
 		rows.append(_play(int(s)))
 	_summary(rows)
@@ -51,11 +67,12 @@ func _parse_seeds(t: String) -> Array:
 	return out
 
 
-func _play(seed_value: int) -> Dictionary:
-	var w := World.new_game("hanzhong", seed_value)
+func _play(seed_value: int, w: World = null) -> Dictionary:
 	var brain_rng := RandomNumberGenerator.new()
 	brain_rng.seed = seed_value * 7919 + 13
-	Turn.start(w)
+	if w == null:
+		w = World.new_game("hanzhong", seed_value)
+		Turn.start(w)
 	var months := 0
 	var max_chu := w.chu
 	var invaded := false

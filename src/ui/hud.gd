@@ -348,6 +348,7 @@ func _draw_hud() -> void:
 			_draw_plan(S)
 			_draw_chance(S)
 			_draw_notes(S)
+			_draw_lesson(S)
 		else:
 			_draw_objective(S)
 			_draw_armies(S)
@@ -515,6 +516,30 @@ func _draw_chance(S: Vector2) -> void:
 	_t(Vector2(x + 82, y + 34), c.title, 25, Color("#8a1c12"), Game.font_bold)
 	_t(Vector2(x + 82, y + 61), c.act, 21, Game.INK2, Game.font_bold)
 	canvas.draw_rect(Rect2(x + 14, y + 69, (w - 28.0) * (1.0 - float(c.t) / battle.war.CHANCE_LIFE), 4), Game.HAN)
+
+
+## 새 조작 귀띔(war.gd의 lesson): 위쪽 가운데 종이 쪽지. 누를 단추는 붉은 칸
+func _draw_lesson(S: Vector2) -> void:
+	var q: Dictionary = battle.war.lesson
+	if q.is_empty():
+		return
+	var f := Game.font_bold
+	var a := clampf(float(q.t) / 0.25, 0.0, 1.0) * clampf((battle.war.LESSON_SEC - float(q.t)) / 0.6, 0.0, 1.0)
+	var w := f.get_string_size(q.text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 24).x + 44.0
+	var ks := []
+	for k in q.keys:
+		ks.append([Game.button_name(k), f.get_string_size(Game.button_name(k), HORIZONTAL_ALIGNMENT_LEFT, -1.0, 24).x + 24.0])
+		w += ks[-1][1] + 10.0
+	var x := (S.x - w) * 0.5
+	var y := 136.0 - (1.0 - minf(1.0, float(q.t) / 0.25)) * 16.0
+	_panel(Rect2(x, y, w, 54.0), a)
+	x += 16.0
+	var beat := 0.5 + 0.5 * sin(float(q.t) * 6.0)
+	for k in ks:
+		canvas.draw_rect(Rect2(x, y + 9.0, k[1], 36.0), Color(Game.HAN.lightened(0.18 * beat), a))
+		_t(Vector2(x + 12.0, y + 36.0), k[0], 24, Color(Game.PAPER, a), f)
+		x += k[1] + 10.0
+	_t(Vector2(x + 4.0, y + 36.0), q.text, 24, Color(Game.INK, a), f)
 
 
 func _draw_notes(S: Vector2) -> void:

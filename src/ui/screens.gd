@@ -25,6 +25,7 @@ const LEGENDS := ["을지문덕", "이순신", "계백", "척준경", "관우", 
 var root: Control
 var theme_ui: Theme
 var _chosen := "hanxin"
+var in_settings := false       # 처음 화면의 「설정」이 열려 있는가(Esc로 돌아가기)
 
 
 func _ready() -> void:
@@ -39,6 +40,7 @@ func _ready() -> void:
 
 
 func clear() -> void:
+	in_settings = false
 	for c in root.get_children():
 		c.queue_free()
 
@@ -193,8 +195,12 @@ func show_title() -> void:
 	var leg := _button("천하영웅전 (두루마리가 아직 열리지 않았다)", func() -> void: pass, 600)
 	leg.disabled = true
 	box.add_child(leg)
-	box.add_child(_button("끝내기", func() -> void: quit_game.emit(), 600))
-	var foot := _label("시험판 M3-3 · 얼굴과 목소리, 자라는 도시 · 지도는 마우스·키보드·패드, 싸움은 키보드·마우스와 패드", 23, Game.INK2, Game.font_bold, HORIZONTAL_ALIGNMENT_LEFT)
+	var lrow := HBoxContainer.new()
+	lrow.add_theme_constant_override("separation", 10)
+	lrow.add_child(_button("설정", show_settings, 295))
+	lrow.add_child(_button("끝내기", func() -> void: quit_game.emit(), 295))
+	box.add_child(lrow)
+	var foot := _label("시험판 M3-4 · 싸움에 전략, 무게 있는 목소리 · 지도는 마우스·키보드·패드, 싸움은 키보드·마우스와 패드", 23, Game.INK2, Game.font_bold, HORIZONTAL_ALIGNMENT_LEFT)
 	foot.add_theme_constant_override("outline_size", 12)
 	foot.add_theme_color_override("font_outline_color", Color(Game.PAPER, 0.85))
 	foot.position = Vector2(150, 1010)
@@ -487,34 +493,8 @@ func _volume_text() -> String:
 	return "소리 크기: " + ("끔" if v <= 0 else "%d%%" % v)
 
 
-## 누르면 바뀌는 설정 단추 하나
-func _setting(box: Control, text: Callable, change: Callable) -> void:
-	var b := _button("", func() -> void: pass, 400)
-	b.pressed.connect(func() -> void:
-		change.call()
-		b.text = text.call())
-	b.text = text.call()
-	box.add_child(b)
-
-
-func show_pause(campaign: bool = false) -> void:
-	clear()
-	var dim := ColorRect.new()
-	dim.color = Color(0.06, 0.05, 0.05, 0.55)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root.add_child(dim)
-	var cc := CenterContainer.new()
-	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root.add_child(cc)
-	var pc := PanelContainer.new()
-	pc.custom_minimum_size = Vector2(820, 0)
-	cc.add_child(pc)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 14)
-	pc.add_child(v)
-	v.add_child(_label("멈춤", 110, Game.INK, Game.font_brush))
-	var cont := _button("이어 하기", func() -> void: resume.emit(), 520)
-	v.add_child(cont)
+## 설정 단추들(두 줄): 멈춤 화면과 처음 화면의 「설정」이 함께 쓴다
+func _settings_grid(v: Control) -> void:
 	# 설정: 누를 때마다 다음 것으로 바뀌고 바로 저장된다
 	var grid := GridContainer.new()
 	grid.columns = 2
@@ -543,6 +523,62 @@ func show_pause(campaign: bool = false) -> void:
 		Game.save_settings())
 	_setting(grid, func() -> String: return Game.quality_text(), func() -> void: Game.next_quality())
 	_setting(grid, func() -> String: return Game.fullscreen_text(), func() -> void: Game.toggle_fullscreen())
+
+
+## 처음 화면의 「설정」
+func show_settings() -> void:
+	clear()
+	in_settings = true
+	var dim := ColorRect.new()
+	dim.color = Color(Game.PAPER, 0.45)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(dim)
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(cc)
+	var pc := PanelContainer.new()
+	pc.custom_minimum_size = Vector2(880, 0)
+	cc.add_child(pc)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 14)
+	pc.add_child(v)
+	v.add_child(_label("설정", 96, Game.INK, Game.font_brush))
+	_settings_grid(v)
+	var back := _button("돌아가기", func() -> void: to_title.emit(), 520)
+	v.add_child(back)
+	v.add_child(_label("F11  전체 화면 ↔ 창   ·   F3  화면 속도 보기", 21, Game.INK2, Game.font_body, HORIZONTAL_ALIGNMENT_CENTER))
+	back.call_deferred("grab_focus")
+
+
+## 누르면 바뀌는 설정 단추 하나
+func _setting(box: Control, text: Callable, change: Callable) -> void:
+	var b := _button("", func() -> void: pass, 400)
+	b.pressed.connect(func() -> void:
+		change.call()
+		b.text = text.call())
+	b.text = text.call()
+	box.add_child(b)
+
+
+func show_pause(campaign: bool = false) -> void:
+	clear()
+	var dim := ColorRect.new()
+	dim.color = Color(0.06, 0.05, 0.05, 0.55)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(dim)
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(cc)
+	var pc := PanelContainer.new()
+	pc.custom_minimum_size = Vector2(820, 0)
+	cc.add_child(pc)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 14)
+	pc.add_child(v)
+	v.add_child(_label("멈춤", 110, Game.INK, Game.font_brush))
+	var cont := _button("이어 하기", func() -> void: resume.emit(), 520)
+	v.add_child(cont)
+	_settings_grid(v)
 	if campaign:
 		v.add_child(_button("싸움을 맡기고 지도로", func() -> void: to_map.emit(true), 520))
 	else:

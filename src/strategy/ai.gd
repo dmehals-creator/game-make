@@ -207,7 +207,7 @@ static func _chu(w: World) -> void:
 	army.months = int(army.months) + 1
 	if int(army.months) > CHU_ARMY_MONTHS or int(army.troops) < 8000:
 		for cid in army.chars:
-			if w.active(cid):
+			if w.active(cid) and w.chars[cid].faction == "chu":      # 그사이 한에 든 장수는 그대로 둔다
 				w.chars[cid].at = "pengcheng"
 		w.chu_army = {}
 		w.chu = mini(w.chu, 60)

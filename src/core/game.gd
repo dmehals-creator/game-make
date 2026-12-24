@@ -21,7 +21,7 @@ var font_brush: FontFile
 
 var args := PackedStringArray()
 var settings := {"blood": true, "shake": true, "volume": 0.8, "voice": 1.0, "difficulty": 1, "seen_prologue": false,
-	"fullscreen": true, "quality": 0, "auto_quality": 0, "auto_told": 0, "look": 2}
+	"fullscreen": true, "quality": 0, "auto_quality": 0, "auto_told": 0, "look": 2, "knows": {}}
 const DIFFICULTY_NAMES := ["쉬움", "보통", "어려움"]
 const SETTINGS_PATH := "user://settings.cfg"
 ## 등급(이긴 판만): 이 점수를 넘으면 갑·을, 아니면 병. 진 판은 정.
@@ -479,6 +479,27 @@ func _speed_tick(real: float) -> void:
 			_note_t = 7.0
 		save_settings()
 		quality_changed.emit()
+
+
+# ---------- 새 조작 귀띔: 해 본 것은 다시 말하지 않는다 ----------
+## settings.knows[조작] = 1이면 해 본 것, 음수면 그만큼 말해 준 것(네 번이면 그만둔다)
+func knows(id: String) -> bool:
+	return int(settings.knows.get(id, 0)) > 0
+
+
+func untaught(id: String) -> bool:
+	return int(settings.knows.get(id, 0)) in [0, -1, -2, -3]
+
+
+func told(id: String) -> void:
+	settings.knows[id] = int(settings.knows.get(id, 0)) - 1
+	save_settings()
+
+
+func learned(id: String) -> void:
+	if not knows(id):
+		settings.knows[id] = 1
+		save_settings()
 
 
 ## 싸움에서 마우스·오른쪽 스틱으로 카메라를 돌리는 빠르기
