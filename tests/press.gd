@@ -5,7 +5,7 @@ extends SceneTree
 ##   godot --headless --path . --fixed-fps 30 --script tests/press.gd -- --route pad_tale     (다 맞으면 종료 코드 0)
 ##   손으로 눌러 보기: -- --keys "1:pad_a,2:down,3:ok" --sec 5 [--jump map --seed 3 …]        (바뀔 때마다 상태를 적는다)
 ## 적는 법 "초:할 일" — 키 up down left right ok esc space tab, 게임패드 pad_a pad_b pad_x pad_y pad_up … pad_lb pad_rb pad_l3 pad_back pad_start,
-## 막대 ax1=-1(왼쪽 막대를 위로), 마우스 click960x540, 확인 ?이름=값(같다) · ?이름~값(들어 있다) — 이름은 _state()의 것
+## 막대 ax1=-1(왼쪽 막대를 위로), 마우스 click960x540, >글(그 글의 단추가 잡힐 때까지 pad_down), 확인 ?이름=값(같다) · ?이름~값(들어 있다) — 이름은 _state()의 것
 
 const ROUTES := {
 	# 게임패드: 처음 화면 → 열전 → 한신 → 유수 → 앞 이야기를 넘기고 → 작전 회의 → 하늘에서 명령 → 멈춤
@@ -17,6 +17,8 @@ const ROUTES := {
 	# 게임패드: 천하 지도 — 창을 넘기고, 땅을 고르고, 창을 열고 닫고, 달을 넘긴다
 	"pad_map": {"sec": 15.0, "args": ["--jump", "map", "--seed", "3"], "keys": "1:pad_a,1.6:pad_a,2.2:pad_a,2.8:pad_a,3.4:pad_a,4:pad_a,4.6:pad_a,5.4:?dlg=false,5.6:pad_rb,6.2:?focus!-,6.3:pad_start,6.7:?land=,6.9:pad_start,7.5:?dlg=true,7.7:pad_b,8.3:?dlg=false,"
 		+ "8.5:pad_back,9.6:?dlg=true"},
+	# 게임패드: 열전 다섯 싸움을 차례로 — 앞 이야기를 넘기고, 칼을 몇 번 쓰고, 멈춤에서 처음부터 다시, 또 멈춤에서 처음 화면으로
+	"pad_tour": {"tour": ["", "weishui", "julu", "pengcheng", "gaixia"]},
 	# 싸움이 끝난 화면: 칼을 쓰던 손이 첫 단추를 눌러 버리지 않고, 조금 뒤에는 단추가 잡힌다
 	"pad_end": {"sec": 3.0, "args": ["--jump", "results", "--campaign", "field", "--lose"], "keys": "0.2:pad_a,0.4:pad_a,0.6:pad_a,0.7:?focus=-,1.6:?focus~작전 회의부터,1.8:pad_right,2.1:?focus~물러난다"},
 }
@@ -31,6 +33,7 @@ var keys: Array = []
 var last := ""
 var bad := 0
 var route := ""
+var seek := ""                     # 이 글의 단추가 잡힐 때까지 아래로
 
 
 func _arg(k: String, d := "") -> String:
@@ -50,8 +53,11 @@ func _process(delta: float) -> bool:
 				print("그런 길이 없다: ", route, " — ", ROUTES.keys())
 				quit(1)
 				return true
-			line = ROUTES[route].keys
-			sec = ROUTES[route].sec
+			if ROUTES[route].has("tour"):
+				line = _tour(ROUTES[route].tour)
+			else:
+				line = ROUTES[route].keys
+				sec = ROUTES[route].sec
 			root.get_node("Game").args.append_array(PackedStringArray(ROUTES[route].get("args", [])))
 		for s in line.split(",", false):
 			var i := s.find(":")
@@ -65,10 +71,17 @@ func _process(delta: float) -> bool:
 		var k: String = keys.pop_front()[1]
 		if k.begins_with("?"):
 			_check(k.substr(1))
+		elif k.begins_with(">"):
+			seek = k.substr(1)
 		else:
 			if route == "":
 				print("[%.1f] 누름 %s" % [t, k])
 			_press(k)
+	if seek != "" and n % 5 == 0:
+		if _focus() == seek:
+			seek = ""
+		else:
+			_press("pad_down")
 	if route == "":
 		var s := str(_state())
 		if s != last:
@@ -82,6 +95,48 @@ func _process(delta: float) -> bool:
 		sec = INF
 		root.get_node("Game").call_deferred("quit", 1 if bad > 0 else 0)
 	return false
+
+
+## 열전의 싸움들을 돌아보는 길을 짓는다
+func _tour(tales: Array) -> String:
+	var q: Array = []
+	var at := [0.8]                # 이름 없는 함수는 숫자를 베껴 가므로 배열에 담는다
+	var put := func(k: String, wait := 0.3) -> void:
+		q.append("%.2f:%s" % [at[0], k])
+		at[0] += wait
+	for i in tales.size():
+		var id: String = tales[i]
+		var hero := {"": 0, "weishui": 0, "julu": 1, "pengcheng": 2, "gaixia": 3}[id] as int
+		put.call("?mode=title", 0.1)
+		put.call("pad_down", 0.4)
+		put.call("?focus~열전", 0.1)
+		put.call("pad_a", 0.9)
+		put.call("?mode=select", 0.1)
+		for k in 3:                 # 지난번에 고른 영웅에게 가 있으므로 처음으로 돌아간다
+			put.call("pad_left", 0.15)
+		for k in hero:
+			put.call("pad_right", 0.25)
+		put.call("pad_a", 0.7)
+		if hero == 0:
+			if id == "weishui":
+				put.call("pad_down", 0.3)
+			put.call("pad_a", 0.9)
+		for again in 2:
+			put.call("?story=" + id, 0.0)
+			put.call("?phase=intro", 0.6)
+			for k in 7:
+				put.call("pad_a", 0.45)
+			put.call("?phase=hold", 0.1)
+			for k in ["pad_x", "pad_x", "pad_y", "pad_a", "pad_b", "pad_x"]:
+				put.call(k, 0.25)
+			put.call("pad_start", 0.4)
+			put.call("?paused=true", 0.1)
+			put.call(">" + ["처음부터 다시", "처음 화면으로"][again], 2.2)       # 줄 수는 배운 조작이 있느냐에 따라 다르다
+			put.call("?focus=" + ["처음부터 다시", "처음 화면으로"][again], 0.1)
+			put.call("pad_a", 1.2)
+	put.call("?mode=title", 0.1)
+	sec = at[0] + 0.3
+	return ",".join(q)
 
 
 ## 지금 어디에 있는가
