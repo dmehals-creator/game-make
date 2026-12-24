@@ -4,7 +4,7 @@ class_name AI
 extends RefCounted
 
 ## 이만큼 힘이 앞서야 친다(지킬 땅이 있는 세력은 조심스럽다)
-const ATTACK_NEED := {"defensive": 1.8, "neutral": 2.2}
+const ATTACK_NEED := {"defensive": 1.8, "neutral": 2.2, "strong": 1.35}
 const CHU_ARMY_MONTHS := 8
 ## 짓고 나서도 이만큼은 남긴다(징병·상 주기 몫)
 const AI_KEEP_GOLD := 250

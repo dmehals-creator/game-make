@@ -10,6 +10,7 @@ var seeds: Array = [1]
 var verbose := false
 var save_test := false
 var saves := ""
+var scenario := "hanzhong"
 var econ := false
 var errors := 0
 var ahead_n := 0
@@ -36,6 +37,8 @@ func _init() -> void:
 				econ = true
 			"--saves":
 				saves = a[i + 1]
+			"--scenario":
+				scenario = a[i + 1]
 	# 규칙 파일 하나라도 읽히지 않으면 그 규칙 없이 판이 흘러가 '위반 0'으로 끝나 버린다(12/24에 실제로 있었던 일)
 	for f in ["world", "rules", "battle_calc", "orders", "plots", "encounters", "events", "ai", "turn"]:
 		var code: GDScript = load("res://src/strategy/%s.gd" % f)
@@ -78,12 +81,12 @@ func _play(seed_value: int, w: World = null) -> Dictionary:
 	var brain_rng := RandomNumberGenerator.new()
 	brain_rng.seed = seed_value * 7919 + 13
 	if w == null:
-		w = World.new_game("hanzhong", seed_value)
+		w = World.new_game(scenario, seed_value)
 		Turn.start(w)
 	var months := 0
 	var max_chu := w.chu
 	var invaded := false
-	while w.ended == "" and months < 40:
+	while w.ended == "" and months < 60:
 		_resolve(w, brain_rng)
 		if w.ended != "":
 			break

@@ -30,7 +30,7 @@ R = [("luoyang", "chenggao", "pass", "공현 길목"), ("chenggao", "xingyang", 
      ("handan", "lixia", "ford", "평원 나루"), ("lixia", "linzi", "plain", ""), ("dingtao", "lixia", "plain", ""), ("linzi", "xiapi", "mountain", "성양의 산길")]
 F = {
     "han": dict(src["factions"]["han"], gold=1500, grain=60000),
-    "chu": dict(src["factions"]["chu"], ai="chu", war=["han"]),
+    "chu": dict(src["factions"]["chu"], ai="strong", war=["han"]),
     "wei": dict(src["factions"]["wei"], ai="neutral"),
     "zhao": {"name": "조", "seal": "趙", "lord": "", "color": "#7a4f63", "gold": 900, "grain": 40000, "ai": "defensive", "war": ["han"]},
     "qi": {"name": "제", "seal": "齊", "lord": "", "color": "#8a6a2c", "gold": 1200, "grain": 60000, "ai": "neutral"},
