@@ -887,6 +887,8 @@ func ally_decoy(p: Vector2) -> void:
 func plot_ready() -> bool:
 	if grand.takes_key():
 		return grand.stage == grand.FILL and battle.phase == "hold" and not army.over
+	if plot == "feint" and battle.story != null and battle.story.fleeing():
+		return false            # 정말로 달아나는 때다
 	return plot != "" and not plot_used and battle.phase == "hold" and not army.over and plot_state.is_empty() and clock - plot_at > 15.0
 
 
@@ -907,6 +909,8 @@ func use_plot(target = null) -> void:
 	if not plot_ready():
 		if plot_used:
 			battle.hud.pop("비책은 한 싸움에 한 번뿐이다" if not battle.any_perk("plot") else "비책을 모두 썼다", false)
+		elif plot == "feint" and battle.story != null and battle.story.fleeing():
+			battle.hud.pop("거짓이 아니다 — 지금은 정말로 달아날 때다", false)
 		elif plot_at > 0.0:
 			battle.hud.pop("앞의 꾀가 아직 끝나지 않았다", false)
 		return

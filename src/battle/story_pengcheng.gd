@@ -18,6 +18,8 @@ const CUT := 1.9
 const OUT_R := 6.0             # 빠져나갈 곳에 다 왔다고 볼 거리
 const LEAVE_R := 16.0
 const LEAVE_SEC := 2.2         # 살길에 이만큼 서 있으면 떠난다. 비켜서 있으면 군사를 먼저 내보낼 수 있다
+const WAIT_K := 0.24           # 뒤따라 달려오는 부대가 있으면 그만큼 더디게 떠난다(9초쯤 기다려 준다)
+const COME_R := 64.0
 const NEAR_R := 30.0           # 떠날 때 이 안에 있는 부대는 뒤따라 나온 것으로 본다
 
 var stage := RING
@@ -287,6 +289,8 @@ func _flee() -> void:
 	army.flee[0] = true
 	army.ward[0] = float(BOOK.ward[lv()])
 	army.brittle[0] = 0.3
+	if war.plot_state.get("id", "") == "feint":
+		war.plot_state = {}          # 거짓 후퇴를 하던 중이라도 돌아서지 않는다
 	for u in army.alive_units(1):
 		army.shock(u, 24.0, 130.0, "큰 바람")
 		u.frozen = 6.0
@@ -307,11 +311,12 @@ func _run_tick(delta: float) -> void:
 	_kids_tick(h)
 	_block_tick(delta, h)
 	_chase_tick(h)
-	# 살길에 서면 떠난다. 조금 비켜서 있으면 뒤따르는 부대를 먼저 내보낼 수 있다
+	# 살길에 서면 떠난다. 뒤따라 달려오는 부대가 있으면 그들이 들어올 동안 조금 더 버틴다(비켜서면 얼마든지 기다린다)
 	if h.distance_to(Field.EXIT) < OUT_R and battle.hero.state != "dead":
-		if _leave <= 0.0 and _late() > 0:
-			battle.hud.note("아직 뒤에 부대가 있다 — 비켜서면 그들이 먼저 나간다", true)
-		_leave += delta
+		var coming := _coming()
+		if _leave <= 0.0 and coming > 0:
+			battle.hud.note("뒤따라오는 부대를 기다린다 — 비켜서면 더 기다릴 수 있다", true)
+		_leave += delta * (WAIT_K if coming > 0 else 1.0)
 		if _leave >= LEAVE_SEC or _late() == 0:
 			war.army.over = true
 			battle._set_phase("victory")
@@ -322,6 +327,13 @@ func _run_tick(delta: float) -> void:
 ## 아직 빠져나가지 못한 부대 가운데 살길에서 먼 것
 func _late() -> int:
 	return war.army.alive_units(0).filter(func(u): return u.pos.distance_to(Field.EXIT) > NEAR_R).size()
+
+
+## 살길로 달려오고 있는 부대(적에게 붙들린 부대는 빼고)
+func _coming() -> int:
+	return war.army.alive_units(0).filter(func(u):
+		var d: float = u.pos.distance_to(Field.EXIT)
+		return d > LEAVE_R and d < COME_R and u.engaged < 0.35).size()
 
 
 ## 정신을 차린 초군이 뒤를 쫓는다
