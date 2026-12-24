@@ -875,7 +875,7 @@ func _war_conds() -> Dictionary:
 	return now
 
 
-## --shots-list g0.9,g3.2,a2,t45: 차례로 여러 장. g = 대계의 볼거리가 시작된 뒤 몇 초, a = 볼거리가 끝난 뒤 몇 초, t = 싸움이 시작된 뒤 몇 초, v = 이긴 뒤 몇 초
+## --shots-list g0.9,g3.2,a2,t45: 차례로 여러 장. g = 대계(우리 것이든 적의 덫이든)가 터진 뒤 몇 초, a = 볼거리가 끝난 뒤 몇 초, t = 싸움이 시작된 뒤 몇 초, v = 이긴 뒤 몇 초
 var _list_n := 0
 var _list_busy := false
 var _shown_t := -1.0
@@ -891,7 +891,8 @@ func _listed() -> void:
 		return
 	var q: String = all[_list_n]
 	var at := float(q.substr(1))
-	var now: float = {"g": g._cine_t if g.showing() else -1.0, "a": battle.time - _shown_t if _shown_t >= 0.0 else -1.0, "t": battle.time, "v": battle.phase_t if battle.phase == "victory" else -1.0}[q[0]]
+	var burst: float = g._cine_t if g.showing() else (g._spring_t if g.foe and g.stage == g.SURGE else -1.0)   # 적의 덫이 터질 때는 볼거리 없이 그 자리에서
+	var now: float = {"g": burst, "a": battle.time - _shown_t if _shown_t >= 0.0 else -1.0, "t": battle.time, "v": battle.phase_t if battle.phase == "victory" else -1.0}[q[0]]
 	# 때가 가까워질 때까지는 그리지 않는다(처음 몇 장은 버려지므로 조금 앞서 켠다)
 	var soon: bool = now >= at - (0.5 if q[0] == "g" else 0.8) or (q[0] == "g" and now >= 0.0 and at < 1.0)
 	RenderingServer.render_loop_enabled = soon
