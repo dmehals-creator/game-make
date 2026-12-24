@@ -37,6 +37,7 @@ func tick(delta: float) -> void:
 			_people(delta, h)
 		"jianwu":
 			_dance(delta)
+			war.alone_tick(delta, h)
 		_:
 			war.alone_tick(delta, h)
 
@@ -143,7 +144,8 @@ func hurt() -> float:
 		"wanren":
 			return 1.0 - 0.42 * k
 		"jianwu":
-			return 0.86
+			# 춤이 깊을수록 홀로 있어도 덜 다친다
+			return 0.92 - 0.1 * level()
 		"deren":
 			return 0.92
 	return 1.0
@@ -172,7 +174,7 @@ func bar() -> Dictionary:
 				return {"text": "만인적 萬人敵 — 에워쌀수록 세진다", "k": k, "hot": true}
 		"deren":
 			if near > 0:
-				return {"text": "득인 得人 — 곁의 %d부대가 흔들리지 않는다" % near, "k": k, "hot": false}
+				return {"text": "득인 得人 — 곁의 %d부대를 붙든다" % near, "k": k, "hot": false}
 		"jianwu":
 			return {"text": "검무 劍舞 — " + DANCE[level()], "k": k, "hot": level() >= 3}
 	return {}

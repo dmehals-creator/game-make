@@ -689,7 +689,7 @@ func _setting(box: Control, text: Callable, change: Callable) -> void:
 	box.add_child(b)
 
 
-func show_pause(campaign: bool = false) -> void:
+func show_pause(campaign := false, units := false) -> void:
 	clear()
 	var dim := ColorRect.new()
 	dim.color = Color(0.06, 0.05, 0.05, 0.55)
@@ -713,6 +713,6 @@ func show_pause(campaign: bool = false) -> void:
 	else:
 		v.add_child(_button("처음부터 다시", func() -> void: retry.emit(), 520))
 		v.add_child(_button("처음 화면으로", func() -> void: to_title.emit(), 520))
-	var keys := "이동 WASD / 왼쪽 스틱  ·  카메라 마우스 / 오른쪽 스틱 (휠: 당기기·밀기)\n약공격 J·왼쪽 클릭 / X  ·  강공격 K·오른쪽 클릭 / Y  ·  회피 Space / A\n막기 Shift / B (맞기 직전이면 받아치기)  ·  대기술 Q / RB\n틈을 친다 E / RT  ·  지휘 화면 Tab / LB  ·  비책 R / 왼쪽 스틱 누르기\n돌격 1 / ↑  ·  지켜라 2 / ↓  ·  따르라 3 / ←  ·  쇠뇌 4 / →\n동료 필살기 Z · X · C / LT 누른 채 X · Y · B" if campaign else "이동 WASD / 왼쪽 스틱  ·  카메라 마우스 / 오른쪽 스틱 (휠: 당기기·밀기)\n약공격 J·왼쪽 클릭 / X  ·  강공격 K·오른쪽 클릭 / Y  ·  회피 Space / A\n막기 Shift / B (맞기 직전이면 받아치기)  ·  대기술 Q / RB\n돌격 1 / ↑  ·  지켜라 2 / ↓  ·  쇠뇌 4 / →  ·  신호 E / LB\n동료 필살기 Z · X · C / LT 누른 채 X · Y · B"
+	var keys := "이동 WASD / 왼쪽 스틱  ·  카메라 마우스 / 오른쪽 스틱 (휠: 당기기·밀기)\n약공격 J·왼쪽 클릭 / X  ·  강공격 K·오른쪽 클릭 / Y  ·  회피 Space / A\n막기 Shift / B (맞기 직전이면 받아치기)  ·  대기술 Q / RB\n틈을 친다 E / RT  ·  지휘 화면 Tab / LB  ·  비책 R / 왼쪽 스틱 누르기\n돌격 1 / ↑  ·  지켜라 2 / ↓  ·  따르라 3 / ←  ·  쇠뇌 4 / →\n동료 필살기 Z · X · C / LT 누른 채 X · Y · B" if units or campaign else "이동 WASD / 왼쪽 스틱  ·  카메라 마우스 / 오른쪽 스틱 (휠: 당기기·밀기)\n약공격 J·왼쪽 클릭 / X  ·  강공격 K·오른쪽 클릭 / Y  ·  회피 Space / A\n막기 Shift / B (맞기 직전이면 받아치기)  ·  대기술 Q / RB\n돌격 1 / ↑  ·  지켜라 2 / ↓  ·  쇠뇌 4 / →  ·  신호 E / LB\n동료 필살기 Z · X · C / LT 누른 채 X · Y · B"
 	v.add_child(_label(keys, 21, Game.INK2, Game.font_body, HORIZONTAL_ALIGNMENT_CENTER))
 	cont.call_deferred("grab_focus")

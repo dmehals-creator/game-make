@@ -1883,7 +1883,7 @@ func _spawn_allies() -> void:
 			a.max_hp *= 1.15
 			a.hp = a.max_hp
 		add_child(a)
-		a.place(hero.pos2() + [Vector2(-3.0, 1.2), Vector2(3.0, 1.2), Vector2(0.0, 3.0)][allies.size()], hero.yaw)
+		a.place(hero.pos2() + [Vector2(-3.0, 1.2), Vector2(3.0, 1.2), Vector2(6.0, 2.4)][allies.size()], hero.yaw)
 		allies.append(a)
 		crowd.ally_pos.append(a.pos2())
 		crowd.ally_up.append(1)

@@ -197,10 +197,10 @@ func _think(delta: float, o: Dictionary, hero, live: bool) -> void:
 	if _retgt <= 0.0:
 		_retgt = 0.25
 		_tgt = _find(hp2) if live else -1
-	# 자리: 카메라가 보는 쪽을 앞으로 한신의 왼쪽·오른쪽·뒤
+	# 자리: 카메라가 보는 쪽을 앞으로 한신의 왼쪽·오른쪽·더 오른쪽(등 뒤에 서면 화면을 가린다)
 	var f := Vector2(-sin(battle.cam_yaw), -cos(battle.cam_yaw))
 	var r := Vector2(-f.y, f.x)
-	var goal: Vector2 = hp2 + [-r * 2.9 - f * 0.6, r * 2.9 - f * 0.6, -f * 2.8][slot % 3]
+	var goal: Vector2 = hp2 + [-r * 2.9 - f * 0.6, r * 2.9 - f * 0.6, r * 5.4 + f * 0.4][slot % 3]
 	var stop := 0.5
 	var foe := false
 	if _tgt >= 0 and battle.crowd.alive(_tgt):

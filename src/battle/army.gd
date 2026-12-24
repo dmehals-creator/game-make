@@ -97,6 +97,7 @@ var volleys: Array = []            # 날아가는 화살 [{t, at, team, n, u(쏜
 var formation := ["", ""]          # wedge · geese · circle
 var vigor := [1.0, 1.0]            # 군대마다 힘(난이도)
 var haste := [1.0, 1.0]            # 군대마다 걸음의 곱(열전: 바람을 등지고 달아날 때)
+var flee := [false, false]         # 달아나는 군대: 영웅을 따르는 부대는 맞서지 않고 내달린다(열전 「팽성」). 다른 명령을 받은 부대는 싸운다
 var ward := [1.0, 1.0]             # 군대마다 덜 다치는 곱(열전)
 var brittle := [1.0, 1.0]          # 몇 남지 않으면 무너지는 문턱의 곱(열전: 달아나는 길에는 몇만 남아도 따라온다)
 var tide_lo := -100.0              # 전세가 움직이는 폭(열전: 아직 끝날 때가 아니면 좁힌다)
@@ -565,7 +566,7 @@ func _watch(u: Unit, delta: float) -> void:
 func _run_inf(u: Unit, delta: float) -> void:
 	# 나아가던 보병도 덮쳐 오는 기병을 보면 스스로 멈춰 창을 세운다(명령은 그대로 두고, 지나가면 이어서 간다).
 	# 맞붙어 있을 때는 그럴 겨를이 없다 — 그래서 붙잡힌 보병의 옆이 약하다
-	if u.order != BACK and u.engaged < 0.15:
+	if u.order != BACK and u.engaged < 0.15 and not (flee[u.team] and u.order == FOLLOW):
 		var r := _rider_at(u)
 		if r != null:
 			if u.reflex <= 0.0 and u.order != HOLD and battle != null and u.team == HAN:
@@ -621,6 +622,9 @@ func _follow(u: Unit) -> void:
 		f = (h - u.pos).normalized()
 	var g: Vector2 = h - f * back + Vector2(-f.y, f.x) * [0.0, 9.0, -9.0, 18.0][mini(idx, 3)]
 	u.face = Crowd.yaw_of(f)
+	if flee[u.team]:
+		for s in u.squads:
+			crowd.sq_quiet[s] = 1
 	_put(u, g, u.face, Crowd.M_CHARGE, 0.05)
 
 

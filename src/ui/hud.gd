@@ -479,6 +479,7 @@ func _draw_story(S: Vector2) -> void:
 			_t(o + Vector2(0, 98), String(q.get("say", "")), 18, Game.INK2, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, 196.0)
 	# 싸움터의 표시: 다투는 자리 위에 뜨는 낙관과 거리
 	var cam: Camera3D = battle.cam
+	var used := []
 	for m in st.marks():
 		var at: Vector3 = battle.gpos(m.at, 6.4)
 		var d: float = battle.hero.pos2().distance_to(m.at)
@@ -487,6 +488,11 @@ func _draw_story(S: Vector2) -> void:
 			# 등 뒤에 있으면 화면 가장자리에
 			p = Vector2(S.x - 70.0 if cam.global_transform.basis.x.dot(at - cam.global_position) > 0.0 else 70.0, S.y * 0.45)
 		p = Vector2(clampf(p.x, 400.0, S.x - 390.0), clampf(p.y, 158.0, S.y * 0.62))
+		# 두 표가 화면 가장자리에 함께 몰리면 아래로 비켜 세운다
+		for w in used:
+			if absf(w.x - p.x) < 190.0 and absf(w.y - p.y) < 92.0:
+				p.y = w.y + 96.0
+		used.append(p)
 		var col: Color = m.get("col", Color("#c2410c"))
 		canvas.draw_circle(p, 23.0, Color(0.937, 0.902, 0.824, 0.92))
 		canvas.draw_arc(p, 21.0, -PI * 0.5, -PI * 0.5 + TAU * maxf(0.001, float(m.k)), 40, col, 6.0, true)
@@ -705,7 +711,8 @@ func _draw_hero(S: Vector2) -> void:
 			var gc1 := Color("#a3201a").lerp(Color("#e0451c"), 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.011)) if g.hot else Color("#8a5a1c")
 			canvas.draw_rect(Rect2(24.0, ay, 366, 36), Color(0.937, 0.902, 0.824, 0.9))
 			canvas.draw_rect(Rect2(24.0, ay, 366.0 * fk, 36), gc1)
-			_t(Vector2(24.0, ay + 26.0), g.text, 20, Game.PAPER if fk > 0.5 else Game.INK, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, 366.0)
+			# 띠가 반쯤 찼을 때도 읽히게: 먹 글자에 종이빛 테두리
+			_t(Vector2(24.0, ay + 26.0), g.text, 20, Game.INK, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, 366.0, 9)
 	_t(Vector2(x + 18, y + 118), "기세" + ("  · 대기술 「%s」 %s" % [h.info.ult, Game.button_name("ultimate")] if full else ""), 18, Game.INK if full else Game.INK3, Game.font_bold)
 
 

@@ -112,7 +112,8 @@ func arrange_ours(ours: Array) -> void:
 		if u.kind == Army.BOW:
 			war.army.place(u, Vector2(0.0, -4.5), PI)
 		elif u.kind == Army.CAV:
-			war.army.place(u, Vector2(3.0, 7.0), PI)
+			# 대장 둘레를 비운다(말들이 화면을 가리지 않게)
+			war.army.place(u, Vector2(-19.0, 13.0), -PI * 0.5 - 0.7)
 
 
 func _next_wave(early: float = 1.0) -> void:
@@ -283,6 +284,7 @@ func _flee() -> void:
 	# 바람이 초군의 얼굴로 분다("逢迎楚軍"): 걸음도 힘도 떨어진다
 	army.vigor[1] = float(army.vigor[1]) * 0.74
 	army.haste = [1.24, 0.84]
+	army.flee[0] = true
 	army.ward[0] = float(BOOK.ward[lv()])
 	army.brittle[0] = 0.3
 	for u in army.alive_units(1):
@@ -290,7 +292,7 @@ func _flee() -> void:
 		u.frozen = 6.0
 	for u in army.alive_units(0):
 		army.cheer(u, 14.0)
-		army.order(u, Army.FOLLOW if u.kind != Army.BOW else Army.HOLD, Vector2.INF, null, "story")
+		army.order(u, Army.FOLLOW, Vector2.INF, null, "story")
 	battle.objective = objective()
 	battle.hud.banner("서북쪽으로 달아나라", "적이 정신을 차리기 전에 — 군사를 되도록 많이 데리고", true, 3.2)
 	Game.sfx("drum", 0.0, 1.15)
@@ -358,11 +360,7 @@ func _lead(delta: float, h: Vector2) -> void:
 			continue
 		if u.by == "player" and u.order != Army.FOLLOW and u.idle_t < 14.0:
 			continue
-		if u.kind == Army.BOW:
-			var to := h.lerp(Field.EXIT, 0.25)
-			if u.order != Army.MOVE or u.goal.distance_to(to) > 7.0:
-				army.order(u, Army.MOVE, to, null, "story")
-		elif u.order != Army.FOLLOW:
+		if u.order != Army.FOLLOW:
 			army.order(u, Army.FOLLOW, Vector2.INF, null, "story")
 
 
@@ -471,7 +469,7 @@ func saved() -> int:
 func score(_base: float) -> float:
 	var h = battle.hero
 	var alive := with_us()
-	return 60.0 + alive * 1.25 + (40.0 if kids else 0.0) + (30.0 if plead else 0.0) + h.kills * 0.2 + h.parries * 5.0 - h.damage_taken * 0.12
+	return 60.0 + alive * 2.0 + (40.0 if kids else 0.0) + (30.0 if plead else 0.0) + h.kills * 0.2 + h.parries * 5.0 - h.damage_taken * 0.12
 
 
 func on_win() -> Array:
@@ -607,4 +605,5 @@ func bot_goal() -> Dictionary:
 func bot_note() -> String:
 	if stage != RUN:
 		return "바람 %d%%" % int(wind_k * 100.0)
-	return "달아남 %d초 · 남은 길 %dm · 살린 %d명%s%s%s" % [int(run_t), int(battle.hero.pos2().distance_to(Field.EXIT)), out, " · 아이" if kids else "", " · 정공 돌아감" if plead else "", " · 항우" if _king != null else ""]
+	var men: Array = war.army.alive_units(0).map(func(u): return "%s %d@%dm%s" % [["보", "노", "기"][u.kind], u.men, int(u.pos.distance_to(Field.EXIT)), "!" if u.engaged > 0.2 else ""])
+	return "달아남 %d초 · 남은 길 %dm · 살린 %d명%s%s%s · %s" % [int(run_t), int(battle.hero.pos2().distance_to(Field.EXIT)), out, " · 아이" if kids else "", " · 정공 돌아감" if plead else "", " · 항우" if _king != null else "", " / ".join(men)]
