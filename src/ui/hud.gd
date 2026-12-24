@@ -123,8 +123,8 @@ func pop(text: String, red: bool = false) -> void:
 
 func _process(delta: float) -> void:
 	var real := delta / maxf(Engine.time_scale, 0.0001)
-	# 눈매 띠가 지나가는 동안 큰 글씨는 기다린다(띠에 가려 못 읽는다)
-	if banners.size() > 0 and faces.cut == null:
+	# 눈매 띠가 지나가는 동안, 하늘에서 내려다보는 동안(작전 회의·지휘) 큰 글씨는 기다린다(띠에 가리거나 부대 이름을 가린다)
+	if banners.size() > 0 and faces.cut == null and not _sky():
 		banners[0].t += real
 		if banners[0].t >= banners[0].life:
 			banners.pop_front()
@@ -225,6 +225,8 @@ func _draw_radar(S: Vector2) -> void:
 		canvas.draw_colored_polygon(dia, Game.INK)
 		dia.append(dia[0])
 		canvas.draw_polyline(dia, Game.GOLD, 2.5, true)
+	if battle.weather != null and battle.weather.id != "clear":
+		_t(c + Vector2(-RADAR_R, RADAR_R + 24.0), "%s %s" % [battle.weather.s.hanja, battle.weather.s.name], 21, Game.INK2, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, RADAR_R * 2.0, 5)
 	# 한신: 몸이 향한 쪽을 가리키는 붉은 화살촉
 	var hf: Vector2 = battle.hero.forward2()
 	var up := Vector2(hf.dot(r), -hf.dot(f)).normalized()
@@ -359,7 +361,7 @@ func _draw_hud() -> void:
 		var y: float = S.y * 0.42 - p.t * 40.0
 		_t(Vector2(0, y), p.text, 64, Color(red.r, red.g, red.b, a) if p.red else Color(ink.r, ink.g, ink.b, a), Game.font_brush, HORIZONTAL_ALIGNMENT_CENTER, S.x, 10)
 	# 큰 알림
-	if banners.size() > 0 and faces.cut == null:
+	if banners.size() > 0 and faces.cut == null and not _sky():
 		var b: Dictionary = banners[0]
 		var a2 := minf(1.0, minf(b.t / 0.25, (b.life - b.t) / 0.5))
 		var by := S.y * 0.3

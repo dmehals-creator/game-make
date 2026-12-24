@@ -17,6 +17,8 @@ uniform vec2 zhao_camp = vec2(34.0, -68.0);
 uniform vec2 han_camp = vec2(0.0, 15.0);
 uniform vec4 grade : source_color = vec4(0.93, 0.88, 0.80, 1.0);  // 종이빛으로 살짝 바래게
 uniform float grade_mix = 0.22;
+uniform float snow = 0.0;          // 눈 덮인 땅(weather.gd)
+uniform float wet = 0.0;           // 비에 젖은 땅
 varying vec3 wpos;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -75,6 +77,14 @@ void fragment() {
 	// 넓은 얼룩(먹이 번진 듯 옅게)과 종이빛
 	c *= 0.86 + 0.24 * n;
 	c = mix(c, grade.rgb * dot(c, vec3(0.333)) * 1.35, grade_mix);
+	// 비: 젖어 어두워지고 낮은 자리에 물기가 고인다
+	float pool = wet * smoothstep(0.52, 0.66, fbm(p * 0.19 + 21.0));
+	c *= 1.0 - wet * 0.34;
+	c = mix(c, vec3(0.42, 0.42, 0.41), pool * 0.55);
+	// 눈: 밟힌 데와 도드라진 데는 흙이 비친다
+	float sn = snow * smoothstep(0.26, 0.50, fbm(p * 0.21 + 5.0) * 0.8 + fbm(p * 1.3) * 0.25 - dirt * 0.13);
+	c = mix(c, vec3(0.80, 0.82, 0.85) * (0.93 + 0.1 * n2), sn * 0.92);
+	nm = mix(nm, vec3(0.5, 0.5, 1.0), max(sn * 0.7, pool));
 	ALBEDO = c;
 	NORMAL_MAP = nm;
 	NORMAL_MAP_DEPTH = 0.9;

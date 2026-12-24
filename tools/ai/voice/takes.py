@@ -1,11 +1,14 @@
 """대사 전부의 녹음 주문을 만들고, 여러 번 녹음한 것 가운데 가장 나은 것을 고른다.
 
-  python takes.py order 나갈.json 본목소리.json 번수 [인물 …]    (본목소리.json = cast.py가 만든 것: 인물 → {"wav", "text", "moods": {"e": …, "s": …, "j": …}})
+  python takes.py order 나갈.json 본목소리.json 번수 [인물 …] [--anchors | --rest] [--not 인물,…] [--skip 고른폴더]
+        (본목소리.json = 인물 → {"wav", "text", "moods": {"e": …, "s": …, "j": …}})
   python act.py 나갈.json 폴더 16  →  ear.py 폴더 · match.py 폴더  →  check.py 폴더 나갈.json
   python takes.py choose 고른폴더 본목소리.json 폴더 [폴더 …]     → 고른폴더/<인물>__<대사>.wav, 고른폴더/again.json(다시 녹음할 것)
+  python takes.py bind 본목소리.json 고른폴더      → 잘 녹음된 외침·슬픔·웃음 대사를 그 사람의 본보기("moods")로 적는다
 
-세 번에 한 번은 영어가 아닌 지시(acting.py의 style2)로 녹음한다: 영어 지시는 감정이 크게 실리고, 우리말·중국어 지시는 낮고 자연스럽다.
-대사마다 그 감정의 본보기(외침·슬픔·웃음)를 앞에 이어 말하게 해서, 같은 사람이 정말로 성내고 울고 웃는 것처럼 들리게 한다.
+차례: ① --anchors 로 사람마다 외침·슬픔·웃음 대사를 하나씩 여러 번 녹음해 고르고 bind → ② --rest 로 나머지를 본보기에 이어 말하게 한다.
+이어 말하기(prompt)는 자연스러움과 닮음을 올린다(12/24에 번쾌로 잼: 자연 2.7 → 3.2, 닮음 .69 → .80). 짧은 말은 가끔 딴 사람처럼 나오므로 닮음으로 걸러 낸다.
+세 번 가운데 한 번은 영어가 아닌 지시(acting.py의 style2)로 — 영어 지시는 감정이 크게 실리고, 우리말·중국어 지시는 낮고 자연스럽다 — 한 번은 이어 말하지 않고 본 목소리만으로 녹음한다.
 고르는 자: 그 감정이 실렸는가 · 본 목소리와 닮음(늘 같은 사람) · 사람됨(나이·걸걸함·굵기·높이) · 자연스러움 · 글 틀림.
 기연에서 만나는 사람(e_*)은 대사가 하나뿐이라 본 목소리 없이 CAST와 연기 지시로 바로 녹음한다.
 """
@@ -24,24 +27,50 @@ def refs(p):
     return {c: dict(v, wav=ab(v["wav"]), moods={m: dict(q, wav=ab(q["wav"])) for m, q in v.get("moods", {}).items()}) for c, v in d.items()}
 
 
-def order(out, ref, n, who):
-    R, jobs, miss = refs(ref), [], set()
+def anchors(R):
+    """감정마다 본보기로 삼을 대사 하나: 그 감정의 대사 가운데 길이가 알맞은 것(열여덟 글자쯤 — 너무 짧으면 목소리가 흔들리고 길면 느리다)"""
+    from common import syl
+    out = {}
     for c, (_, ls) in voices().V.items():
-        if who and c not in who and not any(w.startswith(c + "__") for w in who): continue
+        v = A.SAME.get(c, c)
+        if v.startswith("e_") or v not in R: continue
+        for k, t in ls.items():
+            m = mood(A.ACT[c][k], t)
+            if m == "c" or m in R[v]["moods"]: continue
+            d = abs(syl(t) - 18)
+            if (v, m) not in out or d < out[v, m][0]: out[v, m] = (d, f"{c}__{k}")
+    return {i: (v, m) for (v, m), (_, i) in out.items()}
+
+
+def order(out, ref, n, who, only="", skip="", no=()):
+    R, jobs, miss = refs(ref), [], set(); AN = anchors(R) if only else {}
+    for c, (_, ls) in voices().V.items():
+        if c in no or who and c not in who and not any(w.startswith(c + "__") for w in who): continue
         v = A.SAME.get(c, c)
         for k, t in ls.items():
             if who and c not in who and f"{c}__{k}" not in who: continue
             solo = v.startswith("e_"); t = t.replace("…", "...")
+            if only and (f"{c}__{k}" in AN or solo) != (only == "anchors"): continue      # 기연 인물(대사 하나)은 본보기와 함께 먼저
+            if skip and os.path.exists(f"{skip}/{c}__{k}.wav"): continue
             if not solo and v not in R: miss.add(c); continue
             m = mood(A.ACT[c][k], ls[k])
             for i in range(n):
-                st = A.style2(c, m) if i % 3 == 2 else f"{A.ZH[v]}. {A.ACT[c][k]}" if solo and v in A.ZH and i % 2 else A.style(c, k)
+                st = A.style2(c, m) if i % 3 == 1 and not solo else f"{A.ZH[v]}. {A.ACT[c][k]}" if solo and v in A.ZH and i % 2 else A.style(c, k)
                 j = dict(id=f"{c}__{k}__t{START + i}", text=t, style=st, seed=START + i, cfg=2.0)
                 if not solo:
-                    p = R[v]["moods"].get(m) or R[v]
-                    j.update(ref=R[v]["wav"], prompt=p["wav"], ptext=p["text"])
+                    j["ref"] = R[v]["wav"]; p = R[v]["moods"].get(m) or (R[v] if m == "c" else None)
+                    if p and i % 3 != 2: j.update(prompt=p["wav"], ptext=p["text"])
                 jobs.append(j)
     json.dump(jobs, open(out, "w"), ensure_ascii=False, indent=0); print("주문", len(jobs), "건 · 본 목소리가 없는 사람", sorted(miss))
+
+
+def bind(ref, picked):
+    d = json.load(open(ref)); R = refs(ref); V = voices().V; bad = set(json.load(open(picked + "/again.json"))); n = 0
+    for i, (v, m) in anchors(R).items():
+        f = f"{picked}/{i}.wav"; c, k = i.split("__")
+        if not os.path.exists(f) or i in bad: print("본보기 없음", i, m); continue
+        d[v].setdefault("moods", {})[m] = {"wav": os.path.abspath(f), "text": V[c][1][k].replace("…", "...")}; n += 1
+    json.dump(d, open(ref, "w"), ensure_ascii=False, indent=1); print("본보기를 적음", n)
 
 
 def voiceprints(R):
@@ -91,5 +120,10 @@ def choose(dst, ref, dirs):
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "order": order(sys.argv[2], sys.argv[3], int(sys.argv[4]), sys.argv[5:])
-    else: choose(sys.argv[2], sys.argv[3], sys.argv[4:])
+    a = sys.argv[1:]; take = lambda k, d="": (a.pop(a.index(k) + 1), a.remove(k))[0] if k in a else d
+    if a[0] == "order":
+        only = next((k[2:] for k in ("--anchors", "--rest") if k in a), ""); a = [q for q in a if q not in ("--anchors", "--rest")]
+        skip, no = take("--skip"), tuple(take("--not").split(","))
+        order(a[1], a[2], int(a[3]), a[4:], only, skip, no)
+    elif a[0] == "bind": bind(a[1], a[2])
+    else: choose(a[1], a[2], a[3:])

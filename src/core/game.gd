@@ -92,6 +92,9 @@ func _ready() -> void:
 	_din = AudioStreamPlayer.new()
 	_din.volume_db = -60.0
 	add_child(_din)
+	_air = AudioStreamPlayer.new()
+	_air.volume_db = -60.0
+	add_child(_air)
 	var fl := CanvasLayer.new()
 	fl.layer = 100
 	add_child(fl)
@@ -160,6 +163,7 @@ func _process(delta: float) -> void:
 	var real := delta / maxf(Engine.time_scale, 0.0001)
 	_duck_music(real)
 	_din_tick(real)
+	_air_tick(real)
 	if _fps_label.visible:
 		_fps_acc += real
 		if _fps_acc > 0.5:
@@ -272,7 +276,7 @@ func _load_sfx() -> void:
 		var base := f.trim_suffix(".import")
 		if base.ends_with(".wav") or base.ends_with(".ogg"):
 			var key := base.get_basename()
-			if key != "din" and not _sfx.has(key):
+			if not key in ["din", "rain", "wind"] and not _sfx.has(key):      # 되풀이해 까는 소리는 따로 튼다
 				_sfx[key] = load("res://assets/audio/sfx/" + base)
 
 
@@ -352,6 +356,9 @@ func quit(code: int = 0) -> void:
 		_din_now = 0.0
 		_din.stop()
 		_din.stream = null
+	air("", 0.0)
+	_air.stop()
+	_air.stream = null
 	voice_stop()
 	_music_name = ""
 	_music_file = ""
@@ -554,6 +561,40 @@ func _din_tick(delta: float) -> void:
 				(_din.stream as AudioStreamOggVorbis).loop = true
 		_din.play(randf() * 20.0)
 	_din.volume_db = DIN_TOP + linear_to_db(sqrt(_din_now))
+
+
+## 날씨 소리: 빗소리 · 바람 소리를 되풀이해 깐다(name이 비면 잦아든다)
+const AIR_DB := {"rain": -13.0, "wind": -12.0}
+var _air: AudioStreamPlayer
+var _air_name := ""
+var _air_want := 0.0
+var _air_now := 0.0
+
+
+func air(name: String, level: float) -> void:
+	_air_want = clampf(level, 0.0, 1.0) if name != "" else 0.0
+	if name == "" or name == _air_name:
+		return
+	_air_name = name
+	var path := "res://assets/audio/sfx/%s.ogg" % name
+	if not ResourceLoader.exists(path):
+		return
+	_air.stream = load(path)
+	(_air.stream as AudioStreamOggVorbis).loop = true
+	_air_now = 0.0
+
+
+func _air_tick(delta: float) -> void:
+	var want := 0.0 if get_tree().paused else _air_want * (0.7 if voice_playing() else 1.0)
+	_air_now = lerpf(_air_now, want, 1.0 - exp(-delta * 1.6))
+	if _air_now < 0.01:
+		if _air.playing and want <= 0.0:
+			_air.stop()
+			_air_name = ""
+		return
+	if not _air.playing and _air.stream != null:
+		_air.play(randf() * 8.0)
+	_air.volume_db = float(AIR_DB.get(_air_name, -12.0)) + linear_to_db(_air_now)
 
 
 ## 말하는 동안 음악을 조금 낮춘다

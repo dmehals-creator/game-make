@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """배수진 효과음 만들기(합성하는 것만): 피하기·징·주먹밥·메뉴·말발굽·동전 → assets/audio/sfx/*.wav
-실행: python3 tools/gen_audio.py ["more"]
+실행: python3 tools/gen_audio.py ["more" | "air"]     # more = 말발굽·동전만, air = 날씨 소리(rain.ogg·wind.ogg)만
 치고 막고 쏘는 소리와 함성·북·전장 소음은 실제 녹음(CC0)을 섞는 tools/mix_sfx.py가 만든다(12/23에 바꿈).
 음악은 tools/music/render.py가 만든다(악보 → MuseScore General 음원).
 """
@@ -168,8 +168,62 @@ def sfx_more():
     write(os.path.join(S, "coin.wav"), reverb(out, 0.10, 0.4))
 
 
+def _ogg(name, out, rms_db):
+    """두 귀 소리를 되풀이해 틀 수 있게(끝과 처음이 이어짐) ogg로"""
+    import subprocess, tempfile
+    out = out * 10 ** (rms_db / 20) / np.sqrt((out ** 2).mean())
+    out = np.tanh(out * 1.05) / 1.05
+    with tempfile.TemporaryDirectory() as d:
+        with wave.open(d + "/a.wav", "wb") as w:
+            w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR)
+            w.writeframes((np.clip(out, -1, 1) * 32767).astype(np.int16).tobytes())
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", d + "/a.wav", "-c:a", "libvorbis", "-q:a", "2", "-map_metadata", "-1", os.path.join(ROOT, "sfx", name + ".ogg")], check=True)
+
+
+def _ring(n, shape):
+    """끝과 처음이 저절로 이어지는 잡음: 주파수마다의 크기(shape(f))를 정하고 되돌린다"""
+    f = np.fft.rfftfreq(n, 1 / SR)
+    X = np.fft.rfft(rng.standard_normal(n)) * shape(np.maximum(f, 1.0))
+    x = np.fft.irfft(X, n)
+    return x / np.sqrt((x ** 2).mean())
+
+
+def air():
+    """12/24 싸움터의 날씨 소리: 비(고른 빗발 + 가까이 떨어지는 방울 + 먼 울림), 바람(높낮이가 천천히 도는 바람 셋)"""
+    global rng
+    rng = np.random.default_rng(1224)
+    n = 14 * SR
+    t = np.arange(n) / n
+    band = lambda lo, hi: (lambda f: 1.0 / (1.0 + (lo / f) ** 4) / (1.0 + (f / hi) ** 4))
+    # 비
+    out = np.zeros((n, 2))
+    for c in range(2):
+        out[:, c] = _ring(n, band(900, 7000)) * 0.55 + _ring(n, band(180, 700)) * 0.35 * (0.8 + 0.2 * np.sin(2 * np.pi * (2 * t + 0.3 * c)))
+        for _ in range(2600):                        # 투둑: 짧고 높이가 저마다 다른 방울
+            m = int(rng.uniform(0.004, 0.016) * SR)
+            f = rng.uniform(700, 4200)
+            drop = np.sin(2 * np.pi * f * np.arange(m) / SR * np.linspace(1.0, 1.25, m)) * np.exp(-np.linspace(0, 6, m))
+            i = (int(rng.integers(n)) + np.arange(m)) % n
+            out[i, c] += drop * rng.uniform(0.2, 1.0) ** 3 * 5.0
+    _ogg("rain", out, -23.0)
+    # 바람: 띠마다 다른 박자로 부풀었다 잦아든다. 끝자락이 휘파람처럼 조금 운다
+    out = np.zeros((n, 2))
+    for k, (lo, hi, g, a, b) in enumerate(((90, 320, 1.0, 1, 3), (300, 900, 0.5, 2, 5), (900, 2600, 0.16, 3, 7))):
+        for c in range(2):
+            sway = 0.55 + 0.45 * np.sin(2 * np.pi * (a * t + 0.21 * k + 0.12 * c)) * np.sin(2 * np.pi * (b * t + 0.4 * k))
+            out[:, c] += _ring(n, band(lo, hi)) * g * (0.25 + sway)
+    howl = np.cumsum(430 + 90 * np.sin(2 * np.pi * 2 * t) + 40 * np.sin(2 * np.pi * 5 * t + 1.0)) / SR
+    howl -= t * (howl[-1] - round(howl[-1]))        # 한 바퀴가 딱 맞게
+    whistle = np.sin(2 * np.pi * howl) * np.clip(np.sin(2 * np.pi * (2 * t + 0.1)), 0, 1) ** 3 * np.abs(_ring(n, lambda f: 1.0 / (1.0 + (f / 9.0) ** 4)))
+    out += whistle[:, None] * 0.13
+    _ogg("wind", out, -23.0)
+
+
 if __name__ == "__main__":
     import sys
+    if "air" in sys.argv:
+        air()
+        sys.exit()
     if "more" not in sys.argv:          # "more"만 주면 뒤에 더한 소리만 만든다
         sfx()
     sfx_more()

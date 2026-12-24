@@ -31,6 +31,8 @@ var zhao_flags: MultiMeshInstance3D
 var han_flags: MultiMeshInstance3D
 var env: Environment
 var sun_light: DirectionalLight3D
+var sun_disc: MeshInstance3D       # 하늘의 붉은 해
+var _grass_mat: ShaderMaterial
 var _flag_mesh: Mesh
 
 
@@ -96,6 +98,7 @@ func _build_environment() -> void:
 	sun.position = Vector3(-160.0, 150.0, -420.0)
 	sun.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(sun)
+	sun_disc = sun
 
 
 func _sun_shader() -> Shader:
@@ -113,6 +116,13 @@ void fragment() {
 }
 """
 	return s
+
+
+## 날씨(weather.gd): 풀이 눕는 바람의 세기와 풀에 얹힌 눈
+func set_grass(gale: float, snow: float) -> void:
+	if _grass_mat != null:
+		_grass_mat.set_shader_parameter("gale", gale)
+		_grass_mat.set_shader_parameter("snow", snow)
 
 
 # ---------- 땅 ----------
@@ -800,6 +810,7 @@ func _build_grass() -> void:
 	var m := ShaderMaterial.new()
 	m.shader = load("res://src/render/grass.gdshader")
 	mi.material_override = m
+	_grass_mat = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.extra_cull_margin = 2.0
 	add_child(mi)

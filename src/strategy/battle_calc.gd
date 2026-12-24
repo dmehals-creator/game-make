@@ -199,6 +199,35 @@ static func resolve(w: World, a: Dictionary) -> Dictionary:
 	return r
 
 
+## 철마다의 날씨(백에 몇): 봄 3~5월 · 여름 6~8월 · 가을 9~11월 · 겨울 12~2월. 날씨가 싸움에 하는 일은 src/battle/weather.gd
+const SKIES := [
+	{"clear": 40, "mist": 22, "rain": 20, "sand": 10, "dusk": 8},
+	{"clear": 42, "rain": 40, "mist": 4, "dusk": 14},
+	{"clear": 44, "mist": 20, "dusk": 18, "sand": 12, "rain": 6},
+	{"clear": 32, "snow": 44, "sand": 14, "dusk": 10},
+]
+
+
+## 그달 그 땅의 날씨. 판(씨앗)·달·땅으로만 정해져서 다시 물어도 같다. 산과 강가는 안개가 잦고 모래바람이 없다.
+static func sky(w: World, to: String) -> String:
+	# 기원전 205년 4월 팽성: "큰바람이 서북쪽에서 일어 나무를 꺾고 … 모래와 돌을 날려 낮이 어두웠다"(『사기』 항우본기)
+	if to == "pengcheng" and w.now() == World.key(-205, 4):
+		return "sand"
+	var odds_of: Dictionary = SKIES[posmod(w.month - 3, 12) / 3].duplicate()
+	if w.provs[to].terrain in ["mountain", "pass", "river"]:
+		odds_of["mist"] = int(odds_of.get("mist", 0)) + 14
+		odds_of.erase("sand")
+	var all := 0
+	for k in odds_of:
+		all += int(odds_of[k])
+	var r := absi(hash("날씨 %d %d %s" % [w.rng.seed, w.now(), to])) % all
+	for k in odds_of:
+		r -= int(odds_of[k])
+		if r < 0:
+			return k
+	return "clear"
+
+
 ## 직접 싸울 전장 설정(전투 장면에 넘김). 땅 모양·병력·적장.
 ## ratio = 지키는 쪽의 힘 ÷ 치는 쪽의 힘(병력·훈련·장수·성벽·길까지, 맡기기와 같은 셈) — 직접 싸울 때 적의 수가 이것을 따른다.
 static func prepare_direct(w: World, a: Dictionary) -> Dictionary:
@@ -211,7 +240,7 @@ static func prepare_direct(w: World, a: Dictionary) -> Dictionary:
 		kind = "siege"
 	if a.get("surprise", false) or a.get("trapped", false):
 		kind = "ambush"
-	return {"sung": def.sung, "trapped": a.get("trapped", false), "kind": kind, "terrain": p.terrain, "prov": a.to, "att_troops": int(a.troops), "def_troops": int(def.troops),
+	return {"sung": def.sung, "trapped": a.get("trapped", false), "sky": sky(w, a.to), "kind": kind, "terrain": p.terrain, "prov": a.to, "att_troops": int(a.troops), "def_troops": int(def.troops),
 		"att_train": float(a.train), "def_train": float(def.train), "enemy_leader": def.leader, "enemy_lieuts": def.lieuts,
 		"ratio": ratio, "odds": odds(w, a)}
 

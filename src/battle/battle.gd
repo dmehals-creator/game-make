@@ -15,6 +15,7 @@ const Hud = preload("res://src/ui/hud.gd")
 const Companion = preload("res://src/battle/companion.gd")
 const War = preload("res://src/battle/war.gd")
 const Army = preload("res://src/battle/army.gd")
+const Weather = preload("res://src/battle/weather.gd")
 
 var field: Node3D
 var crowd: Node3D
@@ -28,6 +29,11 @@ var post_mat: ShaderMaterial
 var cam_yaw := 0.0
 var cam_pitch := -0.4
 var cam_dist := 9.5
+var weather: Weather = null      # 날씨(지도에서 들어온 싸움만)
+var _kick := Vector3.ZERO        # 칼이 맞으면 카메라가 칼 가는 쪽으로 툭 밀렸다 돌아온다(용수철)
+var _kick_v := Vector3.ZERO
+var _punch := 0.0                # 세게 맞는 순간 화면이 당겨지는 폭(시야각, 도)
+var _shake_t := 0.0
 var cam_focus := Vector3.ZERO
 var cine_cam := false
 var cine_pos := Vector3.ZERO
@@ -112,6 +118,7 @@ var _ally_volleys: Array = []
 var war = null
 ## 협공: 동료의 필살기와 한신의 대기술이 이어지면(DUO_SEC 안) 더 크게 터진다
 const DUO_SEC := 2.8
+const CAM_FOV := 58.0
 var _ult_at := -99.0
 var _ally_at := -99.0
 var _ally_who := ""
@@ -160,6 +167,9 @@ func _ready() -> void:
 				mm.set_instance_color(i, ec)
 		if Battlefield.layout == "siege":
 			crowd.rout_goal = Vector2(0.0, Battlefield.WALL_Z)
+	if campaign:
+		weather = Weather.new()
+		weather.choose(Game.arg_value("--sky", String(cfg.get("sky", "clear"))))      # 비책을 권할 때 날씨를 보므로 군대보다 먼저
 	_spawn_armies()
 	crowd.make_flags()
 	crowd.soldier_killed.connect(_on_killed)
@@ -180,12 +190,15 @@ func _ready() -> void:
 	fx = Fx.new()
 	add_child(fx)
 	cam = Camera3D.new()
-	cam.fov = 58.0
+	cam.fov = CAM_FOV
 	cam.near = 0.2
 	cam.far = 700.0
 	add_child(cam)
 	cam.current = true
 	post_mat = add_post(cam)
+	if weather != null:
+		add_child(weather)
+		weather.setup(self)
 	hud = Hud.new()
 	hud.battle = self
 	add_child(hud)
@@ -969,13 +982,38 @@ func _update_camera(delta: float) -> void:
 	if war != null and war.view.k > 0.0:
 		var sk := smoothstep(0.0, 1.0, war.view.k)
 		cam.global_transform = cam.global_transform.interpolate_with(war.view.sky(), sk)
-		field.env.fog_depth_begin = lerpf(45.0, 120.0, sk)
+		weather.rise(sk)
 		cam.h_offset = lerpf(0.0, -14.0 if war.view.council else 0.0, sk)
+	_kick_tick(real)
 	if Game.shake > 0.02:
-		cam.global_position += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * Game.shake * 0.12
+		# 프레임마다 아무 데나 튀지 않고 물결처럼 이어지는 떨림(초당 열두 번쯤) + 아주 조금 기울기
+		_shake_t += real
+		var q := _shake_t * 75.0
+		cam.global_position += Vector3(sin(q) + 0.5 * sin(q * 2.3 + 1.7), sin(q * 1.31 + 4.0) + 0.5 * sin(q * 2.71), sin(q * 0.87 + 2.0)) * Game.shake * 0.085
+		cam.rotate_object_local(Vector3.BACK, sin(q * 1.13 + 0.6) * Game.shake * 0.006)
 		Game.shake *= pow(0.02, real)
 	else:
 		Game.shake = 0.0
+
+
+## 칼이 맞은 느낌: 칼 가는 쪽(dir)으로 power만큼 세게 밀고, 화면을 zoom도 당긴다
+func cam_hit(dir: Vector2, power: float, zoom: float = 0.0) -> void:
+	if Game.settings.shake:
+		_kick_v += Vector3(dir.x, -0.15, dir.y) * power
+		_punch = maxf(_punch, zoom)
+
+
+func _kick_tick(real: float) -> void:
+	var left := minf(real, 0.1)
+	while left > 0.0:
+		var h := minf(left, 0.008)
+		_kick_v += (_kick * -900.0 - _kick_v * 42.0) * h
+		_kick += _kick_v * h
+		left -= h
+	_kick = _kick.limit_length(0.7)
+	cam.global_position += _kick
+	_punch = 0.0 if _punch < 0.02 else _punch * pow(0.0002, real)
+	cam.fov = CAM_FOV - _punch
 
 
 ## 화면 전체를 덮는 수묵 후처리 사각형을 카메라에 붙인다
@@ -1105,14 +1143,17 @@ func strike(src, shape: String, rng: float, half: float, dmg: float, knock: floa
 		if name == "h3" or name == "ult":
 			fx.stain(src.global_position, rng * 0.6, false)
 	if n > 0:
-		Game.hitstop(0.075 if heavy else 0.04)
+		# 많이 벨수록 칼이 더 오래 걸린다(멈칫 약 0.04~0.06초, 강 0.08~0.14초)
+		Game.hitstop(0.07 + 0.01 * minf(n, 7.0) if heavy else 0.035 + 0.005 * minf(n, 5.0))
 		Game.add_shake(0.8 if heavy else 0.3)
+		cam_hit(f, 20.0 if heavy else (9.0 if name == "l4" else 5.0), 2.2 if heavy else 0.0)
 		Game.sfx("hit_heavy" if heavy else "hit", -1.0)
 	if name == "ult" and n > 0:
 		# 필살기가 맞는 순간: 날아가는 적을 느리게 보여 준다
-		Game.hitstop(0.12)
+		Game.hitstop(0.14)
 		Game.slowmo(0.3, 0.6)
 		Game.add_shake(1.6)
+		cam_hit(f, 30.0, 6.0)
 	if blocked > 0:
 		hit_stats["shield_block"] = int(hit_stats.get("shield_block", 0)) + blocked
 		Game.sfx("block", -5.0 if n > 0 else -1.0)
@@ -1265,18 +1306,22 @@ func _resolve_hero_hit(dmg: float, from: Vector2, attacker) -> String:
 			Game.slowmo(0.35, 0.35)
 			Game.sfx("clang", 0.0)
 			var dir := Vector3(from.x - hero.pos2().x, 0, from.y - hero.pos2().y).normalized()
+			Game.add_shake(0.6)
+			cam_hit(Vector2(dir.x, dir.z), 16.0, 4.0)
 			fx.splash(hero.global_position + Vector3(0, 1.4, 0) + dir * 0.8, Vector3.UP, false)
 			if attacker != null:
 				attacker.parried()
 		"guard":
 			Game.sfx("clang", -6.0, 1.2)
 			Game.add_shake(0.2)
+			cam_hit((hero.pos2() - from).normalized(), 6.0)
 		"hit":
 			if not _low_said and hero.hp > 0.0 and hero.hp < hero.max_hp * 0.3:
 				_low_said = true
 				say("hanxin", "b_low", 2, 0.35)
 			hud.hurt_flash = 1.0
 			Game.add_shake(0.5)
+			cam_hit((hero.pos2() - from).normalized(), 12.0)
 			Game.sfx("hurt", -2.0)
 			fx.splash(hero.global_position + Vector3(0, 1.3, 0), Vector3.UP, true)
 	return r
@@ -1352,6 +1397,7 @@ func _duo() -> void:
 	hit_stats["duo"] = int(hit_stats.get("duo", 0)) + 1
 	Game.slowmo(0.22, 1.0)
 	Game.add_shake(1.8)
+	cam_hit(hero.forward2(), 34.0, 7.0)
 	Game.sfx("gong", 0.0, 1.1)
 	_post_flash = 0.7
 	var at: Vector2 = hero.pos2()

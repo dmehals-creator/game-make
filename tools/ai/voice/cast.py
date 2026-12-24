@@ -89,7 +89,7 @@ def moods(ref, out, n, who):
         need.setdefault(v, set()).update(mood(A.ACT[c][k], t) for k, t in ls.items())
     for c, ms in need.items():
         typ = A.CAST[c][1]; tx = TEXT[SPEECH.get(typ, "장수")]
-        for m in sorted(ms - {"c"}):
+        for m in sorted(ms - {"c"} - set(R[c].get("moods", {}))):      # 이미 정한 본보기(운영자가 고른 견본)는 그대로 둔다
             for i in range(n):
                 jobs.append(dict(id=f"{c}__{m}{START + i}", text=plain(tx[m]), style=f"{A.CAST[c][0]}. {FEEL[m]}", ref=os.path.join(base, R[c]["wav"]), seed=START + i, cfg=2.0))
     json.dump(jobs, open(out, "w"), ensure_ascii=False, indent=1); print("감정 본보기", len(jobs), "건", len(need), "명")

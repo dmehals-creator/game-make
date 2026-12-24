@@ -483,12 +483,18 @@ func waiting(u: Unit) -> bool:
 
 
 func _team_power(u: Unit) -> float:
+	var v: float = vigor[u.team] * (sky("cav") if u.kind == CAV else 1.0)
 	match formation[u.team]:
 		"wedge":
-			return vigor[u.team] * (1.18 if u.kind != BOW else 1.0)
+			return v * (1.18 if u.kind != BOW else 1.0)
 		"geese":
-			return vigor[u.team] * (1.25 if u.kind == BOW else 1.0)
-	return vigor[u.team]
+			return v * (1.25 if u.kind == BOW else 1.0)
+	return v
+
+
+## 날씨가 거는 곱(weather.gd): bow 쇠뇌의 힘 · reach 닿는 거리 · cav 기병의 힘 · pace 걸음
+func sky(what: String) -> float:
+	return battle.weather.mul(what) if battle != null and battle.weather != null else 1.0
 
 
 func _team_guard(u: Unit) -> float:
@@ -496,7 +502,7 @@ func _team_guard(u: Unit) -> float:
 
 
 func _team_speed(u: Unit) -> float:
-	return {"wedge": 1.12, "circle": 0.88}.get(formation[u.team], 1.0)
+	return {"wedge": 1.12, "circle": 0.88}.get(formation[u.team], 1.0) * sky("pace")
 
 
 ## 서 있는 보병은 다가오는 적 쪽으로 돌아선다(맞붙은 뒤에는 천천히만)
@@ -623,7 +629,7 @@ func _chase(u: Unit, _delta: float) -> void:
 
 # ---------- 쇠뇌 ----------
 func reach_of(u: Unit) -> float:
-	return RANGE + (HILL_RANGE if on_hill(u.pos) else 0.0) + (3.0 if formation[u.team] == "geese" else 0.0)
+	return (RANGE + (HILL_RANGE if on_hill(u.pos) else 0.0) + (3.0 if formation[u.team] == "geese" else 0.0)) * sky("reach")
 
 
 func _run_bow(u: Unit, delta: float) -> void:
@@ -723,7 +729,7 @@ func _volley_land(a: Dictionary) -> void:
 				pool.append(i)
 	if pool.is_empty():
 		return
-	var p: float = SHOT_HIT * vigor[u.team] * Crowd.VERSUS[1][v.kind] * (1.25 if formation[u.team] == "geese" else 1.0) * (1.2 if a.high else 1.0)
+	var p: float = SHOT_HIT * vigor[u.team] * Crowd.VERSUS[1][v.kind] * (1.25 if formation[u.team] == "geese" else 1.0) * (1.2 if a.high else 1.0) * sky("bow")
 	var shields: bool = v.kind == INF and v.order == HOLD and v.engaged < 0.15
 	if shields:
 		p *= SHIELD_UP

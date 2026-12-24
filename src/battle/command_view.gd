@@ -227,6 +227,16 @@ const TEMPER_TIP := {
 	"fierce": "대장이 성급하니, 지는 척 물러나면 쫓아 나올 것입니다.",
 	"guard": "대장이 조심스러우니, 많은 척하면 머뭇거릴 것입니다.",
 	"spear": "대장이 노련하니, 불로 대열부터 흩으십시오."}
+## 날씨 때문에 권할 비책이 바뀌었을 때: 까닭 + 할 일
+const SKY_WHY := {"rain": "비에 불화살은 듣지 않습니다.", "mist": "안개가 짙습니다.", "snow": "눈길이 무겁습니다.", "sand": "마른 바람이 붑니다.", "dusk": "해가 지고 있습니다."}
+const PLOT_TIP := {"feint": "지는 척 물러나 끌어내십시오.", "ambush": "숨겨 둔 병사로 옆구리를 치십시오.", "fire": "불을 놓으면 걷잡지 못할 것입니다.", "decoy": "깃발을 늘려 많은 척하십시오."}
+
+
+func _plot_tip() -> String:
+	var best: String = war.best_plot()
+	if best == {"fierce": "feint", "guard": "decoy", "spear": "fire"}[war.temper] or not SKY_WHY.has(battle.weather.id):
+		return TEMPER_TIP[war.temper]
+	return "%s %s" % [SKY_WHY[battle.weather.id], PLOT_TIP[best]]
 
 
 func _build_council() -> void:
@@ -252,13 +262,16 @@ func _build_council() -> void:
 	var ln := String(battle.cfg.get("them_leader", ""))
 	fv.add_child(_lab("%s 대장 %s — %s" % [battle.enemy_name, ln, war.FORMS[war.foe_form].name] if ln != "" else "%s군 — %s" % [battle.enemy_name, war.FORMS[war.foe_form].name], 25, Game.INK))
 	fv.add_child(_lab(war.TEMPER_SAY[war.temper], 20, Game.INK2, Game.font_body, W - 100.0))
+	var sky: String = battle.weather.line(battle.weather.id)
+	if sky != "":
+		v.add_child(_lab(sky, 20, Game.INK, Game.font_bold, W))
 	# 군사의 한마디
 	var tip := HBoxContainer.new()
 	tip.add_theme_constant_override("separation", 14)
 	v.add_child(tip)
 	var who: String = war.advisor if war.advisor != "" else "hanxin"
 	tip.add_child(Portrait.make(who, Vector2(64, 64), Portrait.FACE))
-	_note = _lab("%s %s" % [FORM_TIP[war.foe_form], TEMPER_TIP[war.temper]], 21, Game.HAN, Game.font_bold, W - 80.0)
+	_note = _lab("%s %s" % [FORM_TIP[war.foe_form], _plot_tip()], 21, Game.HAN, Game.font_bold, W - 80.0)
 	tip.add_child(_note)
 	v.add_child(_lab("진형 — 우리 군사가 설 모양", 22, Game.INK3))
 	for f in war.FORM_ORDER:
@@ -274,7 +287,7 @@ func _build_council() -> void:
 	v.add_child(g)
 	for p in war.PLOT_ORDER:
 		var id: String = p
-		var m := float(war.PLOTS[p][war.temper])
+		var m: float = war.fit(p)
 		var b := _card(war.PLOTS[p].name, "잘 먹힌다" if m >= 1.2 else ("덜 먹힌다" if m <= 0.7 else ""), war.PLOTS[p]["do"], (W - 10.0) * 0.5, func() -> void: _pick_plot(id))
 		g.add_child(b)
 		_plot_btn[p] = b

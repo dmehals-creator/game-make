@@ -10,6 +10,7 @@ signal restart
 const MapView = preload("res://src/strategy/map_view.gd")
 const Companion = preload("res://src/battle/companion.gd")
 const RelicArt = preload("res://src/ui/relic_art.gd")
+const Weather = preload("res://src/battle/weather.gd")
 
 const TOP_H := 84.0
 const SIDE_W := 520.0
@@ -2874,6 +2875,9 @@ func _attack_build(from: String, to: String, st: Dictionary, maxt: int) -> void:
 		var al := _allies_line([st.leader] + Array(st.lieuts))
 		if al != "":
 			lines.append(al)
+		var sky := Weather.line(BattleCalc.sky(w, to))
+		if sky != "":
+			lines.append("[color=#6B645B]이달 하늘 — %s[/color]" % sky)
 		info.text = "\n".join(PackedStringArray(lines))
 		if st.leader == "":
 			odds_l.text = "[color=#B3261E]대장을 정해야 한다.[/color]"
@@ -3033,6 +3037,9 @@ func _dlg_defend(i: int) -> void:
 	var al := _allies_line([ds.leader] + Array(ds.lieuts))
 	if al != "":
 		v.add_child(_rich(al, 24, 920))
+	var sky := Weather.line(BattleCalc.sky(w, to))
+	if sky != "":
+		v.add_child(_lbl("이달 하늘 — " + sky, 24, Game.INK3, null, 920))
 	v.add_child(_rich("맡기면 지켜 낼 가능성 [b][color=%s]약 %s[/color][/b]" % [col, _pct(o)], 30, 920))
 	var h := _hbox(v, 14)
 	var go_auto := func() -> void:
@@ -3105,7 +3112,7 @@ func _scene_setup(a: Dictionary, defending: bool) -> Dictionary:
 		var rs := Encounters.relics_of(w, cid)
 		if not rs.is_empty():
 			relics["hero" if cid == hero else cid] = rs.duplicate()
-	return {"place": p.name, "allies": allies, "relics": relics, "sung": s.sung and not defending, "trapped": s.trapped, "prov": a.to, "kind": s.kind, "terrain": p.terrain, "defending": defending, "crossbow": xbow,
+	return {"place": p.name, "allies": allies, "relics": relics, "sung": s.sung and not defending, "trapped": s.trapped, "sky": s.sky, "prov": a.to, "kind": s.kind, "terrain": p.terrain, "defending": defending, "crossbow": xbow,
 		"us_troops": int(p.troops) if defending else int(a.troops), "them_troops": int(a.troops) if defending else int(s.def_troops),
 		"us_train": float(p.train) if defending else float(a.train), "them_train": float(a.train) if defending else float(s.def_train),
 		"wall": float(p.wall), "surprise": a.get("surprise", false),

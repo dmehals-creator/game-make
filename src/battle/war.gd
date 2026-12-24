@@ -184,12 +184,17 @@ func best_form() -> String:
 	return "wedge"
 
 
+## 비책이 얼마나 잘 먹히나: 적장의 성격 × 날씨
+func fit(p: String) -> float:
+	return float(PLOTS[p][temper]) * (battle.weather.plot(p) if battle.weather != null else 1.0)
+
+
 func best_plot() -> String:
 	var best := ""
 	for id in PLOT_ORDER:
 		if id in plots_done:
 			continue
-		if best == "" or float(PLOTS[id][temper]) > float(PLOTS[best][temper]):
+		if best == "" or fit(id) > fit(best):
 			best = id
 	return best if best != "" else "feint"
 
@@ -706,7 +711,7 @@ func plot_ready() -> bool:
 
 
 func plot_power() -> float:
-	var m := float(PLOTS[plot][temper])
+	var m := fit(plot)
 	for a in battle.allies:
 		if String(a.skill.get("type", "")) == "plan":
 			m *= 1.2
@@ -856,8 +861,10 @@ func _plot_tick(delta: float) -> void:
 			if plot_state.t > 1.3:
 				var u = plot_state.u
 				var at: Vector2 = u.pos
-				fires.append({"at": at, "r": 7.5, "t": 8.5, "m": m})
-				battle.fx.fire(battle.gpos(at, 0.0), 6.0, 7.5)
+				# 비에는 금세 꺼지고, 마른 바람에는 넓게 번진다
+				var dry := clampf(sqrt(battle.weather.plot("fire")), 0.6, 1.16)
+				fires.append({"at": at, "r": 7.5 * dry, "t": 8.5 * dry, "m": m})
+				battle.fx.fire(battle.gpos(at, 0.0), 6.0 * dry, 7.5 * dry)
 				Game.sfx("arrows", 0.0, 0.8)
 				Game.add_shake(0.4)
 				if not u.broken:
