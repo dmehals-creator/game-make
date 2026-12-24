@@ -40,7 +40,7 @@ func _initialize() -> void:
 				var w: float = float(lp[3]) * 2.0 * 3.4
 				p._mat.set_shader_parameter("crop", Vector4(float(lp[0]) - w * 0.5, (float(lp[1]) + float(lp[2])) * 0.5 - w * 640.0 / 832.0 * 0.46, w, w * 640.0 / 832.0))
 				p._mat.set_shader_parameter("open_", SHAPES[c][0])
-				p._mat.set_shader_parameter("round_", SHAPES[c][1])
+				p._mat.set_shader_parameter("round_", SHAPES[c][1] * (p._narrow if SHAPES[c][1] > 0.0 else 1.0))
 		for i in 3:
 			await process_frame
 		root.get_texture().get_image().save_png(out + "/mouth_%d.png" % page)

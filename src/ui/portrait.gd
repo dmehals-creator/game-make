@@ -32,6 +32,7 @@ var _mat: ShaderMaterial
 var _blink_t := 2.0
 var _open := 0.0                # 지금 입: 벌림
 var _round := 0.0               # 지금 입: 오므림(오·우) + / 옆으로 벌림(이·에) −
+var _narrow := 1.0               # 오므릴 때 얼마나까지(턱선에 가까운 입은 덜 — data/portraits.json의 "round")
 var _nod := 0.0
 var _breath := 0.0
 
@@ -130,6 +131,7 @@ func _apply() -> void:
 			_mat.set_shader_parameter("alt", load(DIR + cid + "_t.webp"))
 			_mat.set_shader_parameter("alt_rect", _v4(inf.alt))
 			var lp: Array = inf.get("lips", [float(inf.mouth[0]), float(inf.mouth[1]) - 0.012, float(inf.mouth[1]) + 0.012, 0.04, float(inf.mouth[1])])
+			_narrow = float(inf.get("round", 1.0))
 			_mat.set_shader_parameter("lips", _v4(lp))
 			_mat.set_shader_parameter("lip_line", float(lp[4]))
 			_mat.set_shader_parameter("eyes", _v4(inf.eyes))
@@ -199,7 +201,7 @@ func _process(delta: float) -> void:
 	_open = lerpf(_open, want.x, 1.0 - exp(-delta * (34.0 if want.x > _open else 26.0)))
 	_round = lerpf(_round, want.y, 1.0 - exp(-delta * 20.0))
 	_mat.set_shader_parameter("open_", _open)
-	_mat.set_shader_parameter("round_", _round)
+	_mat.set_shader_parameter("round_", _round * (_narrow if _round > 0.0 else 1.0))
 	# 숨쉬기: 아주 조금 오르내린다. 말할 때는 말의 힘에 따라 고개가 조금 움직인다
 	_breath += delta
 	_nod = lerpf(_nod, want.x if speaking else 0.0, 1.0 - exp(-delta * 5.0))

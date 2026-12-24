@@ -1,4 +1,5 @@
-"""녹음이 쓸 만한지 재서 폴더/check.json에 적고 이상한 것만 보여 준다: check.py 폴더 [주문.json,…]
+"""녹음이 쓸 만한지 재서 폴더/check.json에 적고 이상한 것만 보여 준다: check.py 폴더 [주문.json,…] [--sound | --only 이름들.json]
+--sound = 받아쓰기는 하지 않고 소리만 잰다(빠름) · --only = 적어 준 것만 받아쓴다(takes.py short가 만든 폴더/short.json — 받아쓰기가 가장 오래 걸린다)
 주문 파일이 없으면 voices_src.py의 대사(파일 이름 = 인물__대사 이름)로 본다. 이미 잰 파일은 건너뛴다.
 err 받아쓰기와 다른 비율(Whisper) · mos 자연스러움(UTMOS, 5점) · f0 높낮이[10·50·90%] · sec 길이 · rate 1초에 읽은 글자"""
 import glob, json, os, re, sys, warnings
@@ -6,8 +7,11 @@ warnings.filterwarnings('ignore')
 import librosa, numpy as np, soundfile as sf, torch
 from common import MODELS, THREADS, syl, voices
 torch.set_num_threads(THREADS)
-d = sys.argv[1]; M = voices()
-if len(sys.argv) > 2: T = {j['id']: j['text'] for f in sys.argv[2].split(',') for j in json.load(open(f))}
+ARG = sys.argv[1:]; SOUND_ONLY = '--sound' in ARG; ONLY = None
+if SOUND_ONLY: ARG.remove('--sound')
+if '--only' in ARG: k = ARG.index('--only'); ONLY = set(json.load(open(ARG[k + 1]))); del ARG[k:k + 2]
+d = ARG[0]; M = voices()
+if len(ARG) > 1: T = {j['id']: j['text'] for f in ARG[1].split(',') for j in json.load(open(f))}
 else: T = {f'{c}__{k}': t for c, v in M.V.items() for k, t in v[1].items()}
 cf = f'{d}/check.json'; R = json.load(open(cf)) if os.path.exists(cf) else {}
 name = lambda f: os.path.splitext(os.path.basename(f))[0]
@@ -56,12 +60,16 @@ def align(a, b):
 
 
 if fs:
-    u = torch.jit.load(f'{MODELS}/utmos/utmos_cpu.jit', map_location='cpu').eval(); Y = {}
+    u = torch.jit.load(f'{MODELS}/utmos/utmos_cpu.jit', map_location='cpu').eval()
     for f in fs:
         i = name(f); y = load(f)
         with torch.inference_mode(): mos = float(u(torch.tensor((np.clip(y, -1, 1) * 32767).astype(np.int16)).unsqueeze(0)))
         R[i] = dict(mt=os.path.getmtime(f), sec=round(len(y) / 16000, 2), rate=round(syl(T[i]) / max(0.1, len(y) / 16000), 1), mos=round(mos, 2), f0=pitch(y))
-        Y[i] = y / max(1e-3, np.abs(y).max()) * 0.6
+    del u; json.dump(R, open(cf, 'w'), ensure_ascii=False, indent=0)
+need = [] if SOUND_ONLY else [f for f in sorted(glob.glob(d + '/*.wav')) if name(f) in T and 'err' not in R[name(f)] and (ONLY is None or name(f) in ONLY)]
+if need:
+    Y = {}
+    for f in need: y = load(f); Y[name(f)] = y / max(1e-3, np.abs(y).max()) * 0.6
     from transformers import WhisperForConditionalGeneration, WhisperProcessor
     pr = WhisperProcessor.from_pretrained(f'{MODELS}/whisper')
     w = WhisperForConditionalGeneration.from_pretrained(f'{MODELS}/whisper', dtype=torch.bfloat16).eval()

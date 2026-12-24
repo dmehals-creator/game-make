@@ -2,7 +2,8 @@
 
   python takes.py order 나갈.json 본목소리.json 번수 [인물 …] [--anchors | --rest] [--not 인물,…] [--skip 고른폴더]
         (본목소리.json = 인물 → {"wav", "text", "moods": {"e": …, "s": …, "j": …}})
-  python act.py 나갈.json 폴더 16  →  ear.py 폴더 · match.py 폴더  →  check.py 폴더 나갈.json
+  python act.py 나갈.json 폴더 16  →  ear.py 폴더 · match.py 폴더 · check.py 폴더 나갈.json --sound
+  python takes.py short 본목소리.json 폴더 2      → 폴더/short.json(대사마다 나은 것 둘) → check.py 폴더 나갈.json --only 폴더/short.json(받아쓰기)
   python takes.py choose 고른폴더 본목소리.json 폴더 [폴더 …]     → 고른폴더/<인물>__<대사>.wav, 고른폴더/again.json(다시 녹음할 것)
   python takes.py bind 본목소리.json 고른폴더      → 잘 녹음된 외침·슬픔·웃음 대사를 그 사람의 본보기("moods")로 적는다
 
@@ -87,21 +88,32 @@ def score(c, m, x, e, k, same):
             + 0.55 * min(5.0, feel(m, x)) - 6 * max(0, k.get("err", 0) - .02) - pace + min(0.4, e["span"] / 28))
 
 
-def choose(dst, ref, dirs):
+def listen(ref, dirs, heard=True):
+    """폴더들의 녹음에 점수를 매긴다 → (인물, 대사) → [(점수, 파일, 닮음, 잰 것 …)]. heard = 받아쓰기까지 끝난 것만"""
     from match import measure
-    R = refs(ref); os.makedirs(dst, exist_ok=True); best = {}; V = voices().V; vp = voiceprints(R)
+    R = refs(ref); best = {}; V = voices().V; vp = voiceprints(R)
     for d in dirs:
         E, K, X = json.load(open(d + "/ear.json")), json.load(open(d + "/check.json")), measure([d])
         for i, e in E.items():
-            if i not in K or i not in X or i.count("__") < 2: continue
+            if i not in K or i not in X or i.count("__") < 2 or heard and "err" not in K[i]: continue
             c, k, _ = i.split("__")
             if c not in V or k not in V[c][1]: continue
             m = mood(A.ACT[c][k], V[c][1][k]); v = A.SAME.get(c, c)
             same = float(np.array(e["vec"]) @ vp[v]) if v in vp else .7
             best.setdefault((c, k), []).append((round(score(c, m, X[i], e, K[i], same), 2), f"{d}/{i}.wav", round(same, 2), K[i], e, X[i], m))
-    again, rows = [], []
+    for r in best.values(): r.sort(key=lambda q: -q[0])
+    return best
+
+
+def short(ref, d, n):
+    b = listen(ref, [d], heard=False); ids = [os.path.basename(q[1])[:-4] for r in b.values() for q in r[:n]]
+    json.dump(ids, open(d + "/short.json", "w"), ensure_ascii=False); print("받아쓸 것", len(ids))
+
+
+def choose(dst, ref, dirs):
+    os.makedirs(dst, exist_ok=True); best = listen(ref, dirs); again, rows = [], []
     for (c, k), r in sorted(best.items()):
-        r.sort(key=lambda q: -q[0]); s, f, same, a, e, x, m = r[0]
+        s, f, same, a, e, x, m = r[0]
         shutil.copy(f, f"{dst}/{c}__{k}.wav"); why = []
         if a.get("err", 0) > 0.09: why.append(f"틀림 {a['err']} “{a.get('heard', '')}”")
         if same < 0.45 and not c.startswith("e_"): why.append(f"닮음 {same}")
@@ -126,4 +138,5 @@ if __name__ == "__main__":
         skip, no = take("--skip"), tuple(take("--not").split(","))
         order(a[1], a[2], int(a[3]), a[4:], only, skip, no)
     elif a[0] == "bind": bind(a[1], a[2])
+    elif a[0] == "short": short(a[1], a[2], int(a[3]) if len(a) > 3 else 2)
     else: choose(a[1], a[2], a[3:])
