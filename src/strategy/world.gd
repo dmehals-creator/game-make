@@ -68,6 +68,11 @@ static func read_scenario(id: String) -> Dictionary:
 	return d
 
 
+## 시나리오마다 다른 글: 목표 한 줄(goal) · 지는 까닭(lose) · 판의 끝(ends)
+func word(what: String, fallback = ""):
+	return scen.get("words", {}).get(what, fallback)
+
+
 static func new_game(id: String, seed_value: int = 0) -> World:
 	var d := read_scenario(id)
 	if d.is_empty():

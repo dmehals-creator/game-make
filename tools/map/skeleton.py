@@ -51,6 +51,7 @@ for k, v in P.items():
     provs[k] = {"name": q["name"], "owner": o, "pos": q["pos"], "terrain": q["terrain"], "capital": cap, "pop": pop, "slots": slots, "builds": builds.split(), "wall": wall, "troops": troops, "train": train, "support": support, "governor": gov, "desc": desc}
 out = {"id": "xingyang", "title": "형양 — 버티는 자가 이긴다", "subtitle": "기원전 205년 5월 — 팽성에서 지고 돌아온 유방", "player": "han", "start": [-205, 5], "deadline": [-202, 12], "orders_per_month": 3, "chu_alert": 60,
        "goal": {"owns": ["pengcheng"]}, "lose": {"not_owns": ["xingyang"]},
+       "words": {"goal": "항우의 도읍 팽성을 빼앗는다", "lose": "형양을 잃으면 진다", "ends": {"victory": ["초를 꺾다", "hanxin", "ev_victory", " 역사에서는 기원전 202년 12월, 해하에서 싸움이 끝났다."], "defeat": ["형양이 떨어지다", "liubang", "b_lose", " 역사에서는 기원전 204년 여름, 기신이 유방인 척 항복해 임금을 살렸다."], "timeout": ["때를 놓치다", "liubang", "b_lose", ""]}},
        "map": dict(m["map"], regions=[["魏", .12, .30], ["趙", .52, .16], ["齊", .80, .13], ["河南", .17, .73], ["梁", .70, .60], ["楚", .87, .86]]),
        "factions": F, "provinces": provs, "roads": [dict({"a": a, "b": b, "kind": k}, **({"name": n} if n else {})) for a, b, k, n in R], "chars": chars, "events": [],
        "skills": src["skills"], "schemes": src["schemes"], "facilities": src["facilities"]}

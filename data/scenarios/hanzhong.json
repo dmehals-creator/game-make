@@ -9,6 +9,15 @@
   "chu_alert": 30,
   "goal": {"owns": ["feiqiu", "yueyang", "gaonu"]},
   "lose": {"not_owns": ["nanzheng"]},
+  "words": {
+    "goal": "삼진의 도읍을 차지한다",
+    "lose": "남정을 잃으면 진다",
+    "ends": {
+      "victory": ["관중을 얻다", "hanxin", "ev_victory", " 역사에서는 기원전 205년 6월에 폐구가 떨어졌다(장한 자결)."],
+      "defeat": ["한중에서 스러지다", "liubang", "ev_defeat_nanzheng", ""],
+      "timeout": ["때를 놓치다", "liubang", "ev_defeat_nanzheng", ""]
+    }
+  },
 
   "map": {
     "ridges": [

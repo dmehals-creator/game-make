@@ -807,7 +807,7 @@ func _draw_road_names(a: float) -> void:
 				if far_k() < 0.7:
 					_text(_road_mid(r) + Vector2(10, -6), "나루", 20, Color(Game.INK2, a))
 			"pass":
-				_ctext(_road_mid(r, 0.52) + Vector2(0, 40), "함곡관", 21, Color(Game.INK2, a))
+				_ctext(_road_mid(r, 0.52) + Vector2(0, 40), r.get("name", ""), 21, Color(Game.INK2, a))
 
 
 ## 고리: 고른 땅·고를 수 있는 땅·가리킨 땅을 도시 둘레 땅바닥에 그린다

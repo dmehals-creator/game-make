@@ -844,7 +844,7 @@ func _side_overview() -> void:
 	for pid in w.scen.get("goal", {}).get("owns", []):
 		goal.append(("[color=#B3261E]■[/color] " if w.is_mine(pid) else "□ ") + w.pname(pid))
 	var dl: Array = w.scen.get("deadline", [-204, 6])
-	side.add_child(_rich("[b]목표[/b]  삼진의 도읍을 차지한다\n%s\n[color=#6B645B]기한 %s · 남정을 잃으면 진다[/color]" % ["   ".join(PackedStringArray(goal)), World.key_text(World.key(int(dl[0]), int(dl[1])))], 24))
+	side.add_child(_rich("[b]목표[/b]  %s\n%s\n[color=#6B645B]기한 %s · %s[/color]" % [w.word("goal"), "   ".join(PackedStringArray(goal)), World.key_text(World.key(int(dl[0]), int(dl[1]))), w.word("lose")], 24))
 	_hline(side)
 	side.add_child(_rich(_monthly_all(), 24))
 	for m in w.meets:
@@ -2738,7 +2738,8 @@ func _dlg_event(q: Dictionary) -> void:
 
 func _dlg_end() -> void:
 	var how := w.ended
-	var title: String = {"victory": "관중을 얻다", "defeat": "한중에서 스러지다", "timeout": "때를 놓치다"}.get(how, "끝")
+	var bye: Array = w.word("ends", {}).get(how, ["끝", "", "", ""])      # 제목 · 마지막 말을 할 사람 · 그 말 · 역사에서는
+	var title: String = bye[0]
 	var names := Album.finish(w)
 	var root_v := _dialog("", 1600)
 	root_v.add_theme_constant_override("separation", 10)
@@ -2747,7 +2748,7 @@ func _dlg_end() -> void:
 	v.add_theme_constant_override("separation", 8)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(v)
-	var last := ["hanxin", "ev_victory"] if how == "victory" else ["liubang", "ev_defeat_nanzheng"]
+	var last := [bye[1], bye[2]]
 	if w.chars.has(last[0]):
 		row.add_child(_bust_named(last[0], 262, 341))
 	var head := _hbox(v, 24)
@@ -2758,7 +2759,7 @@ func _dlg_end() -> void:
 		_say_all([last], 1.2)
 	for i in range(w.chronicle.size() - 1, -1, -1):
 		if w.chronicle[i].kind == "end":
-			v.add_child(_lbl(w.chronicle[i].text + (" 역사에서는 기원전 205년 6월에 폐구가 떨어졌다(장한 자결)." if how == "victory" else ""), 21, Game.INK3, null, 1160))
+			v.add_child(_lbl(w.chronicle[i].text + bye[3], 21, Game.INK3, null, 1160))
 			break
 	var st: Dictionary = w.stats
 	v.add_child(_lbl("걸린 달 %d · 이긴 싸움 %d(직접 %d) · 진 싸움 %d · 빼앗은 땅 %d · 잃은 땅 %d" % [Album.months_of(w), int(st.won), int(st.get("direct", 0)), int(st.lost),
