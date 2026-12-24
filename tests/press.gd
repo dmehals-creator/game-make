@@ -79,7 +79,8 @@ func _process(delta: float) -> bool:
 			print("단추 길 %s: %s" % [route, "맞음" if bad == 0 else "어긋남 %d" % bad])
 		else:
 			print("끝")
-		root.get_node("Game").quit(1 if bad > 0 else 0) if root.get_node("Game").has_method("quit") and route == "" else quit(1 if bad > 0 else 0)
+		sec = INF
+		root.get_node("Game").call_deferred("quit", 1 if bad > 0 else 0)
 	return false
 
 
