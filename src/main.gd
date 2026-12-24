@@ -10,6 +10,7 @@ const BattleScene = preload("res://src/battle/battle.gd")
 const Story = preload("res://src/battle/story.gd")
 const Battlefield = preload("res://src/battle/battlefield.gd")
 const Screens = preload("res://src/ui/screens.gd")
+const Heroes = preload("res://src/hero/heroes.gd")
 const Autotest = preload("res://tests/autotest.gd")
 const DialogCheck = preload("res://tests/dialog_check.gd")
 const MapScreen = preload("res://src/strategy/map_screen.gd")
@@ -122,20 +123,26 @@ func _ready() -> void:
 					fake["cfg"] = sample_setup(camp) if not fake.has("story") else Story.cfg_of(Game.arg_value("--story", ""))
 					fake["allies"] = [{"id": "fankuai", "name": "번쾌", "kills": 169, "skills": 3, "skill": "두주불사", "downs": 0},
 						{"id": "zhangliang", "name": "장량", "kills": 21, "skills": 2, "skill": "운주유악", "downs": 0}]
-					fake["review"] = {"rows": [{"seal": "將", "text": "한신이 앞장서 222명을 베었다", "share": 0.46}, {"seal": "騎", "text": "기병이 옆과 뒤를 3번 찔렀다", "share": 0.21},
+					var who: String = Heroes.info(String(fake.cfg.get("hero_id", "hanxin"))).name
+					fake["review"] = {"rows": [{"seal": "將", "text": "%s 앞장서 222명을 베었다" % World.i_ga(who), "share": 0.46}, {"seal": "騎", "text": "기병이 옆과 뒤를 3번 찔렀다", "share": 0.21},
 						{"seal": "計", "text": "비책 「거짓 후퇴」에 적이 흔들렸다", "share": 0.12}], "sum": "적의 작전 3번 가운데 2번 막음 · 알아본 틈 5번 가운데 4번 침 · 무너진 부대 우리 1 · 적 7",
 						"tip": "동료의 필살기 바로 뒤에 Q — 둘이 함께 치는 협공"}
 					if Game.has_arg("--lose"):
 						fake.win = false
 						fake["review"] = {"rows": [{"seal": "騎", "text": "적 기병에게 옆과 뒤를 3번 찔렸다", "share": 0.41}, {"seal": "弩", "text": "적의 쇠뇌에 33명을 잃었다", "share": 0.27},
-							{"seal": "將", "text": "한신이 2번 쓰러졌다", "share": 0.18}], "sum": "적의 작전 4번 가운데 1번 막음 · 알아본 틈 6번 가운데 1번 침 · 무너진 부대 우리 4 · 적 2",
+							{"seal": "將", "text": "%s 2번 쓰러졌다" % World.i_ga(who), "share": 0.18}], "sum": "적의 작전 4번 가운데 1번 막음 · 알아본 틈 6번 가운데 1번 침 · 무너진 부대 우리 4 · 적 2",
 							"tip": "보병에게 「지켜라」(2)를 내리면 창을 세워 기병을 막는다"}
+				if fake.has("story"):
+					var st = Story.make(Game.arg_value("--story", ""))
+					fake["head"] = st.result_head(fake.win)
+					fake["end"] = st.result_end(fake.win)
+					st.free()
 				screens.show_results(fake)
 			_:
 				show_title()
 	var shot := Game.arg_value("--shot", "")
 	if shot != "":
-		_shot_later(shot, int(Game.arg_value("--shot-frames", "12")))
+		_shot_later(shot, Game.arg_value("--shot-frames", "12"))
 
 
 ## 시험: 대사표와 초상표에 적힌 파일 가운데 없는 것의 수
@@ -347,7 +354,7 @@ func start_battle() -> void:
 	var b := BattleScene.new()
 	b.finished.connect(_on_battle_finished)
 	_swap(b)
-	Game.music("battle", -11.0)
+	Game.music(String(Game.battle_setup.get("music", "battle")), -11.0)      # 해하의 밤은 노래로 시작한다
 	if bot != null:
 		bot.battle = b
 
@@ -419,7 +426,8 @@ func _on_battle_finished(result: Dictionary) -> void:
 		result["story"] = true
 		result["cfg"] = Game.battle_setup
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		Game.music("victory" if result.get("win", false) else "title", -9.5, false)
+		var tune := String(Game.battle_setup.get("win_music", "victory"))
+		Game.music(tune if result.get("win", false) else "title", -9.5, tune != "victory" and result.get("win", false))
 		screens.show_results(result)
 		return
 	if result.get("win", false):
@@ -451,12 +459,20 @@ func _set_paused(on: bool) -> void:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
-func _shot_later(path: String, frames: int) -> void:
-	for i in frames:
-		await get_tree().process_frame
-	await RenderingServer.frame_post_draw
-	var img := get_viewport().get_texture().get_image()
-	img.save_png(path)
+## at: 몇 번째 그림을 찍을지. "20,34,50"처럼 여럿이면 이름 뒤에 번호를 붙여 한 번에 찍는다
+func _shot_later(path: String, at: String) -> void:
+	var list := at.split(",")
+	var n := 0
+	for q in list:
+		while n < int(q):
+			# 찍기 직전까지는 입체를 그리지 않고 셈만 흘려 보낸다(그림 한 장에 몇 초씩 걸리는 곳에서 빨리 찍으려고)
+			get_viewport().disable_3d = n < int(q) - 4 or Game.has_arg("--no3d")
+			await get_tree().process_frame
+			n += 1
+		get_viewport().disable_3d = false
+		await RenderingServer.frame_post_draw
+		var img := get_viewport().get_texture().get_image()
+		img.save_png(path if list.size() == 1 else path.get_basename() + "_" + q + ".png")
 	# 그리는 양(실제 화면 속도는 여기서 못 재므로 이것으로 어림한다)
 	print("그리기: 물체 %d · 부름 %d · 삼각형 %d · 그림 기억 %dMB" % [
 		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME),

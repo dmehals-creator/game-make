@@ -39,6 +39,8 @@ func setup(a, b, t: String, lv: int) -> void:
 
 
 func mine() -> Array:
+	if team == 1 and battle.story != null and battle.story.mindless():
+		return []
 	var list: Array = army.alive_units(team)
 	# 열전의 싸움: 요충지를 지키는 부대는 작전에 끌려 나가지 않는다
 	if team == 1 and battle.story != null and list.size() > 1:

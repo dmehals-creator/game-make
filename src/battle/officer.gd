@@ -27,6 +27,19 @@ var _guard_cd := 2.0
 ## 지키는 자리(열전): 한신이 leash보다 멀어지면 이 자리로 돌아간다
 var home := Vector2.INF
 var leash := 22.0
+## 열전의 특별한 장수: 겉모습(look, 비면 이름 없는 장수) · 키 · 걸음 · 힘(1보다 크면 우리 병사도 휩쓴다)
+var look := {}
+var size := 1.12
+var run := 4.2
+var might := 1.0
+var stay := 0.0                # 이 체력 아래로는 내려가지 않는다(쓰러지지 않는 장수)
+var unbeaten := false          # 맞설 수 없는 장수: 크게 다치면 잠시 비틀거릴 뿐이다
+var weary := 0.0               # 비틀거리기까지 쌓인 아픔(0~1)
+var leaving := false           # 싸움을 거두고 물러나는 중
+var gone := false
+var killer := ""               # 이 장수에게 쓰러진 병사의 까닭(복기)
+var _exit := Vector2.ZERO
+var _leave_t := 0.0
 var _st := {}
 var _speed := 1.0
 var _hits_done := []
@@ -54,8 +67,10 @@ func set_style(st: String) -> void:
 func _ready() -> void:
 	doll = Doll.new()
 	add_child(doll)
-	doll.build({"cloth": cloth, "armor": Color(0.2, 0.2, 0.22), "trim": Color(0.75, 0.75, 0.72), "cape": cloth.lightened(0.15), "cap": true, "weapon": weapon})
-	doll.scale = Vector3.ONE * 1.12
+	var l := {"cloth": cloth, "armor": Color(0.2, 0.2, 0.22), "trim": Color(0.75, 0.75, 0.72), "cape": cloth.lightened(0.15), "cap": true, "weapon": weapon}
+	l.merge(look, true)
+	doll.build(l)
+	doll.scale = Vector3.ONE * size
 	_st = Hero.stance(weapon)
 	doll.apply(_st.guard, 0.0, 0.0)
 
@@ -68,7 +83,32 @@ func forward2() -> Vector2:
 	return Vector2(sin(yaw), cos(yaw))
 
 
+## 물러난다: 더는 맞지도 때리지도 않고 to로 달려가 사라진다
+func withdraw(to: Vector2) -> void:
+	leaving = true
+	dead = true
+	_exit = to
+	_leave_t = 0.0
+	doll.set_flash(0.0)
+
+
+func _leave(delta: float) -> void:
+	_leave_t += delta
+	var to := _exit - pos2()
+	yaw = lerp_angle(yaw, atan2(to.x, to.y), 1.0 - exp(-7.0 * delta))
+	var np := pos2() + to.normalized() * maxf(run, 5.4) * delta * clampf(_leave_t * 2.0, 0.0, 1.0)
+	global_position = Vector3(np.x, battle.ground_y(np), np.y)
+	doll.rotation.y = yaw
+	_ph = fmod(_ph + delta * 2.7, 1.0)
+	doll.apply(Hero.run_in(_st, _ph, 0.85), 30.0, delta)
+	doll.set_cape(0.0, 1.0)
+	gone = to.length() < 1.6 or _leave_t > 7.0
+
+
 func tick(delta: float, hero) -> void:
+	if leaving:
+		_leave(delta)
+		return
 	if dead:
 		return
 	t += delta * (_speed if state == "attack" else 1.0)
@@ -89,15 +129,15 @@ func tick(delta: float, hero) -> void:
 	if state == "approach":
 		yaw = lerp_angle(yaw, atan2(to.x, to.y), 1.0 - exp(-6.0 * delta))
 		if d > 2.4:
-			_move = to.normalized() * 4.2
+			_move = to.normalized() * run * battle.officer_pace(self)
 		else:
 			_move = Vector2.ZERO
 		_close_t = _close_t + delta if d < 3.0 else maxf(0.0, _close_t - delta)
 		if cd <= 0.0 and hero.state != "dead" and not away:
 			_choose(d)
 		if d > 2.4:
-			_ph = fmod(_ph + delta * 2.5, 1.0)
-			pose = Hero.run_in(_st, _ph, 0.75)
+			_ph = fmod(_ph + delta * 2.5 * minf(1.25, _move.length() / 4.2 + 0.2), 1.0)
+			pose = Hero.run_in(_st, _ph, 0.75 if run < 5.0 else 0.95)
 	elif state == "guard":
 		# 막는 자세: 한신을 보며 천천히 다가오고, 앞에서 오는 약공격은 받아 낸다. 끝나면 곧바로 되받아친다.
 		yaw = lerp_angle(yaw, atan2(to.x, to.y), 1.0 - exp(-7.0 * delta))
@@ -221,8 +261,16 @@ func hurt(dmg: float, heavy: bool, from := Vector2.INF) -> bool:
 			state = "stagger"
 			stagger = 1.2
 			dmg *= 1.3
-	hp -= dmg
 	doll.set_flash(1.0)
+	if unbeaten:
+		weary += dmg / max_hp
+		if weary >= 1.0:
+			weary = 0.0
+			state = "stagger"
+			stagger = 3.0
+			cd = 0.6
+		return false
+	hp = maxf(hp - dmg, stay)
 	if heavy and state != "attack":
 		stagger = 0.5
 	if hp <= 0.0:
@@ -235,6 +283,8 @@ func hurt(dmg: float, heavy: bool, from := Vector2.INF) -> bool:
 
 
 func parried() -> void:
-	stagger = 1.1
+	stagger = 1.1 if not unbeaten else 1.6
+	if unbeaten:
+		weary = minf(0.99, weary + 0.34)
 	state = "stagger"
 	cd = 1.6

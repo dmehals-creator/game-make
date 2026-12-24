@@ -23,7 +23,9 @@ SF = "/usr/share/sounds/sf3/MuseScore_General_Full.sf3"
 SR = 48000
 
 # 곡마다: 되풀이 시작 마디(None이면 되풀이 없음), 목표 크기(LUFS)
-LOOP = {"map": (0, -18.0), "battle": (4, -15.0), "victory": (None, -15.0)}
+LOOP = {"map": (0, -18.0), "battle": (4, -15.0), "victory": (None, -15.0), "song_w": (0, -20.0), "song_e": (0, -20.0), "song_n": (0, -20.0)}
+# 되풀이 한 바퀴만 남길 곡(처음부터 앞 바퀴의 울림이 깔려도 되는 것) — 함께 트는 노래는 길이가 표본 하나까지 같아야 한다
+ONE_LAP = ("song_w", "song_e", "song_n")
 
 
 def run(cmd, **kw):
@@ -63,6 +65,9 @@ def render(name):
         e = a + 2 * L
         game[e - m:e] = (1 - w) * pcm[e - m:e] + w * pcm[a + L - m:a + L]
         seam = seam_click(game, a + L)
+        if name in ONE_LAP:
+            game = game[a + L:]
+            loop_offset = 0.0
     else:
         game = trim_tail(pcm)
         loop_offset = None
@@ -73,7 +78,7 @@ def render(name):
     # 듣기용: 되풀이 곡은 한 바퀴 + 되풀이로 돌아간 뒤 20초 + 끝을 부드럽게
     if loop_start_bar is not None:
         o = int(round(loop_offset * SR))
-        prev = np.concatenate([game[:o], game[o:o + int(20.0 * SR)]])
+        prev = np.concatenate([game[:o], game[o:o + int(20.0 * SR)]]) if o else game.copy()
         fade = int(4.0 * SR)
         prev[-fade:] *= np.linspace(1, 0, fade)[:, None]
     else:

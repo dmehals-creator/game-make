@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """배수진 효과음 만들기(합성하는 것만): 피하기·징·주먹밥·메뉴·말발굽·동전 → assets/audio/sfx/*.wav
-실행: python3 tools/gen_audio.py ["more" | "air"]     # more = 말발굽·동전만, air = 날씨 소리(rain.ogg·wind.ogg)만
+실행: python3 tools/gen_audio.py ["more" | "air" | "storm"]     # more = 말발굽·동전만, air = 날씨 소리(rain.ogg·wind.ogg)만,
+                                                       # storm = 한바탕 큰 바람·꺾이는 나무·깨지는 독·뿔나팔만
 치고 막고 쏘는 소리와 함성·북·전장 소음은 실제 녹음(CC0)을 섞는 tools/mix_sfx.py가 만든다(12/23에 바꿈).
 음악은 tools/music/render.py가 만든다(악보 → MuseScore General 음원).
 """
@@ -90,7 +91,8 @@ def reverb(x, wet=0.25, length=1.2):
     n = int(length * SR)
     ir = rng.normal(0, 1, n) * np.exp(-np.arange(n) / SR * 5.0)
     ir[0] = 0
-    y = np.convolve(x, ir)
+    m = len(x) + n - 1
+    y = np.fft.irfft(np.fft.rfft(x, m) * np.fft.rfft(ir, m), m)      # 곧이곧대로 겹치면 긴 소리에서 몇 분이 걸린다
     y = y / (np.max(np.abs(y)) + 1e-9) * np.max(np.abs(x))
     out = np.zeros(len(x) + n)
     out[: len(x)] += x
@@ -219,8 +221,72 @@ def air():
     _ogg("wind", out, -23.0)
 
 
+def storm():
+    """12/24 열전에 쓰는 소리: 한바탕 큰 바람(gale), 꺾이는 나무와 지붕(crack), 깨지는 독(jar), 멀리서 부는 뿔나팔(horn)"""
+    global rng
+    rng = np.random.default_rng(205)
+    S = os.path.join(ROOT, "sfx")
+    band = lambda lo, hi: (lambda f: 1.0 / (1.0 + (lo / f) ** 4) / (1.0 + (f / hi) ** 4))
+
+    def splinter(sec, k):
+        """나무가 찢어지는 소리: 촘촘히 터지는 짧은 딱 소리와 낮은 울림"""
+        o = np.zeros(int(sec * SR))
+        at = 0.0
+        while at < sec * 0.7:
+            m = rng.uniform(0.006, 0.03)
+            f = rng.uniform(240, 1300)
+            snap = (np.sin(2 * np.pi * f * t_(m)) * 0.7 + noise(m)[: len(t_(m))] * 0.6) * np.exp(-t_(m) * 190)
+            place(o, snap * rng.uniform(0.25, 1.0) * (1.0 - at / sec) ** k, at)
+            at += rng.uniform(0.004, 0.05) * (1 + 2.2 * at / sec)
+        thud = pitch_sine(0.35, 130, 52, 9) * env(int(0.35 * SR), 0.002, 0.2, curve=5)
+        place(o, thud * 0.8, 0.02)
+        return o
+
+    # 큰 바람: 땅울림이 먼저 오고, 벽처럼 덮치고, 길게 빠진다. 사이사이 부러지고 날아가는 것들
+    d = 6.0
+    n = int(d * SR)
+    u = np.linspace(0, d, n)
+    swell = np.interp(u, [0, 1.2, 2.1, 2.6, 4.0, d], [0.0, 0.25, 0.9, 1.0, 0.55, 0.0])
+    low = _ring(n, band(38, 210)) * swell ** 0.8 * 1.15
+    mid = _ring(n, band(240, 1100)) * swell ** 1.6 * (0.8 + 0.2 * np.sin(2 * np.pi * 3.1 * u))
+    top = _ring(n, band(1300, 5200)) * swell ** 2.6 * 0.42
+    ph = 2 * np.pi * np.cumsum(330 + 260 * swell + 60 * np.sin(2 * np.pi * 0.9 * u)) / SR
+    howl = np.sin(ph) * swell ** 2 * np.abs(_ring(n, lambda f: 1.0 / (1.0 + (f / 7.0) ** 4))) * 0.32
+    out = low + mid + top + howl
+    for at in (1.9, 2.3, 2.75, 3.3):
+        place(out, splinter(rng.uniform(0.5, 0.9), 1.2) * rng.uniform(1.3, 2.4), at)
+    write(os.path.join(S, "gale.wav"), np.tanh(out * 0.42))
+    for k in range(2):
+        write(os.path.join(S, "crack_%d.wav" % k), reverb(splinter(0.7 + 0.2 * k, 1.0), 0.14, 0.5))
+    # 깨지는 독: 둔한 소리 하나와 흩어지는 조각
+    out = np.zeros(int(0.8 * SR))
+    place(out, pitch_sine(0.12, 300, 120, 20) * env(int(0.12 * SR), 0.001, 0.08, curve=5), 0.0)
+    place(out, bandpass(noise(0.09), 500, 3600) * env(int(0.09 * SR), 0.0006, 0.06, curve=5) * 1.6, 0.0)
+    for _ in range(26):
+        m = rng.uniform(0.03, 0.09)
+        f = rng.uniform(900, 3400)
+        place(out, np.sin(2 * np.pi * f * t_(m)) * np.exp(-t_(m) * 60) * rng.uniform(0.05, 0.35), abs(rng.normal(0.05, 0.13)))
+    write(os.path.join(S, "jar.wav"), reverb(out, 0.10, 0.35))
+    # 뿔나팔: 여럿이 조금 어긋나게 부는 낮은 소리. 입술이 떨리는 소리라 배음이 많고 처음에 미끄러져 오른다
+    d = 3.0
+    n = int(d * SR)
+    t = np.arange(n) / SR
+    out = np.zeros(n)
+    for k in range(3):
+        f0 = [98.0, 98.9, 146.6][k]
+        glide = f0 * (1.0 - 0.13 * np.exp(-t * 7.0)) * (1 + 0.006 * np.sin(2 * np.pi * (4.6 + k * 0.3) * t))
+        p = 2 * np.pi * np.cumsum(glide) / SR + k
+        a = np.interp(t, [0, 0.12 + 0.05 * k, 0.5, 2.0, 2.8, d], [0, 0.65, 1.0, 0.9, 0.0, 0.0])
+        out += sum(np.sin(p * h) * a ** (1 + 0.22 * h) / h ** 0.85 for h in range(1, 15)) * [1.0, 0.8, 0.45][k]
+    out += bandpass(noise(d)[:n], 200, 900) * 0.10 * np.interp(t, [0, 0.2, 2.4, d], [0, 1, 0.5, 0])
+    write(os.path.join(S, "horn.wav"), reverb(lowpass(np.tanh(out * 0.5), 1500), 0.32, 1.4))
+
+
 if __name__ == "__main__":
     import sys
+    if "storm" in sys.argv:
+        storm()
+        sys.exit()
     if "air" in sys.argv:
         air()
         sys.exit()

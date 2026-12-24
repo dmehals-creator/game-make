@@ -309,7 +309,12 @@ func _draw_ally_tags() -> void:
 func _t(pos: Vector2, s: String, size: int, c: Color, f: Font = null, align := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0, outline := 0) -> void:
 	var fo: Font = f if f != null else Game.font_bold
 	if outline > 0:
-		canvas.draw_string_outline(fo, pos, s, align, w, size, outline, Color(0.937, 0.902, 0.824, c.a * 0.9))
+		var edge := Color(0.937, 0.902, 0.824, c.a * 0.9)
+		if battle != null and battle.weather != null and battle.weather.dark:
+			# 어두운 싸움터에서는 밝은 글씨에 어두운 테두리
+			edge = Color(0.04, 0.045, 0.07, c.a * 0.88)
+			c = Color(Game.PAPER, c.a) if c.s < 0.4 and c.v < 0.6 else Color(c.lightened(0.34), c.a)
+		canvas.draw_string_outline(fo, pos, s, align, w, size, outline, edge)
 	canvas.draw_string(fo, pos, s, align, w, size, c)
 
 
@@ -516,7 +521,7 @@ func _draw_units() -> void:
 			canvas.draw_colored_polygon(PackedVector2Array([Vector2(p.x, by + 14), Vector2(p.x - 13, by - 8), Vector2(p.x + 13, by - 8)]), Game.HAN)
 	var y := 20.0
 	for u in a.units:
-		if u.team != 0:
+		if u.team != 0 or u.hidden:
 			continue
 		var r := Rect2(24, y, 262, 46)
 		_panel(r, 0.9 if not u.broken else 0.55)
@@ -524,7 +529,7 @@ func _draw_units() -> void:
 		canvas.draw_rect(Rect2(28, y + 4, 38, 38), Color(Game.ours, fade))
 		_t(Vector2(33, y + 33), View.GLYPH[u.kind], 29, Color(Game.PAPER, fade), Game.font_title)
 		_t(Vector2(74, y + 22), u.name, 19, Color(Game.INK, fade), Game.font_bold)
-		var st: String = "무너졌다" if u.broken else a.state_word(u)
+		var st: String = "빠져나갔다" if u.gone else ("무너졌다" if u.broken else a.state_word(u))
 		_t(Vector2(74, y + 22), st, 17, Game.HAN if u.open > 0.0 and not u.broken else Color(Game.INK3, fade), Game.font_bold, HORIZONTAL_ALIGNMENT_RIGHT, 204.0)
 		if not u.broken:
 			_bar(Rect2(74, y + 29, 204, 10), float(u.men) / maxf(1.0, u.men0), Game.ours)
@@ -692,12 +697,15 @@ func _draw_hero(S: Vector2) -> void:
 		canvas.draw_rect(Rect2(24.0, ay, 366, 36), Color(Game.HAN, 0.92 * ak * pulse))
 		_t(Vector2(24.0, ay + 26.0), "홀로 적진에 있다 — 더 아프다", 21, Color(Game.PAPER, ak), Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, 366.0)
 		ay -= 42.0
-	if battle.war != null and battle.war.fury > 0.12 and battle.phase == "hold":
-		# 만인적: 에워싸인 만큼 붉어지는 띠
-		var fk: float = battle.war.fury
-		canvas.draw_rect(Rect2(24.0, ay, 366, 36), Color(0.937, 0.902, 0.824, 0.9))
-		canvas.draw_rect(Rect2(24.0, ay, 366.0 * fk, 36), Color("#a3201a").lerp(Color("#e0451c"), 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.011)))
-		_t(Vector2(24.0, ay + 26.0), "만인적 萬人敵 — 에워쌀수록 세진다", 20, Game.PAPER if fk > 0.5 else Game.INK, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, 366.0)
+	if battle.war != null and battle.phase == "hold":
+		# 타고난 것(만인적 · 득인 · 검무): 찬 만큼 물드는 띠
+		var g: Dictionary = battle.war.gift.bar()
+		if not g.is_empty():
+			var fk: float = g.k
+			var gc1 := Color("#a3201a").lerp(Color("#e0451c"), 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.011)) if g.hot else Color("#8a5a1c")
+			canvas.draw_rect(Rect2(24.0, ay, 366, 36), Color(0.937, 0.902, 0.824, 0.9))
+			canvas.draw_rect(Rect2(24.0, ay, 366.0 * fk, 36), gc1)
+			_t(Vector2(24.0, ay + 26.0), g.text, 20, Game.PAPER if fk > 0.5 else Game.INK, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, 366.0)
 	_t(Vector2(x + 18, y + 118), "기세" + ("  · 대기술 「%s」 %s" % [h.info.ult, Game.button_name("ultimate")] if full else ""), 18, Game.INK if full else Game.INK3, Game.font_bold)
 
 
@@ -740,7 +748,12 @@ func _draw_officer(S: Vector2) -> void:
 	var fw := 84.0 if Portrait.has_pic(foe_face.cid) else 0.0
 	_panel(Rect2(x, y, w, 84.0 if fw > 0.0 else 66.0))
 	_t(Vector2(x + fw + 18, y + (38.0 if fw > 0.0 else 32.0)), o.title, 26, Game.INK, Game.font_bold)
-	_bar(Rect2(x + fw + 18, y + (52.0 if fw > 0.0 else 42.0), w - fw - 36, 15), o.hp / o.max_hp, Color(0.55, 0.13, 0.1))
+	if o.unbeaten:
+		# 쓰러뜨릴 수 없는 적장: 체력 대신 얼마나 지치게 했는지(다 차면 비틀거린다)
+		_t(Vector2(x, y + (38.0 if fw > 0.0 else 32.0)), "맞서지 말고 달아나라", 21, Game.HAN, Game.font_bold, HORIZONTAL_ALIGNMENT_RIGHT, w - 18.0)
+		_bar(Rect2(x + fw + 18, y + (52.0 if fw > 0.0 else 42.0), w - fw - 36, 15), o.weary, Color("#b07a2c"))
+	else:
+		_bar(Rect2(x + fw + 18, y + (52.0 if fw > 0.0 else 42.0), w - fw - 36, 15), o.hp / o.max_hp, Color(0.55, 0.13, 0.1))
 
 
 func _draw_hints(S: Vector2) -> void:

@@ -19,6 +19,7 @@ var ours_near := 0
 var guard = null               # 요충지를 지키는 적 부대
 var bows = null                # 그 곁의 쇠뇌
 var _champ_said := false
+var champ_down := false
 var _helped := false
 var _sent := 0
 ## 남은 양식: 며칠째인지, 오늘이 얼마나 갔는지(0~1)
@@ -138,6 +139,7 @@ func _champ_tick() -> void:
 func officer_fell(o) -> Array:
 	if o != champ:
 		return ["왕리를 사로잡았다", "진의 장성군이 우두머리를 잃었다"]
+	champ_down = true
 	hold_k = minf(1.0, hold_k + 0.2)
 	if guard != null and not guard.broken:
 		war.army.shock(guard, 34.0, 90.0, "장수를 잃음")
@@ -317,6 +319,27 @@ func objective() -> String:
 
 func tip() -> String:
 	return "적의 목줄은 저 군량길입니다. 장군께서 기병과 한 부대를 이끌고 끊으십시오."
+
+
+## 양식을 많이 남기고, 덜 잃고 끝낼수록 높다
+func score(_base: float) -> float:
+	var h = battle.hero
+	return 80.0 + battle.crowd.alive_count(0) * 0.6 + food() * 40.0 + (30.0 if champ_down else 0.0) \
+		+ h.kills * 0.3 + h.parries * 5.0 - h.damage_taken * 0.1
+
+
+func result_head(win: bool) -> String:
+	return "거록을 구했다" if win else "강을 등지고 쓰러졌다"
+
+
+func result_end(win: bool) -> String:
+	return "여러 장수는 모두 벽 위에서 구경만 하였다. 초의 군사는 하나가 열을 당하지 않는 이가 없었고, 초군의 함성이 하늘을 흔들었다. — 『사기』 「항우본기」" if win else ""
+
+
+func cause_text(g: String, _n: int, win: bool) -> String:
+	if g != "food":
+		return ""
+	return "용도를 끊어 적을 굶겼다 (싸운 지 %d초)" % int(war.stats.get("cut", 0)) if win else "사흘 치 양식이 떨어졌다"
 
 
 func next_tip(_win: bool) -> String:

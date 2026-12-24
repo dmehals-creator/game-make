@@ -35,6 +35,80 @@ vec3 face_marks(vec3 col, vec3 p) {
 	return mix(col, col * 0.45, mouth * front);
 }
 
+// 여인의 얼굴: 가는 눈썹, 눈꼬리가 긴 눈, 붉은 입술, 볼의 붉은 기
+vec3 lady_marks(vec3 col, vec3 p) {
+	float ax = abs(p.x);
+	float front = smoothstep(0.045, 0.080, p.z);
+	float eye = (1.0 - smoothstep(0.009, 0.013, abs(ax - 0.034))) * (1.0 - smoothstep(0.0036, 0.0058, abs(p.y - 1.689)));
+	float lash = (1.0 - smoothstep(0.015, 0.019, abs(ax - 0.038))) * (1.0 - smoothstep(0.0014, 0.0030, abs(p.y - (1.6945 + (ax - 0.034) * 0.16))));
+	float bk = (ax - 0.036) / 0.020;
+	float brow = (1.0 - smoothstep(0.80, 1.05, abs(bk))) * (1.0 - smoothstep(0.0012, 0.0028, abs(p.y - (1.7145 - bk * bk * 0.0034))));
+	vec2 lp = vec2(ax / 0.0150, (p.y - 1.6120) / 0.0056);
+	float lips = 1.0 - smoothstep(0.75, 1.05, length(lp));
+	float part = (1.0 - smoothstep(0.011, 0.014, ax)) * (1.0 - smoothstep(0.0006, 0.0014, abs(p.y - 1.6124)));
+	float blush = 1.0 - smoothstep(0.004, 0.026, length(vec2(ax - 0.046, p.y - 1.652)));
+	col = mix(col, vec3(0.66, 0.27, 0.22), 0.30 * blush * front);
+	col = mix(col, vec3(0.52, 0.060, 0.050), lips * front);
+	col = mix(col, vec3(0.20, 0.018, 0.018), part * front);
+	return mix(col, vec3(0.012, 0.010, 0.010), max(max(eye, lash), brow * 0.85) * front);
+}
+
+// 여인의 머리: 가르마를 타 양옆으로 빗어 넘긴 머리선을 점마다 가른다
+vec3 lady_head(vec3 skin, vec3 p) {
+	float ax = abs(p.x);
+	float line = 1.7575 - 16.0 * ax * ax;
+	float top = smoothstep(line - 0.0025, line + 0.0025, p.y);
+	float back = (1.0 - smoothstep(-0.008, 0.004, p.z)) * smoothstep(1.594, 1.602, p.y + 0.4 * max(0.0, p.z));
+	float side = smoothstep(0.0665, 0.0700, ax) * smoothstep(1.640, 1.652, p.y) * (1.0 - smoothstep(0.036, 0.046, p.z));
+	float hair = max(top, max(back, side));
+	// 가르마와 빗질 결
+	float part = (1.0 - smoothstep(0.0010, 0.0024, ax)) * smoothstep(0.0, 0.02, p.z + 0.03);
+	float comb = bp_noise(vec2(atan(p.y - 1.66, p.z + 0.02) * 9.0, ax * 160.0));
+	vec3 black = mix(vec3(0.010, 0.009, 0.010), vec3(0.055, 0.052, 0.058), smoothstep(0.62, 0.90, comb));
+	black = mix(black, skin * 0.55, part);
+	return mix(lady_marks(skin, p), black, hair);
+}
+
+// 여인의 윗옷: 인물의 왼쪽 깃이 오른쪽 위로 엇갈려 덮는다(우임). +x가 인물의 왼쪽. 깃 위는 살빛
+vec3 gown_front(vec3 c, vec3 p) {
+	vec3 white = vec3(0.74, 0.70, 0.60);
+	vec3 line = vec3(0.03, 0.02, 0.02);
+	vec3 flesh = vec3(0.78, 0.60, 0.46);
+	float front = smoothstep(-0.050, -0.010, p.z);
+	// 목을 두른 깃: 뒤가 높고 앞으로 내려간다
+	float yc = mix(1.548, 1.518, front);
+	float t = (yc - p.y) / 0.40;
+	float over = mix(0.048, -0.088, clamp(t, 0.0, 1.0));
+	float d1 = p.x - over;
+	float d2 = p.x + over;
+	if (front > 0.5) {
+		float open = step(d1, 0.0) * step(0.0, d2) * step(t, 0.36);
+		c = mix(c, vec3(0.47, 0.48, 0.49), open);
+		c = mix(c, flesh, open * step(t, 0.13));
+		float b2 = step(d1, 0.0) * step(t, 0.36);
+		c = mix(c, white * 0.88, (1.0 - smoothstep(0.0150, 0.0162, abs(d2 + 0.004))) * b2);
+		c = mix(c, line, (1.0 - smoothstep(0.0012, 0.0026, abs(abs(d2 + 0.004) - 0.0160))) * b2);
+		float r = step(0.0, t) * step(t, 1.0);
+		c = mix(c, white, (1.0 - smoothstep(0.0165, 0.0178, abs(d1))) * r);
+		c = mix(c, line, (1.0 - smoothstep(0.0012, 0.0028, abs(abs(d1) - 0.0176))) * r);
+	}
+	float up = p.y - yc;
+	c = mix(c, white, step(-0.016, up) * step(up, 0.014) * (1.0 - step(0.5, front) * step(abs(p.x), 0.040)));
+	c = mix(c, flesh, step(0.014, up) + step(0.0, up) * step(0.5, front) * step(abs(p.x), 0.040));
+	return c;
+}
+
+// 다듬은 수염: 입 위로 양끝이 처진 두 획, 볼 아래에서 턱으로 이어지는 그늘
+vec3 beard_marks(vec3 col, vec3 p) {
+	float ax = abs(p.x);
+	float front = smoothstep(0.02, 0.05, p.z);
+	float my = 1.628 - ax * ax * 9.0;
+	float m = (1.0 - smoothstep(0.030, 0.037, ax)) * (1.0 - smoothstep(0.0045, 0.0075, abs(p.y - my)));
+	float line = 1.590 + 1.5 * max(0.0, ax - 0.022);
+	float jaw = 1.0 - smoothstep(line - 0.005, line + 0.005, p.y);
+	return mix(col, vec3(0.016, 0.013, 0.012), max(m, jaw) * front);
+}
+
 // 병사 머리(무늬 6): 머리카락(또는 두건) 선을 점마다 가른다. skin = 살색, top = 머리카락·두건 색
 vec3 head_color(vec3 p, vec3 skin, vec3 top) {
 	float m1 = smoothstep(1.728, 1.742, p.y);
@@ -71,8 +145,15 @@ vec3 body_pattern(vec3 base, vec3 p, float pat, float plate_scale) {
 		float s = fract(p.y * 26.0 + a);
 		return base * (0.7 + 0.45 * smoothstep(0.08, 0.22, s) * (1.0 - smoothstep(0.78, 0.92, s)));
 	}
+	if (pat > 7.5) {
+		return gown_front(cloth_folds(base, p), p);
+	}
+	if (pat > 3.3 && pat < 3.5) {
+		return lady_head(base, p);
+	}
 	if (pat > 2.5 && pat < 3.5) {
-		return face_marks(base, p);
+		vec3 face = face_marks(base, p);
+		return pat > 3.1 ? beard_marks(face, p) : face;
 	}
 	if (pat > 4.5 && pat < 5.5) {
 		return base * 1.25;

@@ -142,7 +142,7 @@ func tick(delta: float, hero) -> void:
 	_cd = maxf(0.0, _cd - delta)
 	var live: bool = battle.phase in ["hold", "signal_ready", "chase"]
 	if live and up() and state != "skill":
-		gauge = minf(100.0, gauge + FILL * (1.0 if battle.war == null else 0.62) * delta)
+		gauge = minf(100.0, gauge + FILL * (1.0 if battle.war == null else 0.62 * battle.war.gift.ally_fill()) * delta)
 	var p := pos2()
 	var o := {"p": p, "pose": _st.guard, "rate": 24.0, "spin": 0.0, "lift": 0.0}
 	match state:

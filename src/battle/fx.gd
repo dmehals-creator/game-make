@@ -553,7 +553,7 @@ void fragment() {
 
 
 ## 불: 땅에서 타오르는 자리(불화살). sec초 뒤 사그라든다
-func fire(at: Vector3, radius: float, sec: float) -> void:
+func fire(at: Vector3, radius: float, sec: float, glow: float = 1.0) -> Dictionary:
 	# 불꽃: 붓으로 그린 혀 모양이 일렁이며 솟는다(셰이더가 모양과 색을 그림)
 	var fl := CPUParticles3D.new()
 	fl.amount = clampi(int(9.0 + radius * 7.0), 10, 26)
@@ -625,12 +625,12 @@ func fire(at: Vector3, radius: float, sec: float) -> void:
 	# 둘레를 비추는 일렁이는 빛
 	var lamp := OmniLight3D.new()
 	lamp.light_color = Color(1.0, 0.58, 0.26)
-	lamp.light_energy = 1.1 + radius * 0.35
-	lamp.omni_range = 5.5 + radius * 2.6
-	lamp.omni_attenuation = 1.4
+	lamp.light_energy = (1.1 + radius * 0.35) * glow
+	lamp.omni_range = (5.5 + radius * 2.6) * lerpf(1.0, glow, 0.45)
+	lamp.omni_attenuation = 1.4 if glow <= 1.0 else 1.15
 	lamp.shadow_enabled = false
 	add_child(lamp)
-	lamp.global_position = at + Vector3(0, 1.4, 0)
+	lamp.global_position = at + Vector3(0, 1.4 if glow <= 1.0 else 2.3, 0)
 	for p in [sm, fl, em]:
 		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		p.position = at + Vector3(0, 0.05 if p != sm else 1.5, 0)        # 나무에 넣기 전에 놓아야 미리 돌린 불꽃·연기가 제자리에 선다
@@ -647,6 +647,31 @@ func fire(at: Vector3, radius: float, sec: float) -> void:
 	fk.tween_property(lamp, "light_energy", base * 1.12, 0.17)
 	fk.tween_property(lamp, "light_energy", base * 0.9, 0.12)
 	fk.finished.connect(lamp.queue_free)
+	return {"parts": [sm, fl, em], "lamp": lamp, "flicker": fk}
+
+
+## 붙여 둔 불을 끈다(fire가 돌려준 것): 불꽃이 잦아들고 빛이 사라진다
+func douse(f: Dictionary, sec: float = 0.5) -> void:
+	for p in f.get("parts", []):
+		if is_instance_valid(p):
+			p.emitting = false
+	var fk: Tween = f.get("flicker")
+	if fk != null and fk.is_valid():
+		fk.kill()
+	var lamp = f.get("lamp")
+	if lamp != null and is_instance_valid(lamp):
+		var tw: Tween = lamp.create_tween()
+		tw.tween_property(lamp, "light_energy", 0.0, sec)
+		tw.tween_callback(lamp.queue_free)
+
+
+## 연기의 밝기와 빛깔(밤에는 어둡고 푸르게)
+static func smoke_shade(c: Color) -> void:
+	_fire_mat("smoke", PRIO).set_shader_parameter("shade", Vector3(c.r, c.g, c.b))
+	_dust_shade = Color(lerpf(c.r, 1.0, 0.22), lerpf(c.g, 1.0, 0.22), lerpf(c.b, 1.0, 0.26))
+
+
+static var _dust_shade := Color.WHITE          # 흙먼지의 밝기(밤에는 어둡게)
 
 
 static var _fire_mats := {}
@@ -692,6 +717,7 @@ void fragment() {
 	ALPHA = smoothstep(0.0, 0.05, b) * 0.96;
 }
 """ if kind == "flame" else """
+uniform vec3 shade = vec3(1.0);
 void fragment() {
 	vec2 c = (UV - 0.5) * 2.0;
 	float d = length(c);
@@ -701,7 +727,7 @@ void fragment() {
 	b -= smoothstep(0.70, 1.0, d) * 0.7;                                 // 네모난 가장자리에서 뚝 잘리지 않게
 	float a = smoothstep(0.0, 0.32, b);
 	float tone = mix(0.07, 0.36, smoothstep(0.1, 1.0, v_life)) + (nz - 0.5) * 0.14;
-	ALBEDO = vec3(tone * 1.02, tone * 0.97, tone * 0.9);
+	ALBEDO = vec3(tone * 1.02, tone * 0.97, tone * 0.9) * shade;
 	ALPHA = a * smoothstep(0.0, 0.08, v_life) * smoothstep(1.0, 0.5, v_life) * 0.74;
 }
 """
@@ -727,7 +753,114 @@ static func _flame_tex() -> ImageTexture:
 
 
 ## 흙먼지: 기병이 내달릴 때 · 의병(疑兵)의 먼지 구름
-func dust(at: Vector3, size: float, n: int, sec: float = 1.6) -> void:
+## 한곳에서 사방으로 터져 나가는 바람: 땅을 훑는 고리 둘과 바깥으로 날리는 먼지·풀잎
+func gust(at: Vector3, r: float) -> void:
+	ring(at, r, false, 0.75)
+	ring(at, r * 0.62, false, 0.5)
+	for k in 9:
+		var a := TAU * (k + randf() * 0.6) / 9.0
+		dust(at + Vector3(cos(a), 0.0, sin(a)) * r * 0.45, r * 0.12, 6, 1.3)
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.explosiveness = 0.92
+	p.amount = 90
+	p.lifetime = 1.1
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 1.6
+	p.direction = Vector3(1, 0.12, 0)
+	p.spread = 180.0
+	p.flatness = 0.86
+	p.gravity = Vector3(0, -1.2, 0)
+	p.initial_velocity_min = r * 0.9
+	p.initial_velocity_max = r * 1.7
+	p.damping_min = r * 0.5
+	p.damping_max = r * 0.9
+	p.particle_flag_align_y = true
+	p.scale_amount_min = 0.6
+	p.scale_amount_max = 1.5
+	var q := QuadMesh.new()
+	q.size = Vector2(0.05, 0.9)
+	p.mesh = q
+	var g := Gradient.new()
+	g.set_color(0, Color(0.24, 0.2, 0.15, 0.75))
+	g.set_color(g.get_point_count() - 1, Color(0.45, 0.38, 0.27, 0.0))
+	p.color_ramp = g
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.vertex_color_use_as_albedo = true
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.render_priority = PRIO
+	p.material_override = m
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.position = at + Vector3(0, 0.9, 0)
+	add_child(p)
+	p.emitting = true
+	var tw := p.create_tween()
+	tw.tween_interval(2.0)
+	tw.tween_callback(p.queue_free)
+
+
+## 손에서 떠난 술독: from에서 to까지 돌며 날아가 깨진다. 깨질 때 done을 부른다
+func jar(from: Vector3, to: Vector3, sec: float, done: Callable) -> void:
+	var mi := MeshInstance3D.new()
+	var sp := SphereMesh.new()
+	sp.radius = 0.24
+	sp.height = 0.6
+	sp.radial_segments = 10
+	sp.rings = 6
+	mi.mesh = sp
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color("#6e4a34")
+	m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	mi.material_override = m
+	mi.position = from
+	add_child(mi)
+	var tw := mi.create_tween()
+	tw.tween_method(func(u: float) -> void:
+		mi.position = from.lerp(to, u) + Vector3(0, 1.7 * 4.0 * u * (1.0 - u) * 0.6, 0)
+		mi.rotation = Vector3(u * 9.0, 0.6, u * 4.0), 0.0, 1.0, sec)
+	tw.tween_callback(func() -> void:
+		mi.queue_free()
+		_shards(to)
+		done.call())
+
+
+## 깨진 술독: 흩어지는 조각과 술
+func _shards(at: Vector3) -> void:
+	for wet in [false, true]:
+		var p := CPUParticles3D.new()
+		p.one_shot = true
+		p.explosiveness = 1.0
+		p.amount = 26 if wet else 14
+		p.lifetime = 0.7
+		p.direction = Vector3.UP
+		p.spread = 75.0
+		p.gravity = Vector3(0, -13, 0)
+		p.initial_velocity_min = 2.0
+		p.initial_velocity_max = 6.5
+		p.angular_velocity_min = -500.0
+		p.angular_velocity_max = 500.0
+		var q := QuadMesh.new()
+		q.size = Vector2(0.07, 0.07) if wet else Vector2(0.2, 0.16)
+		p.mesh = q
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		m.albedo_color = Color(0.86, 0.80, 0.62) if wet else Color("#5b3a28")
+		p.material_override = m
+		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		p.position = at + Vector3(0, 0.3, 0)
+		add_child(p)
+		p.emitting = true
+		var tw := p.create_tween()
+		tw.tween_interval(1.4)
+		tw.tween_callback(p.queue_free)
+
+
+## 피어오르는 흙먼지(col = 빛깔: 어두운 하늘 아래에서는 짙게)
+func dust(at: Vector3, size: float, n: int, sec: float = 1.6, col := Color(0.66, 0.58, 0.46)) -> void:
 	var p := CPUParticles3D.new()
 	p.one_shot = true
 	p.explosiveness = 0.7
@@ -748,9 +881,10 @@ func dust(at: Vector3, size: float, n: int, sec: float = 1.6) -> void:
 	q.size = Vector2(1.6, 1.3)
 	p.mesh = q
 	var g := Gradient.new()
-	g.set_color(0, Color(0.62, 0.54, 0.42, 0.0))
-	g.add_point(0.2, Color(0.66, 0.58, 0.46, 0.42))
-	g.set_color(g.get_point_count() - 1, Color(0.7, 0.64, 0.53, 0.0))
+	col = Color(col.r * _dust_shade.r, col.g * _dust_shade.g, col.b * _dust_shade.b)
+	g.set_color(0, Color(col.darkened(0.06), 0.0))
+	g.add_point(0.2, Color(col, 0.42))
+	g.set_color(g.get_point_count() - 1, Color(col.lightened(0.12), 0.0))
 	p.color_ramp = g
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED

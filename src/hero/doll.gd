@@ -5,9 +5,10 @@ extends Node3D
 ## 오른쪽 팔다리 z- = 바깥으로, 왼쪽 z+ = 바깥으로, y+ = 인물의 왼쪽으로 돌림.
 
 const Mannequin = preload("res://src/render/mannequin.gd")
+const Ribbon = preload("res://src/render/ribbon.gd")
 
 const PALM := Vector3(-0.022, 0.07, 0.0)   # 손목에서 주먹 한가운데까지(손 뼈 기준)
-const JOINTS := ["hips", "torso", "head", "arm_r", "elbow_r", "wrist_r", "arm_l", "elbow_l", "leg_r", "knee_r", "leg_l", "knee_l"]
+const JOINTS := ["hips", "torso", "head", "arm_r", "elbow_r", "wrist_r", "arm_l", "elbow_l", "wrist_l", "leg_r", "knee_r", "leg_l", "knee_l"]
 
 var j := {}
 var hips_base := 0.95
@@ -16,6 +17,9 @@ var cape: MeshInstance3D
 var cape_mat: ShaderMaterial
 var sword_tip: Node3D
 var sword_base: Node3D
+var left_tip: Node3D = null    # 쌍검의 왼손 칼
+var left_base: Node3D = null
+var ribbons: Array = []
 var body_mats: Array = []
 var body_mat: ShaderMaterial
 var skel: Skeleton3D
@@ -37,7 +41,7 @@ var _want_off := 0.45
 var _want_left := 1.0
 
 
-## look: {"cloth": 색, "armor": 색, "trim": 색, "cape": 색 또는 null, "cap": true/false, "weapon": "sword"|"ji"}
+## look: {"cloth": 색, "armor": 색, "trim": 색, "cape": 색 또는 null, "cap": true/false, "weapon": "sword"|"ji"|"twin"(쌍검)}
 func build(look: Dictionary) -> void:
 	var cloth: Color = look.get("cloth", Game.HAN)
 	var armor: Color = look.get("armor", Color(0.1, 0.09, 0.08))
@@ -49,8 +53,7 @@ func build(look: Dictionary) -> void:
 		var sx := -1.0 if side == "r" else 1.0
 		var arm := _joint("arm_" + side, torso, Vector3(sx * 0.31, 0.5, 0))
 		var elbow := _joint("elbow_" + side, arm, Vector3(0, -0.31, 0))
-		if side == "r":
-			_joint("wrist_r", elbow, Vector3(0, -0.3, 0))
+		_joint("wrist_" + side, elbow, Vector3(0, -0.3, 0))
 	for side in ["r", "l"]:
 		var sx := -1.0 if side == "r" else 1.0
 		var leg := _joint("leg_" + side, hips, Vector3(sx * 0.12, -0.04, 0))
@@ -59,6 +62,12 @@ func build(look: Dictionary) -> void:
 	var cape_col = look.get("cape", cloth)
 	if cape_col != null:
 		_make_cape(torso, cape_col)
+	if look.get("lady", false):
+		# 허리띠 자락 둘과 칼에 맨 붉은 술
+		for sx in [-1.0, 1.0]:
+			_ribbon(hips, look["sash"], 1.25 if sx < 0.0 else 1.05, 0.13, {"off": Vector3(sx * 0.045, 0.17, -0.17), "body": hips})
+		for b in [sword_base, left_base]:
+			_ribbon(b, Color("#a5202a"), 0.55, 0.045, {"off": Vector3(0, 0, -0.12), "n": 8, "taper": 1.5, "airy": 0.6})
 	for jn in JOINTS:
 		_cur[jn] = Vector3.ZERO
 	_cur["grip"] = Vector3(-0.22, -0.4, 0.1)
@@ -84,8 +93,10 @@ func _make_body(cloth: Color, armor: Color, trim: Color, look: Dictionary) -> vo
 	if look.has("mesh"):
 		mi.mesh = look["mesh"]
 	else:
-		mi.mesh = Mannequin.body_mesh({"cloth": cloth, "armor": armor, "trim": trim, "tint": 0.0, "armored": look.get("armored", true),
-			"head": look.get("head", "crest" if look.get("cap", true) else "bun"), "robe": look.get("robe", 1.0)})
+		var bl := look.duplicate()
+		bl.merge({"cloth": cloth, "armor": armor, "trim": trim, "tint": 0.0, "armored": true,
+			"head": "crest" if look.get("cap", true) else "bun", "robe": 1.0})
+		mi.mesh = Mannequin.body_mesh(bl)
 	mi.skin = Mannequin.skin()
 	skel.add_child(mi)
 	mi.skeleton = NodePath("..")
@@ -104,6 +115,12 @@ func _make_body(cloth: Color, armor: Color, trim: Color, look: Dictionary) -> vo
 		elif bn.ends_with(".L") and (bn.contains("arm") or bn.contains("hand")):
 			g = Mannequin.ARM_DOWN_L * g
 		_g0[i] = g
+	if look.get("lady", false):
+		# 어깨가 좁은 만큼 팔을 안으로 들인다
+		for side in ["R", "L"]:
+			var i: int = _b["DEF-upper_arm." + side]
+			var inward := Vector3(Mannequin.SLIM_ARM * (1.0 if side == "R" else -1.0), 0, 0)
+			skel.set_bone_pose_position(i, skel.get_bone_rest(i).origin + (grest[skel.get_bone_parent(i)] as Transform3D).basis.inverse() * inward)
 	_hips_rest = skel.get_bone_rest(_b["DEF-hips"]).origin
 	_root_basis = (grest[_b["root"]] as Transform3D).basis
 	_make_fists()
@@ -114,7 +131,30 @@ func _make_body(cloth: Color, armor: Color, trim: Color, look: Dictionary) -> vo
 	var grip := Node3D.new()
 	grip.transform = Transform3D((_g0[_b["DEF-hand.R"]] as Basis).inverse(), PALM)
 	ba.add_child(grip)
-	_weapon(grip, look.get("weapon", "sword"), trim)
+	var kind: String = look.get("weapon", "sword")
+	_weapon(grip, kind, trim)
+	if kind == "twin":
+		var bl2 := BoneAttachment3D.new()
+		bl2.bone_name = "DEF-hand.L"
+		skel.add_child(bl2)
+		var g2 := Node3D.new()
+		g2.transform = Transform3D((_g0[_b["DEF-hand.L"]] as Basis).inverse(), Vector3(-PALM.x, PALM.y, PALM.z))
+		bl2.add_child(g2)
+		var rb := sword_base
+		var rt := sword_tip
+		_weapon(g2, kind, trim)
+		left_base = sword_base
+		left_tip = sword_tip
+		sword_base = rb
+		sword_tip = rt
+
+
+## 비단 띠를 단다: at = 매단 관절
+func _ribbon(at: Node3D, col: Color, len_m: float, width_m: float, more := {}) -> void:
+	var r := Ribbon.new()
+	r.setup(at, col, len_m, width_m, more)
+	add_child(r)
+	ribbons.append(r)
 
 
 ## 손가락을 말아 주먹을 쥔다(오른손은 무기를 쥐게 더 세게)
@@ -168,6 +208,16 @@ func _weapon(grip: Node3D, kind: String, trim: Color) -> void:
 		sword_tip = Node3D.new()
 		sword_base.add_child(sword_tip)
 		sword_tip.position = Vector3(0, 0, 2.05)
+	elif kind == "twin":
+		# 가늘고 가벼운 쌍검: 옥으로 마감한 손잡이와 붉은 술
+		_box(sword_base, Vector3(0, 0, 0.0), Vector3(0.026, 0.030, 0.17), Color(0.13, 0.10, 0.11))
+		_box(sword_base, Vector3(0, 0, -0.10), Vector3(0.040, 0.040, 0.032), Color("#6fa287"))
+		_box(sword_base, Vector3(0, 0, 0.095), Vector3(0.024, 0.105, 0.026), trim)
+		_box(sword_base, Vector3(0, 0, 0.50), Vector3(0.014, 0.034, 0.80), steel)
+		_box(sword_base, Vector3(0, 0, 0.925), Vector3(0.010, 0.020, 0.07), steel)
+		sword_tip = Node3D.new()
+		sword_base.add_child(sword_tip)
+		sword_tip.position = Vector3(0, 0, 0.95)
 	else:
 		# 한나라 환수도·검 느낌: 손잡이, 코등이(청동), 곧은 날
 		_box(sword_base, Vector3(0, 0, -0.02), Vector3(0.035, 0.035, 0.2), wood)
@@ -288,7 +338,7 @@ func _drive() -> void:
 	var qel := qal * (j["elbow_l"] as Node3D).basis
 	_pose_bone(g, "DEF-upper_arm.L", qal)
 	_pose_bone(g, "DEF-forearm.L", qel)
-	_pose_bone(g, "DEF-hand.L", qel)
+	_pose_bone(g, "DEF-hand.L", qel * (j["wrist_l"] as Node3D).basis)
 	if two_hand:
 		_hold_pole(g, qt)
 	for side in ["r", "l"]:

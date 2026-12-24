@@ -1,6 +1,7 @@
 """배수진 음악 — 악보를 코드로 적고 MuseScore General(MIT) 음원으로 소리를 낸다.
 
-곡: map(천하, 지도), battle(출진, 싸움), victory(개선, 이김)
+곡: map(천하, 지도), battle(출진, 싸움), victory(개선, 이김),
+    song_w · song_e · song_n(초의 노래 — 해하의 밤, 세 진영이 나눠 부르는 한 가락. 길이가 같아 함께 틀면 하나의 노래가 된다)
 선율은 오음 음계(궁·상·각·치·우)로 직접 지었고, 화성은 영화 음악처럼 단조 진행을 받친다.
 """
 from score import Score, pitch
@@ -414,4 +415,45 @@ def victory_theme():
     return s, 13.5
 
 
-PIECES = {"map": map_theme, "battle": battle_theme, "victory": victory_theme}
+# ------------------------------------------------------------------ 초의 노래(해하의 밤)
+def chu_song(part):
+    """사면초가 — A 우조(羽調, A C D E G), 52박, 8마디. 사내들이 먼 데서 낮게 부르는 고향 노래.
+    세 진영이 두 마디씩 메기고, 다른 두 진영은 낮은 소리로 받친다. 마지막 두 마디는 함께 부른다.
+    part: "w" 서쪽(북과 낮은 소리) · "e" 동쪽 · "n" 북쪽(퉁소가 따른다)"""
+    s = Score(52, seed={"w": 11, "e": 12, "n": 13}[part])
+    lead = {"w": ("A3:1.5 C4:.5 D4:1 E4:1 | D4:1 C4:.5 A3:.5 G3:2", 0),
+            "e": ("A3:1 C4:1 E4:1.5 D4:.5 | C4:1 D4:.5 C4:.5 A3:2", 2),
+            "n": ("//E4:1.5 G4:.5 E4:1 D4:1 | C4:1 D4:1 E4:2", 4)}[part]
+    pans = {"w": (20, 44), "e": (84, 108), "n": (52, 76)}[part]
+    # 여럿이 부르는 소리: 조금씩 어긋나고 자리가 다른 두 무리
+    for ch, pan in ((0, pans[0]), (1, pans[1])):
+        setup(s, ch, CHOIR, vol=104, pan=pan, rev=118, expr=80)
+    setup(s, 2, CHOIR, vol=88, pan=sum(pans) // 2, rev=120, expr=60)
+    end = "D4:1 C4:1 A3:1 G3:1 | A3:4"
+    for ch, tr, late in ((0, 0, 0.0), (1, -12, 0.045)):
+        for text, bar in (lead, (end, 6)):
+            b = s.bar(bar) + late
+            s.line(ch, b, text, vel=96, transpose=tr, legato=1.02, jitter=0.03, slide_beats=0.25)
+            phrase_swells(s, ch, b, text, lo=74, hi=116, vib=26)
+    # 받치는 낮은 소리: 메기지 않는 마디마다
+    low = {"w": ("A2", "G2"), "e": ("E3", "D3"), "n": ("A2", "E3")}[part]
+    for bar in range(6):
+        if bar in (lead[1], lead[1] + 1):
+            continue
+        s.note(2, s.bar(bar), 4, low[bar % 2], vel=74, jitter=0.03, legato=0.96)
+        s.swell(2, s.bar(bar), s.bar(bar) + 2, 44, 78, steps=8)
+        s.swell(2, s.bar(bar) + 2, s.bar(bar) + 3.9, 78, 40, steps=8)
+    if part == "w":
+        setup(s, 3, CONCERT_BD, vol=88, pan=40, rev=118)
+        for bar in range(8):
+            s.note(3, s.bar(bar), 2, "C2", vel=66 if bar % 2 == 0 else 50, jitter=0.01)
+    elif part == "n":
+        setup(s, 3, SHAKU, vol=78, pan=66, rev=122, expr=70)
+        for text, bar in (("r:2 E5:1 D5:1 | C5:1.5 A4:.5 G4:2", 0), ("A4:1 C5:1 D5:1 E5:1 | //E5:4", 2), ("r:1 //A5:2 G5:1 | E5:1 D5:1 C5:2", 5)):
+            s.line(3, s.bar(bar), text, vel=74, legato=1.0, jitter=0.02, slide_beats=0.3)
+            phrase_swells(s, 3, s.bar(bar), text, lo=52, hi=92, vib=48)
+    return s, 8
+
+
+PIECES = {"map": map_theme, "battle": battle_theme, "victory": victory_theme,
+          "song_w": lambda: chu_song("w"), "song_e": lambda: chu_song("e"), "song_n": lambda: chu_song("n")}

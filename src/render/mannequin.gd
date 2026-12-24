@@ -21,6 +21,7 @@ const P_FACE := 3.0
 const P_HEM := 4.0
 const P_METAL := 5.0
 const P_COAT := 7.0  # 말 털: 마리마다 빛깔이 다르다
+const P_GOWN := 8.0  # 여인의 윗옷: 가슴 앞에서 엇갈리는 흰 깃(오른섶)
 const P_HEAD := 6.0  # 병사 머리: 얼굴·머리카락(두건) 경계를 화면에서 점마다 가른다(다각형이 적어도 또렷하게)
 
 const SKIN := Color(0.70, 0.56, 0.42)
@@ -124,7 +125,9 @@ static func make_skeleton() -> Skeleton3D:
 
 # ------------------------------------------------------------------ 옷 입히기
 ## look: cloth(옷), armor(갑옷), trim(테두리), tint(편 색 비율: 병사 1, 영웅 0), armored(찰갑),
-##       head("scarf" 두건 | "cap" 관 | "crest" 깃 달린 갈관 | "bun" 상투만), robe(옷자락 길이 0~1)
+##       head("scarf" 두건 | "cap" 관 | "crest" 깃 달린 갈관 | "bun" 상투만), robe(옷자락 길이 0~1),
+##       band(이마에 두른 띠의 색), beard(수염 0 없음 · 1 다듬은 수염)
+##       lady(가는 몸매 · 긴 치마 · 넓은 소매 · 옆으로 묶어 내린 머리), sash(허리띠 색), inner(속치마와 깃의 색)
 static func _look_defaults(look: Dictionary) -> Dictionary:
 	var l := {"cloth": Color(0.55, 0.2, 0.15), "armor": Color(0.11, 0.10, 0.09), "trim": Color(0.6, 0.15, 0.12),
 		"tint": 0.0, "armored": true, "head": "bun", "robe": 1.0, "skin": SKIN, "hair": HAIR}
@@ -146,6 +149,7 @@ static func _body_parts(look: Dictionary, lod_body: int, lod_joint: int) -> Dict
 	var trim: Color = look["trim"]
 	var tint: float = look["tint"]
 	var armored: bool = look["armored"]
+	var lady: bool = look.get("lady", false)
 	for si in (d["surfs"] as Array).size():
 		var arr: Array = d["surfs"][si]
 		var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
@@ -190,7 +194,7 @@ static func _body_parts(look: Dictionary, lod_body: int, lod_joint: int) -> Dict
 				else:
 					col = look["skin"]
 					tt = 0.0
-					pat = P_FACE
+					pat = P_FACE + (0.4 if lady else (0.2 if look.get("beard", 0) > 0 else 0.0))
 			elif bn.contains("neck"):
 				col = cloth.darkened(0.15)
 				puff = 0.012
@@ -237,6 +241,42 @@ static func _body_parts(look: Dictionary, lod_body: int, lod_joint: int) -> Dict
 				col = SHOE
 				tt = 0.0
 				puff = 0.006
+			if lady:
+				# 머리선과 깃의 경계는 화면에서 점마다 가른다(body_pattern의 lady_head · gown_front)
+				if bn.contains("head"):
+					puff = 0.009 if col == look["hair"] else 0.0
+					col = look["skin"]
+					pat = P_FACE + 0.4
+				elif bn.contains("neck") or bn.contains("spine") or bn.contains("shoulder"):
+					col = cloth
+					pat = P_GOWN
+					puff = 0.004 if not bn.contains("neck") else -0.004
+				elif bn.contains("shin") or bn.contains("thigh"):
+					col = (look["inner"] as Color).darkened(0.12)
+					pat = P_PLAIN
+					puff = -0.008
+				elif bn.contains("hips"):
+					puff = 0.004
+				else:
+					puff = -0.006
+				var core := 0.0
+				var limb := 0.0
+				for q in 4:
+					var wn: String = names[bind_bone[bs[k * 4 + q]]]
+					if wn.contains("spine") or wn.contains("shoulder") or wn.contains("hips") or wn.contains("neck"):
+						core += ws[k * 4 + q]
+					elif wn.contains("arm"):
+						limb += ws[k * 4 + q]
+				p = _slim(p + n * puff, core)
+				puff = 0.0
+				# 팔은 가늘게(축은 어깨 높이), 치마 속의 다리는 더 가늘게
+				p.y = lerpf(p.y, 1.441 + (p.y - 1.441) * 0.78, limb)
+				p.z = lerpf(p.z, -0.067 + (p.z + 0.067) * 0.78, limb)
+				if bn.contains("thigh") or bn.contains("shin"):
+					var cx := 0.088 * signf(p.x)
+					var kk := 0.62 if bn.contains("thigh") else 0.80
+					p.x = cx + (p.x - cx) * kk
+					p.z = -0.02 + (p.z + 0.02) * kk
 			out["v"].append(p + n * puff)
 			out["n"].append(n)
 			out["c"].append(Color(col.r, col.g, col.b, tt))
@@ -246,8 +286,13 @@ static func _body_parts(look: Dictionary, lod_body: int, lod_joint: int) -> Dict
 				out["w"].append(ws[k * 4 + q])
 		for k in idx:
 			out["i"].append(remap[k])
-	if look.get("crisp", false):
+	if look.get("crisp", false) or lady:
 		_crisp(out)
+	if lady:
+		_add_gown(out, look)
+		_add_sleeves(out, look)
+		_add_lady_head(out, look)
+		return out
 	_add_robe(out, look)
 	if armored:
 		_add_armor_skirt(out, look)
@@ -409,6 +454,138 @@ static func _add_robe(out: Dictionary, look: Dictionary) -> void:
 	_tube(out, rings, seg, cloth, look["tint"], P_PLAIN, func(r, a): return _skirt_weights(mini(r, 4), a, 5, 0.9), two)
 
 
+# ---------- 여인의 몸(우희) ----------
+## 높이마다 [y, 너비의 곱, 두께의 곱]
+const SLIM := [[0.80, 0.95, 0.97], [0.95, 0.92, 0.94], [1.08, 0.75, 0.82], [1.14, 0.73, 0.82], [1.28, 0.81, 0.95], [1.42, 0.84, 0.90], [1.50, 0.80, 0.84], [1.57, 0.84, 0.86], [1.64, 1.0, 1.0]]
+## 어깨가 좁아진 만큼 위팔 뼈를 안으로 들인다(doll.gd)
+const SLIM_ARM := 0.027
+
+
+## core = 몸통 · 목 · 엉덩이 뼈를 따르는 무게(팔은 뼈 자리를 옮기므로 건드리지 않는다)
+static func _slim(p: Vector3, core: float) -> Vector3:
+	if core <= 0.0:
+		return p
+	var kx: float = SLIM[0][1]
+	var kz: float = SLIM[0][2]
+	for i in SLIM.size() - 1:
+		var a: Array = SLIM[i]
+		var b: Array = SLIM[i + 1]
+		if p.y >= float(a[0]):
+			var t := clampf((p.y - float(a[0])) / (float(b[0]) - float(a[0])), 0.0, 1.0)
+			kx = lerpf(a[1], b[1], t)
+			kz = lerpf(a[2], b[2], t)
+	return Vector3(p.x * (1.0 + (kx - 1.0) * core), p.y, -0.03 + (p.z + 0.03) * (1.0 + (kz - 1.0) * core))
+
+
+## 긴 치마: 종아리까지 오는 겉자락과 발등을 덮는 속치마, 넓은 허리띠
+static func _add_gown(out: Dictionary, look: Dictionary) -> void:
+	var cloth: Color = look["cloth"]
+	var trim: Color = look["trim"]
+	var inner: Color = look["inner"]
+	var sash: Color = look["sash"]
+	var leg := func(y: float, a: float) -> Array:
+		var k := clampf((0.97 - y) / 0.85, 0.0, 1.0)
+		var f := pow(k, 1.15)
+		var low := clampf((0.52 - y) / 0.40, 0.0, 1.0) * 0.95
+		low *= clampf(0.80 - cos(a) * 0.30, 0.5, 1.0)       # 뒤쪽 자락은 종아리에 밀린다
+		var s := clampf(0.5 + sin(a) * 0.9, 0.0, 1.0)
+		var bw := [["DEF-hips", 1.0 - f]]
+		if f > 0.0:
+			for q in [["L", s], ["R", 1.0 - s]]:
+				if float(q[1]) > 0.001:
+					bw.append(["DEF-thigh." + q[0], f * q[1] * (1.0 - low)])
+					if low > 0.0:
+						bw.append(["DEF-shin." + q[0], f * q[1] * low])
+		# 뼈는 넷까지: 가장 가벼운 것을 버리고 다시 1로 맞춘다
+		if bw.size() > 4:
+			bw.sort_custom(func(x, z): return float(x[1]) > float(z[1]))
+			bw = bw.slice(0, 4)
+			var sum := 0.0
+			for q in bw:
+				sum += float(q[1])
+			for q in bw:
+				q[1] = float(q[1]) / sum
+		return bw
+	var ys := [0.70, 0.52, 0.34, 0.20, 0.20, 0.15]
+	_tube(out, [[0.70, 0.190, 0.165, -0.012], [0.52, 0.215, 0.196, -0.004], [0.34, 0.243, 0.228, 0.004], [0.20, 0.268, 0.256, 0.010],
+		[0.20, 0.268, 0.256, 0.010, inner.darkened(0.22)], [0.15, 0.274, 0.262, 0.012, inner.darkened(0.22)]], 24, inner, 0.0, P_PLAIN,
+		func(r, a): return leg.call(ys[r], a), true)
+	var yo := [1.06, 0.98, 0.88, 0.72, 0.56, 0.43, 0.43, 0.385]
+	_tube(out, [[1.06, 0.136, 0.116, -0.028], [0.98, 0.158, 0.132, -0.025], [0.88, 0.181, 0.152, -0.020], [0.72, 0.209, 0.184, -0.010],
+		[0.56, 0.235, 0.214, -0.002], [0.43, 0.256, 0.238, 0.004], [0.43, 0.256, 0.238, 0.004, trim], [0.385, 0.262, 0.245, 0.006, trim]], 24, cloth, look["tint"], P_PLAIN,
+		func(r, a): return leg.call(yo[r], a), true)
+	# 허리띠: 넓게 감고 가는 끈을 한 번 더
+	var hip := func(_r, _a): return [["DEF-spine.001", 0.6], ["DEF-hips", 0.4]]
+	_tube(out, [[1.165, 0.131, 0.114, -0.027], [1.11, 0.129, 0.112, -0.028], [1.045, 0.140, 0.120, -0.028]], 24, sash, 0.0, P_PLAIN, hip, false)
+	_tube(out, [[1.118, 0.134, 0.117, -0.028], [1.098, 0.134, 0.117, -0.028]], 24, trim.lightened(0.1), 0.0, P_PLAIN, hip, false)
+	# 등 뒤의 매듭
+	_box(out, Vector3(0, 1.105, -0.152), Vector3(0.10, 0.075, 0.045), Basis(), sash.darkened(0.1), 0.0, P_PLAIN, [["DEF-spine.001", 1.0]])
+
+
+## 팔꿈치부터 벌어지는 넓은 소매. 처지는 쪽은 -Z: 팔을 앞으로 들면 아래로 늘어진다
+static func _add_sleeves(out: Dictionary, look: Dictionary) -> void:
+	var cloth: Color = look["cloth"]
+	var trim: Color = look["trim"]
+	var seg := 14
+	# [어깨에서 나간 자리 x, 세로 반지름, 앞뒤 반지름, 처짐]
+	var rings := [[0.36, 0.047, 0.050, 0.0], [0.45, 0.056, 0.062, 0.008], [0.54, 0.070, 0.092, 0.030], [0.625, 0.086, 0.132, 0.066], [0.665, 0.093, 0.150, 0.082],
+		[0.665, 0.093, 0.150, 0.082, trim], [0.690, 0.096, 0.158, 0.090, trim]]
+	for side in [1.0, -1.0]:
+		var sd := "L" if side > 0.0 else "R"
+		var start: int = (out["v"] as Array).size()
+		for r in rings.size():
+			var q: Array = rings[r]
+			var c: Color = q[4] if q.size() > 4 else cloth
+			var bend := clampf((float(q[0]) - 0.40) / 0.10, 0.0, 1.0)
+			for s in seg + 1:
+				var a := TAU * float(s) / float(seg)
+				var nn := Vector3(0.0, cos(a), sin(a))
+				_vert(out, Vector3(side * float(q[0]), 1.441 + cos(a) * float(q[1]), -0.067 - float(q[3]) + sin(a) * float(q[2])), nn, c,
+					look["tint"] if q.size() <= 4 else 0.0, P_PLAIN, [["DEF-forearm." + sd, bend], ["DEF-upper_arm." + sd, 1.0 - bend]])
+		var row := seg + 1
+		for r in rings.size() - 1:
+			for s in seg:
+				var a0 := start + r * row + s
+				var b0 := a0 + row
+				if side > 0.0:
+					out["i"].append_array([a0, b0, a0 + 1, a0 + 1, b0, b0 + 1])
+				else:
+					out["i"].append_array([a0, a0 + 1, b0, a0 + 1, b0 + 1, b0])
+
+
+## 가르마를 타서 목덜미에서 묶어 한쪽 어깨 뒤로 내린 머리, 옥 귀걸이
+static func _add_lady_head(out: Dictionary, look: Dictionary) -> void:
+	var hw := [["DEF-head", 1.0]]
+	var hair: Color = look["hair"]
+	# 뒤통수의 부피와 낮은 쪽
+	_sphere(out, Vector3(0.0, 1.725, -0.052), 0.082, hair, 0.0, hw)
+	_sphere(out, Vector3(0.012, 1.640, -0.094), 0.046, hair, 0.0, hw)
+	# 묶은 끈
+	_tube(out, [[1.612, 0.030, 0.028, -0.108], [1.590, 0.030, 0.028, -0.110]], 10, look["ribbon"], 0.0, P_PLAIN, func(_r, _a): return hw, false, 0.018)
+	# 늘어진 머리: 위는 머리를, 아래는 등을 따른다
+	var ys := [[1.625, 0.030, 0.026, -0.104, 0.014], [1.56, 0.036, 0.030, -0.120, 0.024], [1.46, 0.043, 0.032, -0.138, 0.038], [1.34, 0.040, 0.029, -0.146, 0.048], [1.22, 0.030, 0.022, -0.146, 0.054], [1.12, 0.010, 0.009, -0.142, 0.056]]
+	var start: int = (out["v"] as Array).size()
+	var seg := 10
+	for r in ys.size():
+		var q: Array = ys[r]
+		var k := clampf(float(r) / 3.0, 0.0, 1.0)
+		for s in seg + 1:
+			var a := TAU * float(s) / float(seg)
+			_vert(out, Vector3(float(q[4]) + sin(a) * float(q[1]), q[0], float(q[3]) + cos(a) * float(q[2])), Vector3(sin(a), 0.1, cos(a)), hair, 0.0, P_PLAIN,
+				[["DEF-head", 1.0 - k], ["DEF-spine.003", k]])
+	for r in ys.size() - 1:
+		for s in seg:
+			var a0 := start + r * (seg + 1) + s
+			var b0 := a0 + seg + 1
+			out["i"].append_array([a0, a0 + 1, b0, a0 + 1, b0 + 1, b0])
+	# 귀 앞으로 흘러내린 머리와 옥 귀걸이, 뒤에 꽂은 비녀
+	for sx in [-1.0, 1.0]:
+		_box(out, Vector3(sx * 0.076, 1.672, 0.018), Vector3(0.010, 0.115, 0.028), Basis(Vector3.FORWARD, sx * 0.05), hair, 0.0, P_PLAIN, hw)
+		_sphere(out, Vector3(sx * 0.080, 1.612, -0.004), 0.0105, look["jade"], 0.0, hw)
+	_box(out, Vector3(-0.010, 1.665, -0.128), Vector3(0.200, 0.009, 0.009), Basis(Vector3.FORWARD, -0.30), look["jade"], 0.0, P_PLAIN, hw)
+	_sphere(out, Vector3(-0.108, 1.696, -0.128), 0.013, look["jade"], 0.0, hw)
+
+
 static func _add_armor_skirt(out: Dictionary, look: Dictionary) -> void:
 	var seg: int = look.get("seg", 20)
 	var two: bool = look.get("two_sided", true)
@@ -468,6 +645,18 @@ static func _add_head(out: Dictionary, look: Dictionary) -> void:
 	# 상투: 머리 위 오른쪽 조금 뒤(병마용처럼)
 	if kind != "cap" and kind != "crest":
 		_sphere(out, Vector3(-0.035, 1.835, -0.035), 0.05, hair if kind != "scarf" else (look["cloth"] as Color), look["tint"] if kind == "scarf" else 0.0, hw)
+	if look.has("band"):
+		var bc: Color = look["band"]
+		_tube(out, [[1.758, 0.092, 0.112, -0.012], [1.728, 0.094, 0.114, -0.012]], 18, bc, 0.0, P_PLAIN, func(_r, _a): return hw, true)
+		# 상투를 묶은 끈과 비녀, 뒤로 늘어진 띠 끝
+		_box(out, Vector3(-0.035, 1.80, -0.035), Vector3(0.082, 0.026, 0.082), Basis(), bc, 0.0, P_PLAIN, hw)
+		_box(out, Vector3(-0.035, 1.835, -0.035), Vector3(0.19, 0.012, 0.012), Basis(Vector3.UP, 0.35), Color(0.86, 0.84, 0.78), 0.0, P_PLAIN, hw)
+		for sx in [-1.0, 1.0]:
+			_box(out, Vector3(sx * 0.03, 1.655, -0.135), Vector3(0.03, 0.19, 0.006), Basis(Vector3.FORWARD, sx * 0.12) * Basis(Vector3.RIGHT, 0.12), bc, 0.0, P_PLAIN, hw)
+	if look.get("beard", 0) > 0:
+		_sphere(out, Vector3(0, 1.578, 0.070), 0.032, hair, 0.0, hw)
+		_sphere(out, Vector3(0, 1.552, 0.072), 0.026, hair, 0.0, hw)
+		_sphere(out, Vector3(0, 1.528, 0.070), 0.018, hair, 0.0, hw)
 	if kind == "cap" or kind == "crest":
 		# 관: 정수리에 얹은 검은 판(앞이 낮고 뒤가 높게)
 		_sphere(out, Vector3(0, 1.80, -0.02), 0.045, hair, 0.0, hw)
@@ -664,6 +853,19 @@ static func crowd_mesh(kind: int, far: bool = false) -> ArrayMesh:
 		_add_back_cape(o)
 	elif kind == K_CAV:
 		_add_horse(o, far)
+	# 움직이는 몸이라 그림자·가림 계산용 상자를 넉넉히
+	return _skinned(o, w0, w1, AABB(Vector3(-2.5, -0.5, -2.5), Vector3(5.0, 3.5, 5.0)) if kind != K_CAV else AABB(Vector3(-3.0, -0.5, -3.0), Vector3(6.0, 4.5, 6.0)))
+
+
+## 사람이 타지 않은 말(crowd_material(K_CAV)로 그린다. 털빛은 난수 칸이 정한다: 0.45~0.7이면 검은 말)
+static func horse_mesh() -> ArrayMesh:
+	var o := {"v": [], "n": [], "c": [], "p": [], "b": [], "w": [], "i": []}
+	_add_horse(o, false)
+	return _skinned(o, 0, 0, AABB(Vector3(-3.0, -0.5, -3.0), Vector3(6.0, 4.5, 6.0)))
+
+
+## 뼈 번호와 무게를 CUSTOM 칸에 담은 메시(soldier.gdshader가 움직인다). w0~w1 = 무기
+static func _skinned(o: Dictionary, w0: int, w1: int, box: AABB) -> ArrayMesh:
 	var nv: int = (o["v"] as Array).size()
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
@@ -688,8 +890,7 @@ static func crowd_mesh(kind: int, far: bool = false) -> ArrayMesh:
 	var am := ArrayMesh.new()
 	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {},
 		(Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT))
-	# 움직이는 몸이라 그림자·가림 계산용 상자를 넉넉히
-	am.custom_aabb = AABB(Vector3(-2.5, -0.5, -2.5), Vector3(5.0, 3.5, 5.0)) if kind != K_CAV else AABB(Vector3(-3.0, -0.5, -3.0), Vector3(6.0, 4.5, 6.0))
+	am.custom_aabb = box
 	return am
 
 

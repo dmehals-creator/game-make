@@ -29,9 +29,13 @@ static func has_camp() -> bool:
 
 ## 벽을 쌓은 길(거록의 용도) — julu_field.gd의 ROAD. 비어 있으면 없음
 static var road := {}
+## 장수가 지나가지 못하는 둥근 자리(집·수레) [Vector3(x, z, 반지름)…]
+static var blocks: Array = []
 const Julu = preload("res://src/battle/julu_field.gd")
+const Pengcheng = preload("res://src/battle/pengcheng_field.gd")
 ## 열전의 전장: 그 싸움에만 있는 것을 짓는 파일(build(field) · light(fx))
-const SPECIAL := {"julu": Julu}
+const Gaixia = preload("res://src/battle/gaixia_field.gd")
+const SPECIAL := {"julu": Julu, "pengcheng": Pengcheng, "gaixia": Gaixia}
 var extra: Node3D = null
 
 var zhao_flags: MultiMeshInstance3D
@@ -46,6 +50,7 @@ var _flag_mesh: Mesh
 
 func _ready() -> void:
 	road = Julu.ROAD if layout == "julu" else {}
+	blocks = []
 	_build_environment()
 	_build_ground()
 	if layout != "ambush":
@@ -302,6 +307,14 @@ func _build_river() -> void:
 const MOUNTAIN_CENTER := Vector3(0.0, 0.0, -40.0)
 
 
+var hills: Array[ShaderMaterial] = []
+
+## 산 아래가 풀리는 안개의 빛을 하늘빛에 맞춘다
+func set_mist(c: Color) -> void:
+	for m in hills:
+		m.set_shader_parameter("mist", c)
+
+
 func _build_mountains() -> void:
 	var sh: Shader = load("res://src/render/mountain.gdshader")
 	# [반지름, 높이, 씨앗, 산 높이(0~1), 옅기(0=짙음), 한 바퀴 산줄기 수]
@@ -319,6 +332,7 @@ func _build_mountains() -> void:
 		m.set_shader_parameter("height", R[3])
 		m.set_shader_parameter("fade", R[4])
 		m.set_shader_parameter("freq", R[5])
+		hills.append(m)
 		mi.material_override = m
 		mi.position = MOUNTAIN_CENTER + Vector3(0, -2.0, 0)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -678,15 +692,14 @@ func _build_reeds() -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
-	var q := QuadMesh.new()
-	q.size = Vector2(0.06, 1.4)
-	q.center_offset = Vector3(0, 0.7, 0)
-	mm.mesh = q
+	mm.mesh = _reed_mesh()
 	var pts := []
 	for i in 2600:
 		var x := randf_range(-150, 150)
 		var side := -1.0 if randf() < 0.6 else 1.0
 		var z := RIVER_Z + side * (7.0 + absf(randfn(0.0, 1.6)))
+		if extra != null and extra.has_method("bare") and extra.bare(Vector2(x, z)):
+			continue
 		pts.append(Vector3(x, 0, z))
 	mm.instance_count = pts.size()
 	for i in pts.size():
@@ -702,17 +715,50 @@ func _build_reeds() -> void:
 shader_type spatial;
 render_mode cull_disabled, diffuse_lambert, specular_disabled;
 void vertex() {
-	float h = clamp(VERTEX.y / 1.4, 0.0, 1.0);
+	float h = clamp(VERTEX.y / 1.6, 0.0, 1.2);
 	float ph = INSTANCE_CUSTOM.x * 6.2831;
 	VERTEX.x += sin(TIME * 1.6 + ph) * 0.18 * h * h;
 	VERTEX.z += cos(TIME * 1.3 + ph) * 0.08 * h * h;
+	NORMAL = normalize(mix(NORMAL, vec3(0.0, 1.0, 0.0), 0.6));
 }
-void fragment() { ALBEDO = mix(vec3(0.28, 0.27, 0.24), vec3(0.55, 0.52, 0.46), UV.y); ROUGHNESS = 1.0; }
+// 거칠기 0.25 = 먹선을 긋지 않는 풀(ink_post)
+void fragment() { ALBEDO = COLOR.rgb * mix(0.62, 1.0, UV.y); ROUGHNESS = 0.25; }
 """
 	m.shader = s2
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
+
+
+## 갈대 한 포기: 가는 줄기, 휘어 늘어진 잎 셋, 바람에 쏠린 이삭
+func _reed_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# 띠: 중심 점들과 너비로 잇는다
+	var strip := func(pts: Array, wid: Array, side: Vector3, col0: Color, col1: Color) -> void:
+		for i in pts.size() - 1:
+			var a: Vector3 = pts[i]
+			var b: Vector3 = pts[i + 1]
+			var u0 := float(i) / (pts.size() - 1)
+			var u1 := float(i + 1) / (pts.size() - 1)
+			var q := [[a - side * wid[i], u0], [a + side * wid[i], u0], [b + side * wid[i + 1], u1], [a - side * wid[i], u0], [b + side * wid[i + 1], u1], [b - side * wid[i + 1], u1]]
+			for v in q:
+				st.set_color(col0.lerp(col1, v[1]))
+				st.set_normal(Vector3(0, 0.5, 1).normalized())
+				st.set_uv(Vector2(0.5, clampf((v[0] as Vector3).y / 1.2, 0.0, 1.0)))
+				st.add_vertex(v[0])
+	var stem := Color(0.40, 0.37, 0.25)
+	strip.call([Vector3(0, 0, 0), Vector3(0.02, 0.7, 0), Vector3(0.09, 1.34, 0.01)], [0.014, 0.011, 0.006], Vector3(1, 0, 0), stem.darkened(0.3), stem)
+	for q in [[0.25, 0.0, 0.46], [0.52, 2.3, 0.42], [0.80, 4.3, 0.36]]:
+		var d := Vector3(cos(q[1]), 0, sin(q[1]))
+		var s := Vector3(-d.z, 0, d.x)
+		var y: float = q[0]
+		var l: float = q[2]
+		strip.call([Vector3(0.02, y, 0), Vector3(0.02, y + l * 0.62, 0) + d * l * 0.32, Vector3(0.02, y + l * 0.78, 0) + d * l * 0.72, Vector3(0.02, y + l * 0.52, 0) + d * l * 1.08],
+			[0.012, 0.024, 0.017, 0.0], s, Color(0.36, 0.37, 0.24), Color(0.55, 0.50, 0.33))
+	var ear := Color(0.72, 0.66, 0.55)
+	strip.call([Vector3(0.08, 1.26, 0.01), Vector3(0.14, 1.42, 0.02), Vector3(0.24, 1.56, 0.03), Vector3(0.36, 1.62, 0.04)], [0.006, 0.042, 0.034, 0.0], Vector3(0.75, -0.45, 0.3).normalized(), ear.darkened(0.18), ear)
+	return st.commit()
 
 
 func _build_rocks() -> void:

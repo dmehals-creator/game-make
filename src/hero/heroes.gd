@@ -126,20 +126,233 @@ static func _ji_moves() -> Dictionary:
 	return _ji
 
 
-## 영웅의 몸짓 표(없으면 빈 것 — hero.gd가 검의 몸짓을 쓴다)
+# ---------- 유방: 검과 발과 술독 ----------
+static var _liu := {}
+
+
+## 배운 칼이 아니라 저잣거리의 칼이다: 올려 베고, 내려찍고, 걷어차고, 술독을 던진다.
+## h3는 젊은 날 술김에 길을 막은 흰 뱀을 벤 일(「고조본기」 "拔劍擊斬蛇"), 대기술은 뒷날 고향에서 부른 노래 「대풍가」
+static func _liu_moves() -> Dictionary:
+	if not _liu.is_empty():
+		return _liu
+	var G := {
+		"hips": Vector3(0.0, -0.2, 0.0), "hips_y": -0.03, "torso": Vector3(-0.02, 0.1, 0.0), "head": Vector3(0.02, 0.08, 0.0),
+		"arm_r": Vector3(-0.35, 0.2, -0.32), "elbow_r": Vector3(-0.5, 0.0, 0.0), "wrist_r": Vector3(0.35, 0.0, 0.0),
+		"arm_l": Vector3(-0.1, 0.0, 0.5), "elbow_l": Vector3(-1.0, 0.0, 0.0),
+		"leg_r": Vector3(-0.24, 0.0, -0.12), "knee_r": Vector3(0.22, 0.0, 0.0), "leg_l": Vector3(0.22, 0.0, 0.14), "knee_l": Vector3(0.2, 0.0, 0.0),
+	}
+	_liu = {
+		"l1": {"dur": 0.37, "lunge": 1.5, "cancel": 0.56, "hits": [[0.38, "arc", 2.8, 70.0, 2.9, 3.5, 0.4]], "keys": [
+			[0.0, {"torso": Vector3(0.25, -0.75, 0), "arm_r": Vector3(-0.15, -0.6, -0.5), "elbow_r": Vector3(-0.3, 0, 0), "wrist_r": Vector3(1.0, 0, 0), "arm_l": Vector3(-0.6, 0, 0.4), "hips": Vector3(0, -0.3, 0), "hips_y": -0.18, "leg_r": Vector3(-0.35, 0, -0.1), "knee_r": Vector3(0.6, 0, 0), "leg_l": Vector3(0.35, 0, 0.1), "knee_l": Vector3(0.6, 0, 0)}],
+			[0.38, {"torso": Vector3(-0.05, 0.35, 0), "arm_r": Vector3(-1.85, 0.4, 0), "elbow_r": Vector3(-0.1, 0, 0), "wrist_r": Vector3(1.35, 0, 0), "arm_l": Vector3(0.3, 0, 0.6), "hips": Vector3(0, 0.2, 0), "hips_y": -0.06, "leg_r": Vector3(-0.6, 0, -0.05), "knee_r": Vector3(0.3, 0, 0), "leg_l": Vector3(0.45, 0, 0.05), "knee_l": Vector3(0.4, 0, 0)}],
+			[0.66, {"torso": Vector3(-0.18, 0.75, 0), "arm_r": Vector3(-2.5, 0.9, 0.1), "elbow_r": Vector3(-0.3, 0, 0), "wrist_r": Vector3(0.9, 0, 0), "arm_l": Vector3(0.35, 0, 0.6), "hips": Vector3(0, 0.3, 0), "hips_y": -0.04, "leg_r": Vector3(-0.55, 0, -0.05), "knee_r": Vector3(0.3, 0, 0), "leg_l": Vector3(0.45, 0, 0.05), "knee_l": Vector3(0.35, 0, 0)}],
+			[1.0, G]]},
+		"l2": {"dur": 0.37, "lunge": 1.4, "cancel": 0.56, "hits": [[0.38, "arc", 2.8, 60.0, 3.0, 3.5, 0.0]], "keys": [
+			[0.0, {"torso": Vector3(-0.2, 0.8, 0), "arm_r": Vector3(-2.7, 0.9, 0.1), "elbow_r": Vector3(-0.6, 0, 0), "wrist_r": Vector3(0.5, 0, 0), "arm_l": Vector3(-0.5, 0, 0.5), "hips_y": 0.0, "leg_r": Vector3(-0.4, 0, 0), "leg_l": Vector3(0.35, 0, 0)}],
+			[0.38, {"torso": Vector3(0.35, -0.15, 0), "arm_r": Vector3(-1.2, -0.2, 0), "elbow_r": Vector3(-0.1, 0, 0), "wrist_r": Vector3(1.3, 0, 0), "arm_l": Vector3(0.2, 0, 0.6), "hips_y": -0.18, "leg_r": Vector3(0.35, 0, 0), "knee_r": Vector3(0.6, 0, 0), "leg_l": Vector3(-0.6, 0, 0), "knee_l": Vector3(0.35, 0, 0)}],
+			[0.66, {"torso": Vector3(0.42, -0.6, 0), "arm_r": Vector3(-0.55, -0.65, -0.25), "elbow_r": Vector3(-0.1, 0, 0), "wrist_r": Vector3(1.05, 0, 0), "arm_l": Vector3(0.2, 0, 0.6), "hips_y": -0.18, "leg_r": Vector3(0.35, 0, 0), "knee_r": Vector3(0.6, 0, 0), "leg_l": Vector3(-0.6, 0, 0), "knee_l": Vector3(0.35, 0, 0)}],
+			[1.0, G]]},
+		# 앞발로 걷어차기: 방패도 밀린다
+		"l3": {"dur": 0.42, "lunge": 1.7, "cancel": 0.6, "hits": [[0.42, "arc", 2.7, 48.0, 2.8, 8.5, 0.6]], "keys": [
+			[0.0, {"torso": Vector3(-0.1, -0.35, 0), "leg_l": Vector3(0.4, 0, 0), "knee_l": Vector3(1.3, 0, 0), "arm_r": Vector3(-0.2, 0, -0.6), "wrist_r": Vector3(0.5, 0, 0), "arm_l": Vector3(-0.8, 0, 0.6), "hips_y": 0.0}],
+			[0.42, {"torso": Vector3(-0.38, 0.15, 0), "leg_l": Vector3(-1.6, 0, 0.04), "knee_l": Vector3(0.05, 0, 0), "leg_r": Vector3(0.1, 0, 0), "knee_r": Vector3(0.25, 0, 0), "arm_l": Vector3(-0.2, 0, 1.0), "elbow_l": Vector3(-0.5, 0, 0), "arm_r": Vector3(0.5, 0, -0.7), "wrist_r": Vector3(0.6, 0, 0), "hips_y": 0.0}],
+			[0.68, {"torso": Vector3(-0.2, 0.15, 0), "leg_l": Vector3(-1.1, 0, 0.04), "knee_l": Vector3(0.7, 0, 0), "arm_l": Vector3(-0.3, 0, 0.8), "arm_r": Vector3(0.3, 0, -0.6), "wrist_r": Vector3(0.5, 0, 0)}],
+			[1.0, G]]},
+		# 술독 던지기: 떨어진 자리의 적이 비틀거린다
+		"h0": {"dur": 0.6, "lunge": 0.0, "cancel": 0.72, "heavy": true, "throw": {"dist": 7.0, "sec": 0.42}, "hits": [[0.44, "ring", 3.3, 180.0, 3.2, 5.0, 0.6]], "keys": [
+			[0.0, {"torso": Vector3(0.1, 0.5, 0), "arm_l": Vector3(0.5, 0, 0.4), "elbow_l": Vector3(-1.2, 0, 0), "arm_r": Vector3(-0.2, 0, -0.4), "wrist_r": Vector3(0.4, 0, 0), "hips_y": -0.12, "leg_r": Vector3(-0.4, 0, 0), "leg_l": Vector3(0.4, 0, 0), "knee_l": Vector3(0.5, 0, 0)}],
+			[0.26, {"torso": Vector3(-0.25, 0.75, 0), "arm_l": Vector3(-2.6, 0, 0.5), "elbow_l": Vector3(-1.1, 0, 0), "arm_r": Vector3(-0.4, 0, -0.5), "wrist_r": Vector3(0.4, 0, 0), "hips_y": -0.05, "leg_r": Vector3(-0.5, 0, 0), "knee_r": Vector3(0.3, 0, 0), "leg_l": Vector3(0.4, 0, 0), "knee_l": Vector3(0.6, 0, 0)}],
+			[0.46, {"torso": Vector3(0.35, -0.45, 0), "arm_l": Vector3(-1.5, 0, 0.1), "elbow_l": Vector3(0, 0, 0), "arm_r": Vector3(0.4, 0, -0.5), "wrist_r": Vector3(0.5, 0, 0), "hips_y": -0.12, "leg_r": Vector3(0.4, 0, 0), "knee_r": Vector3(0.4, 0, 0), "leg_l": Vector3(-0.6, 0, 0), "knee_l": Vector3(0.3, 0, 0)}],
+			[1.0, G]]},
+		# 길을 막은 흰 뱀을 베다: 뛰어올라 앞으로 길게 가른다
+		"h3": {"dur": 0.92, "lunge": 4.2, "lunge_from": 0.05, "lunge_to": 0.46, "cancel": 0.9, "heavy": true, "quake": 0.7, "hits": [[0.5, "line", 7.4, 1.5, 8.6, 6.0, 5.5]], "keys": [
+			[0.0, {"torso": Vector3(0.2, 0, 0), "hips_y": -0.28, "arm_r": Vector3(-0.3, 0, -0.3), "wrist_r": Vector3(0.6, 0, 0), "knee_r": Vector3(0.9, 0, 0), "knee_l": Vector3(0.9, 0, 0), "leg_r": Vector3(-0.55, 0, 0), "leg_l": Vector3(-0.55, 0, 0)}],
+			[0.3, {"torso": Vector3(-0.38, 0, 0), "hips_y": 1.15, "arm_r": Vector3(-3.0, 0, -0.1), "elbow_r": Vector3(-0.5, 0, 0), "wrist_r": Vector3(-0.3, 0, 0), "arm_l": Vector3(-2.9, 0, 0.1), "elbow_l": Vector3(-0.5, 0, 0), "leg_r": Vector3(-1.0, 0, 0), "knee_r": Vector3(1.7, 0, 0), "leg_l": Vector3(0.2, 0, 0), "knee_l": Vector3(1.1, 0, 0)}],
+			[0.5, {"torso": Vector3(0.75, 0, 0), "hips_y": -0.4, "arm_r": Vector3(-0.75, 0, 0), "elbow_r": Vector3(0, 0, 0), "wrist_r": Vector3(0.75, 0, 0), "arm_l": Vector3(-0.75, 0.3, 0), "leg_r": Vector3(-0.95, 0, 0), "knee_r": Vector3(0.7, 0, 0), "leg_l": Vector3(0.65, 0, 0), "knee_l": Vector3(1.2, 0, 0)}],
+			[0.82, {"torso": Vector3(0.7, 0, 0), "hips_y": -0.37, "arm_r": Vector3(-0.7, 0, 0), "elbow_r": Vector3(0, 0, 0), "wrist_r": Vector3(0.75, 0, 0), "arm_l": Vector3(-0.6, 0.3, 0), "leg_r": Vector3(-0.95, 0, 0), "knee_r": Vector3(0.7, 0, 0), "leg_l": Vector3(0.65, 0, 0), "knee_l": Vector3(1.2, 0, 0)}],
+			[1.0, G]]},
+		# 「대풍가」: 두 팔을 벌려 하늘을 부른다
+		"ult": {"dur": 1.5, "lunge": 0.0, "cancel": 1.0, "heavy": true, "hits": [[0.52, "ring", 11.0, 180.0, 26.0, 13.0, 8.0]], "keys": [
+			[0.0, G],
+			[0.24, {"torso": Vector3(0.3, 0, 0), "head": Vector3(0.35, 0, 0), "hips_y": -0.22, "arm_r": Vector3(-0.7, 0.6, 0), "elbow_r": Vector3(-1.4, 0, 0), "wrist_r": Vector3(0.2, 0, 0), "arm_l": Vector3(-0.7, -0.6, 0), "elbow_l": Vector3(-1.4, 0, 0), "leg_r": Vector3(-0.5, 0, -0.1), "knee_r": Vector3(0.8, 0, 0), "leg_l": Vector3(0.2, 0, 0.1), "knee_l": Vector3(0.7, 0, 0)}],
+			[0.52, {"torso": Vector3(-0.38, 0, 0), "head": Vector3(-0.35, 0, 0), "hips_y": 0.06, "arm_r": Vector3(-2.0, 0, -0.95), "elbow_r": Vector3(-0.05, 0, 0), "wrist_r": Vector3(0.9, 0, 0), "arm_l": Vector3(-2.0, 0, 0.95), "elbow_l": Vector3(-0.05, 0, 0), "leg_r": Vector3(-0.1, 0, -0.28), "leg_l": Vector3(0.1, 0, 0.28)}],
+			[0.88, {"torso": Vector3(-0.34, 0, 0), "head": Vector3(-0.3, 0, 0), "hips_y": 0.03, "arm_r": Vector3(-1.9, 0, -1.05), "elbow_r": Vector3(-0.05, 0, 0), "wrist_r": Vector3(0.9, 0, 0), "arm_l": Vector3(-1.9, 0, 1.05), "elbow_l": Vector3(-0.05, 0, 0), "leg_r": Vector3(-0.1, 0, -0.28), "leg_l": Vector3(0.1, 0, 0.28)}],
+			[1.0, G]]},
+	}
+	return _liu
+
+
+# ---------- 우희: 쌍검 ----------
+static var _yu := {}
+
+
+## 두 팔을 따로 적는다: r·l = [위팔, 팔꿈치 x, 손목 x]. 왼팔은 오른팔과 거울(y·z의 부호가 반대)
+static func _w(hips_yaw: float, torso: Vector3, r: Array, l: Array, hy: float, legs: Array, more := {}) -> Dictionary:
+	var d := {
+		"hips": Vector3(0, hips_yaw, 0), "hips_y": hy, "torso": torso, "head": Vector3(-torso.x * 0.6, -(torso.y + hips_yaw) * 0.5, 0),
+		"arm_r": r[0], "elbow_r": Vector3(r[1], 0, 0), "wrist_r": Vector3(r[2], 0, 0),
+		"arm_l": l[0], "elbow_l": Vector3(l[1], 0, 0), "wrist_l": Vector3(l[2], 0, 0),
+		"leg_r": Vector3(legs[0], 0, -0.08), "knee_r": Vector3(legs[1], 0, 0), "leg_l": Vector3(legs[2], 0, 0.08), "knee_l": Vector3(legs[3], 0, 0),
+	}
+	for k in more:
+		d[k] = more[k]
+	return d
+
+
+## 한 칼은 앞을 겨누고 한 칼은 하늘을 가리킨다
+static func twin_guard() -> Dictionary:
+	return _w(-0.32, Vector3(-0.04, 0.12, 0), [Vector3(-0.55, 0.15, -0.30), -0.40, 0.75], [Vector3(-1.95, 0.0, 0.62), -0.35, 1.35], -0.05, [-0.32, 0.18, 0.34, 0.42])
+
+
+## 두 칼을 가슴 앞에서 엇갈려 막는다
+static func twin_block() -> Dictionary:
+	return _w(-0.1, Vector3(0.06, 0.05, 0), [Vector3(-1.05, 0.55, 0.10), -0.85, 0.35], [Vector3(-1.05, -0.55, -0.10), -0.85, 0.35], -0.14, [-0.35, 0.45, 0.36, 0.5])
+
+
+## 두 칼을 날개처럼 뒤로 뉘고 달린다
+static func twin_run(base: Dictionary, sp: float) -> Dictionary:
+	base["arm_r"] = Vector3(0.62, 0.0, -0.52)
+	base["elbow_r"] = Vector3(-0.25, 0, 0)
+	base["wrist_r"] = Vector3(1.75, 0, 0)
+	base["arm_l"] = Vector3(0.62, 0.0, 0.52)
+	base["elbow_l"] = Vector3(-0.25, 0, 0)
+	base["wrist_l"] = Vector3(1.75, 0, 0)
+	for k in ["leg_r", "leg_l"]:
+		base[k] = (base[k] as Vector3) * 0.82
+	base["torso"] = (base["torso"] as Vector3) + Vector3(0.14, 0, 0) * sp
+	return base
+
+
+## 검무: 멈추지 않고 도는 두 칼. 한 번은 가볍지만 자주 닿고, 맞지 않고 이어 갈수록 빠르고 넓어진다(gift.gd)
+static func _yu_moves() -> Dictionary:
+	if not _yu.is_empty():
+		return _yu
+	var G := twin_guard()
+	var sr := [-0.55, 0.2, 0.45, 0.55]
+	var sl := [0.45, 0.55, -0.55, 0.2]
+	var open := [-0.30, 0.35, 0.30, 0.35]
+	var ST := 1.42                 # 칼날이 팔을 곧게 이어 뻗는 손목
+	_yu = {
+		# 벌린 두 칼이 가위처럼 앞에서 엇갈린다
+		"l1": {"dur": 0.34, "lunge": 1.5, "cancel": 0.55, "hits": [[0.32, "arc", 2.7, 80.0, 1.7, 2.4, 0.0], [0.50, "arc", 2.7, 80.0, 1.6, 2.6, 0.0]], "keys": [
+			[0.0, _w(-0.2, Vector3(-0.08, -0.35, 0), [Vector3(-1.25, -1.15, -0.25), -0.1, ST], [Vector3(-1.45, 1.05, 0.25), -0.1, ST], -0.05, [-0.3, 0.3, 0.3, 0.3])],
+			[0.36, _w(0.15, Vector3(0.12, 0.25, 0), [Vector3(-1.42, 0.35, 0), 0.0, ST], [Vector3(-1.62, 0.15, 0), 0.0, ST], -0.13, sr)],
+			[0.62, _w(0.2, Vector3(0.14, 0.45, 0), [Vector3(-1.30, 0.95, 0.1), -0.05, 1.3], [Vector3(-1.55, -0.90, -0.1), -0.05, 1.3], -0.13, sr)],
+			[1.0, G]]},
+		# 엇갈린 칼을 되돌려 양옆으로 연다
+		"l2": {"dur": 0.34, "lunge": 1.4, "cancel": 0.55, "hits": [[0.34, "arc", 2.8, 95.0, 2.9, 3.4, 0.0]], "keys": [
+			[0.0, _w(0.2, Vector3(0.16, 0.2, 0), [Vector3(-1.30, 1.0, 0.1), -0.1, 1.3], [Vector3(-1.50, -0.95, -0.1), -0.1, 1.3], -0.14, sr)],
+			[0.36, _w(-0.1, Vector3(-0.02, 0.0, 0), [Vector3(-1.45, -0.45, -0.1), 0.0, ST], [Vector3(-1.45, 0.45, 0.1), 0.0, ST], -0.10, sl)],
+			[0.64, _w(-0.15, Vector3(-0.16, 0.0, 0), [Vector3(-1.35, -1.25, -0.2), 0.0, 1.3], [Vector3(-1.35, 1.25, 0.2), 0.0, 1.3], -0.08, sl)],
+			[1.0, G]]},
+		# 한 바퀴 돌며 두 칼을 나란히 쓸어 간다
+		"l3": {"dur": 0.44, "lunge": 1.6, "cancel": 0.62, "spin": 1.0, "hits": [[0.46, "ring", 2.9, 180.0, 3.2, 3.6, 0.0]], "keys": [
+			[0.0, _w(-0.2, Vector3(0.05, -0.5, 0), [Vector3(-1.45, -0.9, -0.1), 0.0, ST], [Vector3(-1.50, -0.35, 0), -0.25, ST], -0.10, open)],
+			[0.5, _w(0.0, Vector3(0.10, 0.15, 0), [Vector3(-1.50, -0.55, -0.3), 0.0, ST], [Vector3(-1.62, 0.95, 0.35), 0.0, ST], -0.16, open)],
+			[0.84, _w(0.0, Vector3(0.06, 0.25, 0), [Vector3(-1.45, -0.35, -0.3), -0.05, 1.3], [Vector3(-1.62, 1.05, 0.35), 0.0, 1.35], -0.13, open)],
+			[1.0, G]]},
+		# 뛰어 두 칼을 함께 내리긋는다
+		"l4": {"dur": 0.5, "lunge": 2.2, "cancel": 0.70, "hits": [[0.46, "arc", 3.2, 55.0, 4.6, 4.5, 2.2]], "keys": [
+			[0.0, _w(0.0, Vector3(-0.2, 0, 0), [Vector3(-2.6, 0, -0.35), -0.3, 0.9], [Vector3(-2.6, 0, 0.35), -0.3, 0.9], 0.10, [-0.5, 0.9, 0.2, 0.7])],
+			[0.24, _w(0.0, Vector3(-0.3, 0, 0), [Vector3(-3.0, 0, -0.35), -0.4, 0.5], [Vector3(-3.0, 0, 0.35), -0.4, 0.5], 0.46, [-0.9, 1.4, 0.2, 1.2])],
+			[0.48, _w(0.0, Vector3(0.5, 0, 0), [Vector3(-1.15, 0.05, -0.12), 0.0, 1.2], [Vector3(-1.15, -0.05, 0.12), 0.0, 1.2], -0.28, [-0.9, 0.7, 0.55, 1.1])],
+			[0.72, _w(0.0, Vector3(0.52, 0, 0), [Vector3(-0.65, 0, -0.30), 0.0, 1.1], [Vector3(-0.65, 0, 0.30), 0.0, 1.1], -0.28, [-0.9, 0.7, 0.55, 1.1])],
+			[1.0, G]]},
+		# 사뿐히 물러나며 아래에서 위로 가른다
+		"h0": {"dur": 0.52, "lunge": -2.8, "lunge_from": 0.10, "lunge_to": 0.56, "cancel": 0.70, "heavy": true, "hits": [[0.30, "arc", 3.2, 75.0, 3.6, 6.5, 2.6]], "keys": [
+			[0.0, _w(0.0, Vector3(0.38, 0, 0), [Vector3(-0.35, 0.35, -0.25), 0.0, 1.1], [Vector3(-0.35, -0.35, 0.25), 0.0, 1.1], -0.24, [-0.5, 0.8, 0.4, 0.7])],
+			[0.32, _w(0.0, Vector3(-0.15, 0, 0), [Vector3(-1.85, 0, -0.30), 0.0, ST], [Vector3(-1.85, 0, 0.30), 0.0, ST], 0.12, [-0.5, 0.7, 0.3, 0.8])],
+			[0.60, _w(0.0, Vector3(-0.32, 0, 0), [Vector3(-2.55, 0, -0.70), 0.0, 1.1], [Vector3(-2.55, 0, 0.70), 0.0, 1.1], 0.02, [-0.45, 0.35, 0.45, 0.35])],
+			[1.0, G]]},
+		# 두 칼을 나란히 내지르며 꿰뚫는다
+		"h1": {"dur": 0.6, "lunge": 6.4, "lunge_from": 0.20, "lunge_to": 0.48, "cancel": 0.74, "heavy": true, "hits": [[0.40, "line", 3.9, 1.0, 5.4, 6.0, 0.6]], "keys": [
+			[0.0, _w(-0.1, Vector3(0.05, -0.2, 0), [Vector3(-0.3, 0, -0.25), -1.7, 0.4], [Vector3(-0.3, 0, 0.25), -1.7, 0.4], -0.14, [0.3, 0.5, -0.3, 0.4])],
+			[0.24, _w(-0.1, Vector3(0.15, -0.25, 0), [Vector3(-0.1, 0, -0.25), -1.95, 0.3], [Vector3(-0.1, 0, 0.25), -1.95, 0.3], -0.26, [0.45, 0.8, -0.45, 0.6])],
+			[0.42, _w(0.0, Vector3(0.45, 0, 0), [Vector3(-1.75, 0.10, 0), 0.0, 1.45], [Vector3(-1.75, -0.10, 0), 0.0, 1.45], -0.28, [-0.95, 0.35, 0.75, 0.4])],
+			[0.74, _w(0.0, Vector3(0.42, 0, 0), [Vector3(-1.72, 0.10, 0), 0.0, 1.45], [Vector3(-1.72, -0.10, 0), 0.0, 1.45], -0.26, [-0.9, 0.35, 0.7, 0.4])],
+			[1.0, G]]},
+		# 돌고 돌며 나아가는 춤
+		"h2": {"dur": 1.0, "lunge": 5.0, "lunge_from": 0.06, "lunge_to": 0.86, "cancel": 0.86, "spin": 3.0, "heavy": true,
+			"hits": [[0.20, "ring", 3.3, 180.0, 2.5, 3.2, 0.0], [0.38, "ring", 3.4, 180.0, 2.5, 3.2, 0.0], [0.56, "ring", 3.5, 180.0, 2.6, 3.4, 0.6], [0.76, "ring", 3.8, 180.0, 4.0, 7.0, 2.6]], "keys": [
+			[0.0, _w(-0.2, Vector3(0.1, -0.3, 0), [Vector3(-1.40, -0.8, -0.2), -0.1, ST], [Vector3(-1.40, 0.4, 0.2), -0.3, ST], -0.12, open)],
+			[0.22, _w(0.0, Vector3(0.14, 0.1, 0), [Vector3(-1.50, -1.10, -0.15), 0.0, ST], [Vector3(-1.62, 1.10, 0.25), 0.0, ST], -0.18, [-0.35, 0.5, 0.3, 0.45])],
+			[0.52, _w(0.0, Vector3(-0.05, 0.1, 0), [Vector3(-1.75, -1.10, -0.35), 0.0, ST], [Vector3(-1.35, 1.10, 0.05), 0.0, ST], -0.05, [-0.2, 0.25, 0.35, 0.8])],
+			[0.82, _w(0.0, Vector3(0.18, 0.1, 0), [Vector3(-1.40, -1.10, -0.05), 0.0, ST], [Vector3(-1.75, 1.10, 0.35), 0.0, ST], -0.20, [-0.4, 0.5, 0.35, 0.5])],
+			[1.0, G]]},
+		# 하늘로 솟아 돌며 내려앉는다
+		"h3": {"dur": 0.94, "lunge": 3.8, "lunge_from": 0.06, "lunge_to": 0.48, "cancel": 0.88, "spin": 2.0, "heavy": true, "hits": [[0.52, "ring", 4.7, 180.0, 6.4, 7.0, 6.0]], "keys": [
+			[0.0, _w(0.0, Vector3(0.3, 0, 0), [Vector3(0.3, 0, -0.4), -0.2, 1.0], [Vector3(0.3, 0, 0.4), -0.2, 1.0], -0.30, [-0.6, 1.1, -0.6, 1.1])],
+			[0.30, _w(0.0, Vector3(-0.2, 0, 0), [Vector3(-2.2, 0, -0.9), 0.0, ST], [Vector3(-2.2, 0, 0.9), 0.0, ST], 1.45, [-0.35, 0.7, 0.25, 1.2])],
+			[0.42, _w(0.0, Vector3(0.0, 0, 0), [Vector3(-1.7, 0, -1.0), 0.0, ST], [Vector3(-1.7, 0, 1.0), 0.0, ST], 1.0, [-0.5, 0.8, 0.3, 1.0])],
+			[0.52, _w(0.0, Vector3(0.45, 0, 0), [Vector3(-0.95, -0.6, -0.5), 0.0, 1.2], [Vector3(-0.95, 0.6, 0.5), 0.0, 1.2], -0.34, [-0.95, 0.9, 0.7, 1.3])],
+			[0.80, _w(0.0, Vector3(0.42, 0, 0), [Vector3(-0.65, -0.8, -0.6), 0.0, 1.1], [Vector3(-0.65, 0.8, 0.6), 0.0, 1.1], -0.33, [-0.95, 0.9, 0.7, 1.3])],
+			[1.0, G]]},
+		# 꽃잎처럼 흩뿌리는 다섯 칼
+		"h4": {"dur": 1.18, "lunge": 6.0, "lunge_from": 0.62, "lunge_to": 0.76, "cancel": 0.92, "heavy": true,
+			"hits": [[0.14, "arc", 3.3, 75.0, 2.4, 1.6, 0.0], [0.26, "arc", 3.3, 75.0, 2.4, 1.6, 0.0], [0.38, "arc", 3.3, 75.0, 2.4, 1.6, 0.0], [0.50, "arc", 3.4, 75.0, 2.8, 2.0, 0.8], [0.72, "line", 7.2, 1.7, 8.6, 6.0, 3.0]], "keys": [
+			[0.0, _w(-0.2, Vector3(0.05, -0.5, 0), [Vector3(-1.3, -1.1, -0.2), 0.0, ST], [Vector3(-0.9, 0.4, 0.3), -0.8, 1.0], -0.12, sr)],
+			[0.14, _w(0.15, Vector3(0.12, 0.5, 0), [Vector3(-1.45, 0.8, 0), 0.0, ST], [Vector3(-1.2, 0.9, 0.3), -0.2, ST], -0.14, sr)],
+			[0.26, _w(-0.1, Vector3(0.12, -0.5, 0), [Vector3(-1.5, -0.9, -0.3), -0.1, 1.3], [Vector3(-1.45, -0.8, 0), 0.0, ST], -0.15, sr)],
+			[0.38, _w(0.15, Vector3(0.12, 0.45, 0), [Vector3(-1.6, 0.8, 0.1), 0.0, ST], [Vector3(-1.4, 1.0, 0.3), 0.0, ST], -0.15, sl)],
+			[0.50, _w(0.0, Vector3(-0.1, 0, 0), [Vector3(-1.8, -0.9, -0.4), 0.0, ST], [Vector3(-1.8, 0.9, 0.4), 0.0, ST], -0.05, sl)],
+			[0.62, _w(-0.1, Vector3(0.2, -0.3, 0), [Vector3(-0.2, 0, -0.4), -1.6, 0.4], [Vector3(-0.2, 0, 0.4), -1.6, 0.4], -0.28, [0.5, 0.9, -0.5, 0.7])],
+			[0.74, _w(0.0, Vector3(0.40, 0.0, 0), [Vector3(-1.55, -0.75, -0.2), 0.0, ST], [Vector3(-1.55, 0.75, 0.2), 0.0, ST], -0.32, [-0.95, 0.35, 0.8, 0.5])],
+			[0.90, _w(0.0, Vector3(0.36, 0.0, 0), [Vector3(-1.45, -1.05, -0.3), 0.0, ST], [Vector3(-1.45, 1.05, 0.3), 0.0, ST], -0.30, [-0.9, 0.35, 0.75, 0.5])],
+			[1.0, G]]},
+		# 우미인무: 사방의 노래를 베는 춤
+		"ult": {"dur": 2.0, "lunge": 0.0, "cancel": 1.0, "spin": 5.0, "heavy": true,
+			"hits": [[0.22, "ring", 5.0, 180.0, 7.0, 3.0, 0.8], [0.38, "ring", 7.0, 180.0, 8.0, 3.0, 0.8], [0.54, "ring", 9.0, 180.0, 9.0, 3.5, 1.2], [0.76, "ring", 11.5, 180.0, 18.0, 13.0, 8.0]], "keys": [
+			[0.0, G],
+			[0.14, _w(0.0, Vector3(0.25, 0, 0), [Vector3(-0.9, 0.7, 0), -0.8, 1.0], [Vector3(-0.9, -0.7, 0), -0.8, 1.0], -0.25, [-0.35, 0.6, 0.3, 0.6])],
+			[0.34, _w(0.0, Vector3(0.05, 0, 0), [Vector3(-1.45, -1.20, -0.1), 0.0, ST], [Vector3(-1.70, 1.20, 0.3), 0.0, ST], -0.10, [-0.25, 0.3, 0.25, 0.5])],
+			[0.56, _w(0.0, Vector3(-0.15, 0, 0), [Vector3(-2.0, -0.9, -0.6), 0.0, ST], [Vector3(-1.35, 1.2, 0.1), 0.0, ST], 0.10, [-0.15, 0.2, 0.45, 1.1])],
+			[0.72, _w(0.0, Vector3(-0.32, 0, 0), [Vector3(-2.7, 0, -0.5), 0.0, 1.2], [Vector3(-2.7, 0, 0.5), 0.0, 1.2], 0.30, [-0.1, 0.1, 0.35, 0.9])],
+			[0.80, _w(0.0, Vector3(0.30, 0, 0), [Vector3(-1.2, -1.0, -0.4), 0.0, ST], [Vector3(-1.2, 1.0, 0.4), 0.0, ST], -0.32, [-0.95, 0.8, 0.7, 1.2])],
+			[0.94, _w(0.0, Vector3(0.26, 0, 0), [Vector3(-1.1, -1.1, -0.5), 0.0, 1.3], [Vector3(-1.1, 1.1, 0.5), 0.0, 1.3], -0.30, [-0.95, 0.8, 0.7, 1.2])],
+			[1.0, G]]},
+		"dodge": {"dur": 0.42, "lunge": 4.9, "lunge_from": 0.0, "lunge_to": 0.72, "cancel": 0.70, "spin": 1.0, "dodge": true, "hits": [], "keys": [
+			[0.0, _w(0.0, Vector3(0.3, 0, 0), [Vector3(0.4, 0, -0.6), -0.1, 1.5], [Vector3(0.4, 0, 0.6), -0.1, 1.5], -0.18, [-0.5, 0.7, 0.4, 0.8])],
+			[0.5, _w(0.0, Vector3(0.1, 0, 0), [Vector3(-0.3, 0, -1.1), 0.0, ST], [Vector3(-0.3, 0, 1.1), 0.0, ST], -0.05, [0.2, 0.6, -0.3, 0.5])],
+			[1.0, G]]},
+		"hit": {"dur": 0.32, "lunge": -1.2, "cancel": 1.0, "hits": [], "keys": [
+			[0.0, _w(0.0, Vector3(-0.42, 0.2, 0.15), [Vector3(0.3, 0, -0.7), -0.2, 0.8], [Vector3(0.2, 0, 0.8), -0.3, 0.8], -0.08, [0.3, 0.2, -0.2, 0.2])],
+			[1.0, G]]},
+		"order": {"dur": 0.7, "lunge": 0.0, "cancel": 0.5, "hits": [], "keys": [
+			[0.0, G],
+			[0.3, _w(-0.1, Vector3(-0.12, 0.1, 0), [Vector3(-2.55, 0, -0.2), 0.0, 1.3], [Vector3(-0.5, 0, 0.9), -0.2, 1.4], -0.02, [-0.3, 0.1, 0.3, 0.3])],
+			[0.8, _w(-0.1, Vector3(-0.12, 0.1, 0), [Vector3(-2.50, 0, -0.2), 0.0, 1.3], [Vector3(-0.5, 0, 0.9), -0.2, 1.4], -0.02, [-0.3, 0.1, 0.3, 0.3])],
+			[1.0, G]]},
+	}
+	return _yu
+
+
+## 영웅의 몸짓 표(여기 없는 몸짓은 hero.gd가 검의 몸짓을 쓴다)
 static func moves(id: String) -> Dictionary:
-	return _ji_moves() if id == "xiangyu" else {}
+	match id:
+		"yuji":
+			return _yu_moves()
+		"xiangyu":
+			return _ji_moves()
+		"liubang":
+			return _liu_moves()
+	return {}
 
 
 # ---------- 영웅 표 ----------
 ## traits: "command" 한신 — 떨어져 홀로 싸우면 약해지고 부대 곁에서 숨을 고른다
 ##         "wanren" 항우 만인적(萬人敵) — 에워싸일수록 세지고, 곁의 부대가 그를 따라 힘을 낸다
+##         "deren" 유방 득인(得人) — 곁의 군사가 흔들리지 않고, 동료의 필살기가 곱절로 빨리 찬다
+##         "jianwu" 우희 검무(劍舞) — 맞지 않고 이어 갈수록 칼이 빨라지고 넓어진다
 const TABLE := {
 	"hanxin": {"name": "한신", "hanja": "韓信", "weapon": "sword", "scale": 1.08, "hp": 320.0, "speed": 6.6, "trait": "command",
 		"ult": "배수일격", "ult_hanja": "背水一擊", "shake": 1.0, "momentum": 1.0},
 	"xiangyu": {"name": "항우", "hanja": "項羽", "weapon": "ji", "scale": 1.24, "hp": 420.0, "speed": 6.0, "trait": "wanren",
 		"ult": "역발산기개세", "ult_hanja": "力拔山兮氣蓋世", "shake": 1.7, "momentum": 0.62,
 		"cleave": [8, 15], "wall": 0.3},
+	"liubang": {"name": "유방", "hanja": "劉邦", "weapon": "sword", "scale": 1.1, "hp": 300.0, "speed": 6.5, "trait": "deren",
+		"ult": "대풍가", "ult_hanja": "大風歌", "shake": 1.1, "momentum": 1.0, "cleave": [5, 9], "wall": 0.55},
+	"yuji": {"name": "우희", "hanja": "虞姬", "weapon": "twin", "scale": 1.0, "hp": 250.0, "speed": 7.2, "trait": "jianwu",
+		"ult": "우미인무", "ult_hanja": "虞美人舞", "shake": 0.75, "momentum": 1.0, "cleave": [5, 10], "wall": 0.6},
 }
 
 
@@ -150,4 +363,10 @@ static func info(id: String) -> Dictionary:
 static func look(id: String) -> Dictionary:
 	if id == "xiangyu":
 		return {"cloth": Color("#6e1512"), "armor": Color(0.07, 0.065, 0.06), "trim": Color("#c08a2a"), "cape": Color("#1d1a1b"), "cap": true, "weapon": "ji"}
+	if id == "liubang":
+		return {"cloth": Color("#7d1d18"), "armor": Color(0.075, 0.066, 0.06), "trim": Color("#c9962f"), "cape": Color("#9c1f1a"), "head": "bun",
+			"band": Color("#a3211b"), "beard": 1, "weapon": "sword"}
+	if id == "yuji":
+		return {"cloth": Color("#7c1836"), "armor": Color(0.1, 0.09, 0.08), "trim": Color("#3b3a40"), "cape": null, "armored": false, "lady": true, "head": "tail",
+			"inner": Color("#d8d1c2"), "sash": Color("#a9b2b3"), "ribbon": Color("#b8312c"), "jade": Color("#7fb493"), "skin": Color("#e6cbb4"), "weapon": "twin"}
 	return {"cloth": Game.HAN, "armor": Color(0.09, 0.08, 0.07), "trim": Game.GOLD, "cape": Game.HAN, "cap": true, "weapon": "sword"}

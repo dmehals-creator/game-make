@@ -19,15 +19,10 @@ const AlbumView = preload("res://src/ui/album_view.gd")
 const HEROES := [
 	{"id": "hanxin", "hanja": "韓信", "name": "한신", "line": "가랑이 밑에서 국사무쌍으로", "stage": "정형 · 배수진", "open": true},
 	{"id": "xiangyu", "hanja": "項羽", "name": "항우", "line": "산을 뽑는 힘, 세상을 덮는 기개", "stage": "거록 · 파부침주", "open": true},
-	{"id": "liubang", "hanja": "劉邦", "name": "유방", "line": "건달에서 황제로, 사람을 얻은 왕", "stage": "홍문연", "open": false},
-	{"id": "yuji", "hanja": "虞姬", "name": "우희", "line": "패왕 곁을 지킨 검무 (가상 각색)", "stage": "해하의 밤", "open": false},
+	{"id": "liubang", "hanja": "劉邦", "name": "유방", "line": "건달에서 황제로, 사람을 얻은 왕", "stage": "팽성 · 큰 바람", "open": true},
+	{"id": "yuji", "hanja": "虞姬", "name": "우희", "line": "패왕 곁을 지킨 검무 (가상 각색)", "stage": "해하의 밤 · 사면초가", "open": true},
 ]
 const LEGENDS := ["을지문덕", "이순신", "계백", "척준경", "관우", "제갈량", "여포", "사마의", "백기", "곽거병", "악비", "조운", "미나모토노 요시쓰네", "다케다 신겐", "우에스기 겐신", "오다 노부나가", "한니발"]
-
-## 열전의 싸움을 이긴 뒤 결과 창에 적는 원전 한 구절
-const TALE_END := {
-	"julu": "여러 장수는 모두 벽 위에서 구경만 하였다. 초의 군사는 하나가 열을 당하지 않는 이가 없었고, 초군의 함성이 하늘을 흔들었다. — 『사기』 「항우본기」",
-}
 
 var root: Control
 var theme_ui: Theme
@@ -430,7 +425,7 @@ func _campaign_results(r: Dictionary) -> void:
 	var place: String = cfg.get("place", "")
 	var head := ("%s 지켜 냈다" % World.eul(place) if cfg.get("defending", false) else "%s 얻었다" % World.eul(place)) if win else "물러났다"
 	if tale:
-		head = ("%s 구했다" % World.eul(place)) if win else "강을 등지고 쓰러졌다"
+		head = String(r.get("head", ""))
 	v.add_child(_label("승리" if win else "패배", 130, Game.HAN if win else Game.INK, Game.font_brush))
 	v.add_child(_label(head, 40, Game.INK, Game.font_bold))
 	var us0 := int(cfg.get("us_troops", 0))
@@ -444,8 +439,8 @@ func _campaign_results(r: Dictionary) -> void:
 	_review(v, r.get("review", {}), win)
 	v.add_child(_label("느낀 점을 알려 주세요: 다시 하고 싶은 정도(0~10), 가장 짜릿했던 순간, 가장 답답했던 순간", 22, Game.HAN, Game.font_body, HORIZONTAL_ALIGNMENT_CENTER, 1000.0))
 	if tale:
-		if win and TALE_END.has(cfg.story):
-			v.add_child(_label(TALE_END[cfg.story], 24, Game.INK3, Game.font_body, HORIZONTAL_ALIGNMENT_CENTER, 1000.0))
+		if String(r.get("end", "")) != "":
+			v.add_child(_label(String(r.end), 24, Game.INK3, Game.font_body, HORIZONTAL_ALIGNMENT_CENTER, 1000.0))
 		var row := HBoxContainer.new()
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
 		row.add_theme_constant_override("separation", 18)

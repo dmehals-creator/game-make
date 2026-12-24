@@ -18,6 +18,10 @@ var momentum := 0.0
 var yaw := PI
 var vel := Vector2.ZERO
 var speed_k := 1.0             # 보물 「먹빛 말」
+## 타고난 것(gift.gd — 우희의 검무)이 바꾸는 것: 몸짓의 빠르기 · 닿는 거리 · 걸음의 곱
+var tempo := 1.0
+var reach_k := 1.0
+var gait := 1.0
 var state := "idle"
 var act := {}
 var act_t := 0.0
@@ -130,9 +134,9 @@ const GUARD_POSE := {
 
 func _ready() -> void:
 	info = Heroes.info(id)
-	moves = Heroes.moves(id)
-	if moves.is_empty():
-		moves = ACTIONS
+	# 검을 쓰는 영웅은 아래 표를 바탕으로 저마다의 몸짓만 바꾼다
+	moves = ACTIONS.duplicate()
+	moves.merge(Heroes.moves(id), true)
 	max_hp = float(info.hp)
 	hp = max_hp
 	doll = Doll.new()
@@ -144,14 +148,26 @@ func _ready() -> void:
 
 ## 선 자세 · 막는 자세 · 달리는 자세(무기마다 다르다)
 func _stand() -> Dictionary:
-	return Heroes.ji_guard() if info.weapon == "ji" else GUARD
+	match String(info.weapon):
+		"ji":
+			return Heroes.ji_guard()
+		"twin":
+			return Heroes.twin_guard()
+	return GUARD
 
 
 func _block() -> Dictionary:
-	return Heroes.ji_block() if info.weapon == "ji" else GUARD_POSE
+	match String(info.weapon):
+		"ji":
+			return Heroes.ji_block()
+		"twin":
+			return Heroes.twin_block()
+	return GUARD_POSE
 
 
 func _run(ph: float, sp: float) -> Dictionary:
+	if info.weapon == "twin":
+		return Doll.mix_pose(Heroes.twin_guard(), Heroes.twin_run(run_pose(ph, 1.0), sp), clampf(sp * 1.6, 0.0, 1.0))
 	if info.weapon != "ji":
 		return run_pose(ph, sp)
 	var r := run_pose(ph, sp)
@@ -247,7 +263,7 @@ func tick(delta: float) -> void:
 				pass
 			elif wish.length() > 0.0:
 				state = "move"
-				var target := wish.normalized() * float(info.speed) * speed_k * minf(1.0, mi.length())
+				var target := wish.normalized() * float(info.speed) * speed_k * gait * minf(1.0, mi.length())
 				vel = vel.lerp(target, 1.0 - exp(-14.0 * delta))
 				yaw = lerp_angle(yaw, atan2(wish.x, wish.y), 1.0 - exp(-14.0 * delta))
 			else:
@@ -325,7 +341,7 @@ func _start(name: String, wish: Vector2) -> void:
 
 func _run_action(delta: float, wish: Vector2) -> void:
 	var dur: float = act["dur"]
-	act_t += delta
+	act_t += delta * tempo
 	var k := act_t / dur
 	# 앞으로 미끄러짐
 	var lunge: float = act.get("lunge", 0.0)
@@ -346,7 +362,10 @@ func _run_action(delta: float, wish: Vector2) -> void:
 		var h: Array = hits[hi]
 		if k >= float(h[0]):
 			done.append(hi)
-			var n: int = battle.strike(self, String(h[1]), float(h[2]), float(h[3]), float(h[4]), float(h[5]), float(h[6]), act.get("heavy", false), String(act["name"]))
+			if act.has("throw"):
+				battle.hurl(self, h, act["throw"])
+				continue
+			var n: int = battle.strike(self, String(h[1]), float(h[2]) * reach_k, float(h[3]), float(h[4]), float(h[5]), float(h[6]), act.get("heavy", false), String(act["name"]))
 			if act.has("quake"):
 				battle.quake(pos2() + forward2() * (1.6 if String(h[1]) == "ring" else 2.6), float(act["quake"]))
 			if n > 0:

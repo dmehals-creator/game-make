@@ -9,7 +9,7 @@ extends Node
 const Crowd = preload("res://src/battle/crowd.gd")
 
 enum { INF, BOW, CAV }
-enum { HOLD, MOVE, ATTACK, CHARGE, FOLLOW, BACK, HUNT }
+enum { HOLD, MOVE, ATTACK, CHARGE, FOLLOW, BACK, HUNT, PASS }      # PASS = 맞서지 않고 내달려 지나간다(기병, 열전)
 const HAN := 0
 const FOE := 1
 const GLYPH := ["步", "弩", "騎"]
@@ -59,6 +59,8 @@ class Unit:
 	var engaged := 0.0
 	var pos := Vector2.ZERO
 	var broken := false
+	var gone := false              # 무너진 것이 아니라 싸움터를 빠져나갔다(열전)
+	var hidden := false            # 부대 카드에서 뺀다(열전: 장면이 바뀌어 새로 짠 뒤의 옛 부대)
 	var ride := ""                 # 기병: "" · go(줄 맞추러) · run(돌격) · past(지나감)
 	var ride_t := 0.0
 	var look_cd := 0.0             # 기병: 돌아갈 길을 다시 살필 때까지
@@ -94,6 +96,9 @@ var time := 0.0
 var volleys: Array = []            # 날아가는 화살 [{t, at, team, n, u(쏜 부대), v(맞을 부대)}]
 var formation := ["", ""]          # wedge · geese · circle
 var vigor := [1.0, 1.0]            # 군대마다 힘(난이도)
+var haste := [1.0, 1.0]            # 군대마다 걸음의 곱(열전: 바람을 등지고 달아날 때)
+var tide_lo := -100.0              # 전세가 움직이는 폭(열전: 아직 끝날 때가 아니면 좁힌다)
+var tide_hi := 100.0
 ## 편마다 센 것 [우리, 적]: 무너진 부대 · 옆을 친 보병 · 기병 돌격 · 쏜 화살 · 옆과 뒤를 찌른 것 · 망치와 모루
 var log := {"broken": [0, 0], "flank": [0, 0], "charges": [0, 0], "volleys": [0, 0], "side": [0, 0], "hammer": [0, 0]}
 var _hill_t := 0.0
@@ -251,7 +256,7 @@ func state_word(u: Unit) -> String:
 			return "따른다"
 		BACK:
 			return "물러난다"
-		HUNT:
+		HUNT, PASS:
 			return "쫓는다"
 	return "쏜다" if u.kind == BOW and u.cd > 0.0 else "지킨다"
 
@@ -281,6 +286,10 @@ func order(u: Unit, what: int, at: Vector2 = Vector2.INF, target: Unit = null, b
 	match what:
 		HOLD:
 			u.goal = u.pos if at == Vector2.INF else at
+		PASS:
+			u.goal = at
+			u.ride = "run"
+			u.dir = (at - u.pos).normalized()
 		MOVE, BACK:
 			u.goal = clamp_field(at)
 			var d := u.goal - u.pos
@@ -320,7 +329,34 @@ func tick(delta: float) -> void:
 
 
 func add_tide(v: float) -> void:
-	tide = clampf(tide + v, -100.0, 100.0)
+	tide = clampf(tide + v, tide_lo, tide_hi)
+
+
+## 부대가 싸움터를 빠져나간다(무너진 것이 아니다: 전세도 곁의 부대도 흔들리지 않는다). 돌려줌: 빠져나간 사람 수
+func leave(u: Unit, dir: Vector2) -> int:
+	if u.broken:
+		return 0
+	u.broken = true
+	u.gone = true
+	for s in u.squads:
+		if crowd.sq_mode[s] != Crowd.M_ROUT and crowd.sq_alive[s] > 0:
+			crowd.rout_squad(s)
+			crowd.sq_rout_dir[s] = dir.normalized()
+	for v in units:
+		if v.target == u:
+			v.target = null
+	return u.men
+
+
+## 부대를 싸움터에서 치운다(열전에서 장면이 바뀔 때). 무너지거나 쓰러진 것으로 세지 않는다
+func vanish(u: Unit) -> void:
+	u.broken = true
+	u.gone = true
+	for s in u.squads:
+		crowd.vanish_squad(s)
+	for v in units:
+		if v.target == u:
+			v.target = null
 
 
 func _measure(u: Unit, delta: float) -> void:
@@ -503,7 +539,7 @@ func _team_guard(u: Unit) -> float:
 
 
 func _team_speed(u: Unit) -> float:
-	return {"wedge": 1.12, "circle": 0.88}.get(formation[u.team], 1.0) * sky("pace")
+	return {"wedge": 1.12, "circle": 0.88}.get(formation[u.team], 1.0) * sky("pace") * float(haste[u.team])
 
 
 ## 서 있는 보병은 다가오는 적 쪽으로 돌아선다(맞붙은 뒤에는 천천히만)
@@ -779,6 +815,13 @@ func _run_cav(u: Unit, delta: float) -> void:
 			return
 		HUNT:
 			_hunt_ride(u, delta)
+			return
+		PASS:
+			if not u.via.is_empty() and u.pos.distance_to(u.via[0]) < 9.0:
+				u.via.pop_front()
+			var g: Vector2 = u.via[0] if not u.via.is_empty() else u.goal
+			u.dir = (g - u.pos).normalized()
+			_put(u, g, Crowd.yaw_of(u.dir), Crowd.M_CHARGE, 0.1)
 			return
 	if u.order == CHARGE and (u.target == null or u.target.broken):
 		u.target = nearest_foe(u, [1.3, 0.6, 1.0])

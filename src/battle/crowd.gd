@@ -529,6 +529,16 @@ func rout_squad(s: int) -> void:
 	squad_routed.emit(s)
 
 
+## 분대를 싸움터에서 치운다(처치 수에 넣지 않음)
+func vanish_squad(s: int) -> void:
+	sq_mode[s] = M_ROUT
+	for i in count:
+		if squad[i] == s and alive(i):
+			state[i] = S_DEAD
+			st_t[i] = 1.0
+			hgt[i] = -100.0
+
+
 func _update_soldier(i: int, delta: float) -> void:
 	var stt := state[i]
 	if stt == S_DEAD:
@@ -945,6 +955,31 @@ func stun(i: int, sec: float) -> bool:
 	flash[i] = 0.8
 	tgt[i] = -1
 	return true
+
+
+## 바람에 떠밀린다: dir 쪽으로 push만큼 밀리고 sec초 동안 몸을 가누지 못한다
+func blow(i: int, dir: Vector2, push: float, sec: float) -> void:
+	if not alive(i) or state[i] == S_FLY:
+		return
+	kb[i] += dir * push * (0.75 + 0.5 * rnd[i])
+	if state[i] == S_ROUT:
+		return
+	state[i] = S_HIT
+	st_t[i] = 0.0
+	tgt[i] = -1
+	face[i] = yaw_of(dir) + (rnd[i] - 0.5) * 1.6
+	lock_t[i] = maxf(lock_t[i], sec * (0.7 + 0.6 * rnd[i]))
+
+
+## 한곳에서 터져 나가는 바람: r 안의 적(team)을 바깥으로 민다. 돌려줌: 밀린 수
+func gale(at: Vector2, r: float, push: float, sec: float, t: int = ZHAO) -> int:
+	var list := query(at, r, t)
+	for i in list:
+		var d := pos[i] - at
+		var l := maxf(0.5, d.length())
+		blow(i, d / l, push * (1.0 - 0.6 * l / r), sec)
+		shake_ranks(squad[i], 2.2)
+	return list.size()
 
 
 ## 찌르기를 내지른다: 앞으로 뛰어들며 공격 동작의 뒷부분을 마저 한다(평소 공격 판정은 건너뜀)
