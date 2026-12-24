@@ -869,6 +869,8 @@ func ally_charge(at: Vector2) -> void:
 		u.pow = 1.4
 		u.pow_t = 9.0
 		army.cheer(u, 10.0)
+		if battle.story != null and battle.story.fleeing():
+			continue                # 달아나는 중에는 돌아서지 않고 힘만 낸다
 		var t = army.nearest_foe(u)
 		if t != null:
 			army.order(u, Army.ATTACK, Vector2.INF, t, "player")
