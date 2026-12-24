@@ -134,7 +134,7 @@ func _build_ui() -> void:
 	_line.add_theme_constant_override("line_spacing", 2)
 	root.add_child(_line)
 	var skip := Button.new()
-	skip.text = "건너뛰기  Esc"
+	skip.text = "건너뛰기  " + ("Start" if Game.pad else "Esc")
 	skip.focus_mode = Control.FOCUS_NONE
 	skip.add_theme_font_override("font", Game.font_bold)
 	skip.add_theme_font_size_override("font_size", 24)
@@ -304,10 +304,11 @@ func finish() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause"):
+	var pad := event is InputEventJoypadButton          # 게임패드의 B는 건너뛰지 않고 다음 말로(건너뛰기는 Start)
+	if event.is_action_pressed("pause") or event.is_action_pressed("ui_cancel") and not pad:
 		get_viewport().set_input_as_handled()
 		finish()
-	elif event.is_action_pressed("ui_accept") or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
+	elif event.is_action_pressed("ui_accept") or event.is_action_pressed("ui_cancel") or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
 		get_viewport().set_input_as_handled()
 		_advance()
 

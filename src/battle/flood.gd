@@ -29,6 +29,7 @@ var _mist: CPUParticles3D
 var _logs: MultiMesh
 var _log := []                      # 떠내려가는 것 [{x, d, spin, a, r, s}]
 var _foam_t := 0.0
+var held := INF                     # 눈에 보이는 둑이 있는 x(그 위로는 물이 차 있다). INF면 둑은 보이지 않는 상류에 있다
 
 
 func _ready() -> void:
@@ -173,6 +174,9 @@ void fragment() {
 # ---------- 물머리 ----------
 ## 앞으로 말려 덮치는 물의 벽. UV.x = 강을 가로지르는 자리(0~1), UV.y = 옆모습을 따라가는 자리(0 등 → 0.6 마루 → 1 발치)
 func _build_wave() -> void:
+	if _wave != null:              # 유수: 둑이 터지는 장면에서 한 번, 싸움터에 닿을 때 다시 한 번 놓는다
+		_wave.visible = true
+		return
 	var across := 60
 	var along := 26
 	var v := PackedVector3Array()
@@ -404,12 +408,20 @@ func dam(snap: bool = true) -> void:
 	_push()
 
 
+## 눈에 보이는 둑(유수): d 쪽으로 흐르던 물이 x에서 막혀 위로는 차오르고 아래는 말랐다
+func dam_at(x: float, d: float) -> void:
+	held = x
+	dir = d
+	dam()
+
+
 ## 둑을 텄다: d 쪽으로 물머리가 달려온다
 func release(d: float, k: float) -> void:
 	dir = d
 	power = clampf(k, 0.35, 1.0)
+	if stage != SURGE:
+		low = level
 	stage = SURGE
-	low = level
 	level = LEVEL_HIGH - 0.25 * (1.0 - power)
 	front = -dir * FAR
 	speed = 16.0 + 2.5 * power
@@ -537,9 +549,10 @@ func _move_logs(delta: float) -> void:
 
 
 func _push() -> void:
-	_mat.set_shader_parameter("level", level)
+	var up := stage == DRY and held < INF
+	_mat.set_shader_parameter("level", level if not up else 0.12)
 	_mat.set_shader_parameter("low", low)
-	_mat.set_shader_parameter("front", front if stage == SURGE else dir * 1000.0)
+	_mat.set_shader_parameter("front", front if stage == SURGE else (held if up else dir * 1000.0))
 	_mat.set_shader_parameter("dir", dir)
 	_mat.set_shader_parameter("rage", rage)
 	_mat.set_shader_parameter("run", _run)

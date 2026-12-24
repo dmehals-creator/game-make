@@ -33,7 +33,7 @@ var notes: Array = []          # {text, red, t}
 var unit_flash := 0.0
 var marked = null              # 방금 나타난 부대(복병) — 몇 초 동안 화살표로 가리킨다
 var mark_t := 0.0
-var notes_y := 262.0           # 오른쪽 알림의 자리(큰 글씨가 나오면 그 아래로 비킨다)
+var notes_y := 282.0           # 오른쪽 알림의 자리(큰 글씨가 나오면 그 아래로 비킨다)
 var plan_face: Portrait
 const NOTE_SEC := 4.6
 
@@ -143,7 +143,7 @@ func _process(delta: float) -> void:
 	hurt_flash = maxf(0.0, hurt_flash - real * 2.0)
 	unit_flash = maxf(0.0, unit_flash - real * 0.8)
 	mark_t = maxf(0.0, mark_t - real)
-	notes_y = move_toward(notes_y, 262.0 if banners.is_empty() else 408.0, real * 900.0)
+	notes_y = move_toward(notes_y, 282.0 if banners.is_empty() else 408.0, real * 900.0)
 	for q in notes:
 		q.t += real
 	while notes.size() > 0 and notes[0].t > NOTE_SEC:
@@ -340,7 +340,7 @@ func _draw_hud() -> void:
 	var red := Game.HAN
 	var hero = battle.hero
 	# 다친 느낌: 가장자리가 붉게
-	if hurt_flash > 0.0 or (hero != null and hero.hp < hero.max_hp * 0.3):
+	if letterbox <= 0.01 and (hurt_flash > 0.0 or (hero != null and hero.hp < hero.max_hp * 0.3)):
 		var a := maxf(hurt_flash * 0.35, 0.18 if hero != null and hero.hp < hero.max_hp * 0.3 else 0.0)
 		for k in 6:
 			var w := 24.0 + k * 22.0
@@ -512,7 +512,10 @@ func _draw_story(S: Vector2) -> void:
 		canvas.draw_arc(p, 21.0, -PI * 0.5, -PI * 0.5 + TAU * maxf(0.001, float(m.k)), 40, col, 6.0, true)
 		canvas.draw_arc(p, 25.0, 0.0, TAU, 40, Game.INK, 2.5, true)
 		_t(p + Vector2(-20, 10), String(m.glyph), 27, col.darkened(0.3), Game.font_title, HORIZONTAL_ALIGNMENT_CENTER, 40.0)
-		_t(p + Vector2(-90, 50), "%s %dm" % [m.text, int(d)], 20, Game.INK, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, 180.0, 6)
+		var tag := "%s %dm" % [m.text, int(d)]
+		var tw: float = Game.font_bold.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 20.0
+		canvas.draw_rect(Rect2(p.x - tw * 0.5, p.y + 30.0, tw, 28.0), Color(0.937, 0.902, 0.824, 0.86))      # 군사들 위에서도 읽히게 종이를 댄다
+		_t(p + Vector2(-tw * 0.5, 51), tag, 20, Game.INK, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, tw)
 
 
 ## 우리 부대 카드(왼쪽 위)와 부대 머리 위 표

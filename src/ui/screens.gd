@@ -2,7 +2,7 @@ extends CanvasLayer
 ## 화면들: 처음 화면, 영웅 고르기(열전·천하영웅전), 결과, 멈춤. 패드로도 고를 수 있게 버튼에 초점을 준다.
 
 signal start_pressed
-signal hero_chosen(id: String)
+signal hero_chosen(id: String, tale: String)
 signal retry
 signal to_select
 signal to_title
@@ -17,17 +17,27 @@ signal to_map(auto: bool)
 const AlbumView = preload("res://src/ui/album_view.gd")
 
 const HEROES := [
-	{"id": "hanxin", "hanja": "韓信", "name": "한신", "line": "가랑이 밑에서 국사무쌍으로", "stage": "정형 · 배수진", "open": true},
+	{"id": "hanxin", "hanja": "韓信", "name": "한신", "line": "가랑이 밑에서 국사무쌍으로", "stage": "정형 · 유수", "open": true},
 	{"id": "xiangyu", "hanja": "項羽", "name": "항우", "line": "산을 뽑는 힘, 세상을 덮는 기개", "stage": "거록 · 파부침주", "open": true},
 	{"id": "liubang", "hanja": "劉邦", "name": "유방", "line": "건달에서 황제로, 사람을 얻은 왕", "stage": "팽성 · 큰 바람", "open": true},
 	{"id": "yuji", "hanja": "虞姬", "name": "우희", "line": "패왕 곁을 지킨 검무 (가상 각색)", "stage": "해하의 밤 · 사면초가", "open": true},
 ]
+## 싸움이 여럿인 영웅은 카드를 고른 뒤 싸움을 고른다(하나뿐이면 바로 싸움으로). id = story.gd의 이름, 빈 것은 정형 전투
+const BATTLES := {
+	"hanxin": [
+		{"id": "", "name": "정형", "hanja": "井陘", "sub": "배수진", "when": "기원전 204년 10월 · 조나라 이십만", "seal": "背水",
+			"line": "강을 등지고 서서 버틴다.\n적의 성이 비는 때를 기다려, 붉은 깃발 이천을 바꿔 단다."},
+		{"id": "weishui", "name": "유수", "hanja": "濰水", "sub": "모래주머니 만 개", "when": "기원전 203년 11월 · 초의 맹장 용저", "seal": "水攻",
+			"line": "밤새 상류를 막아 두고, 못 이기는 척 달아나 적을 강바닥으로 부른다.\n때가 되면 둑을 터뜨린다."},
+	],
+}
 const LEGENDS := ["을지문덕", "이순신", "계백", "척준경", "관우", "제갈량", "여포", "사마의", "백기", "곽거병", "악비", "조운", "미나모토노 요시쓰네", "다케다 신겐", "우에스기 겐신", "오다 노부나가", "한니발"]
 
 var root: Control
 var theme_ui: Theme
 var _chosen := "hanxin"
 var in_settings := false       # 처음 화면의 「설정」이 열려 있는가(Esc로 돌아가기)
+var in_battles := false        # 영웅을 고른 뒤 싸움을 고르는 장인가
 
 
 func _ready() -> void:
@@ -43,6 +53,7 @@ func _ready() -> void:
 
 func clear() -> void:
 	in_settings = false
+	in_battles = false
 	for c in root.get_children():
 		c.queue_free()
 
@@ -291,19 +302,22 @@ func show_select() -> void:
 		var ln := _label(h.line, 24, Game.INK2 if h.open else Game.INK4, Game.font_body, HORIZONTAL_ALIGNMENT_CENTER, 360.0)
 		ln.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		inner.add_child(ln)
-		var st := _label(("첫 싸움 · " + h.stage) if h.open else "두루마리가 아직 열리지 않았다", 22, Game.INK3, Game.font_body)
+		var st := _label((("두 싸움 · " if BATTLES.has(h.id) else "첫 싸움 · ") + h.stage) if h.open else "두루마리가 아직 열리지 않았다", 22, Game.INK3, Game.font_body)
 		st.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		inner.add_child(st)
 		var hid: String = h.id
 		card.pressed.connect(func() -> void:
 			Game.sfx("ui_ok", -4.0)
 			_chosen = hid
-			hero_chosen.emit(hid))
+			if BATTLES.has(hid):
+				show_battles(hid)
+			else:
+				hero_chosen.emit(hid, ""))
 		card.focus_entered.connect(func() -> void:
 			Game.sfx("ui_move", -10.0)
 			Game.voice(hid, "hello", 1))
 		row.add_child(card)
-		if h.open and first == null:
+		if h.open and (first == null or h.id == _chosen):
 			first = card
 	v.add_child(_label("천하영웅전 天下英雄傳 — 시대를 넘은 영웅들의 '만약' 이야기 (차례로 열립니다)", 28, Game.INK2, Game.font_bold, HORIZONTAL_ALIGNMENT_LEFT))
 	var flow := HFlowContainer.new()
@@ -329,6 +343,88 @@ func show_select() -> void:
 	v.add_child(back)
 	if first != null:
 		first.call_deferred("grab_focus")
+
+
+## 한 영웅의 싸움들: 왼쪽에 그 사람, 오른쪽에 싸움마다 한 폭
+func show_battles(who: String) -> void:
+	clear()
+	in_battles = true
+	var hero: Dictionary = HEROES.filter(func(h): return h.id == who)[0]
+	var dim := ColorRect.new()
+	dim.color = Color(Game.PAPER, 0.55)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(dim)
+	var v := VBoxContainer.new()
+	v.position = Vector2(110, 84)
+	v.size = Vector2(1700, 980)
+	v.add_theme_constant_override("separation", 14)
+	root.add_child(v)
+	v.add_child(_label("%s 열전" % hero.name, 96, Game.INK, Game.font_brush, HORIZONTAL_ALIGNMENT_LEFT))
+	v.add_child(_label("어느 싸움으로 갈 것인가.", 28, Game.INK2, Game.font_body, HORIZONTAL_ALIGNMENT_LEFT))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 40)
+	v.add_child(row)
+	var pic := Portrait.make(who, Vector2(430, 559), Portrait.BUST, hero.hanja)
+	pic.live = true
+	pic.on_paper = true
+	pic.edge = 0.07
+	pic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(pic)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 26)
+	list.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(list)
+	var first: Button = null
+	for b in BATTLES[who]:
+		var card := Button.new()
+		card.custom_minimum_size = Vector2(1200, 262)
+		card.focus_mode = Control.FOCUS_ALL
+		var inner := HBoxContainer.new()
+		inner.set_anchors_preset(Control.PRESET_FULL_RECT)
+		inner.offset_left = 34.0
+		inner.offset_right = -34.0
+		inner.add_theme_constant_override("separation", 38)
+		card.add_child(inner)
+		var s := _seal("\n".join(String(b.seal).split("")), 58)
+		s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		inner.add_child(s)
+		var tx := VBoxContainer.new()
+		tx.alignment = BoxContainer.ALIGNMENT_CENTER
+		tx.add_theme_constant_override("separation", 4)
+		inner.add_child(tx)
+		var top := HBoxContainer.new()
+		top.add_theme_constant_override("separation", 18)
+		tx.add_child(top)
+		top.add_child(_label(b.name, 78, Game.INK, Game.font_brush))
+		var hz := _label(b.hanja, 36, Game.HAN, Game.font_title)
+		hz.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		top.add_child(hz)
+		var sb := _label(b.sub, 40, Game.INK, Game.font_bold)
+		sb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		top.add_child(sb)
+		tx.add_child(_label(b.when, 23, Game.INK3, Game.font_body, HORIZONTAL_ALIGNMENT_LEFT))
+		tx.add_child(_label(b.line, 27, Game.INK2, Game.font_body, HORIZONTAL_ALIGNMENT_LEFT, 940.0))
+		_ghost(inner)
+		var tale: String = b.id
+		card.pressed.connect(func() -> void:
+			Game.sfx("ui_ok", -4.0)
+			hero_chosen.emit(who, tale))
+		card.focus_entered.connect(func() -> void: Game.sfx("ui_move", -10.0))
+		list.add_child(card)
+		if first == null:
+			first = card
+	var back := _button("돌아가기", func() -> void: show_select(), 300)
+	back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	v.add_child(back)
+	first.call_deferred("grab_focus")
+
+
+## 카드 안의 그림과 글은 마우스를 받지 않는다(카드 단추가 받게)
+func _ghost(c: Control) -> void:
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for k in c.get_children():
+		if k is Control:
+			_ghost(k)
 
 
 # ---------- 결과 ----------
@@ -451,9 +547,22 @@ func _campaign_results(r: Dictionary) -> void:
 		v.add_child(row)
 		again.call_deferred("grab_focus")
 		return
-	var back := _button("지도로 돌아간다", func() -> void: to_map.emit(false), 400)
-	v.add_child(back)
-	back.call_deferred("grab_focus")
+	var back := _button("지도로 돌아간다" if win else "이대로 물러난다", func() -> void: to_map.emit(false), 400)
+	if win:
+		v.add_child(back)
+		back.call_deferred("grab_focus")
+		return
+	# 진 싸움은 작전 회의부터 다시 해 볼 수 있다(지도에는 아직 아무 일도 일어나지 않았다)
+	if int(r.get("difficulty", 1)) > 0:
+		v.add_child(_label("너무 버거우면 멈춤(%s)에서 난이도를 「쉬움」으로 바꿀 수 있습니다" % ("Start" if Game.pad else "Esc"), 21, Game.INK3, Game.font_body, HORIZONTAL_ALIGNMENT_CENTER, 1000.0))
+	var pick := HBoxContainer.new()
+	pick.alignment = BoxContainer.ALIGNMENT_CENTER
+	pick.add_theme_constant_override("separation", 18)
+	var redo := _button("작전 회의부터 다시", func() -> void: retry.emit(), 400)
+	pick.add_child(redo)
+	pick.add_child(back)
+	v.add_child(pick)
+	redo.call_deferred("grab_focus")
 
 
 ## 복기: 이 싸움을 가른 것 셋(war.gd의 review). 인장 · 한 일 · 붓 획 막대, 그 아래 셈 한 줄과 다음에 해 볼 것

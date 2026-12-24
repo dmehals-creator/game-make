@@ -106,6 +106,8 @@ func _physics_process(delta: float) -> void:
 			press = r[1]
 			hold = r[2]
 	h.bot = {"move": move, "press": press, "hold": hold}
+	if battle.war != null and _style != "idle":
+		_tale_key(delta)
 
 
 # ---------- 지휘(부대 싸움) ----------
@@ -136,6 +138,9 @@ func _general(h, delta: float) -> void:
 		note("전세 %d · 병사 %d:%d · 무너진 부대 %s · 체력 %d · 처치 %d" % [int(a.tide), men[0], men[1], str(a.log.broken), int(h.hp), h.kills])
 		if battle.story != null:
 			note("  %s · 타고난 것 %.2f" % [battle.story.bot_note(), war.gift.k])
+		if Game.has_arg("--log-units"):
+			for team in 2:
+				note("  %s " % ["우리", "적"][team] + " | ".join(a.units.filter(func(u): return u.team == team and not u.broken).map(func(u): return "%s %d 사%d 맞%.1f 명%d (%d,%d)" % [u.name, u.men, int(u.morale), u.engaged, u.order, int(u.pos.x), int(u.pos.y)])))
 		# 한참 아무 일도 없으면 부대마다 어디서 무엇을 하는지 적는다
 		if men == _men_was:
 			_still_n += 1
@@ -147,6 +152,9 @@ func _general(h, delta: float) -> void:
 		else:
 			_still_n = 0
 		_men_was = men
+	if war.log_rally.size() > _rally_n:
+		note("돌아온 병사: %d명" % war.log_rally[_rally_n][1])
+		_rally_n += 1
 	if not _hooked:
 		_hooked = true
 		a.unit_broken.connect(func(u):
@@ -206,6 +214,8 @@ func _general(h, delta: float) -> void:
 	if goal.get("go", false):
 		_rearguard(h)
 		return
+	if goal.get("run", false):
+		return                  # 꾀어내는 동안에는 물러난 부대를 다시 강바닥으로 보내지 않는다
 	if not goal.is_empty() and _style == "plan":
 		left -= _take_spot(ours)
 	# 적의 작전을 받아친다
@@ -236,9 +246,11 @@ func _general(h, delta: float) -> void:
 					if u.target == p.bait:
 						a.order(u, Army.HOLD)
 				left -= 1
+	left -= _by_form(ours, foes)
 	# 비책: 적 보병 둘이 맞붙었을 때, 또는 밀릴 때
 	var locked: Array = foes.filter(func(u): return u.kind == Army.INF and u.engaged > 0.15)
-	if war.plot_ready() and (locked.size() >= 2 or a.tide < -15.0) and battle.phase_t > 14.0:
+	var tale: bool = battle.story != null and battle.story.grand_plan() != ""      # 그 싸움의 단추는 _tale_key가 누른다
+	if not tale and war.plot_ready() and (locked.size() >= 2 or a.tide < -15.0) and battle.phase_t > 14.0:
 		war.use_plot()
 		left -= 1
 	# 지친 부대는 무너지기 전에 뒤로 뺀다(부대가 무너지면 전세가 크게 기운다)
@@ -246,6 +258,9 @@ func _general(h, delta: float) -> void:
 		if left <= 0:
 			break
 		if u.kind != Army.CAV and ours.size() > 2 and t - float(_pulled.get(u.id, -99.0)) > 30.0 and u.engaged > 0.08 and (u.morale < 18.0 or u.men < u.men0 * 0.42):
+			# 대신 맞설 벗이 곁에 있을 때만 뺀다: 등을 보이면 그대로 무너진다
+			if not ours.any(func(v): return v != u and v.kind == Army.INF and v.order != Army.BACK and v.men > 24 and v.pos.distance_to(u.pos) < 16.0):
+				continue
 			_pulled[u.id] = t
 			a.order(u, Army.BACK, u.pos + Vector2(0, 20.0))
 			note("뒤로 뺌: %s 남은 %d · 사기 %d" % [u.name, u.men, int(u.morale)])
@@ -301,6 +316,9 @@ func _general(h, delta: float) -> void:
 		for v in foes:
 			if v.kind == Army.CAV or (v.engaged < 0.2 and v.open <= 0.0):
 				continue
+			# 쏘고 있는 쇠뇌는 붙잡힌 적이 아니다: 앞의 보병을 두고 홀로 뛰어들지 않는다
+			if v.kind == Army.BOW and foes.any(func(w): return w.kind == Army.INF and w.pos.distance_to(v.pos) < 24.0):
+				continue
 			var s: float = v.pos.distance_to(u.pos) - (6.0 if v.open > 0.0 else 0.0)
 			if s < bs:
 				bs = s
@@ -319,6 +337,47 @@ func _general(h, delta: float) -> void:
 			left -= 1
 	if left > 0 and a.tide > 45.0 and war.waves.is_empty():
 		press_all(ours)
+
+
+## 진형에 맞는 움직임: 송곳진이면 다가온 적의 가운데 한 부대를 셋이 함께 뚫고, 옆에서 새 물결이 온다는 말이 나오면
+## 보병을 그쪽으로 돌려 세운다. 돌려줌: 쓴 명령 수
+var _turned := false
+var _rally_n := 0
+func _by_form(ours: Array, foes: Array) -> int:
+	if battle.story != null:
+		return 0
+	var war = battle.war
+	var a = war.army
+	var inf: Array = ours.filter(func(u): return u.kind == Army.INF)
+	if inf.is_empty():
+		return 0
+	if not war.waves.is_empty() and war.waves[0].warned and String(war.waves[0].side) != "" and not _turned and not inf.any(func(u): return u.engaged > 0.15):
+		_turned = true
+		var sx := -1.0 if war.waves[0].side == "왼쪽" else 1.0
+		inf.sort_custom(func(p, q): return p.pos.y < q.pos.y)
+		for i in inf.size():
+			var at := Vector2(sx * (15.0 - i * 2.0), -13.0 + i * 15.0)
+			_line[inf[i].id] = at
+			a.order(inf[i], Army.MOVE, at)
+		note("줄을 %s으로 돌린다" % war.waves[0].side)
+		return 1
+	if war.form == "wedge":
+		var front = null
+		# 기러기진은 쇠뇌가 세다: 서서 맞지 말고 먼저 달려든다. 지키는 싸움에서는 쇠뇌 곁에서 기다렸다가 다가온 적을 뚫는다
+		var bd := 70.0 if war.foe_form == "geese" and not bool(battle.cfg.get("defending", false)) else 30.0
+		for v in foes:
+			if v.kind == Army.INF:
+				for u in inf:
+					if u.pos.distance_to(v.pos) < bd:
+						bd = u.pos.distance_to(v.pos)
+						front = v
+		if front != null and inf.filter(func(u): return u.engaged < 0.1 and u.order == Army.HOLD).size() >= 2 and a.tide > -40.0:
+			for u in inf:
+				if u.engaged < 0.1 and u.pos.distance_to(front.pos) < bd + 14.0:
+					a.order(u, Army.ATTACK, Vector2.INF, front)
+			note("송곳처럼 뚫는다: %s" % _men([front]))
+			return 1
+	return 0
 
 
 ## 달아나는 싸움: 맞설 수 없는 적장이 다가오면 가장 가까운 부대를 뒤에 남겨 붙든다
@@ -380,10 +439,50 @@ func _go(h, p: Vector2, to: Vector2, o, press: Array, hold: Array) -> Array:
 	return [_to_input(way, h.cam_yaw), press, hold]
 
 
+## 적장을 꾀어 달아난다(유수): 너무 가까우면 뛰고, 너무 멀면 기다린다. 강둑에 닿으면 그 둘레를 돈다
+func _bait_run(h, p: Vector2, goal: Dictionary) -> Array:
+	var foe: Vector2 = goal.bait
+	var to: Vector2 = goal.at
+	var d := p.distance_to(foe)
+	if d > 13.0:
+		return [Vector2.ZERO, [], ["guard"] if not battle.crowd.query(p, 3.2, 1).is_empty() else []]
+	var way := to - p
+	if way.length() < 4.0 or p.y > to.y - 1.0:
+		# 다 왔다: 적장을 마주 보지 않고 옆으로 돈다
+		var side := Vector2(-(foe - p).y, (foe - p).x).normalized()
+		way = side * (1.0 if fmod(t, 9.0) < 4.5 else -1.0) - (foe - p).normalized() * (0.8 if d < 6.0 else 0.0)
+	var o = battle.officer
+	var busy: bool = o != null and not o.dead and o.state == "attack" and d < 5.5
+	return [_to_input(way.normalized(), h.cam_yaw), ["dodge"] if busy and randf() < 0.12 else [], []]
+
+
+## 열전의 싸움에서 R로 넘어가는 마디: 화면이 큰 단추를 띄우면 사람처럼 조금 늦게 누른다
+var _key_t := 0.0
+func _tale_key(delta: float) -> void:
+	var st = battle.story
+	if st == null or st.grand_plan() == "" or battle.phase != "hold" or battle.war.grand.showing():
+		return
+	var g = battle.war.grand
+	var c: Dictionary = g.call_out()
+	if c.is_empty() or c.get("wait", false):
+		_key_t = 0.0
+		return
+	_key_t += delta
+	var need := int(Game.arg_value("--grand-men", "110"))
+	if g.lured and g.in_foe < need and g.in_foe > int(st.peak * 0.85) and g.over < 40.0:
+		return               # 아직 더 들어온다
+	if _key_t > 1.1:
+		_key_t = 0.0
+		note("R — %s (강바닥의 적 %d · 우리 %d)" % [g.label(), g.in_foe, g.in_us])
+		battle.war.use_plot()
+
+
 ## 대계(--grand flood): 둑에 서서 기다리다가, 적이 오지 않으면 꾀고, 강바닥에 몰리면 둑을 튼다
 var _big_log := 0.0
 func _big_plan(war) -> void:
 	var g = war.grand
+	if battle.story != null and battle.story.grand_plan() != "":
+		return
 	if g.id == "" or battle.phase != "hold":
 		return
 	if t - _big_log > 4.0 and g.active():
@@ -553,6 +652,8 @@ func _fight(h, delta: float) -> Array:
 		return [Vector2.ZERO, [], []]
 	if goal.get("go", false):
 		return _go(h, p, goal.at, o, press, hold)
+	if goal.get("run", false):
+		return _bait_run(h, p, goal)
 	var free: bool = target == null and not goal.is_empty()
 	if free:
 		for j in battle.crowd.query(p, 4.5, 1):
@@ -561,8 +662,8 @@ func _fight(h, delta: float) -> Array:
 		if goal.has("cut") and p.distance_to(goal.cut) < 14.0:
 			# 군중에 들지 않는 사람들(해하에서 노래하는 군사)을 벤다
 			target = goal.cut
-		elif _style in ["solo", "hint"] and p.distance_to(goal.at) > 8.0:
-			# 명령하지 않는 봇도 화면이 가리키는 자리로는 간다
+		elif (_style in ["solo", "hint"] or goal.get("lead", false)) and p.distance_to(goal.at) > 8.0:
+			# 명령하지 않는 봇도 화면이 가리키는 자리로는 간다(lead = 앞장서야 하는 싸움)
 			return [_to_input((Vector2(goal.at) - p).normalized(), h.cam_yaw), press, hold]
 	# 지휘하는 봇은 우리 부대 곁에서 싸운다: 벗과 맞붙은 적을 먼저, 너무 깊이 들어갔으면 돌아온다
 	var with_us: bool = battle.war != null and not _style in ["solo", "hint"] and battle.phase == "hold"
@@ -595,7 +696,7 @@ func _fight(h, delta: float) -> Array:
 		var mate = null
 		var md := 1e9
 		for u in battle.war.army.alive_units(0):
-			var dd: float = u.pos.distance_to(p) - (14.0 if u.engaged > 0.15 else 0.0)
+			var dd: float = u.pos.distance_to(p) - (0.0 if u.engaged <= 0.15 else (40.0 if u.kind == Army.INF else 14.0))      # 멀리 나아가 싸우는 보병 곁으로 간다
 			if dd < md:
 				md = dd
 				mate = u
@@ -774,7 +875,7 @@ func _war_conds() -> Dictionary:
 	return now
 
 
-## --shots-list g0.9,g3.2,a2,t45: 차례로 여러 장. g = 대계의 볼거리가 시작된 뒤 몇 초, a = 볼거리가 끝난 뒤 몇 초, t = 싸움이 시작된 뒤 몇 초
+## --shots-list g0.9,g3.2,a2,t45: 차례로 여러 장. g = 대계의 볼거리가 시작된 뒤 몇 초, a = 볼거리가 끝난 뒤 몇 초, t = 싸움이 시작된 뒤 몇 초, v = 이긴 뒤 몇 초
 var _list_n := 0
 var _list_busy := false
 var _shown_t := -1.0
@@ -790,7 +891,7 @@ func _listed() -> void:
 		return
 	var q: String = all[_list_n]
 	var at := float(q.substr(1))
-	var now: float = {"g": g._cine_t if g.showing() else -1.0, "a": battle.time - _shown_t if _shown_t >= 0.0 else -1.0, "t": battle.time}[q[0]]
+	var now: float = {"g": g._cine_t if g.showing() else -1.0, "a": battle.time - _shown_t if _shown_t >= 0.0 else -1.0, "t": battle.time, "v": battle.phase_t if battle.phase == "victory" else -1.0}[q[0]]
 	# 때가 가까워질 때까지는 그리지 않는다(처음 몇 장은 버려지므로 조금 앞서 켠다)
 	var soon: bool = now >= at - (0.5 if q[0] == "g" else 0.8) or (q[0] == "g" and now >= 0.0 and at < 1.0)
 	RenderingServer.render_loop_enabled = soon

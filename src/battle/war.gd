@@ -16,9 +16,9 @@ const HERO_HURT := 2.0
 
 ## 진형: 송곳 > 기러기 > 둥근 > 송곳
 const FORMS := {
-	"wedge": {"name": "송곳진", "hanja": "錐行陣", "beats": "geese", "do": "보병·기병의 힘 +18% · 빠르기 +12%", "risk": "맞으면 조금 더 아프다"},
+	"wedge": {"name": "송곳진", "hanja": "錐行陣", "beats": "geese", "do": "힘 +18% · 빠르기 +12% · 달려들면 적의 줄을 꿰뚫는다", "risk": "서서 기다리면 손해다"},
 	"geese": {"name": "기러기진", "hanja": "雁行陣", "beats": "circle", "do": "쇠뇌 +25% · 더 멀리 · 둥근진을 흐트러뜨린다", "risk": "가운데가 얇다"},
-	"circle": {"name": "둥근진", "hanja": "圓陣", "beats": "wedge", "do": "덜 다친다(-18%) · 옆과 뒤가 없다", "risk": "걸음이 느리다"},
+	"circle": {"name": "둥근진", "hanja": "圓陣", "beats": "wedge", "do": "덜 다친다(-12%) · 옆과 뒤가 없다", "risk": "걸음이 느리다"},
 }
 const FORM_ORDER := ["wedge", "geese", "circle"]
 ## 비책: 한 싸움에 한 번. 적장의 성격에 따라 잘 먹히기도, 덜 먹히기도 한다.
@@ -161,11 +161,12 @@ func spawn() -> void:
 	if temper == "spear" and Battlefield.layout in ["", "field", "defend"]:
 		side = "왼쪽" if randf() < 0.5 else "오른쪽"
 	var main := []
-	for i in clampi(int(round((2.2 if siege else 2.6) * k)), 1, 4):
+	# 옆에서 나타나는 본대는 그것만으로 매섭다: 보병이 한 부대 적다
+	for i in clampi(int(round((2.2 if siege else 2.6) * k)) - (1 if side != "" else 0), 1, 4):
 		main.append([Army.INF, ["본대", "왼쪽 본대", "오른쪽 본대", "본대 뒷줄"][i], 60, m_em + 3.0, hp, 36.0])
 	# 신중한 장수가 지키는 성: 성벽 아래의 쇠뇌 두 부대를 믿고, 뒤이어 나오는 것은 보병뿐이고 후군도 없다(더하면 지휘를 잘해도 진다)
 	var walled: bool = siege and temper == "guard"
-	if k >= 0.9 and not walled:
+	if k >= 0.9 and temper != "guard":
 		main.append([Army.CAV, "별동 기병", 30, m_em + 3.0, hp * 1.05, 40.0])
 	if temper == "guard" and k >= 0.9 and not walled:
 		main.append([Army.BOW, "본대 쇠뇌", 45, m_em, hp, 26.0])
@@ -331,6 +332,8 @@ func council_tick(delta: float) -> void:
 ## 회의를 마치고 싸움을 시작한다
 func begin() -> void:
 	council_tick(9.0)
+	if battle.story != null and battle.story.grand_plan() != "":
+		grand.pick(battle.story.grand_plan())
 	grand.begin()
 	for u in army.units:
 		if u.team == 1:
@@ -369,6 +372,9 @@ func tick(delta: float) -> void:
 		_wave_tick(delta)
 		if battle.story != null:
 			battle.story.tick(delta)
+		_rally_tick()
+	elif battle.story != null and battle.story.no_chase():
+		battle.story.tick(delta)          # 이야기가 스스로 끝맺을 때까지
 	grand.tick(delta)
 	_plot_tick(delta)
 	_fire_tick(delta)
@@ -582,11 +588,18 @@ func men_to_come() -> int:
 
 
 ## 적의 뒷물결: 먼지가 일고(9초 전) 몰려온다. 앞의 군대가 거의 무너졌으면 서둘러 온다
+var _met := false              # 마지막으로 온 물결이 맞붙었는가
+var _fresh := 0                # 그 물결의 첫 부대 번호
+var _came := 0.0               # 그 물결이 온 때
+
 func _wave_tick(delta: float) -> void:
 	if waves.is_empty() or grand.showing():
 		return
 	var v: Dictionary = waves[0]
-	v.t -= delta
+	# 뒷물결은 앞 물결이 맞붙은 때부터 센다: 신중한 장수가 느릿느릿 다가와도 두 물결이 한꺼번에 덮치지 않는다
+	if not _met:
+		_met = army.units.any(func(u): return u.team == 1 and u.id >= _fresh and (u.engaged > 0.08 or u.broken))
+	v.t -= delta * (1.0 if _met or clock - _came < 12.0 else 0.2)
 	if v.t > 9.5 and army.alive_units(1).size() <= 1:
 		v.t = 9.5
 	if v.t < 9.0 and not v.warned:
@@ -604,6 +617,10 @@ func _wave_tick(delta: float) -> void:
 	if v.t > 0.0:
 		return
 	waves.pop_front()
+	_wave_no += 1
+	_met = false
+	_came = clock
+	_fresh = army.units.size()
 	var n: int = v.units.size()
 	for i in n:
 		var q: Array = v.units[i]
@@ -620,6 +637,57 @@ func _wave_tick(delta: float) -> void:
 		army.order(u, Army.MOVE, Army.clamp_field(at.lerp(Vector2(at.x * 0.7, -30.0 if not Battlefield.trap_on() else -38.0), 0.75) if not v.has("to") else at.lerp(aim, 0.4)), null, "mind")
 	battle._rebuild_flags()
 	army.add_tide(-5.0)
+
+
+## 적의 한 물결을 다 깨뜨리면 흩어졌던 병사들이 깃발 아래로 돌아온다(뒤에 올 물결이 남아 있을 때만).
+## 한 물결 한 물결을 빨리 깨뜨릴수록 숨을 고를 겨를이 생긴다
+const RALLY := [0.5, 0.36, 0.25]
+const HOME_RALLY := 1.45          # 지키는 싸움: 등 뒤가 우리 성이라 더 많이 돌아오고, 성에서도 사람이 나온다
+var _wave_no := 1
+var _rallied := 0
+var _returned := 0
+func _rally_tick() -> void:
+	if battle.story != null or waves.is_empty() or _rallied >= _wave_no or clock < 12.0 or battle.phase != "hold" or grand.showing():
+		return
+	for u in army.units:
+		if u.team == 1 and u.kind != Army.CAV and not u.broken:
+			return
+	_rallied = _wave_no
+	var lost := -_returned
+	for u in army.units:
+		if u.team == 0:
+			lost += u.men0 - (0 if u.broken else u.men)
+	var home: bool = battle.cfg.get("defending", false)
+	var left := int(lost * RALLY[int(Game.settings.difficulty)] * (HOME_RALLY if home else 1.0))
+	var n := 0
+	var ours: Array = army.alive_units(0).filter(func(u): return u.kind != Army.CAV)
+	if not ours.any(func(u): return u.kind == Army.INF) and left >= 15:
+		var nu = army.join_unit(0, Army.INF, "돌아온 보병", Vector2(0, 9.0), PI, left, 66.0)
+		if nu != null:
+			n = nu.men
+			left = 0
+	while left >= 5 and not ours.is_empty():
+		ours.sort_custom(func(a, b): return float(a.men) / a.men0 < float(b.men) / b.men0)
+		var u = ours.pop_front()
+		var want: int = mini(left, u.men0 - u.men)
+		if want < 5:
+			continue
+		var got: int = army.regroup(u, mini(want, 28 if home else 20))
+		n += got
+		left -= maxi(got, 5)
+	if n <= 0:
+		return
+	_returned += n
+	for u in army.alive_units(0):
+		army.cheer(u, 10.0)
+	battle._rebuild_flags()
+	battle.hud.banner("%s 물결을 깨뜨렸다" % ["첫", "둘째", "셋째"][mini(_wave_no - 1, 2)], ("성문이 열리고 %d명이 깃발 아래로 모인다" if home else "흩어졌던 병사 %d명이 깃발 아래로 돌아온다") % n, true, 2.8)
+	Game.sfx("drum", -1.0, 1.1)
+	Game.sfx("roar", -5.0, 1.05)
+	log_rally.append([clock, n])
+
+
+var log_rally := []
 
 
 ## 뒷물결이 들어서는 자리
@@ -1015,7 +1083,7 @@ func duo(at: Vector2, r: float) -> int:
 # ---------- 복기: 무엇이 이 싸움을 갈랐나(결과 화면) ----------
 ## 사기를 꺾은 까닭 → 갈래. 여기 없는 것(흐트러짐 · 곁으로 번짐)은 다른 까닭이 부른 것이라 셈에서 뺀다.
 const CAUSE := {"쓰러짐(한신)": "hero", "한신이 쓰러짐": "hero", "망치와 모루": "horse", "우회 돌격": "horse", "말에 치임": "horse",
-	"옆을 친 보병": "foot", "창에 걸림": "foot", "화살 비": "bow", "비책": "plot", "진형": "plot", "유인": "plot", "매복": "plot",
+	"옆을 친 보병": "foot", "송곳에 뚫림": "foot", "창에 걸림": "foot", "화살 비": "bow", "비책": "plot", "진형": "plot", "유인": "plot", "매복": "plot",
 	"고향 노래": "plot", "적의 덫": "plot", "동료가 벰": "ally", "동료 화살": "ally", "동료 계책": "ally", "협공": "ally",
 	"군량이 끊김": "food", "양식이 떨어짐": "food", "장수를 잃음": "hero", "큰 바람": "wind", "초의 노래": "song", "노래가 멎음": "song", "팔백 기": "ride",
 	"강물": "water", "불바다": "blaze"}

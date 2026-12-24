@@ -137,11 +137,14 @@ func _ready() -> void:
 		_players.append(p)
 
 
-func _weight(base: FontFile, w: int) -> FontVariation:
+func _weight(base: FontFile, w: int, extra := true) -> FontVariation:
 	var f := FontVariation.new()
 	f.base_font = base
 	# 이름("wght")을 그대로 쓰면 조용히 무시되어 가장 가는 획(200)으로 나온다 → 숫자 꼬리표로
 	f.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): w}
+	if extra:
+		# 본 글꼴에 없는 한자 셋(濰·眜·賨). 새 한자를 쓰면 tools/check_glyphs.py로 확인
+		f.fallbacks = [_weight(load("res://assets/fonts/NotoSerifCJK-extra-VF.ttf"), w, false)]
 	return f
 
 
@@ -249,11 +252,10 @@ func _setup_input() -> void:
 				InputMap.action_add_event(a, ev)
 		if pads.has(a):
 			for b in pads[a]:
-				var jb := InputEventJoypadButton.new()
-				jb.button_index = b
-				InputMap.action_add_event(a, jb)
+				InputMap.action_add_event(a, _pad_button(b))
 		if axes.has(a):
 			var jm := InputEventJoypadMotion.new()
+			jm.device = -1
 			jm.axis = axes[a][0]
 			jm.axis_value = axes[a][1]
 			InputMap.action_add_event(a, jm)
@@ -261,6 +263,17 @@ func _setup_input() -> void:
 			var mb := InputEventMouseButton.new()
 			mb.button_index = mouse[a]
 			InputMap.action_add_event(a, mb)
+	# 창의 단추: 엔진의 기본에는 게임패드의 A(누르기)와 B(닫기)가 들어 있지 않다
+	InputMap.action_add_event("ui_accept", _pad_button(JOY_BUTTON_A))
+	InputMap.action_add_event("ui_cancel", _pad_button(JOY_BUTTON_B))
+
+
+## 몇 번째 게임패드든 알아듣게
+func _pad_button(b: int) -> InputEventJoypadButton:
+	var e := InputEventJoypadButton.new()
+	e.device = -1
+	e.button_index = b as JoyButton
+	return e
 
 
 func _input(event: InputEvent) -> void:
@@ -280,6 +293,11 @@ func _input(event: InputEvent) -> void:
 			pad_id = event.device
 	elif event is InputEventKey or event is InputEventMouseButton:
 		pad = false
+
+
+## 지도에서 땅을 고를 때 쓰는 단추
+func pick_keys() -> String:
+	return "LB·RB 옮기기 · A 고르기 · B 그만두기" if pad else "Q·E 옮기기 · Enter 고르기 · Esc 그만두기"
 
 
 ## 버튼 이름(키보드·패드 자동 전환)

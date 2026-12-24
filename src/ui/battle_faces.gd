@@ -74,15 +74,28 @@ func speak(who: String, name: String, text: String, sec: float, rank: int = 1) -
 	sub_name.text = name
 	sub_name.add_theme_color_override("font_color", Game.HAN if battle != null and who == battle.hero_id else Game.INK2)
 	sub_text.text = "“%s”" % text
-	# 긴 말은 두 줄로 나눈다
-	var w := Game.font_bold.get_string_size(sub_text.text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 31).x
-	sub_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if w > 760.0 else TextServer.AUTOWRAP_OFF
-	sub_text.custom_minimum_size.x = clampf(w * 0.5 + 70.0, 420.0, 760.0) if w > 760.0 else 0.0
+	# 긴 말은 두 줄로 나눈다(저절로 줄을 바꾸게 두면 칸의 높이가 한 번 크게 잡힌 채 남는다)
+	if Game.font_bold.get_string_size(sub_text.text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 31).x > 760.0:
+		sub_text.text = _two_lines(sub_text.text)
 	sub_t = 0.0
 	sub_life = sec
 	sub_rank = rank
 	sub.visible = true
 	sub.reset_size()
+
+
+## 가운데에 가까운 띄어쓰기에서 나누되, 쉼표나 마침표 뒤를 먼저 고른다
+static func _two_lines(s: String) -> String:
+	var at := -1
+	var best := 1e9
+	for i in range(1, s.length() - 1):
+		if s[i] != " ":
+			continue
+		var c := absf(i - s.length() * 0.5) - (s.length() * 0.14 if s[i - 1] in [",", ".", "?", "!", "…"] else 0.0)
+		if c < best:
+			best = c
+			at = i
+	return s if at < 0 else s.substr(0, at) + "\n" + s.substr(at + 1)
 
 
 func hide_speech() -> void:

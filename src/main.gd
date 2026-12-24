@@ -98,6 +98,8 @@ func _ready() -> void:
 				_set_paused.call_deferred(true)
 			"select":
 				show_select()
+				if Game.arg_value("--who", "") != "":
+					screens.show_battles(Game.arg_value("--who", ""))
 			"settings":
 				show_title()
 				screens.show_settings()
@@ -331,13 +333,16 @@ func _back_to_map(auto: bool) -> void:
 	show_map(ctx, res)
 
 
-## 열전: 고른 영웅의 싸움으로. 한신은 정형, 다른 영웅은 story.gd의 싸움
-func _on_hero_chosen(id: String) -> void:
+## 열전: 고른 영웅의 싸움으로. 한신은 정형(tale이 빈 것)이나 유수, 다른 영웅은 story.gd의 싸움
+func _on_hero_chosen(id: String, tale: String) -> void:
 	_battle_ctx = {}
 	Game.battle_setup = {}
-	for k in Story.CFG:
-		if String(Story.CFG[k].hero_id) == id:
-			Game.battle_setup = Story.cfg_of(k)
+	if tale != "":
+		Game.battle_setup = Story.cfg_of(tale)
+	elif id != "hanxin":
+		for k in Story.CFG:
+			if String(Story.CFG[k].hero_id) == id:
+				Game.battle_setup = Story.cfg_of(k)
 	start_battle()
 
 
@@ -441,6 +446,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if mode == "battle" and event.is_action_pressed("pause"):
 		_set_paused(not get_tree().paused)
 		get_viewport().set_input_as_handled()
+	elif mode == "select" and screens.in_battles and event.is_action_pressed("ui_cancel"):
+		screens.show_select()
 	elif (mode == "select" or mode == "title" and screens.in_settings) and event.is_action_pressed("ui_cancel"):
 		show_title()
 

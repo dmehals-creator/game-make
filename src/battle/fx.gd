@@ -608,8 +608,9 @@ func fire(at: Vector3, radius: float, sec: float, glow: float = 1.0) -> Dictiona
 	fl.gravity = Vector3(0.25, 0.7, 0.0)
 	fl.initial_velocity_min = 0.15
 	fl.initial_velocity_max = 0.7
-	fl.scale_amount_min = 0.75 + radius * 0.16
-	fl.scale_amount_max = 1.25 + radius * 0.34
+	var tiny := 1.0 if radius >= 0.3 else 0.4          # 횃불
+	fl.scale_amount_min = (0.75 + radius * 0.16) * tiny
+	fl.scale_amount_max = (1.25 + radius * 0.34) * tiny
 	var q := QuadMesh.new()
 	q.size = Vector2(1.25, 2.1)
 	q.center_offset = Vector3(0, 0.9, 0)
@@ -627,8 +628,8 @@ func fire(at: Vector3, radius: float, sec: float, glow: float = 1.0) -> Dictiona
 	sm.gravity = Vector3(0.55, 0.12, 0.1)
 	sm.initial_velocity_min = 1.8
 	sm.initial_velocity_max = 2.7
-	sm.scale_amount_min = 1.2 + radius * 0.34
-	sm.scale_amount_max = 1.8 + radius * 0.6
+	sm.scale_amount_min = (1.2 + radius * 0.34) * tiny
+	sm.scale_amount_max = (1.8 + radius * 0.6) * tiny
 	var sc := Curve.new()
 	sc.add_point(Vector2(0.0, 0.45))
 	sc.add_point(Vector2(1.0, 2.3))
@@ -648,8 +649,8 @@ func fire(at: Vector3, radius: float, sec: float, glow: float = 1.0) -> Dictiona
 	em.gravity = Vector3(0.8, 0.9, 0.0)
 	em.initial_velocity_min = 1.4
 	em.initial_velocity_max = 4.2
-	em.scale_amount_min = 0.5
-	em.scale_amount_max = 1.1
+	em.scale_amount_min = 0.5 * tiny
+	em.scale_amount_max = 1.1 * tiny
 	var q3 := QuadMesh.new()
 	q3.size = Vector2(0.075, 0.075)
 	em.mesh = q3

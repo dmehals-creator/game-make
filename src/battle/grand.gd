@@ -80,6 +80,10 @@ var _said := {}
 var _away := {}                   # 상류에 가 있는 부대 {name, men, morale, hp}
 var _hero_hit := false
 var _lure_t := -1.0
+## 열전의 싸움이 고쳐 쓰는 것: 둑이 버티는 초 · 물이 길을 막는 초 · 흐르는 쪽(0이면 적이 몰린 곳을 보고 정한다)
+var hold_sec := HOLD_SEC
+var high_sec := HIGH_SEC
+var flow := 0.0
 
 
 func setup(w) -> void:
@@ -224,6 +228,8 @@ func omen() -> String:
 func label() -> String:
 	if foe:
 		return ("강에서 나와라" if id == "flood" else "갈대밭에서 나와라") if warn_t >= 0.0 else ""
+	if battle.story != null and battle.story.grand_label() != "":
+		return battle.story.grand_label()
 	if stage == FILL and _to_lure():
 		return "물러나는 척 꾄다"
 	if id == "flood":
@@ -239,7 +245,7 @@ func ripe() -> bool:
 
 
 func _to_lure() -> bool:
-	return not foe and not lured and in_foe < 20 and over < HOLD_SEC * 0.5
+	return not foe and not lured and in_foe < 20 and over < hold_sec * 0.5
 
 
 ## 불을 놓을 수 있는가: 쇠뇌대가 남아 있어야 한다
@@ -280,6 +286,8 @@ func use() -> void:
 		return
 	if foe:
 		_pull_out()
+		return
+	if battle.story != null and battle.story.grand_use():
 		return
 	Game.learned("plot")
 	if _to_lure():
@@ -332,8 +340,10 @@ func _fill_tick(delta: float) -> void:
 			if who != "":
 				battle.say(who, "g_ready", 4)
 			battle.hud.note("상류에 물이 가득 찼다 — 둑이 오래 버티지 못한다", true)
-		if over > HOLD_SEC:
+		if over > hold_sec:
 			battle.hud.pop("둑이 저절로 터졌다", false)
+			if battle.story != null and battle.story.grand_full():
+				return
 			_release()
 			return
 	if ripe() and not _said.has("ripe"):
@@ -408,7 +418,7 @@ func _release() -> void:
 	if id == "blaze":
 		_kindle()
 		return
-	var d := 1.0 if _at.x > -4.0 else -1.0
+	var d := flow if flow != 0.0 else (1.0 if _at.x > -4.0 else -1.0)
 	flood.release(d, store)
 	flood.front = clampf(_at.x, -24.0, 24.0) - d * 66.0
 	Battlefield.surge = Vector2(flood.front, d)
@@ -454,7 +464,7 @@ func _surge_tick(delta: float) -> void:
 	if not _told and (s < -26.0 or c > CINE - 2.2):
 		_told = true
 		battle.hud.banners.clear()
-		battle.hud.banner("물에 쓸려 간 적 %d" % took[1], "" if took[0] == 0 else "우리 병사 %d명도 휩쓸렸다" % took[0], true, 2.4)
+		battle.hud.banner("물에 쓸려 간 적 %d" % took[1], "" if took[0] < 4 else "우리 병사 %d명도 휩쓸렸다" % took[0], true, 2.4)
 	if _cine_t > CINE:
 		_cut_back()
 		_after()
@@ -826,7 +836,7 @@ func _wash_out(who) -> void:
 func _after() -> void:
 	stage = AFTER
 	Game.air("torrent", 0.9)
-	high = HIGH_SEC * (0.6 + 0.4 * store)
+	high = high_sec * (0.6 + 0.4 * store)
 	var cut := 0
 	for u in army.alive_units(1):
 		if u.pos.y > Battlefield.bed_z(u.pos.x):
@@ -854,7 +864,7 @@ func _after_tick(delta: float) -> void:
 			battle.weather.air_back()
 			battle.hud.note("불이 잦아든다 — 갈대밭은 재가 되었다", false)
 		return
-	if not _away.is_empty() and high < HIGH_SEC * (0.6 + 0.4 * store) - 5.0:
+	if not _away.is_empty() and high < high_sec * (0.6 + 0.4 * store) - 5.0:
 		_come_back()
 	if high <= 0.0 and flood.stage == Flood.HIGH:
 		flood.ebb()
@@ -893,6 +903,10 @@ func _come_back() -> void:
 # ---------- 화면에 보일 것 ----------
 ## 때가 왔을 때 아래 가운데에 크게 띄울 것 {title, say, col}
 func call_out() -> Dictionary:
+	if battle.story != null:
+		var own = battle.story.grand_call()
+		if own != null:
+			return own
 	if foe:
 		if warn_t < 0.0 or _pulled:
 			return {}
@@ -939,8 +953,8 @@ func panel() -> Dictionary:
 			var say := "강바닥의 적 %d" % in_foe
 			if in_us > 0:
 				say += " · 우리 %d" % in_us
-			return {"title": "상류의 물 %d%%" % int(store * 100.0) if not full else "둑이 버틴다 %d초" % ceili(HOLD_SEC - over), "k": store if not full else 1.0 - over / HOLD_SEC,
+			return {"title": "상류의 물 %d%%" % int(store * 100.0) if not full else "둑이 버틴다 %d초" % ceili(hold_sec - over), "k": store if not full else 1.0 - over / hold_sec,
 				"col": Color("#23435c") if not full else Game.HAN, "say": say, "say_col": Game.HAN if in_foe >= MANY else Game.INK2}
 		AFTER:
-			return {"title": "불어난 강", "k": clampf(high / (HIGH_SEC if not foe else 18.0), 0.0, 1.0), "col": Color("#23435c"), "say": "잦아들기까지 %d초" % ceili(maxf(high, 0.0)) if high > 0.0 else "물이 빠지고 있다"}
+			return {"title": "불어난 강", "k": clampf(high / (high_sec if not foe else 18.0), 0.0, 1.0), "col": Color("#23435c"), "say": "잦아들기까지 %d초" % ceili(maxf(high, 0.0)) if high > 0.0 else "물이 빠지고 있다"}
 	return {}

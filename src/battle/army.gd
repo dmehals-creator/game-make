@@ -37,6 +37,7 @@ const IDLE_SEC := 22.0         # 우리 부대는 이만큼 명령이 없으면 
 const IDLE_POWER := 0.64
 const HAMMER := [[15.0, 130.0], [9.0, 70.0]]       # 붙잡힌 보병의 옆을 기병이 쳤을 때 꺾는 사기·대열 [우리, 적]
 const FLANK_SHOCK := [[8.0, 60.0], [5.0, 35.0]]    # 보병이 옆으로 붙었을 때
+const PIERCE := [[13.0, 110.0], [7.0, 50.0]]        # 송곳진 보병이 달려들어 부딪쳤을 때: 기러기진이면 그대로, 다른 진형이면 절반, 둥근진은 끄떡없다
 const SPEAR_REACH := 12.5      # 기병은 적 보병에게 이보다 가까이 지나가지 않게 돌아간다
 const HILL_R := 11.0
 const HILL_TIDE := 0.45        # 언덕을 차지한 쪽으로 1초에 기우는 전세
@@ -91,6 +92,8 @@ class Unit:
 	var struck := false            # 이번 돌격이 벌써 부딪쳤나
 	var reflex := 0.0              # 덮쳐 오는 기병을 보고 멈춰 창을 세운 시간
 	var flank_cd := 0.0            # 옆을 친 보병의 흔들기는 한동안에 한 번만
+	var pierce_cd := 0.0           # 송곳진의 첫 부딪침도
+	var pierced := 0.0             # 줄이 뚫린 지 얼마 안 됨
 
 
 var battle = null
@@ -421,6 +424,8 @@ func _measure(u: Unit, delta: float) -> void:
 	u.frozen = maxf(0.0, u.frozen - delta)
 	u.reflex = maxf(0.0, u.reflex - delta)
 	u.flank_cd = maxf(0.0, u.flank_cd - delta)
+	u.pierce_cd = maxf(0.0, u.pierce_cd - delta)
+	u.pierced = maxf(0.0, u.pierced - delta)
 	if men <= int(u.men0 * BREAK_FRAC * float(brittle[u.team])):
 		_break(u)
 
@@ -557,8 +562,20 @@ func waiting(u: Unit) -> bool:
 	return u.team == HAN and battle != null and u.idle_t > IDLE_SEC
 
 
+## 진형의 상성: 송곳은 벌려 선 기러기의 얇은 가운데를 꿰뚫고, 기러기는 웅크린 둥근진을 에워싸고, 둥근진은 송곳 끝을 받아 낸다.
+## 이기는 진형은 더 세게 치고 덜 다친다(진형마다의 장점은 따로)
+const BEATS := {"wedge": "geese", "geese": "circle", "circle": "wedge"}
+## 이기는 상대를 만났을 때 [힘, 버팀]. 둥근진은 옆과 뒤가 없는 것만으로 이미 송곳을 받아 내므로 조금만
+var edge := {"wedge": [1.28, 1.20], "geese": [1.30, 1.20], "circle": [1.04, 1.04]}
+const NO_EDGE := [1.0, 1.0]
+
+func _edge(team: int) -> Array:
+	var f: String = formation[team]
+	return edge[f] if f != "" and String(BEATS.get(f, "-")) == formation[1 - team] else NO_EDGE
+
+
 func _team_power(u: Unit) -> float:
-	var v: float = vigor[u.team] * (sky("cav") if u.kind == CAV else 1.0)
+	var v: float = vigor[u.team] * (sky("cav") if u.kind == CAV else 1.0) * float(_edge(u.team)[0])
 	match formation[u.team]:
 		"wedge":
 			return v * (1.18 if u.kind != BOW else 1.0)
@@ -573,7 +590,7 @@ func sky(what: String) -> float:
 
 
 func _team_guard(u: Unit) -> float:
-	return {"wedge": 0.95, "circle": 1.22}.get(formation[u.team], 1.0) * (0.96 if u.kind == BOW else 1.0) * float(ward[u.team])
+	return {"wedge": 0.95, "circle": 1.14}.get(formation[u.team], 1.0) * (0.96 if u.kind == BOW else 1.0) * float(_edge(u.team)[1]) * float(ward[u.team])
 
 
 func _team_speed(u: Unit) -> float:
@@ -700,6 +717,19 @@ func _chase(u: Unit, _delta: float) -> void:
 			log.flank[u.team] += 1
 			if battle != null:
 				battle.army_flank(u, t)
+	# 송곳진은 달려들어 부딪치는 첫 힘으로 적의 줄을 꿰뚫는다. 서서 기다리면 얻지 못한다
+	if d < 9.5 and u.pierce_cd <= 0.0 and formation[u.team] == "wedge" and u.kind == INF and t.kind != CAV and u.engaged < 0.15 and u.order_t > 1.2:
+		u.pierce_cd = 18.0
+		var into: String = formation[1 - u.team]
+		if into != "circle":
+			var pk := 1.0 if into == "geese" else 0.5
+			if t.pierced > 0.0:
+				pk *= 0.3              # 이미 뚫린 줄을 또 뚫는 것은 크지 않다
+			else:
+				t.pierced = 10.0
+			shock(t, PIERCE[u.team][0] * pk, PIERCE[u.team][1] * pk, "송곳에 뚫림")
+			if battle != null:
+				battle.army_pierce(u, t, pk)
 	_put(u, t.pos if u.via.is_empty() else u.via[0], f, Crowd.M_CHARGE if d < 17.0 else Crowd.M_ADVANCE, 0.05)
 	if not u.via.is_empty() and u.pos.distance_to(u.via[0]) < 8.0:
 		u.via.pop_front()
@@ -1136,6 +1166,24 @@ func join_unit(team: int, kind: int, name: String, at: Vector2, face: float, men
 	var u := add_unit(team, kind, name, at, face, men, morale, hp_mul, captain_hp)
 	weight = w
 	return u
+
+
+## 흩어졌던 병사 men명이 이 부대의 깃발 아래로 돌아온다(뒤에서 걸어 들어와 줄을 선다). 돌려줌: 돌아온 수
+func regroup(u: Unit, men: int) -> int:
+	var n := 0
+	var back := u.pos + Vector2(0, 11.0 if u.team == HAN else -11.0)
+	var side := -1.0
+	while men - n >= 5:
+		var rows := clampi(int(ceil((men - n) / 5.0)), 1, 4)
+		var s: int = crowd.add_squad(u.team, [side > 0.0, 3, 4][u.kind] as int, clamp_field(back + Vector2(side * 4.0, 0)), u.face, 5, rows, 70.0, 4.0 * [1.0, 0.8, 2.3][u.kind])
+		if s < 0:
+			break
+		crowd.sq_unit[s] = u.id
+		crowd.sq_round[s] = 1 if formation[u.team] == "circle" else 0
+		u.squads.append(s)
+		n += crowd.sq_size[s]
+		side = -side
+	return n
 
 
 ## 가장 많이 줄어든 부대에 새 병사를 채운다. 돌려줌: 채운 부대(없으면 null)

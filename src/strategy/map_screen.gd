@@ -1420,17 +1420,17 @@ func _start_pick(mode: String, pid: String) -> void:
 	match mode:
 		"attack":
 			view.targets = _attack_targets(pid)
-			_hint("칠 땅을 고르세요 — %s에서 출병 (Q·E 옮기기 · Enter 고르기 · Esc 그만두기)" % w.pname(pid))
+			_hint("칠 땅을 고르세요 — %s에서 출병 (%s)" % [w.pname(pid), Game.pick_keys()])
 		"attack_from":
 			var froms := []
 			for q in w.neighbors(pid):
 				if w.is_mine(q) and Orders.can_attack(w, q, pid) == "":
 					froms.append(q)
 			view.targets = froms
-			_hint("어느 땅에서 군사를 낼까요 — %s 치기 (Q·E 옮기기 · Enter 고르기 · Esc 그만두기)" % w.pname(pid))
+			_hint("어느 땅에서 군사를 낼까요 — %s 치기 (%s)" % [w.pname(pid), Game.pick_keys()])
 		"move":
 			view.targets = _move_targets(pid)
-			_hint("옮겨 갈 우리 땅을 고르세요 — %s에서 (Q·E 옮기기 · Enter 고르기 · Esc 그만두기)" % w.pname(pid))
+			_hint("옮겨 갈 우리 땅을 고르세요 — %s에서 (%s)" % [w.pname(pid), Game.pick_keys()])
 	# 키보드·패드: 고를 수 있는 첫 땅을 가리키고, 버튼에서 초점을 뺀다(Enter·A가 땅 고르기로 가게)
 	pick_cursor = view.targets[0] if not view.targets.is_empty() else ""
 	view.hover = pick_cursor
@@ -1500,6 +1500,12 @@ func _on_province(pid: String) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _dlg == null and pick_mode != "" and (event is InputEventKey or event is InputEventJoypadButton):
+		var step := int(event.is_action_pressed("ui_right") or event.is_action_pressed("ui_down")) - int(event.is_action_pressed("ui_left") or event.is_action_pressed("ui_up"))
+		if step != 0:
+			_cycle(step)
+			get_viewport().set_input_as_handled()
+			return
 	if _dlg == null and (event.is_action_pressed("map_prev") or event.is_action_pressed("map_next")):
 		_cycle(1 if event.is_action_pressed("map_next") else -1)
 		get_viewport().set_input_as_handled()
@@ -1512,6 +1518,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		_end_month()
 		get_viewport().set_input_as_handled()
 		return
+	if _dlg == null and pick_mode == "" and get_viewport().gui_get_focus_owner() == null and (event is InputEventKey or event is InputEventJoypadButton):
+		# 키보드·패드: 어디에도 초점이 없으면 화살표가 오른쪽 칸의 첫 단추를 잡는다
+		for a in ["ui_down", "ui_up", "ui_left", "ui_right"]:
+			if event.is_action_pressed(a):
+				_focus_first(side)
+				get_viewport().set_input_as_handled()
+				return
 	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause"):
 		if pick_mode != "":
 			_cancel_pick()
@@ -1520,7 +1533,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				(_dlg.get_meta("cancel") as Callable).call()
 		elif sel != "":
 			_select("")
-		else:
+		elif not (event is InputEventJoypadButton and event.button_index == JOY_BUTTON_B):
 			_menu()
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
@@ -1567,9 +1580,18 @@ func _close_dialog() -> void:
 
 func _focus_first(v: Control) -> void:
 	for c in v.find_children("*", "Button", true, false):
-		if not (c as Button).disabled:
+		if not (c as Button).disabled and (c as Button).focus_mode != Control.FOCUS_NONE and not _dying(c, v):
 			(c as Button).call_deferred("grab_focus")
 			return
+
+
+## 칸을 새로 그리느라 곧 지워질 것인가(그런 단추에 초점을 주면 초점이 사라진다)
+func _dying(c: Node, top: Node) -> bool:
+	while c != null and c != top:
+		if c.is_queued_for_deletion():
+			return true
+		c = c.get_parent()
+	return false
 
 
 ## 명령 하나를 한 뒤: 결과 알림, 사건, 다시 그리기

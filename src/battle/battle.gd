@@ -180,7 +180,7 @@ func _ready() -> void:
 		var hx := 24.0 if randf() < 0.5 else -24.0
 		Battlefield.hill = {"field": Vector2(hx, -17.0), "siege": Vector2(hx, -20.0), "defend": Vector2(hx, -19.0)}.get(lay, Vector2.INF) if story == null else story.hill()
 	# 강을 낀 땅: 두 군대 사이로 얕은 강이 가로지른다(등 뒤의 강과 언덕은 없다)
-	var river: bool = campaign and lay in ["field", "siege", "defend"] and (bool(cfg.get("river", false)) or Game.has_arg("--bed")) and story == null
+	var river: bool = campaign and lay in ["field", "siege", "defend"] and (bool(cfg.get("river", false)) or Game.has_arg("--bed")) and story == null or story != null and story.river()
 	# 마른 갈대밭: 늦가을부터 이른 봄까지, 강이 없는 들
 	var reeds: bool = campaign and lay in ["field", "siege", "defend"] and (bool(cfg.get("reeds", false)) or Game.has_arg("--reeds")) and story == null
 	Battlefield.lay_bed(String(cfg.get("place", "")), river, reeds)
@@ -519,6 +519,9 @@ func _campaign_rout() -> void:
 	for s in crowd.sq_team.size():
 		if crowd.sq_team[s] == Crowd.ZHAO:
 			crowd.sq_morale[s] = -1.0
+	if story != null and story.no_chase():
+		story.on_rout()
+		return
 	crowd.set_mode(Crowd.HAN, Crowd.M_CHARGE, Vector2(0, -30))
 	hud.banner("%s군이 무너진다" % enemy_name, "「달아나라!」", true, 2.4)
 	Game.sfx("roar", 0.0)
@@ -596,6 +599,20 @@ func army_flank(u, t) -> void:
 		hud.note("%s 적 %s의 옆을 쳤다 — 대열이 흔들린다" % [World.i_ga(u.name), t.name], true)
 	elif t.pos.distance_to(hero.pos2()) < 45.0:
 		hud.note("적 %s 우리 %s의 옆에 붙었다" % [World.i_ga(u.name), t.name], false)
+
+
+## 송곳진의 보병이 달려들어 적의 줄을 꿰뚫었다(k: 기러기진이면 1, 다른 진형이면 절반)
+func army_pierce(u, t, k: float) -> void:
+	var at: Vector2 = (u.pos + t.pos) * 0.5
+	fx.dust(gpos(at, 0.3), 2.6 * k + 1.0, 9, 1.3, Color("#9b8b72"))
+	if at.distance_to(hero.pos2()) < 40.0:
+		Game.sfx("hit_heavy", -3.0, 0.7)
+		Game.add_shake(0.35 * k)
+	if u.team == 0:
+		if k > 0.9:
+			hud.note("%s 적 %s의 줄을 꿰뚫었다" % [World.i_ga(u.name), t.name], true)
+	elif at.distance_to(hero.pos2()) < 45.0:
+		hud.note("적 %s 우리 %s의 줄을 꿰뚫었다" % [World.i_ga(u.name), t.name], false)
 
 
 ## 나아가던 보병이 기병을 보고 멈춰 창을 세웠다
@@ -729,6 +746,8 @@ func _set_phase(p: String) -> void:
 	phase = p
 	phase_t = 0.0
 	hint = ""
+	if story != null:
+		story.on_phase(p)
 	match p:
 		"intro":
 			show_hud = false
@@ -1563,6 +1582,8 @@ func _resolve_hero_hit(dmg: float, from: Vector2, attacker) -> String:
 	hit_stats[key] = int(hit_stats.get(key, 0)) + 1
 	if war != null and r == "hit":
 		war.gift.struck()
+		if story != null and attacker != null:
+			story.hero_hurt()
 	elif war != null and r == "parry":
 		war.gift.parried()
 	match r:

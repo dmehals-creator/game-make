@@ -46,7 +46,8 @@ const Julu = preload("res://src/battle/julu_field.gd")
 const Pengcheng = preload("res://src/battle/pengcheng_field.gd")
 ## 열전의 전장: 그 싸움에만 있는 것을 짓는 파일(build(field) · light(fx))
 const Gaixia = preload("res://src/battle/gaixia_field.gd")
-const SPECIAL := {"julu": Julu, "pengcheng": Pengcheng, "gaixia": Gaixia}
+const Weishui = preload("res://src/battle/weishui_field.gd")
+const SPECIAL := {"julu": Julu, "pengcheng": Pengcheng, "gaixia": Gaixia, "weishui": Weishui}
 var extra: Node3D = null
 
 var zhao_flags: MultiMeshInstance3D

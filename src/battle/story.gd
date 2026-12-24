@@ -23,6 +23,10 @@ const CFG := {
 		"us_name": "초", "us_seal": "楚", "us_troops": 10000, "us_train": 80.0, "them_name": "한", "them_seal": "漢", "them_color": "#b3261e",
 		"them_troops": 300000, "them_train": 74.0, "them_leader": "관영", "them_id": "guanying", "ratio": 1.2, "wall": 0.0, "surprise": false,
 		"allies": ["zhonglimei", "jibu"], "sky": "night", "odds": 0.2, "music": "", "win_music": "song_n"},
+	"weishui": {"story": "weishui", "hero_id": "hanxin", "hero": "한신", "place": "유수", "prov": "", "kind": "field", "terrain": "plain", "defending": false,
+		"us_name": "한", "us_seal": "漢", "us_troops": 40000, "us_train": 78.0, "them_name": "초", "them_seal": "楚", "them_color": "#2f6f62",
+		"them_troops": 200000, "them_train": 78.0, "them_leader": "용저", "them_id": "longju", "ratio": 1.5, "wall": 0.0, "surprise": false,
+		"allies": ["caoshen", "guanying"], "sky": "night", "odds": 0.4},
 }
 
 const CARD_SEC := 3.4          # 앞 이야기 한 장면
@@ -61,6 +65,48 @@ func layout() -> String:
 
 func hill() -> Vector2:
 	return Vector2.INF
+
+
+## 두 군대 사이로 강이 가로지르는가 · 이 싸움에서 정해진 대계("" = 회의에서 고른다)
+func river() -> bool:
+	return false
+
+
+func grand_plan() -> String:
+	return ""
+
+
+## 대계의 단추를 이 싸움의 차례대로 쓰고 싶을 때. use가 참이면 여기서 다 했다, call이 null이 아니면 그것을 띄운다,
+## full은 가득 찬 둑이 저절로 터질 때(참이면 여기서 한다)
+func grand_use() -> bool:
+	return false
+
+
+func grand_label() -> String:
+	return ""
+
+
+func grand_call():
+	return null
+
+
+func grand_full() -> bool:
+	return false
+
+
+## 싸움의 마디(intro · council · hold · chase …)가 바뀔 때
+func on_phase(_p: String) -> void:
+	pass
+
+
+## 적이 무너져도 뒤쫓는 마당 없이 이야기가 스스로 끝맺는가
+func no_chase() -> bool:
+	return false
+
+
+## 영웅이 적장에게 맞았다
+func hero_hurt() -> void:
+	pass
 
 
 ## 앞 이야기: [[큰 글씨, 풀이, (초)], …]과 장면마다의 카메라 [자리, 보는 곳](u = 0~1)

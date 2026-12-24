@@ -152,7 +152,8 @@ func tick(delta: float, hero) -> void:
 			if t >= DOWN_SEC:
 				state = "idle"
 				hp = max_hp * 0.6
-				battle.hud.pop("%s 다시 일어섰다" % World.i_ga(title), true)
+				if battle.hud.letterbox_target < 0.5:          # 볼거리가 흐르는 동안에는 끼어들지 않는다
+					battle.hud.pop("%s 다시 일어섰다" % World.i_ga(title), true)
 		"skill":
 			_skill_tick(delta, o)
 		"attack":

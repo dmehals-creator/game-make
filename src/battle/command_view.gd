@@ -287,7 +287,7 @@ func _build_council() -> void:
 	v.add_child(tip)
 	var who: String = war.advisor if war.advisor != "" else battle.hero_id
 	tip.add_child(Portrait.make(who, Vector2(64, 64) if not _tight else Vector2(58, 58), Portrait.FACE))
-	_note = _lab(war.grand.omen() if war.grand.omen() != "" else "%s %s" % [_form_tip(), _plot_tip()], 21, Game.HAN, Game.font_bold, W - 80.0)
+	_note = _lab(war.grand.omen() if war.grand.omen() != "" else "%s %s" % [_form_tip(), _plot_tip() if battle.story == null or battle.story.grand_plan() == "" else ""], 21, Game.HAN, Game.font_bold, W - 80.0)
 	tip.add_child(_note)
 	v.add_child(_lab("진형 — 우리 군사가 설 모양", 22, Game.INK3))
 	for f in war.FORM_ORDER:
@@ -295,13 +295,17 @@ func _build_council() -> void:
 		var b := _card(war.FORMS[f].name, war.FORMS[f].hanja, "%s / %s" % [war.FORMS[f]["do"], war.FORMS[f].risk], W, func() -> void: _pick_form(id))
 		v.add_child(b)
 		_form_btn[f] = b
-	v.add_child(_lab("비책 — 싸우다가 %s로 한 번 쓴다" % Game.button_name("stratagem"), 22, Game.INK3))
+	# 대계가 이미 정해진 싸움(유수)에서는 비책을 고르지 않는다
+	var fixed: String = battle.story.grand_plan() if battle.story != null else ""
+	if fixed != "":
+		war.grand.pick(fixed)
+	v.add_child(_lab(("비책 — 싸우다가 %s로 한 번 쓴다" if fixed == "" else "이 싸움의 대계 — 때가 오면 %s로 쓴다") % Game.button_name("stratagem"), 22, Game.INK3))
 	var g := GridContainer.new()
 	g.columns = 2
 	g.add_theme_constant_override("h_separation", 10)
 	g.add_theme_constant_override("v_separation", 8)
 	v.add_child(g)
-	for p in war.PLOT_ORDER:
+	for p in (war.PLOT_ORDER if fixed == "" else []):
 		var id: String = p
 		var m: float = war.fit(p)
 		var b := _card(war.PLOTS[p].name, "잘 먹힌다" if m >= 1.2 else ("덜 먹힌다" if m <= 0.7 else ""), war.PLOTS[p]["do"], (W - 10.0) * 0.5, func() -> void: _pick_plot(id))
@@ -314,7 +318,7 @@ func _build_council() -> void:
 		var id: String = p
 		var no: String = war.grand.why_not(p)
 		var info: Dictionary = war.grand.PLANS[p]
-		var b := _card("대계 「%s」" % info.name, "%s   비책 대신 쓴다" % info.hanja, no if no != "" else "%s / %s" % [info["do"], info.risk], W, func() -> void: _pick_grand(id))
+		var b := _card("대계 「%s」" % info.name, info.hanja if fixed != "" else "%s   비책 대신 쓴다" % info.hanja, no if no != "" else "%s / %s" % [info["do"], info.risk], W, func() -> void: _pick_grand(id))
 		b.disabled = no != ""
 		b.modulate.a = 1.0 if no == "" else 0.5
 		v.add_child(b)
@@ -541,6 +545,8 @@ func _step_form(d: int) -> void:
 
 
 func _step_plot(d: int) -> void:
+	if battle.story != null and battle.story.grand_plan() != "":
+		return
 	# 비책 넷과, 이 싸움에서 할 수 있는 대계를 한 줄로 돈다
 	var all: Array = war.PLOT_ORDER + war.grand.ORDER.filter(func(p): return war.grand.why_not(p) == "")
 	var now: String = war.grand.id if war.grand.id != "" else war.plot
@@ -679,7 +685,7 @@ func _draw_view() -> void:
 			_arrow(to_screen(sel.pos), cursor if foe == null else to_screen(foe.pos), Color(Game.HAN if foe != null else Game.GOLD, 0.9 * a), 7.0)
 		if foe != null:
 			var o: Array = war.army.outlook(sel, foe)
-			_tag(cursor + Vector2(0, -52), ("○ " if o[1] > 0 else ("✕ " if o[1] < 0 else "")) + o[0], 25, Game.HAN if o[1] > 0 else (Game.INK if o[1] == 0 else Color("#8a5a10")))
+			_tag(cursor + Vector2(0, -52), ("○ " if o[1] > 0 else ("× " if o[1] < 0 else "")) + o[0], 25, Game.HAN if o[1] > 0 else (Game.INK if o[1] == 0 else Color("#8a5a10")))
 		elif hover == null and war.army.hill != Vector2.INF and to_ground(cursor).distance_to(war.army.hill) < war.army.HILL_R:
 			_tag(cursor + Vector2(0, -52), "언덕 위: 쇠뇌가 멀리 나가고 전세가 기운다", 23, Game.HAN)
 	elif hover != null and not council:
