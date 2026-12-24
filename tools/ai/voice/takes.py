@@ -34,7 +34,8 @@ def order(out, ref, n, who):
             if not solo and v not in R: miss.add(c); continue
             m = mood(A.ACT[c][k], ls[k])
             for i in range(n):
-                j = dict(id=f"{c}__{k}__t{START + i}", text=t, style=A.style(c, k), seed=START + i, cfg=2.0)
+                st = f"{A.ZH[v]}. {A.ACT[c][k]}" if solo and v in A.ZH and i % 2 else A.style(c, k)
+                j = dict(id=f"{c}__{k}__t{START + i}", text=t, style=st, seed=START + i, cfg=2.0)
                 if not solo:
                     p = R[v]["moods"].get(m) or R[v]
                     j.update(ref=R[v]["wav"], prompt=p["wav"], ptext=p["text"])
@@ -52,8 +53,8 @@ def voiceprints(R):
 def score(c, m, x, e, k, same):
     man = A.SAME.get(c, c) not in A.FEMALE
     pace = max(0, 2.4 - k["rate"]) * 0.5 + max(0, k["rate"] - 7.8) * 0.5
-    return (k["mos"] * 0.6 + 3.0 * min(same, .78) - 0.35 * pitch_off(c, m, e["hz"]) - (0.5 * type_off(c, x) if man else 0)
-            + 0.5 * min(5.0, feel(m, x)) - 5 * max(0, k.get("err", 0) - .02) - pace + min(0.4, e["span"] / 28))
+    return (1.0 * min(k["mos"], 3.4) + 2.5 * min(same, .8) - 0.4 * pitch_off(c, m, e["hz"]) - (0.45 * type_off(c, x) if man else 0)
+            + 0.55 * min(5.0, feel(m, x)) - 6 * max(0, k.get("err", 0) - .02) - pace + min(0.4, e["span"] / 28))
 
 
 def choose(dst, ref, dirs):

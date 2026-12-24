@@ -86,6 +86,17 @@ CAST = {
  "e_mother": ("An exhausted Korean refugee mother about thirty. Weary, cracked female voice. Proud, holding back tears", "여인"),
 }
 # 같은 사람이면 같은 목소리: 빨래하던 노파는 한참 뒤 다시 만나도 그 목소리
+# 노인 후보의 절반은 이 중국어 지시로 뽑는다(같은 사람됨인데 더 낮고 늙은 소리가 나온다). 대사는 그대로 우리말이다
+ZH = {
+ "liyiji": "七十岁的老酒徒书生，低沉沙哑、有些破裂的声音，狂放诙谐，爱说大话",
+ "xiangbo": "六十岁的老贵族，低沉温厚、略带沙哑的声音，和气而忧心忡忡",
+ "zhanger": "六十五岁的老诸侯，低沉沧桑沙哑的声音，庄重而苦涩",
+ "e_oldman": "八十岁的神秘老人，低沉苍老沙哑的声音，微微颤抖，诙谐而睿智",
+ "e_hermit": "八十多岁的山中隐士，低沉苍老、缓慢破裂的声音，庄重而严厉",
+ "e_scholar": "七十五岁的老儒生，干涩颤抖、苍老沙哑的声音，固执而自豪",
+ "e_musician": "六十多岁的盲人乐师，低沉沙哑、苍老温柔的声音，忧伤而遥远",
+}
+
 SAME = {"e_granny": "piaomu"}
 FEMALE = {"yuji", "piaomu", "e_facereader", "e_granny", "e_mother"}
 
