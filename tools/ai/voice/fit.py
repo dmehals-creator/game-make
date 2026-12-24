@@ -34,6 +34,6 @@ def type_off(who, x):
 def feel(mood, x):
     """그 감정이 얼마나 실렸나"""
     if mood == "e": return .9 * x["용맹"] + .35 * x["분노"] + .5 * x["연기"]
-    if mood == "s": return 1.3 * x["슬픔"] + .5 * x["연기"] + .3 * x["떨림"] - .25 * max(0, x["호탕"])
+    if mood == "s": return 1.3 * x["슬픔"] + .5 * x["연기"] + .3 * x["떨림"] - .25 * max(0, x["호탕"]) - .25 * max(0, x["분노"] - 2)
     if mood == "j": return 1.1 * x["호탕"] + .4 * x["연기"] - .3 * max(0, x["슬픔"])
     return .8 * x["연기"] + .2 * x["용맹"]

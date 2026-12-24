@@ -1,7 +1,7 @@
 """감정 본보기: 같은 목소리로 차분할 때(c)·외칠 때(e)·슬플 때(s)·웃을 때(j)를 한 번씩 녹음해 두고, 대사를 그 녹음에 이어서 말하게 한다.
 한 가지 말투의 녹음만 본으로 삼으면 모든 대사가 그 말투를 닮아 밋밋해진다(12/23 견본에서 배운 것).
 
-  mood(인물, 대사) → c·e·s·j      TEXT[말씨][감정] → 본보기 글      FEEL[감정] → 연기 지시
+  feeling(acting, 인물, 대사 이름, 글) → c·e·s·j      TEXT[말씨][감정] → 본보기 글      FEEL[감정] → 연기 지시
 """
 import re
 
@@ -32,3 +32,8 @@ def mood(act, text):
     if SHOUT.search(act) or text.count("!") >= 2: return "e"
     if GRIEF.search(act): return "s"
     return "e" if text.rstrip().endswith("!") else "c"
+
+
+def feeling(A, who, key, text):
+    """그 대사의 감정: acting.py에 적어 둔 것(MOOD)이 먼저, 없으면 짐작"""
+    return A.MOOD.get(f"{who}.{key}") or mood(A.ACT[who][key], text)

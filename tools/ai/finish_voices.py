@@ -1,8 +1,9 @@
 """녹음 마무리: WAV(<인물>__<대사 이름>.wav) → assets/voice/<인물>/<대사 이름>.ogg
 
-앞뒤 빈 소리를 자르고(앞 0.03초·뒤 0.12초 남김), 말 사이가 너무 길면 줄이고, 낮은 웅웅거림을 빼고, 모두 같은 크기로 맞춘다.
-가슴소리를 살리고(body) 방 안의 울림을 아주 조금 얹어(room) 얇게 들리지 않게 한다. 몸집이 큰 장수는 반음쯤 낮춘다(LOWER).
-싸움터의 말(b_*·명령 c_*·부대 소식 o_*·비책 s_*·적장의 작전 m_*·skill·enter·taunt·fall·sally)은 북소리와 함성 위로 들리게 조금 더 단단하게 누른다.
+앞뒤 빈 소리를 자르고(앞 0.03초·뒤 0.12초 남김), 낮은 웅웅거림을 빼고, 방 안의 울림을 아주 조금 얹는다(room). 몸집이 큰 장수는 반음쯤 낮춘다(LOWER).
+크기·누름·쉼은 그 말의 감정을 따르고(MOOD), 가슴소리는 사람됨을 따른다(BODY). 12/24에 배운 것: 모든 말을 같은 크기로 눌러 맞추고 쉼을 줄였더니
+속삭임이 외침만큼 커지고 말끝의 숨이 사라져 연기가 작게 들렸고, 노인에게 가슴소리를 보태 젊게 들렸다. 슬픈 말은 작고 길게, 외침은 크게, 노인은 얇게 둔다.
+싸움터의 말(b_*·명령 c_*·부대 소식 o_*·비책 s_*·적장의 작전 m_*·skill·enter·taunt·fall·sally)은 북소리와 함성 위로 들려야 하므로 크기와 쉼의 폭이 좁다.
 
 쓰는 법: python finish_voices.py <WAV 폴더>        (필요: numpy scipy soundfile, ffmpeg)
 """
@@ -11,9 +12,15 @@ import numpy as np
 import soundfile as sf
 from scipy.signal import butter, fftconvolve, lfilter, resample_poly, sosfiltfilt
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-TARGET = -18.0            # LUFS
-BATTLE = -16.0
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path[:0] = [HERE, os.path.join(HERE, "voice")]
+import acting as A                                            # noqa: E402
+from moods import feeling                                       # noqa: E402
+
+# 감정마다: 크기(LUFS) · 누르기 시작하는 크기(dB) · 누르는 비 · 남겨 둘 쉼(초)      c 차분 · e 외침 · s 슬픔 · j 웃음
+MOOD = {"e": (-16.0, -19.0, 1.8, 0.55), "j": (-17.0, -19.0, 1.6, 0.65), "c": (-18.0, -20.0, 1.6, 0.80), "s": (-20.5, -16.0, 1.2, 1.20)}
+FIELD = {"e": (-16.0, -21.0, 2.2, 0.40), "j": (-16.0, -21.0, 2.2, 0.45), "c": (-16.5, -21.0, 2.2, 0.45), "s": (-17.5, -20.0, 1.7, 0.80)}
 
 
 def kweight(x, sr):
@@ -59,11 +66,28 @@ def biquad(x, sr, kind, f0, g, q=0.8):
     return lfilter(np.array(b) / d[0], np.array(d) / d[0], x)
 
 
-def body(x, sr):
-    """가슴소리를 살린다: 160Hz 아래를 키우고, 코맹맹이(430Hz)를 덜고, 말뜻이 들리는 2.8kHz를 살짝 올리고, 찌르는 7kHz를 누른다"""
-    for kind, f, g, q in (("low", 175.0, 4.2, 0.7), ("peak", 430.0, -2.0, 0.9), ("peak", 2800.0, 1.0, 0.8), ("peak", 7200.0, -3.0, 1.0)):
+# 사람됨마다 가슴소리를 얼마나 살리나(1 = 다, 0 = 그대로, 음수 = 얇고 메마르게 — 노인)
+BODY = {"백발 노인": -1.0, "늙은 장수": 0.2, "노인": -0.8, "노파": -0.6, "여인": 0.0, "책사": 0.6, "문관": 0.5, "젊은이": 0.4, "보통 사람": 0.7, "젊은 장군": 0.8, "노장": 0.5}
+
+
+def body(x, sr, k=1.0):
+    """가슴소리를 살린다: 160Hz 아래를 키우고, 코맹맹이(430Hz)를 덜고, 말뜻이 들리는 2.8kHz를 살짝 올리고, 찌르는 7kHz를 누른다.
+    k가 음수면 거꾸로 가슴소리를 덜고 갈라지는 소리(1.6kHz·3.4kHz)를 드러낸다"""
+    if k >= 0:
+        rows = (("low", 175.0, 4.2 * k, 0.7), ("peak", 430.0, -2.0 * k, 0.9), ("peak", 2800.0, 1.0, 0.8), ("peak", 7200.0, -3.0, 1.0))
+    else:
+        rows = (("low", 210.0, 3.5 * k, 0.7), ("peak", 1600.0, -1.6 * k, 0.8), ("peak", 3400.0, -1.6 * k, 0.9), ("peak", 7600.0, -2.0, 1.0))
+    for kind, f, g, q in rows:
         x = biquad(x, sr, kind, f, g, q)
     return x
+
+
+def shape(who, key, text):
+    """그 말의 마무리: 감정 갈래와 (크기, 문턱, 비, 쉼), 가슴소리"""
+    battle = key.startswith(("b_", "o_", "c_", "s_", "m_")) or key in ("enter", "taunt", "fall", "sally", "skill", "duo")
+    m = feeling(A, who, key, text); v = A.SAME.get(who, who)
+    k = BODY.get(A.CAST[v][1], 1.0) if v in A.CAST else 0.5
+    return m, (FIELD if battle else MOOD)[m], k if m != "s" or k < 0 else k * 0.5       # 힘없는 말에는 가슴소리를 반만
 
 
 _ir = {}
@@ -112,22 +136,24 @@ def tighten(x, sr, quiet, keep):
     return y
 
 
-def finish(fn, dst, battle, keep, who="", codec=("-c:a", "libvorbis", "-q:a", "4")):
+def finish(fn, dst, who, how, k=1.0, codec=("-c:a", "libvorbis", "-q:a", "4")):
+    """how = (크기, 누르기 시작하는 크기, 누르는 비, 남겨 둘 쉼) — shape()가 돌려준 것"""
+    level, thr, ratio, keep = how
     x, sr = sf.read(fn)
     x = (x if x.ndim == 1 else x.mean(1)).astype(np.float64)
     x = lower(x, sr, LOWER.get(who, 0.0))
     x = sosfiltfilt(butter(2, 60.0, "high", fs=sr, output="sos"), x)
-    x = body(x, sr)
+    x = body(x, sr, k)
     r = np.sqrt(np.convolve(x ** 2, np.ones(int(sr * 0.02)) / int(sr * 0.02), "same"))
     on = np.where(r > r.max() * 0.022)[0]
-    a, b = max(0, on[0] - int(sr * 0.03)), min(len(x), on[-1] + int(sr * 0.12))
+    a, b = max(0, on[0] - int(sr * 0.03)), min(len(x), on[-1] + int(sr * 0.16))
     x = tighten(x[a:b], sr, r[a:b] <= r.max() * 0.022, keep)
     x = room(np.concatenate([x, np.zeros(int(sr * 0.14))]), sr)
     fi, fo = int(sr * 0.006), int(sr * 0.12)
     x[:fi] *= np.linspace(0, 1, fi); x[-fo:] *= np.linspace(1, 0, fo) ** 1.5
     x *= 10 ** ((-20.0 - lufs(x, sr)) / 20)
-    x = squeeze(x, sr) if battle else squeeze(x, sr, -20.0, 1.8)
-    x *= 10 ** (((BATTLE if battle else TARGET) - lufs(x, sr)) / 20)
+    x = squeeze(x, sr, thr, ratio)
+    x *= 10 ** ((level - lufs(x, sr)) / 20)
     pk = np.abs(x).max()
     if pk > 0.84:                                             # 튀는 끝만 둥글게(-1.5dB)
         x = np.where(np.abs(x) > 0.6, np.sign(x) * (0.6 + 0.24 * np.tanh((np.abs(x) - 0.6) / 0.24)), x)
@@ -139,13 +165,15 @@ def finish(fn, dst, battle, keep, who="", codec=("-c:a", "libvorbis", "-q:a", "4
 
 
 if __name__ == "__main__":
+    from voices_src import V
     out = os.path.join(ROOT, "assets", "voice"); tot = n = 0
     for fn in sorted(glob.glob(os.path.join(sys.argv[1], "*__*.wav"))):
-        c, k = os.path.splitext(os.path.basename(fn))[0].split("__", 1)
-        battle = k.startswith(("b_", "o_", "c_", "s_", "m_")) or k in ("enter", "taunt", "fall", "sally", "skill")
-        keep = 0.36 if battle or k == "skill" else 0.75 if k.startswith(("p_", "ev_")) else 0.55     # 싸움터의 말은 바짝, 이야기는 여유 있게
-        s, l, p = finish(fn, os.path.join(out, c, k + ".ogg"), battle, keep, c)
+        c, key = os.path.splitext(os.path.basename(fn))[0].split("__", 1)
+        if c not in V or key not in V[c][1]:
+            print("대사에 없는 녹음", c, key); continue
+        m, how, k = shape(c, key, V[c][1][key])
+        s, l, p = finish(fn, os.path.join(out, c, key + ".ogg"), c, how, k)
         tot += s; n += 1
-        if abs(l - TARGET) > 3.5 or s < 0.5:
-            print("살펴볼 것", c, k, round(s, 2), "초", round(l, 1), "LUFS", round(p, 2))
+        if abs(l - how[0]) > 2.5 or s < 0.5:
+            print("살펴볼 것", c, key, round(s, 2), "초", round(l, 1), "LUFS", round(p, 2))
     print("목소리", n, "개 ·", round(tot), "초")
