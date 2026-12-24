@@ -65,7 +65,7 @@ def name(f, d):
     return r.replace(os.sep, "__")
 
 
-def ear(d, refs=None, emo=True):
+def ear(d, refs=None, emo=False):
     cf = f"{d}/ear.json"; R = json.load(open(cf)) if os.path.exists(cf) else {}
     fs = sorted(glob.glob(d + "/*.wav") + glob.glob(d + "/*/*.ogg") + glob.glob(d + "/*.ogg"))
     todo = [f for f in fs if R.get(name(f, d), {}).get("mt") != os.path.getmtime(f)]
@@ -85,12 +85,13 @@ def ear(d, refs=None, emo=True):
 
 
 if __name__ == "__main__":
-    refs = None
+    refs = None; heart = "--emo" in sys.argv          # 감정은 match.py·traits.py가 더 잘 가른다. 느린 emotion2vec는 바랄 때만
+    if heart: sys.argv.remove("--emo")
     if len(sys.argv) > 2 and sys.argv[-1].endswith(".json"):
         p = sys.argv.pop(); base = os.path.dirname(os.path.abspath(p))
         refs = {c: v["wav"] if os.path.exists(v["wav"]) else os.path.join(base, v["wav"]) for c, v in json.load(open(p)).items()}
     for d in sys.argv[1:]:
-        R = ear(d, refs)
+        R = ear(d, refs, heart)
         for i, r in sorted(R.items()):
             e = sorted(r.get("emo", {}).items(), key=lambda x: -x[1])[:2]
             print(f"{i:28s} {r['sec']:5.1f}초 {r['hz']:4d}Hz 폭 {r['span']:4.1f} 무게 {r['low']:5.1f} 맑음 {r['hnr']:4.1f} 닮음 {r.get('same', 0):.2f} " + " ".join(f"{a} {b:.2f}" for a, b in e))

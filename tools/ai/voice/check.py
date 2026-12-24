@@ -27,7 +27,11 @@ def pitch(y):
     return np.percentile(16000 / (k[g] + 32), [10, 50, 90]).round().astype(int).tolist() if g.sum() > 5 else [0, 0, 0]
 
 
-def norm(s): return re.sub(r'[^0-9A-Za-z가-힣]', '', s)
+# 웃음·한숨·신음은 받아쓰기가 제멋대로 적거나 빼먹으므로 양쪽에서 걷어 내고 견준다
+SOUND = re.compile(r'(?<![가-힣])(?:(?:으|우)?[하허호후흐히크클킥큭흑끄]{2,}|아아+|으아+|어어+|크윽|으윽|에잇|에이|허어+|하아+|후우+|하|허|흠+|음+|흥|쯧+)(?![가-힣])')
+
+
+def norm(s): return re.sub(r'[^0-9A-Za-z가-힣]', '', SOUND.sub(' ', s))
 
 
 def jamo(s):
