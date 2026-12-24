@@ -854,6 +854,7 @@ func petals(at: Vector3) -> void:
 	m.albedo_color = Color(0.72, 0.07, 0.09)
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.billboard_keep_scale = true
 	p.material_override = m
 	p.position = at + Vector3(0, 7.5, 0)
 	add_child(p)

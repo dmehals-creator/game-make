@@ -57,6 +57,7 @@ func _ready() -> void:
 	hero_face.visible = false      # 자리를 잡기 전(시작하자마자 멈춤)에는 숨긴다
 	canvas.add_child(hero_face)
 	foe_face = Portrait.make("", Vector2(84, 84), Portrait.FACE)
+	_swipe_tex()                                # 글 뒤의 붓질은 미리 만들어 둔다(처음 뜰 때 멈칫하지 않게)
 	foe_face.live = true
 	foe_face.frame_col = Game.INK
 	foe_face.frame_w = 2
@@ -319,6 +320,67 @@ func _t(pos: Vector2, s: String, size: int, c: Color, f: Font = null, align := H
 	canvas.draw_string(fo, pos, s, align, w, size, c)
 
 
+## 붓글씨 한 줄. 숫자만은 반듯한 글꼴로 쓴다(붓글씨로 쓴 71은 「키」로, 1은 「ㅣ」로 읽힌다)
+func _brush(pos: Vector2, s: String, size: int, c: Color, align := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0, outline := 0) -> void:
+	var parts := []                      # [글, 숫자인가, 너비]
+	for ch in s:
+		var num: bool = ch >= "0" and ch <= "9"
+		if parts.is_empty() or parts[-1][1] != num:
+			parts.append([ch, num, 0.0])
+		else:
+			parts[-1][0] += ch
+	var small := int(size * 0.84)
+	var full := 0.0
+	for p in parts:
+		p[2] = (Game.font_title if p[1] else Game.font_brush).get_string_size(p[0], HORIZONTAL_ALIGNMENT_LEFT, -1, small if p[1] else size).x
+		full += p[2]
+	var x := pos.x
+	if align == HORIZONTAL_ALIGNMENT_CENTER:
+		x += (w - full) * 0.5
+	elif align == HORIZONTAL_ALIGNMENT_RIGHT:
+		x += w - full
+	for p in parts:
+		_t(Vector2(x, pos.y), p[0], small if p[1] else size, c, Game.font_title if p[1] else Game.font_brush, HORIZONTAL_ALIGNMENT_LEFT, -1.0, outline)
+		x += p[2]
+
+
+static var _swipe: ImageTexture
+
+## 옆으로 한 번 그은 붓 자국(투명도만): 왼쪽은 붓을 댄 자리라 뭉툭하고 오른쪽은 말라 갈라진다
+static func _swipe_tex() -> ImageTexture:
+	if _swipe == null:
+		var n := FastNoiseLite.new()
+		n.seed = 11
+		n.frequency = 0.05
+		var im := Image.create(384, 48, false, Image.FORMAT_RGBA8)
+		for y in 48:
+			var v := absf((y - 23.5) / 23.5)
+			var lean := n.get_noise_2d(y * 5.0, 90.0) * 0.05          # 털마다 닿고 떨어지는 자리가 조금씩 다르다
+			for x in 384:
+				var u := x / 383.0
+				var hair := n.get_noise_2d(x * 0.35, y * 7.0)
+				var ends := minf((u + lean) / 0.07, (1.0 - u + lean * 2.0) / 0.20)
+				var a := smoothstep(0.0, 1.0, ends + hair * 0.9) * smoothstep(1.0, 0.74, v + n.get_noise_2d(x * 0.5, 300.0) * 0.22)
+				im.set_pixel(x, y, Color(1, 1, 1, a))
+		_swipe = ImageTexture.create_from_image(im)
+	return _swipe
+
+
+## 병사들 위에 놓이는 글의 바탕: 옅은 종이(밤에는 먹) 붓질이 왼쪽에서 오른쪽으로 그어진다. grow 0 → 1
+func _swash(mid: Vector2, w: float, h: float, a: float, grow: float) -> void:
+	var night: bool = battle != null and battle.weather != null and battle.weather.dark
+	var g := 1.0 - pow(1.0 - clampf(grow, 0.02, 1.0), 3.0)
+	canvas.draw_texture_rect_region(_swipe_tex(), Rect2(mid.x - w * 0.5, mid.y - h * 0.5, w * g, h), Rect2(0, 0, 384.0 * g, 48.0),
+		Color(0.05, 0.055, 0.08, 0.74 * a) if night else Color(Game.PAPER, 0.84 * a))
+
+
+## 좁은 칸의 글: 너비를 넘치면 그만큼 작게 쓴다
+func _fit(pos: Vector2, s: String, size: int, c: Color, room: float, f: Font = null) -> void:
+	var fo: Font = f if f != null else Game.font_bold
+	var need := fo.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	_t(pos, s, size if need <= room else maxi(12, int(size * room / need)), c, fo)
+
+
 func _bar(r: Rect2, v: float, c: Color, back := Color(0.12, 0.11, 0.1, 0.35)) -> void:
 	canvas.draw_rect(r, back)
 	canvas.draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(v, 0.0, 1.0), r.size.y)), c)
@@ -373,15 +435,17 @@ func _draw_hud() -> void:
 	for p in pops:
 		var a: float = clampf(1.2 - p.t, 0.0, 1.0)
 		var y: float = S.y * 0.42 - p.t * 40.0
-		_t(Vector2(0, y), p.text, 64, Color(red.r, red.g, red.b, a) if p.red else Color(ink.r, ink.g, ink.b, a), Game.font_brush, HORIZONTAL_ALIGNMENT_CENTER, S.x, 10)
+		_brush(Vector2(0, y), p.text, 64, Color(red.r, red.g, red.b, a) if p.red else Color(ink.r, ink.g, ink.b, a), HORIZONTAL_ALIGNMENT_CENTER, S.x, 10)
 	# 큰 알림
 	if banners.size() > 0 and faces.cut == null and not _sky():
 		var b: Dictionary = banners[0]
 		var a2 := minf(1.0, minf(b.t / 0.25, (b.life - b.t) / 0.5))
 		var by := S.y * 0.3
 		var col: Color = red if b.red else ink
-		_t(Vector2(0, by), b.title, 120, Color(col.r, col.g, col.b, a2), Game.font_brush, HORIZONTAL_ALIGNMENT_CENTER, S.x, 14)
+		_brush(Vector2(0, by), b.title, 120, Color(col.r, col.g, col.b, a2), HORIZONTAL_ALIGNMENT_CENTER, S.x, 14)
 		if b.sub != "":
+			var sw := Game.font_bold.get_string_size(b.sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x
+			_swash(Vector2(S.x * 0.5 + 8.0, by + 51.0), sw + 210.0, 62.0, a2, b.t / 0.3)
 			_t(Vector2(0, by + 62), b.sub, 32, Color(ink.r, ink.g, ink.b, a2), Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, S.x, 8)
 	# 영화 띠
 	if letterbox > 0.0:
@@ -460,15 +524,15 @@ func _draw_story(S: Vector2) -> void:
 	if not l.is_empty():
 		var r := Rect2(mid - 380.0 - 236.0, 16, 226, 106)
 		_panel(r)
-		_t(r.position + Vector2(14, 32), String(l.title), 23, Game.INK, Game.font_bold)
+		_fit(r.position + Vector2(14, 32), String(l.title), 23, Game.INK, 200.0)
 		_bar(Rect2(r.position + Vector2(14, 44), Vector2(198, 18)), float(l.k), l.col)
-		_t(r.position + Vector2(14, 90), String(l.say), 20, l.get("say_col", Game.INK2), Game.font_bold)
+		_fit(r.position + Vector2(14, 90), String(l.say), 20, l.get("say_col", Game.INK2), 200.0)
 	var q: Dictionary = st.right()
 	if not q.is_empty():
 		var r2 := Rect2(mid + 380.0 + 10.0, 16, 196, 106)
 		_panel(r2)
 		var o := r2.position
-		_t(o + Vector2(14, 32), String(q.title), 23, Game.INK, Game.font_bold)
+		_fit(o + Vector2(14, 32), String(q.title), 23, Game.INK, 170.0)
 		if q.has("pots"):
 			# 양식 같은 것: 하나에 동그라미 하나, 남은 만큼 찬다
 			_t(o + Vector2(66, 32), String(q.value), 23, q.get("value_col", Game.INK2), Game.font_bold)
@@ -483,7 +547,9 @@ func _draw_story(S: Vector2) -> void:
 					canvas.draw_colored_polygon(pts, q.pot_col)
 		else:
 			_t(o + Vector2(0, 74), String(q.value), 38, q.get("value_col", Game.INK), Game.font_title, HORIZONTAL_ALIGNMENT_CENTER, 196.0)
-			_t(o + Vector2(0, 98), String(q.get("say", "")), 18, Game.INK2, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, 196.0)
+			var qs := String(q.get("say", ""))
+			var qw := Game.font_bold.get_string_size(qs, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+			_t(o + Vector2(0, 98), qs, 18 if qw <= 184.0 else maxi(12, int(18.0 * 184.0 / qw)), Game.INK2, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, 196.0)
 	# 싸움터의 표시: 다투는 자리 위에 뜨는 낙관과 거리
 	var cam: Camera3D = battle.cam
 	var used := []
@@ -601,9 +667,10 @@ func _draw_grand(S: Vector2) -> void:
 	if not l.is_empty() and (battle.story == null or battle.story.left().is_empty()):
 		var r := Rect2(S.x * 0.5 - 380.0 - 266.0, 16, 256, 106)
 		_panel(r)
-		_t(r.position + Vector2(14 if not l.has("wind") else 54, 32), String(l.title), 23, Game.INK, Game.font_bold)
+		var tx := 14.0 if not l.has("wind") else 54.0
+		_fit(r.position + Vector2(tx, 32), String(l.title), 23, Game.INK, 244.0 - tx)
 		_bar(Rect2(r.position + Vector2(14, 48), Vector2(228, 16)), float(l.k), l.col)
-		_t(r.position + Vector2(14, 90), String(l.say), 20, l.get("say_col", Game.INK2), Game.font_bold)
+		_fit(r.position + Vector2(14, 90), String(l.say), 20, l.get("say_col", Game.INK2), 230.0)
 		if l.has("wind"):
 			# 바람이 부는 쪽(카메라가 보는 쪽이 위)
 			var w: Vector2 = l.wind
@@ -818,11 +885,11 @@ func _draw_kills(S: Vector2) -> void:
 	var sc := 1.0 + kill_flash * 0.15
 	_panel(Rect2(x + 26, y + 6, 226, 126))
 	_t(Vector2(x + 42, y + 42), "처치", 24, Game.INK2, Game.font_bold)
-	_t(Vector2(x - 40, y + 118), str(h.kills), int(92 * sc), Game.HAN if kill_flash > 0.5 else Game.INK, Game.font_brush, HORIZONTAL_ALIGNMENT_RIGHT, 280.0, 10)
+	_brush(Vector2(x - 40, y + 112), str(h.kills), int(82 * sc), Game.HAN if kill_flash > 0.5 else Game.INK, HORIZONTAL_ALIGNMENT_RIGHT, 276.0, 10)
 	# 이어 베기: 열 명부터. 밑줄이 줄어드는 동안 또 베면 이어진다
 	if battle.streak >= 10:
 		var big := int(44 + streak_flash * 26)
-		_t(Vector2(x - 160, y - 24), "%d 연속" % battle.streak, big, Game.HAN, Game.font_brush, HORIZONTAL_ALIGNMENT_RIGHT, 400.0, 12)
+		_brush(Vector2(x - 160, y - 24), "%d 연속" % battle.streak, big, Game.HAN, HORIZONTAL_ALIGNMENT_RIGHT, 400.0, 12)
 		var bw := 170.0 * clampf(battle.streak_t / battle.STREAK_SEC, 0.0, 1.0)
 		canvas.draw_rect(Rect2(x + 240.0 - bw - 2.0, y - 10, bw + 4.0, 9), Color(0.937, 0.902, 0.824, 0.9))
 		canvas.draw_rect(Rect2(x + 240.0 - bw, y - 8, bw, 5), Game.HAN)

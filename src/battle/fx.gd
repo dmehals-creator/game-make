@@ -652,7 +652,7 @@ func fire(at: Vector3, radius: float, sec: float, glow: float = 1.0) -> Dictiona
 	em.scale_amount_min = 0.5 * tiny
 	em.scale_amount_max = 1.1 * tiny
 	var q3 := QuadMesh.new()
-	q3.size = Vector2(0.075, 0.075)
+	q3.size = Vector2(0.13, 0.13)
 	em.mesh = q3
 	var g := Gradient.new()
 	g.set_color(0, Color(1.0, 0.82, 0.4, 1.0))
@@ -664,6 +664,7 @@ func fire(at: Vector3, radius: float, sec: float, glow: float = 1.0) -> Dictiona
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	m.render_priority = PRIO + 2
+	ember_look(m)
 	em.material_override = m
 	# 둘레를 비추는 일렁이는 빛
 	var lamp := OmniLight3D.new()
@@ -691,6 +692,17 @@ func fire(at: Vector3, radius: float, sec: float, glow: float = 1.0) -> Dictiona
 	fk.tween_property(lamp, "light_energy", base * 0.9, 0.12)
 	fk.finished.connect(lamp.queue_free)
 	return {"parts": [sm, fl, em], "lamp": lamp, "flicker": fk}
+
+
+## 알갱이 재질은 billboard_keep_scale을 꼭 켤 것: 꺼 두면 아직 태어나지 않은 알갱이(엔진이 크기 0으로 숨긴 것)가
+## 제 크기의 새까만 조각으로 보인다(12/24까지 먼지가 일 때마다 한가운데에 검은 점이 있었음)
+## 불티의 생김새: 둥글고, 카메라 바로 앞을 지날 때는 옅어진다(네모난 조각이 화면을 가리지 않게)
+static func ember_look(m: StandardMaterial3D) -> void:
+	m.billboard_keep_scale = true
+	m.albedo_texture = _flame_tex()
+	m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	m.distance_fade_min_distance = 1.5
+	m.distance_fade_max_distance = 6.0
 
 
 ## 붙여 둔 불을 끈다(fire가 돌려준 것): 불꽃이 잦아들고 빛이 사라진다
@@ -891,6 +903,7 @@ func _shards(at: Vector3) -> void:
 		var m := StandardMaterial3D.new()
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		m.billboard_keep_scale = true
 		m.albedo_color = Color(0.86, 0.80, 0.62) if wet else Color("#5b3a28")
 		p.material_override = m
 		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -917,6 +930,7 @@ func dust_material() -> StandardMaterial3D:
 		m.vertex_color_use_as_albedo = true
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		m.billboard_keep_scale = true
 		m.albedo_texture = _flame_tex()
 		m.render_priority = PRIO - 1
 		_dust_mat = m
@@ -938,8 +952,12 @@ func dust(at: Vector3, size: float, n: int, sec: float = 1.6, col := Color(0.66,
 	p.initial_velocity_max = 1.8
 	p.damping_min = 0.6
 	p.damping_max = 1.2
-	p.scale_amount_min = 1.0
-	p.scale_amount_max = 2.6
+	p.scale_amount_min = 0.9
+	p.scale_amount_max = 2.1
+	var c := Curve.new()                     # 퍼지며 커진다
+	c.add_point(Vector2(0, 0.5))
+	c.add_point(Vector2(1, 1.0))
+	p.scale_amount_curve = c
 	var q := QuadMesh.new()
 	q.size = Vector2(1.6, 1.3)
 	p.mesh = q

@@ -1781,17 +1781,21 @@ func _on_hero_died() -> void:
 	_set_phase("defeat")
 
 
-## 부대 싸움에서 한신이 쓰러지면 호위병이 우리 부대 뒤로 끌어낸다. 대신 전세가 크게 기운다. 두 번은 없다(쉬움은 두 번까지).
+## 부대 싸움에서 영웅이 쓰러지면 호위병이 우리 부대 뒤로 끌어낸다. 대신 전세가 크게 기울고, 거듭될수록 더 크게 기운다.
+## 구해 낼 호위병이 다하면 그다음에는 진다(횟수는 war.gd의 rescues) — 그때는 미리 알린다
 func _rescue() -> void:
 	war.rescues -= 1
-	war.stats["fallen"] = int(war.stats.get("fallen", 0)) + 1
+	var again := int(war.stats.get("fallen", 0))
+	war.stats["fallen"] = again + 1
 	hud.banner("%s 쓰러졌다" % World.i_ga(hero_name), "호위병이 끌어낸다 — 전세가 크게 기운다" if story == null else story.carry_say(), false, 2.6)
+	if war.rescues == 0:
+		hud.note("남은 호위병이 없다 — 다음에 쓰러지면 진다", false)
 	say(hero_id, "b_low", 5, 0.4)
 	Game.slowmo(0.3, 0.7)
 	Game.sfx("drum", 0.0, 0.55)
-	war.army.add_tide(-26.0)
+	war.army.add_tide(-26.0 - 8.0 * again)
 	for u in war.army.alive_units(0):
-		war.army.shock(u, 7.0, 10.0, "한신이 쓰러짐")
+		war.army.shock(u, 7.0 + 3.0 * again, 10.0, "한신이 쓰러짐")
 	var tw := create_tween()
 	tw.tween_property(hero.doll, "rotation:x", -1.4, 0.5)
 	tw.tween_interval(0.7)

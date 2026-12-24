@@ -127,7 +127,9 @@ func spawn() -> void:
 	# 지도에서 셈한 힘의 비(적 ÷ 우리: 병력·훈련·장수·성벽). 1이면 맞수
 	var ratio := clampf(float(cfg.get("ratio", 1.0)), 0.1, 4.0)
 	var lv := clampi(int(Game.settings.difficulty), 0, 2)
-	rescues = [2, 1, 1][lv] + (1 if ratio < 0.75 else 0)      # 우리가 훨씬 많으면 호위병도 넉넉하다
+	# 군사는 아직 버티는데 영웅이 두 번 쓰러졌다고 판이 뚝 끝나면 억울하다: 쓰러질 때마다 전세가 크게 기울고, 세 번째에 진다
+	# (열전은 싸움마다 따로 맞춰 둔 수라 그대로). 우리가 훨씬 많으면 호위병도 넉넉하다
+	rescues = ([3, 2, 1] if battle.story == null else [2, 1, 1])[lv] + (1 if ratio < 0.75 else 0)
 	var m_us := 48.0 + float(cfg.get("us_train", 50.0)) * 0.4
 	var m_em: float = 58.0 + float(cfg.get("them_train", 50.0)) * 0.4 + [-6.0, 0.0, 6.0][lv]
 	if cfg.get("sung", false):

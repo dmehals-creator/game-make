@@ -363,7 +363,8 @@ func _build_fire() -> void:
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	m.render_priority = Fx.PRIO + 2
-	_sparks = _puffs(170, 2.3, Vector2(0.6, 1.5), 6.5, m, Vector2(0.085, 0.085), 30.0)
+	Fx.ember_look(m)
+	_sparks = _puffs(170, 2.3, Vector2(0.6, 1.5), 6.5, m, Vector2(0.12, 0.12), 30.0)
 	_sparks.color_ramp = g
 	for i in LAMPS:
 		var l := OmniLight3D.new()
