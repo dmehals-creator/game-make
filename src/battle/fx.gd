@@ -7,11 +7,11 @@ const PRIO := 10
 
 var _bursts: Array = []
 var _bi := 0
-var _trail: MeshInstance3D
-var _trail_mesh: ImmediateMesh
-var _trail_pts: Array = []
-var _trail_mat: StandardMaterial3D
-var _rings: Array = []
+var _trails := {}
+var _trail_mat: ShaderMaterial
+const RING_N := 60
+# 셰이더는 종류마다 한 번만 만든다: 때릴 때마다 새로 만들면 그때마다 다시 옮겨 적느라 화면이 멈칫할 수 있다
+var _shaders := {}
 
 
 func _ready() -> void:
@@ -44,18 +44,49 @@ func _ready() -> void:
 		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(p)
 		_bursts.append(p)
-	_trail_mesh = ImmediateMesh.new()
-	_trail = MeshInstance3D.new()
-	_trail.mesh = _trail_mesh
-	_trail_mat = StandardMaterial3D.new()
-	_trail_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_trail_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_trail_mat.vertex_color_use_as_albedo = true
-	_trail_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_trail_mat.render_priority = PRIO
-	_trail.material_override = _trail_mat
-	_trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(_trail)
+	var tm := ShaderMaterial.new()
+	tm.shader = _sh("trail", """
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never;
+uniform vec4 ink : source_color = vec4(0.09, 0.08, 0.07, 1.0);
+uniform vec4 red : source_color = vec4(0.7, 0.15, 0.12, 1.0);
+float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float n(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+void fragment() {
+	// UV.x 칼을 따라(0 밑동 ~ 1 끝) · UV.y 나이(0 새 획 ~ 1 마름) · UV2.x 끝이 지나온 길이 · UV2.y 큰 기술
+	float v = UV.x;
+	float hair = n(vec2(v * 22.0, UV2.x * 0.9)) * 0.62 + n(vec2(v * 58.0, UV2.x * 2.6)) * 0.38;
+	float body = smoothstep(0.0, 0.5, v) * smoothstep(1.0, 0.95, v);
+	float dry = 0.16 + UV.y * 0.72 + (1.0 - v) * 0.4 - UV2.y * 0.1;
+	float tipline = smoothstep(0.8, 0.9, v) * UV2.y;
+	ALBEDO = mix(ink.rgb, red.rgb, tipline * 0.9);
+	ALPHA = body * smoothstep(dry - 0.16, dry + 0.12, hair) * mix(0.8, 0.92, UV2.y) * smoothstep(1.0, 0.7, UV.y);
+}
+""")
+	tm.render_priority = PRIO
+	_trail_mat = tm
+	_warm()
+
+
+## 싸움이 시작될 때 안 보이는 먼 곳에 한 번씩 그려 둔다: 첫 타격에서 셰이더를 옮겨 적느라 멈칫하지 않게
+func _warm() -> void:
+	var far := Vector3(0, 0, 900)
+	ring(far, 3.0, true, 0.2)
+	stain(far, 1.0)
+	volley_mark(far, 2.0, 0.2)
+	var l := line_mark(far, Vector3.FORWARD, 2.0, 0.5, 0.2)
+	get_tree().create_timer(0.5).timeout.connect(func() -> void:
+		if is_instance_valid(l):
+			l.queue_free())
+
+
+func _sh(kind: String, code: String) -> Shader:
+	if not _shaders.has(kind):
+		var sh := Shader.new()
+		sh.code = code
+		_shaders[kind] = sh
+	return _shaders[kind]
 
 
 ## 튐: 먹(검정) 또는 피(붉은 먹)
@@ -75,49 +106,128 @@ func splash(at: Vector3, dir: Vector3, red: bool, big: bool = false) -> void:
 	p.emitting = true
 
 
-## 칼끝 궤적: 매 프레임 칼 밑동과 끝을 넣는다. active가 거짓이면 사라져 간다.
-func trail(base: Vector3, tip: Vector3, active: bool, delta: float) -> void:
-	for e in _trail_pts:
-		e[2] -= delta
-	while _trail_pts.size() > 0 and _trail_pts[0][2] <= 0.0:
-		_trail_pts.pop_front()
-	if active:
-		_trail_pts.append([base, tip, 0.14])
-	_trail_mesh.clear_surfaces()
-	if _trail_pts.size() < 2:
-		return
-	_trail_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
-	for e in _trail_pts:
-		var a: float = clampf(e[2] / 0.14, 0.0, 1.0)
-		_trail_mesh.surface_set_color(Color(0.08, 0.07, 0.06, 0.0))
-		_trail_mesh.surface_add_vertex(e[0])
-		_trail_mesh.surface_set_color(Color(0.08, 0.07, 0.06, 0.75 * a))
-		_trail_mesh.surface_add_vertex(e[1])
-	_trail_mesh.surface_end()
+## 칼끝 궤적: 붓으로 그은 획. 매 프레임 칼 밑동과 끝을 넣으면 사이를 둥글게 이어 그린다. active가 거짓이면 마르며 사라져 간다.
+## who = 누구의 칼인가(0 한신 · 1~3 동료 · 9 적장)
+func trail(who: int, base: Vector3, tip: Vector3, active: bool, delta: float, heavy: bool = false) -> void:
+	if not _trails.has(who):
+		if not active:
+			return
+		_trails[who] = Trail.new(self, _trail_mat)
+	_trails[who].tick(base, tip, active, delta, heavy)
 
 
-## 땅 위로 퍼지는 먹 고리
+class Trail:
+	const SEC := 0.2        # 획이 마르는 시간
+	const CUT := 4          # 두 프레임 사이를 몇으로 나눠 둥글게
+	const STEP := 0.12      # 끝이 이만큼(m)은 움직여야 새 점을 놓는다
+	var mesh := ImmediateMesh.new()
+	var pts: Array = []     # [밑동, 끝, 남은 시간, 끝이 지나온 길이, 큰 기술인가, 획의 시작인가]
+	var off := true
+
+	func _init(parent: Node3D, mat: Material) -> void:
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.material_override = mat
+		mi.extra_cull_margin = 40.0
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(mi)
+
+	func tick(base: Vector3, tip: Vector3, active: bool, delta: float, heavy: bool) -> void:
+		if not active and pts.is_empty():
+			off = true
+			return
+		for e in pts:
+			e[2] -= delta
+		while pts.size() > 0 and pts[0][2] <= 0.0:
+			pts.pop_front()
+		if active:
+			var b := base.lerp(tip, 0.15)
+			var t := tip + (tip - base) * (0.22 if heavy else 0.1)
+			var fresh := off or pts.is_empty()
+			var moved := 0.0 if fresh else t.distance_to(pts[-1][1])
+			if not fresh and pts.size() >= 2 and not pts[-1][5] and t.distance_to(pts[-2][1]) < STEP:
+				# 칼이 거의 멈췄으면 점을 늘리지 않고 끝점만 옮긴다(먹이 한곳에 뭉치지 않게)
+				pts[-1] = [b, t, SEC, float(pts[-1][3]) + moved, pts[-1][4], false]
+			else:
+				pts.append([b, t, SEC, 0.0 if fresh else float(pts[-1][3]) + moved, 1.0 if heavy else 0.0, fresh])
+		off = not active
+		mesh.clear_surfaces()
+		var at := 0
+		while at < pts.size():
+			var end := at + 1
+			while end < pts.size() and not pts[end][5]:
+				end += 1
+			if end - at >= 2:
+				mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+				for k in range(at, end - 1):
+					for q in CUT:
+						_put(pts[maxi(at, k - 1)], pts[k], pts[k + 1], pts[mini(end - 1, k + 2)], float(q) / CUT)
+				_put(pts[end - 1], pts[end - 1], pts[end - 1], pts[end - 1], 0.0)
+				mesh.surface_end()
+			at = end
+
+	func _put(p0: Array, p1: Array, p2: Array, p3: Array, u: float) -> void:
+		var age := clampf(1.0 - lerpf(p1[2], p2[2], u) / SEC, 0.0, 1.0)
+		var run := lerpf(p1[3], p2[3], u)
+		for side in 2:
+			var a: Vector3 = p1[side]
+			mesh.surface_set_uv(Vector2(float(side), age))
+			mesh.surface_set_uv2(Vector2(run, lerpf(p1[4], p2[4], u)))
+			mesh.surface_add_vertex(a.cubic_interpolate(p2[side], p0[side], p3[side], u))
+
+
+## 땅 위로 퍼지는 먹 고리: 한 붓에 그은 동그라미. 땅의 높낮이를 따라 눕고, 붓이 마르듯 갈라지며 사라진다
 func ring(at: Vector3, radius: float, red: bool = false, dur: float = 0.45) -> void:
+	var y0 := Battlefield.ground_at(at.x, at.z)
+	var band := clampf(radius * 0.28, 0.4, 1.8) / radius          # 큰 고리라도 붓은 그만큼 굵어지지 않는다
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in RING_N + 1:
+		var a := TAU * i / RING_N
+		var d := Vector2(cos(a), sin(a)) * radius
+		var h := Battlefield.ground_at(at.x + d.x, at.z + d.y) - y0
+		for k in 2:
+			var r := 1.06 - band * (1 - k)
+			st.set_uv(Vector2(float(i) / RING_N, float(k)))
+			st.add_vertex(Vector3(d.x * r, h, d.y * r))
+	for i in RING_N:
+		for k in [0, 1, 2, 2, 1, 3]:
+			st.add_index(i * 2 + k)
 	var mi := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.86
-	tm.outer_radius = 1.0
-	tm.rings = 48
-	mi.mesh = tm
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mi.mesh = st.commit()
+	var m := ShaderMaterial.new()
+	m.shader = _sh("ring", """
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never;
+uniform vec4 col : source_color = vec4(0.1, 0.09, 0.08, 1.0);
+uniform float k = 0.3;
+uniform float fade = 1.0;
+uniform float seed = 0.0;
+float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233)) + seed) * 43758.5453); }
+float n(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+void vertex() { VERTEX.xz *= k; VERTEX.y *= k; }
+void fragment() {
+	float a = fract(UV.x + seed);
+	float w = mix(1.0, 0.5, a) * (0.84 + 0.16 * n(vec2(a * 11.0, 3.0)));
+	float e = abs(UV.y - 0.52 - 0.06 * (n(vec2(a * 6.0, 9.0)) - 0.5)) / (0.5 * w);
+	float body = smoothstep(1.0, 0.8, e) * smoothstep(0.0, 0.01, a) * smoothstep(1.0, 0.95, a);
+	float hair = n(vec2(a * 7.0, UV.y * 24.0)) * 0.6 + n(vec2(a * 60.0, UV.y * 38.0)) * 0.4;
+	float dry = mix(0.08, 0.5, a * a) + (1.0 - fade) * 0.55;
+	ALBEDO = col.rgb;
+	ALPHA = body * smoothstep(dry - 0.12, dry + 0.12, hair) * min(1.0, fade * 1.6) * 0.86;
+}
+""")
 	m.render_priority = PRIO
-	var c := Game.HAN if red else Game.INK
-	m.albedo_color = Color(c.r, c.g, c.b, 0.8)
+	m.set_shader_parameter("col", Game.HAN if red else Game.INK)
+	m.set_shader_parameter("seed", randf())
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
-	mi.global_position = Vector3(at.x, Battlefield.ground_at(at.x, at.z) + 0.12, at.z)
-	mi.scale = Vector3(0.3, 0.6, 0.3)
+	mi.global_position = Vector3(at.x, y0 + 0.13, at.z)
 	var tw := mi.create_tween().set_parallel(true)
-	tw.tween_property(mi, "scale", Vector3(radius, 0.6, radius), dur).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.tween_property(m, "albedo_color:a", 0.0, dur * 1.3)
+	tw.tween_method(func(v: float) -> void: m.set_shader_parameter("k", v), 0.3, 1.0, dur).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_method(func(v: float) -> void: m.set_shader_parameter("fade", v), 1.0, 0.0, dur * 1.5)
 	tw.chain().tween_callback(mi.queue_free)
 
 
@@ -129,8 +239,7 @@ func stain(at: Vector3, radius: float, red: bool = false) -> void:
 	q.orientation = PlaneMesh.FACE_Y
 	mi.mesh = q
 	var m := ShaderMaterial.new()
-	var sh := Shader.new()
-	sh.code = """
+	m.shader = _sh("stain", """
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never;
 uniform vec4 col : source_color = vec4(0.1, 0.09, 0.08, 1.0);
@@ -148,8 +257,7 @@ void fragment() {
 	ALBEDO = col.rgb;
 	ALPHA = max(a, drops) * alpha;
 }
-"""
-	m.shader = sh
+""")
 	var c := Game.BLOOD if red and Game.settings.blood else Game.INK
 	m.set_shader_parameter("col", c)
 	m.set_shader_parameter("seed", randf() * 100.0)
@@ -174,8 +282,7 @@ func volley_mark(at: Vector3, radius: float, dur: float, col := Color(0.7, 0.15,
 	q.orientation = PlaneMesh.FACE_Y
 	mi.mesh = q
 	var m := ShaderMaterial.new()
-	var sh := Shader.new()
-	sh.code = """
+	m.shader = _sh("volley", """
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never;
 uniform float fill = 0.0;
@@ -188,8 +295,7 @@ void fragment() {
 	ALBEDO = col.rgb;
 	ALPHA = max(max(ring, inner), tick * 0.6) * 0.9;
 }
-"""
-	m.shader = sh
+""")
 	m.set_shader_parameter("col", col)
 	m.render_priority = PRIO
 	mi.material_override = m
@@ -210,8 +316,7 @@ func line_mark(at: Vector3, dir: Vector3, length: float, width: float, dur: floa
 	q.orientation = PlaneMesh.FACE_Y
 	mi.mesh = q
 	var m := ShaderMaterial.new()
-	var sh := Shader.new()
-	sh.code = """
+	m.shader = _sh("line", """
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never;
 uniform float fill = 0.0;
@@ -225,8 +330,7 @@ void fragment() {
 	ALBEDO = col.rgb;
 	ALPHA = max(max(edge * 0.85, inner), tip) * smoothstep(0.0, 0.04, along);
 }
-"""
-	m.shader = sh
+""")
 	m.render_priority = PRIO
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

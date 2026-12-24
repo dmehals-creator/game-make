@@ -921,7 +921,12 @@ func _physics_process(delta: float) -> void:
 	var tip: Vector3 = hero.doll.sword_tip.global_position
 	var base: Vector3 = hero.doll.sword_base.global_position
 	var swinging: bool = hero.state == "action" and not String(hero.act.get("name", "")) in ["dodge", "hit", "order"]
-	fx.trail(base, tip, swinging, delta)
+	fx.trail(0, base, tip, swinging, delta, bool(hero.act.get("heavy", false)) or String(hero.act.get("name", "")).begins_with("ult"))
+	for k in allies.size():
+		var ad = allies[k].doll
+		fx.trail(1 + k, ad.sword_base.global_position, ad.sword_tip.global_position, allies[k].state in ["attack", "skill"], delta, allies[k].state == "skill")
+	if officer != null:
+		fx.trail(9, officer.doll.sword_base.global_position, officer.doll.sword_tip.global_position, officer.state == "attack", delta)
 	_post_flash = maxf(0.0, _post_flash - delta * 1.5)
 	post_mat.set_shader_parameter("flash", _post_flash)
 

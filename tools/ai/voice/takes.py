@@ -4,6 +4,7 @@
   python act.py 나갈.json 폴더 16  →  ear.py 폴더 · match.py 폴더  →  check.py 폴더 나갈.json
   python takes.py choose 고른폴더 본목소리.json 폴더 [폴더 …]     → 고른폴더/<인물>__<대사>.wav, 고른폴더/again.json(다시 녹음할 것)
 
+세 번에 한 번은 영어가 아닌 지시(acting.py의 style2)로 녹음한다: 영어 지시는 감정이 크게 실리고, 우리말·중국어 지시는 낮고 자연스럽다.
 대사마다 그 감정의 본보기(외침·슬픔·웃음)를 앞에 이어 말하게 해서, 같은 사람이 정말로 성내고 울고 웃는 것처럼 들리게 한다.
 고르는 자: 그 감정이 실렸는가 · 본 목소리와 닮음(늘 같은 사람) · 사람됨(나이·걸걸함·굵기·높이) · 자연스러움 · 글 틀림.
 기연에서 만나는 사람(e_*)은 대사가 하나뿐이라 본 목소리 없이 CAST와 연기 지시로 바로 녹음한다.
@@ -34,7 +35,7 @@ def order(out, ref, n, who):
             if not solo and v not in R: miss.add(c); continue
             m = mood(A.ACT[c][k], ls[k])
             for i in range(n):
-                st = f"{A.ZH[v]}. {A.ACT[c][k]}" if solo and v in A.ZH and i % 2 else A.style(c, k)
+                st = A.style2(c, m) if i % 3 == 2 else f"{A.ZH[v]}. {A.ACT[c][k]}" if solo and v in A.ZH and i % 2 else A.style(c, k)
                 j = dict(id=f"{c}__{k}__t{START + i}", text=t, style=st, seed=START + i, cfg=2.0)
                 if not solo:
                     p = R[v]["moods"].get(m) or R[v]

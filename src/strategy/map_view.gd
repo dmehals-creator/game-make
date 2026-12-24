@@ -651,10 +651,13 @@ func _click(pos: Vector2) -> void:
 		province_clicked.emit(p)
 
 
-## 기연 표시(奇)의 가운데
+## 기연 표시(奇)의 가운데. 이름표가 지도 왼쪽 끝에 붙어 옆에 놓을 자리가 없으면 이름표 위에
 func _meet_px(pid: String) -> Vector2:
 	var r := _label_rect(pid)
-	return Vector2(r.position.x - 20.0, r.get_center().y + sin(_t * 2.4) * 3.0)
+	var bob := sin(_t * 2.4) * 3.0
+	if r.position.x < 44.0:
+		return Vector2(maxf(r.position.x + 22.0, 24.0), r.position.y - 23.0 + bob)
+	return Vector2(r.position.x - 20.0, r.get_center().y + bob)
 
 
 func _pick_meet(pos: Vector2) -> String:
@@ -1082,7 +1085,7 @@ func _draw_stamps() -> void:
 		draw_string(f, cc + Vector2(-ts.x / 2.0, sz * 0.36), st.glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, Color(Game.PAPER, a))
 
 
-## 기연이 머무는 땅: 이름표 왼쪽에 '奇' 도장이 천천히 떠오르내린다
+## 기연이 머무는 땅: 이름표 왼쪽(자리가 없으면 위)에 '奇' 도장이 천천히 떠오르내린다
 func _draw_meets() -> void:
 	var f: Font = Game.font_title
 	var col := Color("#7A3B6B")

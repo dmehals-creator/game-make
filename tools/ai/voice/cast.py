@@ -44,7 +44,7 @@ def order(out, n, who):
     for c, (d, _) in A.CAST.items():
         if c not in V or c.startswith("e_") or (who and c not in who): continue      # 기연 인물은 대사가 하나뿐이라 takes.py가 바로 녹음한다
         for i in range(n):
-            st = A.ZH[c] if c in A.ZH and i % 2 else d + EXTRA[i % 3]
+            st = A.ZH[c] if c in A.ZH and (i % 2 or START > 1) else d + EXTRA[i % 3]       # 다시 뽑을 때(TAKE>1)는 중국어 지시만
             jobs.append(dict(id=f"{c}__r{START + i}", text=sample(c, i), style=st, seed=10 + START + i))
     jobs.sort(key=lambda j: syl(j["text"]))
     json.dump(jobs, open(out, "w"), ensure_ascii=False, indent=1); print("주문", len(jobs), "건", len({j["id"].split("__")[0] for j in jobs}), "명")

@@ -284,6 +284,8 @@ func _draw_allies() -> void:
 
 ## 동료의 머리 위 이름(멀거나 뒤에 있거나, 화면 가장자리·왼쪽 카드에 걸리면 그리지 않는다)
 func _draw_ally_tags() -> void:
+	if faces.cut != null:
+		return                    # 얼굴 띠가 떠 있는 동안은 글씨끼리 겹치지 않게
 	var cam: Camera3D = battle.cam
 	for a in battle.allies:
 		var at: Vector3 = a.global_position + Vector3(0, 2.45, 0)
@@ -291,6 +293,8 @@ func _draw_ally_tags() -> void:
 			continue
 		var p := cam.unproject_position(at)
 		if p.x < 60.0 or p.x > canvas.size.x - 60.0 or (p.x < 440.0 and p.y > canvas.size.y - 340.0):
+			continue
+		if notes.size() > 0 and p.x > canvas.size.x - 720.0 and p.y > notes_y - 8.0 and p.y < notes_y + 40.0 * notes.size() + 22.0:
 			continue
 		_t(p - Vector2(80, 0), a.title, 24, Game.HAN if a.up() else Game.INK3, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, 160.0, 5)
 
