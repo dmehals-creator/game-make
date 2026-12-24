@@ -214,7 +214,7 @@ func _place_foes() -> void:
 			z = -44.0
 		"defend":
 			z = -40.0
-	var post: Array = [battle.story.guard, battle.story.bows] if battle.story != null else []      # 요충지를 지키는 부대는 제자리에
+	var post: Array = battle.story.posts() if battle.story != null else []      # 요충지를 지키는 부대는 제자리에
 	var inf: Array = army.units.filter(func(u): return u.team == 1 and u.kind == Army.INF and not u in post)
 	var bow: Array = army.units.filter(func(u): return u.team == 1 and u.kind == Army.BOW and not u in post)
 	var cav: Array = army.units.filter(func(u): return u.team == 1 and u.kind == Army.CAV)
@@ -288,6 +288,8 @@ func set_form(f: String, snap: bool = false) -> void:
 	for u in ours:
 		for s in u.squads:
 			crowd.sq_round[s] = 1 if f == "circle" else 0
+	if battle.story != null:
+		battle.story.arrange_ours(ours)
 	if not snap:
 		_arr = {"t": 0.0, "from": from}
 	var w: String = FORMS[f].beats
@@ -633,8 +635,8 @@ func _wave_spot(v: Dictionary, i: int) -> Vector2:
 
 
 func _check_end() -> void:
-	if army.over or battle.story != null and not battle.story.cut and not army.alive_units(0).is_empty():
-		return                  # 군량길이 살아 있는 동안은 적이 또 온다
+	if army.over or battle.story != null and battle.story.locked() and not army.alive_units(0).is_empty():
+		return                  # 열전: 아직 끝낼 때가 아니다(적이 또 온다)
 	if army.alive_units(1).is_empty() and waves.is_empty():
 		army.over = true
 		_on_tide_full(true)
@@ -1080,8 +1082,8 @@ func _cause_text(g: String, n: int, win: bool) -> String:
 func _next_tip(win: bool, rows: Array) -> String:
 	var seen := int(stats.get("seen", 0))
 	var taken := int(stats.get("taken", 0))
-	if battle.story != null and not battle.story.cut:
-		return "용도를 먼저 끊어야 새 군대가 그친다 — 기병과 한 부대를 데리고 장수가 함께 간다"
+	if battle.story != null and battle.story.next_tip(win) != "":
+		return battle.story.next_tip(win)
 	if not win:
 		if battle.hero.state == "dead" or alone_sec > 45.0:
 			return "%s 우리 부대 곁에서 숨을 고르면 체력이 찬다" % World.eun(battle.hero_name)

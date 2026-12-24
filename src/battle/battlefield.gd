@@ -9,7 +9,7 @@ const MOUND_R := Vector2(32.0, 26.0)
 const MOUND_H := 3.2
 const RING_R := 17.0
 ## 전장 모양: "" 정형(강·조나라 진) · "field" 들판(적 진) · "siege" 공성(성벽과 성문, 적 진 없음)
-## · "ambush" 산길 기습(양옆 벼랑, 강 없음) · "defend" 지키기(적 진 없음) · "julu" 거록(강 · 군량길 · 제후의 진). 전투가 만들기 전에 정한다.
+## · "ambush" 산길 기습(양옆 벼랑, 강 없음) · "defend" 지키기(적 진 없음) · 열전의 전장(SPECIAL). 전투가 만들기 전에 정한다.
 static var layout := ""
 ## 성벽 앞면(공성)
 const WALL_Z := -84.0
@@ -30,7 +30,9 @@ static func has_camp() -> bool:
 ## 벽을 쌓은 길(거록의 용도) — julu_field.gd의 ROAD. 비어 있으면 없음
 static var road := {}
 const Julu = preload("res://src/battle/julu_field.gd")
-var julu: Node3D = null
+## 열전의 전장: 그 싸움에만 있는 것을 짓는 파일(build(field) · light(fx))
+const SPECIAL := {"julu": Julu}
+var extra: Node3D = null
 
 var zhao_flags: MultiMeshInstance3D
 var han_flags: MultiMeshInstance3D
@@ -55,10 +57,10 @@ func _ready() -> void:
 		_build_city_wall()
 	if layout == "ambush":
 		_build_pass()
-	elif layout == "julu":
-		julu = Julu.new()
-		add_child(julu)
-		julu.build(self)
+	elif SPECIAL.has(layout):
+		extra = SPECIAL[layout].new()
+		add_child(extra)
+		extra.build(self)
 	else:
 		_build_han_camp()
 	_build_reeds()

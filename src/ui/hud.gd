@@ -440,49 +440,54 @@ func _draw_tide(S: Vector2) -> void:
 	_t(Vector2(x, 114), say, 18, Game.HAN if a.tide > 18.0 else (Game.INK3 if a.tide > -18.0 else Color("#8a2f10")), Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, w)
 
 
-## 열전의 싸움: 왼쪽 칸 = 다투는 자리를 붙든 정도, 오른쪽 칸 = 남은 양식. 다투는 자리는 싸움터에도 표시한다
+## 열전의 싸움: 전세 띠 양옆의 칸(그 싸움에만 있는 셈)과 싸움터 위에 뜨는 표시. 무엇을 보일지는 story_*.gd가 정한다
 func _draw_story(S: Vector2) -> void:
 	var st = battle.story
-	var sp: Dictionary = st.book.spot
 	var mid := S.x * 0.5
-	var r := Rect2(mid - 380.0 - 236.0, 16, 226, 106)
-	_panel(r)
-	_t(r.position + Vector2(14, 32), String(sp.name), 23, Game.INK, Game.font_bold)
-	var bar := Rect2(r.position + Vector2(14, 44), Vector2(198, 18))
-	_bar(bar, 1.0 if st.cut else st.hold_k, Color("#c2410c"))
-	var say: String = "끊겼다 — 적이 굶는다" if st.cut else ("%d명이 막고 있다" % st.foes_near if st.foes_near > st.ours_near else ("끊는 중 %d%%" % int(st.hold_k * 100.0) if st.hold_k > 0.01 else "가서 붙들어라"))
-	_t(r.position + Vector2(14, 90), say, 20, Color("#a63a10") if st.cut or st.hold_k > 0.01 else Game.INK2, Game.font_bold)
-	# 양식: 하루에 솥 하나씩
-	var q := Rect2(mid + 380.0 + 10.0, 16, 196, 106)
-	_panel(q)
-	var left: float = st.food()
-	_t(q.position + Vector2(14, 32), "양식", 23, Game.INK, Game.font_bold)
-	_t(q.position + Vector2(66, 32), "떨어졌다" if left <= 0.0 else ["", "하루 치", "이틀 치", "사흘 치"][clampi(ceili(left), 1, 3)], 23, Color("#a63a10") if left <= 1.0 else Game.INK2, Game.font_bold)
-	for i in int(st.book.days):
-		var c := q.position + Vector2(38.0 + i * 60.0, 70.0)
-		var k := clampf(left - float(i), 0.0, 1.0)
-		canvas.draw_arc(c, 21.0, 0.0, TAU, 32, Game.INK, 2.5, true)
-		if k > 0.0:
-			var pts := PackedVector2Array([c])
-			for j in 25:
-				pts.append(c + Vector2.UP.rotated(TAU * k * float(j) / 24.0) * 18.0)
-			canvas.draw_colored_polygon(pts, Color("#c8921f") if left > 1.0 else Color("#c2410c"))
-	if st.cut:
-		return
-	# 싸움터의 표시: 다투는 자리 위에 뜨는 불씨와 거리
+	var l: Dictionary = st.left()
+	if not l.is_empty():
+		var r := Rect2(mid - 380.0 - 236.0, 16, 226, 106)
+		_panel(r)
+		_t(r.position + Vector2(14, 32), String(l.title), 23, Game.INK, Game.font_bold)
+		_bar(Rect2(r.position + Vector2(14, 44), Vector2(198, 18)), float(l.k), l.col)
+		_t(r.position + Vector2(14, 90), String(l.say), 20, l.get("say_col", Game.INK2), Game.font_bold)
+	var q: Dictionary = st.right()
+	if not q.is_empty():
+		var r2 := Rect2(mid + 380.0 + 10.0, 16, 196, 106)
+		_panel(r2)
+		var o := r2.position
+		_t(o + Vector2(14, 32), String(q.title), 23, Game.INK, Game.font_bold)
+		if q.has("pots"):
+			# 양식 같은 것: 하나에 동그라미 하나, 남은 만큼 찬다
+			_t(o + Vector2(66, 32), String(q.value), 23, q.get("value_col", Game.INK2), Game.font_bold)
+			for i in Array(q.pots).size():
+				var c := o + Vector2(38.0 + i * 60.0, 70.0)
+				var k: float = q.pots[i]
+				canvas.draw_arc(c, 21.0, 0.0, TAU, 32, Game.INK, 2.5, true)
+				if k > 0.0:
+					var pts := PackedVector2Array([c])
+					for j in 25:
+						pts.append(c + Vector2.UP.rotated(TAU * k * float(j) / 24.0) * 18.0)
+					canvas.draw_colored_polygon(pts, q.pot_col)
+		else:
+			_t(o + Vector2(0, 74), String(q.value), 38, q.get("value_col", Game.INK), Game.font_title, HORIZONTAL_ALIGNMENT_CENTER, 196.0)
+			_t(o + Vector2(0, 98), String(q.get("say", "")), 18, Game.INK2, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, 196.0)
+	# 싸움터의 표시: 다투는 자리 위에 뜨는 낙관과 거리
 	var cam: Camera3D = battle.cam
-	var at: Vector3 = battle.gpos(sp.at, 6.4)
-	var d: float = battle.hero.pos2().distance_to(sp.at)
-	var p := cam.unproject_position(at)
-	if cam.is_position_behind(at):
-		# 등 뒤에 있으면 화면 가장자리에
-		p = Vector2(S.x - 70.0 if cam.global_transform.basis.x.dot(at - cam.global_position) > 0.0 else 70.0, S.y * 0.45)
-	p = Vector2(clampf(p.x, 400.0, S.x - 390.0), clampf(p.y, 158.0, S.y * 0.62))
-	canvas.draw_circle(p, 23.0, Color(0.937, 0.902, 0.824, 0.92))
-	canvas.draw_arc(p, 21.0, -PI * 0.5, -PI * 0.5 + TAU * maxf(0.001, st.hold_k), 40, Color("#c2410c"), 6.0, true)
-	canvas.draw_arc(p, 25.0, 0.0, TAU, 40, Game.INK, 2.5, true)
-	_t(p + Vector2(-20, 10), "糧", 27, Color("#8a2f10"), Game.font_title, HORIZONTAL_ALIGNMENT_CENTER, 40.0)
-	_t(p + Vector2(-90, 50), "%s %dm" % [sp.what, int(d)], 20, Game.INK, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, 180.0, 6)
+	for m in st.marks():
+		var at: Vector3 = battle.gpos(m.at, 6.4)
+		var d: float = battle.hero.pos2().distance_to(m.at)
+		var p := cam.unproject_position(at)
+		if cam.is_position_behind(at):
+			# 등 뒤에 있으면 화면 가장자리에
+			p = Vector2(S.x - 70.0 if cam.global_transform.basis.x.dot(at - cam.global_position) > 0.0 else 70.0, S.y * 0.45)
+		p = Vector2(clampf(p.x, 400.0, S.x - 390.0), clampf(p.y, 158.0, S.y * 0.62))
+		var col: Color = m.get("col", Color("#c2410c"))
+		canvas.draw_circle(p, 23.0, Color(0.937, 0.902, 0.824, 0.92))
+		canvas.draw_arc(p, 21.0, -PI * 0.5, -PI * 0.5 + TAU * maxf(0.001, float(m.k)), 40, col, 6.0, true)
+		canvas.draw_arc(p, 25.0, 0.0, TAU, 40, Game.INK, 2.5, true)
+		_t(p + Vector2(-20, 10), String(m.glyph), 27, col.darkened(0.3), Game.font_title, HORIZONTAL_ALIGNMENT_CENTER, 40.0)
+		_t(p + Vector2(-90, 50), "%s %dm" % [m.text, int(d)], 20, Game.INK, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, 180.0, 6)
 
 
 ## 우리 부대 카드(왼쪽 위)와 부대 머리 위 표

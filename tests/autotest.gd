@@ -126,8 +126,7 @@ func _general(h, delta: float) -> void:
 			men[u.team] += u.men if not u.broken else 0
 		note("전세 %d · 병사 %d:%d · 무너진 부대 %s · 체력 %d · 처치 %d" % [int(a.tide), men[0], men[1], str(a.log.broken), int(h.hp), h.kills])
 		if battle.story != null:
-			var st = battle.story
-			note("  용도 %d%%%s (우리 %d · 적 %d) · 양식 %.1f · 만인적 %.2f" % [int(st.hold_k * 100.0), " 끊음" if st.cut else "", st.ours_near, st.foes_near, st.food(), war.fury])
+			note("  %s · 만인적 %.2f" % [battle.story.bot_note(), war.fury])
 	if not _hooked:
 		_hooked = true
 		a.unit_broken.connect(func(u):
@@ -158,7 +157,7 @@ func _general(h, delta: float) -> void:
 		if not _line.has(u.id):
 			_line[u.id] = u.goal
 	var left := 2
-	if battle.story != null and not battle.story.cut and _style == "plan":
+	if battle.story != null and not battle.story.bot_goal().is_empty() and _style == "plan":
 		left -= _take_spot(ours)
 	# 적의 작전을 받아친다
 	var p: Dictionary = war.mind.plan
@@ -271,9 +270,11 @@ func _general(h, delta: float) -> void:
 
 ## 열전의 싸움: 다투는 자리로 기병과 가까운 보병 하나를 보낸다. 돌려줌: 쓴 명령 수
 func _take_spot(ours: Array) -> int:
-	var st = battle.story
+	var goal: Dictionary = battle.story.bot_goal()
 	var a = battle.war.army
-	var at: Vector2 = st.book.spot.at
+	var at: Vector2 = goal.at
+	if int(goal.units) == 0:
+		return 0
 	if _raid.is_empty():
 		if battle.phase_t < 9.0:
 			return 0
@@ -281,14 +282,14 @@ func _take_spot(ours: Array) -> int:
 		if inf != null:
 			_raid.append(inf)
 		for u in ours:
-			if u.kind == Army.CAV and _raid.size() < 2:
+			if u.kind == Army.CAV and _raid.size() < int(goal.units):
 				_raid.append(u)
-		note("용도로 간다: %s" % _men(_raid))
+		note("그 자리로 간다: %s" % _men(_raid))
 	_raid = _raid.filter(func(u): return not u.broken)
 	var n := 0
 	for u in _raid:
 		_line[u.id] = at
-		var g = st.guard
+		var g = goal.foe
 		if g != null and not g.broken:
 			if u.target != g and u.engaged < 0.3:
 				a.order(u, Army.ATTACK, Vector2.INF, g)
@@ -417,8 +418,9 @@ func _fight(h, delta: float) -> Array:
 					return [_to_input(way.normalized(), h.cam_yaw), ["dodge"] if randf() < 0.02 else [], []]
 				return [Vector2.ZERO, [], ["guard"] if not battle.crowd.query(p, 3.5, 1).is_empty() else []]
 	# 열전의 싸움: 보낸 부대와 함께 다투는 자리로 간다
-	if target == null and with_us and battle.story != null and not battle.story.cut and not _raid.is_empty():
-		var spot: Vector2 = battle.story.book.spot.at
+	var goal: Dictionary = battle.story.bot_goal() if battle.story != null else {}
+	if target == null and with_us and not goal.is_empty() and not _raid.is_empty():
+		var spot: Vector2 = goal.at
 		var lead: bool = _raid.any(func(u): return u.pos.distance_to(spot) < p.distance_to(spot) + 7.0)
 		if p.distance_to(spot) > 7.0 and battle.crowd.query(p, 2.6, 1).size() < 2:
 			return [_to_input((spot - p).normalized(), h.cam_yaw) if lead else Vector2.ZERO, press, hold]

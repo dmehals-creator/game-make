@@ -235,7 +235,7 @@ const PLOT_TIP := {"feint": "지는 척 물러나 끌어내십시오.", "ambush"
 
 
 func _form_tip() -> String:
-	return String(battle.story.book.tip) if battle.story != null else FORM_TIP[war.foe_form]
+	return battle.story.tip() if battle.story != null else FORM_TIP[war.foe_form]
 
 
 func _plot_tip() -> String:
@@ -604,10 +604,10 @@ func _draw_view() -> void:
 		var hp := to_screen(war.army.hill, 2.5)
 		_tag(hp + Vector2(0, 26), "언덕" + ("" if war.army.hill_owner < 0 else " — " + ["우리", "적"][war.army.hill_owner]), 20, Color(Game.INK, a))
 	# 다투는 자리(열전)
-	if battle.story != null and not battle.story.cut:
-		var sp: Dictionary = battle.story.book.spot
-		_ground_ring(sp.at, sp.r, Color("#c2410c"), 0.9 * a, 5.0)
-		_tag(to_screen(sp.at, 3.0) + Vector2(0, 30), "%s — %s. 붙들면 끊긴다" % [sp.name, sp.what], 21, Color(Color("#8a2f10"), a))
+	if battle.story != null:
+		for q in battle.story.rings():
+			_ground_ring(q.at, q.r, q.col, 0.9 * a, 5.0)
+			_tag(to_screen(q.at, 3.0) + Vector2(0, 30), String(q.text), 21, Color((q.col as Color).darkened(0.3), a))
 	# 명령 줄
 	for u in war.army.units:
 		if u.broken or u.team != 0 or council:

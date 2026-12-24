@@ -164,7 +164,7 @@ func _ready() -> void:
 		if not lay in ["siege", "ambush", "defend"]:
 			lay = "field"
 		if cfg.get("story", "") != "":
-			story = Story.new()
+			story = Story.make(String(cfg.story))
 			story.setup(self, String(cfg.story))
 			lay = story.layout()
 		foe_id = String(cfg.get("them_id", ""))
@@ -175,7 +175,7 @@ func _ready() -> void:
 	Battlefield.hill = Vector2.INF
 	if campaign:
 		var hx := 24.0 if randf() < 0.5 else -24.0
-		Battlefield.hill = {"field": Vector2(hx, -17.0), "siege": Vector2(hx, -20.0), "defend": Vector2(hx, -19.0), "julu": Vector2(-24.0, -17.0)}.get(lay, Vector2.INF)
+		Battlefield.hill = {"field": Vector2(hx, -17.0), "siege": Vector2(hx, -20.0), "defend": Vector2(hx, -19.0)}.get(lay, Vector2.INF) if story == null else story.hill()
 	field = Battlefield.new()
 	add_child(field)
 	crowd = Crowd.new()
@@ -216,8 +216,8 @@ func _ready() -> void:
 		add_child(story)
 	fx = Fx.new()
 	add_child(fx)
-	if field.julu != null:
-		field.julu.light(fx)
+	if field.extra != null:
+		field.extra.light(fx)
 	cam = Camera3D.new()
 	cam.fov = CAM_FOV
 	cam.near = 0.2
@@ -775,7 +775,8 @@ func _set_phase(p: String) -> void:
 			Game.sfx("gong", 0.0)
 			_finish(true)
 		"defeat":
-			hud.banner("무너졌다", "남은 병사를 이끌고 물러난다" if campaign else "다시 하기로 이어 갈 수 있다", false, 3.0)
+			var fell: Array = ["무너졌다", "남은 병사를 이끌고 물러난다" if campaign else "다시 하기로 이어 갈 수 있다"] if story == null else story.on_lose()
+			hud.banner(String(fell[0]), String(fell[1]), false, 3.0)
 			_finish(false)
 
 
