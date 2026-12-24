@@ -575,24 +575,24 @@ func fire(at: Vector3, radius: float, sec: float) -> void:
 	fl.material_override = _fire_mat("flame", PRIO + 1)
 	# 연기: 먹이 번지듯 뭉게뭉게 오르며 바람에 쏠린다
 	var sm := CPUParticles3D.new()
-	sm.amount = clampi(int(8.0 + radius * 4.0), 8, 18)
-	sm.lifetime = 4.2
-	sm.preprocess = 4.0
+	sm.amount = clampi(int(10.0 + radius * 7.0), 10, 30)
+	sm.lifetime = 5.2
+	sm.preprocess = 5.0
 	sm.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 	sm.emission_sphere_radius = radius * 0.6
 	sm.direction = Vector3.UP
 	sm.spread = 9.0
 	sm.gravity = Vector3(0.55, 0.12, 0.1)
-	sm.initial_velocity_min = 1.7
-	sm.initial_velocity_max = 2.6
-	sm.scale_amount_min = 0.9 + radius * 0.25
-	sm.scale_amount_max = 1.5 + radius * 0.5
+	sm.initial_velocity_min = 1.8
+	sm.initial_velocity_max = 2.7
+	sm.scale_amount_min = 1.2 + radius * 0.34
+	sm.scale_amount_max = 1.8 + radius * 0.6
 	var sc := Curve.new()
 	sc.add_point(Vector2(0.0, 0.45))
 	sc.add_point(Vector2(1.0, 2.3))
 	sm.scale_amount_curve = sc
 	var q2 := QuadMesh.new()
-	q2.size = Vector2(1.7, 1.7)
+	q2.size = Vector2(2.1, 2.1)
 	sm.mesh = q2
 	sm.material_override = _fire_mat("smoke", PRIO)
 	# 불티
@@ -633,8 +633,8 @@ func fire(at: Vector3, radius: float, sec: float) -> void:
 	lamp.global_position = at + Vector3(0, 1.4, 0)
 	for p in [sm, fl, em]:
 		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		p.position = at + Vector3(0, 0.05 if p != sm else 1.5, 0)        # 나무에 넣기 전에 놓아야 미리 돌린 불꽃·연기가 제자리에 선다
 		add_child(p)
-		p.global_position = at + Vector3(0, 0.05 if p != sm else 1.5, 0)
 		p.emitting = true
 		var tw: Tween = p.create_tween()
 		tw.tween_interval(sec)
@@ -697,11 +697,12 @@ void fragment() {
 	float d = length(c);
 	vec2 q = UV * 2.6 + vec2(v_seed * 31.0, v_seed * 17.0 + v_life * 0.8);
 	float nz = n(q) * 0.5 + n(q * 2.3) * 0.3 + n(q * 5.1) * 0.2;
-	float b = 1.0 - d + (nz - 0.5) * 1.15 - v_life * 0.42;
+	float b = 1.0 - d * 1.22 + (nz - 0.5) * 1.35 - v_life * 0.24;
+	b -= smoothstep(0.70, 1.0, d) * 0.7;                                 // 네모난 가장자리에서 뚝 잘리지 않게
 	float a = smoothstep(0.0, 0.32, b);
-	float tone = mix(0.10, 0.44, smoothstep(0.1, 0.9, v_life)) + (nz - 0.5) * 0.12;
+	float tone = mix(0.07, 0.36, smoothstep(0.1, 1.0, v_life)) + (nz - 0.5) * 0.14;
 	ALBEDO = vec3(tone * 1.02, tone * 0.97, tone * 0.9);
-	ALPHA = a * smoothstep(0.0, 0.1, v_life) * smoothstep(1.0, 0.45, v_life) * 0.62;
+	ALPHA = a * smoothstep(0.0, 0.08, v_life) * smoothstep(1.0, 0.5, v_life) * 0.74;
 }
 """
 	var m := ShaderMaterial.new()
