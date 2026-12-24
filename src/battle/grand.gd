@@ -32,9 +32,12 @@ const EMBER := Color(0.90, 0.68, 0.47)      # 불이 하늘을 물들인 빛
 ## 적이 꾸민 대계
 const SNARE := 28                 # 우리 병사가 이만큼 들어서면 터뜨린다
 const WARN_SEC := [4.8, 4.0, 3.4]           # 낌새를 알아챈 뒤 터지기까지(난이도마다)
+const DROWN := [0.40, 0.52, 0.64]            # 적의 물에 떠내려가는 몫(나머지는 강둑으로 기어 나온다)
 const PATIENCE := 40.0            # 적이 제 쪽에서 꼼짝 않고 기다리는 시간
 const BAIT_AT := 5.0              # 미끼 부대가 건너오기 시작하는 때
 const TURN := 46.0                # 바람이 한 바퀴 도는 시간
+## 싸움이 시작될 때 바람이 도는 자리: 적이 갈대밭에 들어설 즈음 바람이 적에게 돌게 한다(전장마다 적이 닿는 때가 다르다)
+const WIND0 := {"siege": 0.50, "defend": 0.53}
 const FAIR := 0.30                # 바람이 이만큼 적에게 불면 좋은 때
 
 var war = null
@@ -96,7 +99,7 @@ func build() -> void:
 		blaze = Blaze.new()
 		battle.add_child(blaze)
 		Battlefield.fire = blaze
-		_wt = TURN * 0.93
+		_wt = TURN * float(WIND0.get(Battlefield.layout, 0.93))
 		_wind_tick(0.0)
 	var p := Game.arg_value("--foe-grand", String(battle.cfg.get("foe_grand", "")))
 	if p != "" and Battlefield.trap_on() and why_not(p) == "" and (p == "flood" or army.alive_units(1).any(func(u): return u.kind == Army.BOW)):
@@ -198,9 +201,18 @@ func foe_waits() -> bool:
 	return foe and stage == FILL and _wait_t < PATIENCE
 
 
-## 아직 터지지 않은 적의 덫이 있는가(화면이 짚어 주는 틈이 우리를 그리로 이끌지 않게)
+## 아직 터지지 않은 적의 덫이 있는가
 func armed() -> bool:
 	return foe and stage == FILL
+
+
+## 화면이 짚어 주는 틈을 이리로 이끌면 안 되는가: 적의 덫 너머, 물머리·불길이 오는 동안, 강이나 불에 끊긴 길
+func bars(from: Vector2, to: Vector2) -> bool:
+	if stage == SURGE or warn_t >= 0.0 and stage == FILL:
+		return true
+	if armed() and to.y < Battlefield.trap_z(to.x) + Battlefield.trap_half() + 2.0:
+		return true
+	return Battlefield.parted(from, to)
 
 
 ## 회의에서 알아챌 낌새
@@ -602,6 +614,7 @@ func _bait_tick(delta: float) -> void:
 func _warn() -> void:
 	warn_t = WARN_SEC[clampi(int(Game.settings.difficulty), 0, 2)]
 	_pulled = false
+	war._drop_chance()
 	battle.hud.banners.clear()
 	battle.hud.banner("강물 소리가 이상하다" if id == "flood" else "새 떼가 날아오른다", "", false, 1.6)
 	battle.say(battle.hero_id, "c_" + id, 6)
@@ -764,7 +777,7 @@ func _after_fire() -> void:
 ## 물머리가 닿은 사람마다: 강바닥에 든 이는 떠내려가고, 둑에 선 이는 물벼락에 나동그라진다
 func _sweep() -> void:
 	var half := Battlefield.BED_HALF
-	var die := 0.62 + 0.38 * store
+	var die := 0.62 + 0.38 * store if not foe else float(DROWN[clampi(int(Game.settings.difficulty), 0, 2)])
 	var d: float = flood.dir
 	for i in crowd.count:
 		if not crowd.alive(i) or _seen.has(i):
@@ -783,6 +796,10 @@ func _sweep() -> void:
 				battle.fx.splash(battle.gpos(p, 1.2), Vector3(d, 0.6, 0.0), false, true)
 		else:
 			var out := signf(p.y - Battlefield.bed_z(p.x))
+			if foe and off < half * 0.6 and randf() < 0.7:
+				out = 1.0 if crowd.team[i] == 0 else -1.0       # 헤엄쳐 제 편 둑으로
+				var x := p.x + d * randf_range(1.0, 5.0)
+				crowd.pos[i] = Vector2(x, Battlefield.bed_z(x) + out * half * randf_range(0.70, 0.95))
 			crowd.blow(i, Vector2(d * 0.5, out).normalized(), 7.5, 1.3)
 			crowd.shake_ranks(crowd.squad[i], 5.0)
 	var h: Vector2 = battle.hero.pos2()

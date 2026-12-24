@@ -464,7 +464,7 @@ func _chance_tick(delta: float) -> void:
 			var d: float = u.pos.distance_to(v.pos)
 			if v.men < 10 or d < 9.0 or d > (62.0 if cav else 30.0):
 				continue
-			if grand.armed() and v.pos.y < Battlefield.trap_z(v.pos.x) + Battlefield.trap_half() + 2.0:
+			if grand.bars(u.pos, v.pos):
 				continue
 			var q := 0.0
 			var title := ""
@@ -1114,6 +1114,8 @@ func _next_tip(win: bool, rows: Array) -> String:
 	var taken := int(stats.get("taken", 0))
 	if battle.story != null and battle.story.next_tip(win) != "":
 		return battle.story.next_tip(win)
+	if grand.foe and int(stats.get("foe_grand", 0)) > 6:
+		return ("강물이 유난히 얕으면 상류를 의심한다 — 물소리가 나면 %s로 물리고, 작전 회의에서 수공을 고르면 그 둑을 빼앗는다" if grand.id == "flood" else "새 떼가 맴돌면 갈대밭을 의심한다 — 날아오르면 %s로 물리고, 작전 회의에서 화공을 고르면 먼저 태운다") % Game.button_name("stratagem")
 	if not win:
 		if battle.hero.state == "dead" or alone_sec > 45.0:
 			return "%s 우리 부대 곁에서 숨을 고르면 체력이 찬다" % World.eun(battle.hero_name)
@@ -1127,8 +1129,6 @@ func _next_tip(win: bool, rows: Array) -> String:
 			"plot":
 				return "적의 작전은 5초 앞서 붉은 화살표로 보인다 — 그 길을 막는다"
 		return "맞붙은 적의 옆이나 뒤를 기병으로 치면 대열이 단번에 무너진다"
-	if grand.foe and int(stats.get("foe_grand", 0)) > 6:
-		return ("강물이 유난히 얕으면 상류를 의심한다 — 물소리가 나면 %s로 물리고, 작전 회의에서 수공을 고르면 그 둑을 빼앗는다" if grand.id == "flood" else "새 떼가 맴돌면 갈대밭을 의심한다 — 날아오르면 %s로 물리고, 작전 회의에서 화공을 고르면 먼저 태운다") % Game.button_name("stratagem")
 	if grand.id != "" and not grand.foe and not stats.has("grand"):
 		return ("상류에 막아 둔 물을 쓰지 않았다 — 적이 강바닥에 몰렸을 때 %s" if grand.id == "flood" else "불을 놓지 않았다 — 적이 갈대밭에 들고 바람이 적에게 불 때 %s") % Game.button_name("stratagem")
 	if not stats.has("plot") and (grand.id == "" or grand.foe):

@@ -28,6 +28,7 @@ var time := 0.0
 var last := ""
 var line_z := -30.0            # 처음 대열을 세우는 줄
 var press := 0.0               # 싸움이 무르익을수록 앞으로
+var _quiet := 0.0              # 아무도 맞붙지 않은 지 몇 초
 var _think := 0.0
 var _busy := {}                # 작전에 묶인 부대 번호
 var seen := {}
@@ -65,10 +66,16 @@ func tick(delta: float) -> void:
 		next_t -= delta
 		if next_t <= 0.0:
 			_choose()
+	_quiet = 0.0 if army.units.any(func(u): return not u.broken and u.engaged > 0.08) else _quiet + delta
 	_think -= delta
 	if _think <= 0.0:
 		_think = [0.9, 0.6, 0.4][level]
 		_habits()
+
+
+## 뒤이어 올 부대도 없는데 서로 기다리기만 한다: 남은 기병이 마지막으로 들이친다
+func _last_ride() -> bool:
+	return _quiet > 10.0 and battle != null and battle.war.waves.is_empty()
 
 
 # ---------- 평소 버릇 ----------
@@ -212,7 +219,7 @@ func _bow_habit(u, us: Array, them: Array) -> void:
 func _cav_habit(u, us: Array, them: Array) -> void:
 	if u.order in [Army.ATTACK, Army.CHARGE] and u.target != null and not u.target.broken:
 		# 헛된 짓은 그만둔다: 창을 세운 보병 정면
-		if u.target.kind == Army.INF and u.target.engaged < 0.1 and u.target.order == Army.HOLD and u.ride != "run" and level > 0:
+		if not _last_ride() and u.target.kind == Army.INF and u.target.engaged < 0.1 and u.target.order == Army.HOLD and u.ride != "run" and level > 0:
 			army.order(u, Army.MOVE, _wing(u), null, "mind")
 		return
 	if time < 12.0:
@@ -220,6 +227,8 @@ func _cav_habit(u, us: Array, them: Array) -> void:
 	# 드러난 쇠뇌 · 다른 부대와 맞붙은 보병의 옆 · 우리 쇠뇌를 노리는 기병
 	var best = null
 	var bs := 34.0 if level < 2 else 44.0
+	if _last_ride():
+		bs = 400.0
 	for v in them:
 		var d: float = v.pos.distance_to(u.pos)
 		var s := d

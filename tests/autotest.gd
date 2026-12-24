@@ -39,6 +39,8 @@ var _hooked := false
 var _resting := false
 var _alone_sec := 0.0
 var _rush_cd := 7.0
+var _men_was := []
+var _still_n := 0
 var _plan_log := {}
 var _first_eng := {}
 var _line := {}                # 부대 번호 → 작전 회의에서 선 자리
@@ -132,6 +134,17 @@ func _general(h, delta: float) -> void:
 		note("전세 %d · 병사 %d:%d · 무너진 부대 %s · 체력 %d · 처치 %d" % [int(a.tide), men[0], men[1], str(a.log.broken), int(h.hp), h.kills])
 		if battle.story != null:
 			note("  %s · 타고난 것 %.2f" % [battle.story.bot_note(), war.gift.k])
+		# 한참 아무 일도 없으면 부대마다 어디서 무엇을 하는지 적는다
+		if men == _men_was:
+			_still_n += 1
+			if _still_n in [2, 6]:
+				for u in a.units:
+					if u.men > 0 and not u.broken:
+						note("  멈춤: %s %s %d명 · 명령 %d(%s) · 자리 %.0f,%.0f → %.0f,%.0f · 맞붙음 %.2f" % [["우리", "적"][u.team], u.name, u.men, u.order, u.by, u.pos.x, u.pos.y, u.goal.x, u.goal.y, u.engaged])
+				note("  멈춤: 한신 %.0f,%.0f · 전선 %.0f · 작전까지 %.1f" % [h.pos2().x, h.pos2().y, war.mind.line_z, war.mind.next_t])
+		else:
+			_still_n = 0
+		_men_was = men
 	if not _hooked:
 		_hooked = true
 		a.unit_broken.connect(func(u):
