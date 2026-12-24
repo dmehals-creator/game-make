@@ -64,19 +64,18 @@ jobs:
 
       - name: 얼굴·목소리 자료, 서장, 다시 하기 시험
         run: |
-          set -o pipefail
-          "$GODOT" --headless --path . --script tests/people_check.gd 2>&1 | grep -E "목소리|초상|시나리오|문제"
-          timeout 300 "$GODOT" --headless --path . --fixed-fps 60 -- --autotest --prologue 2>&1 | grep "서장"
-          timeout 600 "$GODOT" --headless --path . --fixed-fps 60 -- --autotest --seed 4 --campaign field --allies guanying,fankuai --again 1 2>&1 | grep -E "다시|끝"
+          t=tools/run_test.sh          # 종료 코드가 0이어도 스크립트 오류가 있으면 실패
+          $t 120 "목소리|초상|시나리오|문제" "$GODOT" --headless --path . --script tests/people_check.gd
+          $t 300 "서장" "$GODOT" --headless --path . --fixed-fps 60 -- --autotest --prologue
+          $t 600 "다시|끝" "$GODOT" --headless --path . --fixed-fps 60 -- --autotest --seed 4 --campaign field --allies guanying,fankuai --again 1
           # 지도 창을 하나씩 다 열어 화면을 넘치는 것이 없는지(작은 나라와 큰 나라)
-          timeout 400 "$GODOT" --headless --path . --fixed-fps 60 -- --autotest --dialogs 2>&1 | grep "창\]"
+          $t 400 "창\]" "$GODOT" --headless --path . --fixed-fps 60 -- --autotest --dialogs
 
       - name: 단추를 진짜로 눌러 보는 시험 (키보드·게임패드)
         run: |
-          set -o pipefail
           # 봇은 함수를 바로 부르므로, 단추가 안 먹는 것은 이 시험만 안다
           for r in pad_tale key_tale pad_map pad_end pad_tour; do
-            timeout 240 "$GODOT" --headless --path . --fixed-fps 30 --script tests/press.gd -- --route "$r" 2>&1 | grep -E "단추 길|어긋남"
+            tools/run_test.sh 240 "단추 길|어긋남" "$GODOT" --headless --path . --fixed-fps 30 --script tests/press.gd -- --route "$r"
           done
           # 글꼴에 없는 글자가 없는지
           python3 tools/check_glyphs.py
@@ -86,15 +85,14 @@ jobs:
 
       - name: 천하 지도 시험 (모의 40판 + 지도↔싸움 왕복 1판)
         run: |
-          set -o pipefail
-          mkdir -p build/bot
+          t=tools/run_test.sh
           # 규칙 위반이 있으면 실패. 역사대로 두는 봇은 20판 모두 이겨야 한다.
-          "$GODOT" --headless --path . --script tests/strategy_sim.gd -- --bot history --seeds 1-20 2>&1 | tee build/bot/sim_history.log | tail -2
+          SAVE_LOG=build/bot/sim_history.log $t 300 "====" "$GODOT" --headless --path . --script tests/strategy_sim.gd -- --bot history --seeds 1-20
           grep -q '"victory": 20 }' build/bot/sim_history.log
-          "$GODOT" --headless --path . --script tests/strategy_sim.gd -- --bot smart --seeds 1-20 2>&1 | tee build/bot/sim_smart.log | tail -2
+          SAVE_LOG=build/bot/sim_smart.log $t 300 "====" "$GODOT" --headless --path . --script tests/strategy_sim.gd -- --bot smart --seeds 1-20
           # 지난 시험판에서 저장한 판을 이어 할 수 있는지
-          "$GODOT" --headless --path . --script tests/strategy_sim.gd -- --bot smart --saves res://tests/saves/ 2>&1 | tee build/bot/sim_saves.log | tail -1
-          timeout 900 "$GODOT" --headless --path . --fixed-fps 60 -- --autotest --trip --seed 1 2>&1 | tee build/bot/trip.log | grep "왕복"
+          SAVE_LOG=build/bot/sim_saves.log $t 300 "====" "$GODOT" --headless --path . --script tests/strategy_sim.gd -- --bot smart --saves res://tests/saves/
+          SAVE_LOG=build/bot/trip.log $t 900 "왕복" "$GODOT" --headless --path . --fixed-fps 60 -- --autotest --trip --seed 1
 
       - name: 내보내기
         run: |

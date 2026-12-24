@@ -36,6 +36,13 @@ func _init() -> void:
 				econ = true
 			"--saves":
 				saves = a[i + 1]
+	# 규칙 파일 하나라도 읽히지 않으면 그 규칙 없이 판이 흘러가 '위반 0'으로 끝나 버린다(12/24에 실제로 있었던 일)
+	for f in ["world", "rules", "battle_calc", "orders", "plots", "encounters", "events", "ai", "turn"]:
+		var code: GDScript = load("res://src/strategy/%s.gd" % f)
+		if code == null or not code.can_instantiate():
+			print("%s.gd를 읽지 못함 — 규칙 파일에서는 Game(자동 적재)을 부르지 말고 값을 넘겨받을 것" % f)
+			quit(1)
+			return
 	var rows := []
 	if saves != "":
 		var files := Array(DirAccess.get_files_at(saves)).filter(func(x): return x.ends_with(".sav"))

@@ -3200,7 +3200,7 @@ func resume_battle(ctx: Dictionary, result: Dictionary) -> void:
 
 ## 전투 장면에 넘길 설정: 우리 쪽·적 쪽으로 바꿔 담는다(a는 치는 쪽 기준 공격 정보)
 func _scene_setup(a: Dictionary, defending: bool) -> Dictionary:
-	var s := BattleCalc.prepare_direct(w, a)
+	var s := BattleCalc.prepare_direct(w, a, int(Game.settings.difficulty))
 	var p: Dictionary = w.provs[a.to]
 	var them_f: String = a.faction if defending else p.owner
 	var them_leader: String = a.get("leader", "") if defending else s.enemy_leader

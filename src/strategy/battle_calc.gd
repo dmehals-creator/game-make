@@ -250,10 +250,11 @@ static func ground_line(w: World, to: String) -> String:
 
 
 ## 지키는 적장이 몰래 꾸며 둔 대계: 꾀가 밝을수록 잦다. 판·달·땅으로만 정해져 다시 물어도 같다
-static func foe_grand(w: World, to: String, leader: String) -> String:
-	if leader == "" or not w.chars.has(leader) or int(Game.settings.difficulty) == 0:
+## lv = 난이도. 여기서 Game을 부르면 화면 없는 모의 시험(tests/strategy_sim.gd)이 통째로 멈추므로 부르는 쪽이 넘긴다
+static func foe_grand(w: World, to: String, leader: String, lv: int) -> String:
+	if leader == "" or not w.chars.has(leader) or lv == 0:
 		return ""
-	var odds := clampf((float(w.chars[leader]["int"]) - 40.0) * 0.011, 0.08, 0.5) * (1.3 if int(Game.settings.difficulty) == 2 else 1.0)
+	var odds := clampf((float(w.chars[leader]["int"]) - 40.0) * 0.011, 0.08, 0.5) * (1.3 if lv == 2 else 1.0)
 	if absi(hash("대계 %d %d %s" % [w.rng.seed, w.now(), to])) % 1000 >= int(odds * 1000.0):
 		return ""
 	return {"river": "flood", "reeds": "blaze"}.get(ground(w, to), "")
@@ -261,7 +262,7 @@ static func foe_grand(w: World, to: String, leader: String) -> String:
 
 ## 직접 싸울 전장 설정(전투 장면에 넘김). 땅 모양·병력·적장.
 ## ratio = 지키는 쪽의 힘 ÷ 치는 쪽의 힘(병력·훈련·장수·성벽·길까지, 맡기기와 같은 셈) — 직접 싸울 때 적의 수가 이것을 따른다.
-static func prepare_direct(w: World, a: Dictionary) -> Dictionary:
+static func prepare_direct(w: World, a: Dictionary, lv: int = 1) -> Dictionary:
 	var def := defender_side(w, a.to, a.get("surprise", false))
 	var att := attacker_side(w, a)
 	var ratio := power(w, def, maxf(1.0, float(def.troops))) / maxf(1.0, power(w, att, maxf(1.0, float(att.troops))))
@@ -273,7 +274,7 @@ static func prepare_direct(w: World, a: Dictionary) -> Dictionary:
 		kind = "ambush"
 	return {"sung": def.sung, "trapped": a.get("trapped", false), "sky": sky(w, a.to), "kind": kind, "terrain": p.terrain, "prov": a.to, "att_troops": int(a.troops), "def_troops": int(def.troops),
 		"att_train": float(a.train), "def_train": float(def.train), "enemy_leader": def.leader, "enemy_lieuts": def.lieuts,
-		"ground": ground(w, a.to) if kind != "ambush" else "", "foe_grand": foe_grand(w, a.to, def.leader) if kind != "ambush" else "",
+		"ground": ground(w, a.to) if kind != "ambush" else "", "foe_grand": foe_grand(w, a.to, def.leader, lv) if kind != "ambush" else "",
 		"ratio": ratio, "odds": odds(w, a)}
 
 
