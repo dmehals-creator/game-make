@@ -307,6 +307,16 @@ func intro_len() -> float:
 	return sum
 
 
+## 지금 장면 다음이 시작하는 때. 마지막 장면이면 앞 이야기의 끝
+func next_card(pt: float) -> float:
+	var from := 0.0
+	for c in cards():
+		from += card_sec(c)
+		if pt < from - 0.05:
+			return from if c != cards()[-1] else intro_len() + 0.01
+	return intro_len() + 0.01
+
+
 ## 앞 이야기의 장면이 바뀔 때(말이나 소리를 더하는 싸움이 적는다)
 func on_card(_n: int) -> void:
 	pass

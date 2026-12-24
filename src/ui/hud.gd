@@ -388,6 +388,8 @@ func _draw_hud() -> void:
 		var h := S.y * 0.11 * letterbox
 		canvas.draw_rect(Rect2(0, 0, S.x, h), Color(0.08, 0.07, 0.06))
 		canvas.draw_rect(Rect2(0, S.y - h, S.x, h), Color(0.08, 0.07, 0.06))
+		if battle != null and battle.phase == "intro" and battle.phase_t > 0.8:
+			canvas.draw_string(Game.font_body, Vector2(0, S.y - h * 0.5 + 9.0), "%s  다음" % Game.button_name("dodge"), HORIZONTAL_ALIGNMENT_RIGHT, S.x - 48.0, 24, Color(Game.PAPER, 0.62 * letterbox))
 
 
 func _draw_objective(S: Vector2) -> void:

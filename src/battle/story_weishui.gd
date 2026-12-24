@@ -467,6 +467,8 @@ func _cut_off() -> void:
 	swept = war.grand.took[1]
 	war.army.tide_hi = 100.0
 	battle.objective = objective()
+	if battle.hero.state != "dead":
+		battle.hero.hp = maxf(battle.hero.hp, battle.hero.max_hp * 0.45)          # 물이 적을 끊어 준 사이 숨을 고른다
 	if champ != null and not champ.dead:
 		var p: Vector2 = champ.pos2()
 		_over_there = p.y < Battlefield.bed_z(p.x)

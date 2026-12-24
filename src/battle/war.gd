@@ -662,8 +662,9 @@ func _rally_tick() -> void:
 	var n := 0
 	var ours: Array = army.alive_units(0).filter(func(u): return u.kind != Army.CAV)
 	if not ours.any(func(u): return u.kind == Army.INF) and left >= 15:
-		var nu = army.join_unit(0, Army.INF, "돌아온 보병", Vector2(0, 9.0), PI, left, 66.0)
+		var nu = army.join_unit(0, Army.INF, "돌아온 보병", Vector2(0, 12.0), PI, left, 66.0)
 		if nu != null:
+			army.order(nu, Army.MOVE, Vector2(0, -2.0), null, "mind")          # 쇠뇌 앞에 나가 선다
 			n = nu.men
 			left = 0
 	while left >= 5 and not ours.is_empty():

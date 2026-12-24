@@ -72,14 +72,20 @@ void fragment() {
 	dirt = max(dirt, tread * 0.95);
 	float grass = smoothstep(0.5, 0.68, n + (n2 - 0.5) * 0.3) * (1.0 - dirt);
 
-	vec3 c_dry = mix(texture(t_dry, uv1).rgb, texture(t_dry, uv2).rgb, mixk);
-	vec3 c_grass = mix(texture(t_grass, uv1).rgb, texture(t_grass, uv2).rgb, mixk);
-	vec3 c_dirt = mix(texture(t_dirt, uv1).rgb, texture(t_dirt, uv2).rgb, mixk);
-	vec3 c_mud = mix(texture(t_mud, uv1).rgb, texture(t_mud, uv2).rgb, mixk);
-	vec3 m_dry = mix(texture(n_dry, uv1).rgb, texture(n_dry, uv2).rgb, mixk);
-	vec3 m_grass = mix(texture(n_grass, uv1).rgb, texture(n_grass, uv2).rgb, mixk);
-	vec3 m_dirt = mix(texture(n_dirt, uv1).rgb, texture(n_dirt, uv2).rgb, mixk);
-	vec3 m_mud = mix(texture(n_mud, uv1).rgb, texture(n_mud, uv2).rgb, mixk);
+	// 높은 데서 내려다보면(지휘 화면·작전 회의) 사진 질감의 자잘한 무늬가 얼룩이 된다:
+	// 높이 오를수록 무늬를 풀어 번진 먹빛만 남긴다
+	float slant = 1.0 - abs(dot(NORMAL, VIEW));
+	float high = smoothstep(20.0, 58.0, length(VERTEX)) * (1.0 - smoothstep(0.34, 0.74, slant));
+	float lb = high * 5.0;
+
+	vec3 c_dry = mix(texture(t_dry, uv1, lb).rgb, texture(t_dry, uv2, lb).rgb, mixk);
+	vec3 c_grass = mix(texture(t_grass, uv1, lb).rgb, texture(t_grass, uv2, lb).rgb, mixk);
+	vec3 c_dirt = mix(texture(t_dirt, uv1, lb).rgb, texture(t_dirt, uv2, lb).rgb, mixk);
+	vec3 c_mud = mix(texture(t_mud, uv1, lb).rgb, texture(t_mud, uv2, lb).rgb, mixk);
+	vec3 m_dry = mix(texture(n_dry, uv1, lb).rgb, texture(n_dry, uv2, lb).rgb, mixk);
+	vec3 m_grass = mix(texture(n_grass, uv1, lb).rgb, texture(n_grass, uv2, lb).rgb, mixk);
+	vec3 m_dirt = mix(texture(n_dirt, uv1, lb).rgb, texture(n_dirt, uv2, lb).rgb, mixk);
+	vec3 m_mud = mix(texture(n_mud, uv1, lb).rgb, texture(n_mud, uv2, lb).rgb, mixk);
 
 	// 풀 무더기 자리: 풀 사진은 짙어서 그늘처럼 보이므로 밝히고 반쯤만 섞는다
 	// (색 곱은 선형 공간이라 크게 잡음: 사진마다 밝기가 달라 맞춘다)
@@ -96,13 +102,13 @@ void fragment() {
 	c = mix(c, vec3(0.40, 0.37, 0.31), low_k * smoothstep(0.62, 0.78, vnoise(p * 3.3)) * 0.45);
 	// 넓은 얼룩(먹이 번진 듯 옅게)과 종이빛
 	c *= 0.86 + 0.24 * n;
+	c *= 1.0 + high * ((fbm(p * 0.055 + 40.0) - 0.47) * 0.42 + (n2 - 0.47) * 0.16);          // 넓게 번진 먹빛
 	c = mix(c, grade.rgb * dot(c, vec3(0.333)) * 1.35, grade_mix);
 	c *= 1.0 - tread * (0.16 + 0.16 * smoothstep(0.35, 0.7, rough));
 	// 비: 젖어 어두워지고 낮은 자리에 물기가 고인다
 	float pool = wet * smoothstep(0.52, 0.66, fbm(p * 0.19 + 21.0));
 	c *= 1.0 - wet * 0.34;
 	// 고인 물: 비스듬히 보면 흐린 하늘이 비치고, 하늘에서 내려다보면(지휘 화면) 젖은 흙빛이다
-	float slant = 1.0 - abs(dot(NORMAL, VIEW));
 	c = mix(c, mix(c * 0.80, vec3(0.42, 0.42, 0.41), smoothstep(0.06, 0.42, slant)), pool * 0.55);
 	// 눈: 밟힌 데와 도드라진 데는 흙이 비친다
 	float sn = snow * smoothstep(0.26, 0.50, fbm(p * 0.21 + 5.0) * 0.8 + fbm(p * 1.3) * 0.25 - dirt * 0.13);

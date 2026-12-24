@@ -477,6 +477,7 @@ func _cut_back() -> void:
 	battle.hud.letterbox_target = 0.0
 	battle.hero.control = battle.hero.state != "dead"
 	battle.hero.inv_t = 1.2
+	battle.hero.momentum = minf(100.0, battle.hero.momentum + took[1] * 0.35)          # 꾀가 크게 통할수록 기세가 오른다
 
 
 # ---------- 화공 ----------

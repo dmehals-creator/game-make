@@ -838,14 +838,14 @@ func _phase_tick(delta: float) -> void:
 			var shot: Array = story.intro_cam(phase_t)
 			cine_pos = shot[0]
 			cine_look = shot[1]
-			var skip2 := Input.is_action_just_pressed("light") or Input.is_action_just_pressed("ui_ok")
-			if phase_t > story.intro_len() or (phase_t > 0.6 and skip2):
+			if phase_t > 0.6 and skip_pressed():
+				phase_t = story.next_card(phase_t)          # 한 장면씩 넘긴다
+			if phase_t > story.intro_len():
 				_set_phase("council")
 		"intro":
 			cine_pos = Vector3(-10.0 + phase_t * 2.5, 12.0 - phase_t * 1.6, 30.0 - phase_t * 3.0)
 			cine_look = Vector3(4.0, 1.0, -20.0 + phase_t * 6.0)
-			var skip := Input.is_action_just_pressed("light") or Input.is_action_just_pressed("ui_ok")
-			if phase_t > (3.4 if war == null else 2.6) or (phase_t > 0.6 and skip):
+			if phase_t > (3.4 if war == null else 2.6) or (phase_t > 0.6 and skip_pressed()):
 				_set_phase("hold" if war == null else "council")
 		"hold":
 			if war != null:
@@ -922,7 +922,7 @@ func _phase_tick(delta: float) -> void:
 			if officer != null and officer.dead:
 				_set_phase("victory")
 		"victory" when story != null:
-			if phase_t > 3.0 and _end_tw != null and _end_tw.is_valid() and Input.is_action_just_pressed("light"):
+			if phase_t > 3.0 and _end_tw != null and _end_tw.is_valid() and skip_pressed():
 				_end_tw.set_speed_scale(60.0)
 			var last: Array = story.win_cam(phase_t)
 			if not last.is_empty():
@@ -1059,6 +1059,11 @@ func _finish(win: bool) -> void:
 	tw.tween_interval((3.6 if story == null else story.win_sec()) if win else 2.6)
 	_end_tw = tw
 	tw.tween_callback(func() -> void: finished.emit(result))
+
+
+## 볼거리나 앞 이야기를 넘기는 단추(약공격 · 구르기 · Enter, 게임패드 X · A)
+func skip_pressed() -> bool:
+	return Input.is_action_just_pressed("light") or Input.is_action_just_pressed("ui_ok") or Input.is_action_just_pressed("dodge")
 
 
 # ---------- 매 프레임 ----------

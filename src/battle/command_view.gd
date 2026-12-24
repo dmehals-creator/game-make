@@ -503,7 +503,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 	if council:
 		if ev.is_action("ui_ok") or (ev is InputEventJoypadButton and ev.button_index in [JOY_BUTTON_A, JOY_BUTTON_START]):
 			get_viewport().set_input_as_handled()
-			close()
+			if _t > 0.6:          # 앞 이야기를 넘기던 손이 회의까지 넘기지 않게
+				close()
 		elif ev.is_action("cmd_follow") and ev is InputEventJoypadButton or (ev is InputEventKey and ev.physical_keycode == KEY_A):
 			_step_form(-1)
 		elif ev.is_action("cmd_volley") and ev is InputEventJoypadButton or (ev is InputEventKey and ev.physical_keycode == KEY_D):

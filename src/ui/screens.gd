@@ -419,6 +419,13 @@ func show_battles(who: String) -> void:
 	first.call_deferred("grab_focus")
 
 
+## 싸움 끝에 뜨는 화면: 칼을 휘두르던 손이 첫 단추를 눌러 버리지 않게 조금 뒤에 단추를 잡는다
+func _focus_later(b: Button) -> void:
+	get_tree().create_timer(0.9).timeout.connect(func() -> void:
+		if is_instance_valid(b) and b.is_inside_tree() and get_viewport().gui_get_focus_owner() == null:
+			b.grab_focus())
+
+
 ## 카드 안의 그림과 글은 마우스를 받지 않는다(카드 단추가 받게)
 func _ghost(c: Control) -> void:
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -472,7 +479,7 @@ func show_results(r: Dictionary) -> void:
 	row.add_child(_button("영웅 고르기", func() -> void: to_select.emit(), 300))
 	row.add_child(_button("처음 화면", func() -> void: to_title.emit(), 300))
 	v.add_child(row)
-	again.call_deferred("grab_focus")
+	_focus_later(again)
 
 
 ## 결과 창의 왼쪽: 한신의 큰 그림과 싸움이 끝난 뒤의 한마디. 오른쪽 칸을 돌려준다.
@@ -545,12 +552,12 @@ func _campaign_results(r: Dictionary) -> void:
 		row.add_child(_button("영웅 고르기", func() -> void: to_select.emit(), 300))
 		row.add_child(_button("처음 화면", func() -> void: to_title.emit(), 300))
 		v.add_child(row)
-		again.call_deferred("grab_focus")
+		_focus_later(again)
 		return
 	var back := _button("지도로 돌아간다" if win else "이대로 물러난다", func() -> void: to_map.emit(false), 400)
 	if win:
 		v.add_child(back)
-		back.call_deferred("grab_focus")
+		_focus_later(back)
 		return
 	# 진 싸움은 작전 회의부터 다시 해 볼 수 있다(지도에는 아직 아무 일도 일어나지 않았다)
 	if int(r.get("difficulty", 1)) > 0:
@@ -562,7 +569,7 @@ func _campaign_results(r: Dictionary) -> void:
 	pick.add_child(redo)
 	pick.add_child(back)
 	v.add_child(pick)
-	redo.call_deferred("grab_focus")
+	_focus_later(redo)
 
 
 ## 복기: 이 싸움을 가른 것 셋(war.gd의 review). 인장 · 한 일 · 붓 획 막대, 그 아래 셈 한 줄과 다음에 해 볼 것

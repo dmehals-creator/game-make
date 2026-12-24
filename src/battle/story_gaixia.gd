@@ -392,7 +392,8 @@ func _hush_tick(delta: float) -> void:
 	var rdt := delta / maxf(Engine.time_scale, 0.0001)
 	_part_t += rdt
 	var f = battle.field.extra
-	var skip: bool = _part_t > 0.7 and (Input.is_action_just_pressed("light") or Input.is_action_just_pressed("ui_ok"))
+	# 첫 장면은 싸우던 손이 그대로 넘겨 버리지 않게 조금 더 기다린다
+	var skip: bool = _part_t > (1.8 if _part == 0 else 0.7) and battle.skip_pressed()
 	_aim()
 	match _part:
 		0:
