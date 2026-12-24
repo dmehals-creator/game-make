@@ -861,7 +861,7 @@ func _separate(i: int, p: Vector2, delta: float) -> Vector2:
 
 
 func _clamp_field(p: Vector2, i: int) -> Vector2:
-	if p == pos[i]:          # 움직이지 않았다
+	if p == pos[i] and not Battlefield.torrent:          # 움직이지 않았다(불어난 물속에서는 조금씩 기어 나온다)
 		return p
 	p.x = clampf(p.x, ORIGIN.x + 2.0, ORIGIN.x + GW * CELL - 2.0)
 	p.y = clampf(p.y, ORIGIN.y + 2.0, RIVER_Z - 6.2)
