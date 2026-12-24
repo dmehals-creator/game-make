@@ -46,7 +46,7 @@ def order(out, ref, n, who, skip="", no=(), again=""):
             if not solo and v not in R: miss.add(c); continue
             m = feeling(A, c, k, ls[k])
             for i in range(n):
-                st = A.style_zh(c, k) if (START + i) % 2 else A.style(c, k, m)
+                st = A.style_zh(c, k, m) if (START + i) % 2 else A.style(c, k, m)
                 j = dict(id=f"{c}__{k}__t{START + i}", text=t, style=st, seed=START + i, cfg=2.0)
                 if not solo:
                     j["ref"] = R[v]["wav"]; p = R[v]["moods"].get(m) or (R[v] if m == "c" else None)
@@ -79,7 +79,8 @@ def score(c, m, x, e, k, same):
     pace = max(0, (1.6 if m == "s" else 2.2) - k["rate"]) * 0.5 + max(0, k["rate"] - 7.8) * 0.5
     # 자연스러움보다 연기에 무게를 둔다: 운영자가 고른 다섯은 셋 가운데 더 거칠고 감정이 큰 쪽이었고, 그래도 "연기를 더 크게"였다(12/24)
     return (.8 * min(k["mos"], 3.2) + 2.5 * min(same, .75) - 0.4 * pitch_off(c, m, e["hz"]) - (0.45 * type_off(c, x) if man else 0)
-            + .75 * min(5.5, feel(m, x)) + .3 * min(4.0, x["연기"]) - 6 * max(0, k.get("err", 0) - .02) - pace + min(0.4, e["span"] / 28))
+            + .75 * min(5.5, feel(m, x)) + .3 * min(4.0, x["연기"]) - 6 * max(0, k.get("err", 0) - .02) - pace + min(0.4, e["span"] / 28)
+            - 5 * max(0, (.5 if m == "s" else .62) - e["voi"]))      # 목소리 없이 쉰 숨소리만 남은 것
 
 
 def listen(ref, dirs, heard=True):
@@ -114,6 +115,7 @@ def choose(dst, ref, dirs):
         if same < 0.45 and not c.startswith("e_"): why.append(f"닮음 {same}")
         if a["mos"] < 1.9: why.append(f"자연 {a['mos']}")
         if pitch_off(c, m, e["hz"]) > 4: why.append(f"높이 {e['hz']}Hz")
+        if e["voi"] < .5: why.append(f"울림 {e['voi']}")
         if feel(m, x) < WANT[m]: why.append(f"감정 {m} {feel(m, x):.1f}")
         if c not in WOMEN and type_off(c, x) > 1.6: why.append(f"사람됨 {type_off(c, x):.1f}(나이 {x['나이']})")
         rows.append((c, k, s, same, a["mos"], e["hz"], feel(m, x), m))

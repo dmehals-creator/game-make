@@ -918,14 +918,28 @@ BIG = {"c": "Stage-actor delivery: strong emphasis, meaningful pauses, audible b
        "j": "Laughter bubbling through the words, lively exaggerated ups and downs"}
 
 
-def style_zh(who: str, key: str) -> str:
+# 슬픈 대사에서는 사람됨에서 기세("격정에 찬", "호탕한", "거만한")를 빼고 나이와 소리결만 남긴다 — 넣어 두면 배고픈 이야기도 씩씩하게 한다(12/24)
+SAD = {"hanxin": ("A young man of twenty-eight, low husky voice", "二十八岁的青年，低沉沙哑的男声"),
+       "liubang": ("A worn king of fifty, hoarse raspy voice", "五十岁的汉王，沙哑低沉的男声"),
+       "xiangyu": ("A giant warlord of thirty, deep raw chest voice", "三十岁的霸王，从胸腔里发出的极低沉沙哑的男声")}
+
+
+def persona(who: str, zh: bool, mood: str = "") -> str:
+    v = SAME.get(who, who)
+    if mood == "s" and v in SAD: return SAD[v][zh]
+    t = ZH[v] if zh else CAST[v][0]
+    if mood != "s": return t
+    return "，".join(t.split("，")[:2]) if zh else ". ".join(t.split(". ")[:2])      # 셋째 토막이 성품
+
+
+def style_zh(who: str, key: str, mood: str = "") -> str:
     """중국어 연기 지시 한 줄: 누구인가 + 이 대사를 어떻게"""
-    return ZH[SAME.get(who, who)] + "，" + ACT_ZH[who][key]
+    return persona(who, True, mood) + "，" + ACT_ZH[who][key]
 
 
 def style(who: str, key: str, mood: str = "") -> str:
     """영어 연기 지시 한 줄: 누구인가 + 이 대사를 어떻게 + (감정 갈래를 주면) 몸으로 드러나는 것"""
-    return ". ".join(x[0].upper() + x[1:] for x in (CAST[SAME.get(who, who)][0], ACT[who][key], BIG.get(mood, "")) if x)
+    return ". ".join(x[0].upper() + x[1:] for x in (persona(who, False, mood), ACT[who][key], BIG.get(mood, "")) if x)
 
 
 if __name__ == "__main__":
