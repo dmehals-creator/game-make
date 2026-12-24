@@ -97,6 +97,8 @@ var volleys: Array = []            # 날아가는 화살 [{t, at, team, n, u(쏜
 var formation := ["", ""]          # wedge · geese · circle
 var vigor := [1.0, 1.0]            # 군대마다 힘(난이도)
 var haste := [1.0, 1.0]            # 군대마다 걸음의 곱(열전: 바람을 등지고 달아날 때)
+var ward := [1.0, 1.0]             # 군대마다 덜 다치는 곱(열전)
+var brittle := [1.0, 1.0]          # 몇 남지 않으면 무너지는 문턱의 곱(열전: 달아나는 길에는 몇만 남아도 따라온다)
 var tide_lo := -100.0              # 전세가 움직이는 폭(열전: 아직 끝날 때가 아니면 좁힌다)
 var tide_hi := 100.0
 ## 편마다 센 것 [우리, 적]: 무너진 부대 · 옆을 친 보병 · 기병 돌격 · 쏜 화살 · 옆과 뒤를 찌른 것 · 망치와 모루
@@ -398,7 +400,7 @@ func _measure(u: Unit, delta: float) -> void:
 	u.frozen = maxf(0.0, u.frozen - delta)
 	u.reflex = maxf(0.0, u.reflex - delta)
 	u.flank_cd = maxf(0.0, u.flank_cd - delta)
-	if men <= int(u.men0 * BREAK_FRAC):
+	if men <= int(u.men0 * BREAK_FRAC * float(brittle[u.team])):
 		_break(u)
 
 
@@ -535,7 +537,7 @@ func sky(what: String) -> float:
 
 
 func _team_guard(u: Unit) -> float:
-	return {"wedge": 0.95, "circle": 1.22}.get(formation[u.team], 1.0) * (0.96 if u.kind == BOW else 1.0)
+	return {"wedge": 0.95, "circle": 1.22}.get(formation[u.team], 1.0) * (0.96 if u.kind == BOW else 1.0) * float(ward[u.team])
 
 
 func _team_speed(u: Unit) -> float:

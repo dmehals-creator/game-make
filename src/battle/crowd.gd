@@ -122,6 +122,8 @@ var cell_items := PackedInt32Array()
 var cell_of := PackedInt32Array()
 
 var kills := [0, 0]
+var log_fallen := false                 # 쓰러진 자리를 적어 둔다(traces.gd가 읽고 비움)
+var fallen := PackedFloat32Array()     # x · z · 쓰러진 쪽 x · z · 병종+10×편, 다섯씩
 var mm_nodes: Array = []      # 병종마다 [가까운 MultiMeshInstance3D, 먼 것]
 var mm_bufs: Array = []       # 병종마다 쓰기용 배열(가까운 칸 다음에 먼 칸)
 var mm_counts := PackedInt32Array()
@@ -562,6 +564,7 @@ func _update_soldier(i: int, delta: float) -> void:
 			hgt[i] = 0.0
 			state[i] = S_DEAD
 			st_t[i] = 0.6
+			_note_fallen(i, kb[i].normalized())
 			Game.add_shake(0.6)
 		pos[i] = _clamp_field(p, i)
 		return
@@ -1017,6 +1020,11 @@ func damage(j: int, amount: float, dir: Vector2, knock: float, lift: float, by_h
 	return false
 
 
+func _note_fallen(i: int, dir: Vector2) -> void:
+	if log_fallen:
+		fallen.append_array([pos[i].x, pos[i].y, dir.x, dir.y, float(kind[i] + 10 * team[i])])
+
+
 func _kill(j: int, dir: Vector2, lift: float, by_hero: bool) -> void:
 	var s := squad[j]
 	if kind[j] == 4:
@@ -1030,6 +1038,7 @@ func _kill(j: int, dir: Vector2, lift: float, by_hero: bool) -> void:
 	else:
 		state[j] = S_DEAD
 		st_t[j] = 0.0
+		_note_fallen(j, dir)
 	face[j] = yaw_of(-dir) if dir.length_squared() > 0.001 else face[j]
 	kills[1 - team[j]] += 1
 	if ranks:

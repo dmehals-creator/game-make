@@ -19,6 +19,10 @@ uniform vec4 grade : source_color = vec4(0.93, 0.88, 0.80, 1.0);  // 종이빛�
 uniform float grade_mix = 0.22;
 uniform float snow = 0.0;          // 눈 덮인 땅(weather.gd)
 uniform float wet = 0.0;           // 비에 젖은 땅
+// 싸움이 남긴 자국(traces.gd): 붉은 채널 밟힘 · 초록 번진 먹 · 파랑 그을음 · 투명도 젖음
+uniform sampler2D scar : hint_default_transparent, filter_linear, repeat_disable;
+uniform vec4 scar_rect = vec4(-64.0, -112.0, 128.0, 128.0);
+uniform vec3 blot_col = vec3(0.235, 0.040, 0.034);
 varying vec3 wpos;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -54,6 +58,12 @@ void fragment() {
 	float streak = smoothstep(0.58, 0.74, fbm(vec2(p.x * 0.05, p.y * 0.35)));
 	float dirt = clamp(max(max(line_zone * (0.45 + 0.5 * n2), camp_z), max(camp_h * 0.8, streak * 0.55)), 0.0, 1.0);
 	dirt = smoothstep(0.25, 0.75, dirt + (n2 - 0.5) * 0.5);
+	// 짓밟힌 자리: 가장자리가 거칠게 흙이 드러난다
+	vec2 suv = (p - scar_rect.xy) / scar_rect.zw;
+	vec4 sc = texture(scar, suv) * step(0.0, suv.x) * step(suv.x, 1.0) * step(0.0, suv.y) * step(suv.y, 1.0);
+	float rough = fbm(p * 1.7 + 4.0);
+	float tread = smoothstep(0.18, 0.80, sc.r + (rough - 0.5) * 0.55 * step(0.004, sc.r));
+	dirt = max(dirt, tread * 0.95);
 	float grass = smoothstep(0.5, 0.68, n + (n2 - 0.5) * 0.3) * (1.0 - dirt);
 
 	vec3 c_dry = mix(texture(t_dry, uv1).rgb, texture(t_dry, uv2).rgb, mixk);
@@ -77,6 +87,7 @@ void fragment() {
 	// 넓은 얼룩(먹이 번진 듯 옅게)과 종이빛
 	c *= 0.86 + 0.24 * n;
 	c = mix(c, grade.rgb * dot(c, vec3(0.333)) * 1.35, grade_mix);
+	c *= 1.0 - tread * (0.16 + 0.16 * smoothstep(0.35, 0.7, rough));
 	// 비: 젖어 어두워지고 낮은 자리에 물기가 고인다
 	float pool = wet * smoothstep(0.52, 0.66, fbm(p * 0.19 + 21.0));
 	c *= 1.0 - wet * 0.34;
@@ -87,6 +98,12 @@ void fragment() {
 	float sn = snow * smoothstep(0.26, 0.50, fbm(p * 0.21 + 5.0) * 0.8 + fbm(p * 1.3) * 0.25 - dirt * 0.13);
 	c = mix(c, vec3(0.80, 0.82, 0.85) * (0.93 + 0.1 * n2), sn * 0.92);
 	nm = mix(nm, vec3(0.5, 0.5, 1.0), max(sn * 0.7, pool));
+	// 불탄 자리, 그리고 번진 먹(가장자리가 스미는 붓 자국)
+	float soot = smoothstep(0.12, 0.62, sc.b + (rough - 0.5) * 0.4 * step(0.004, sc.b));
+	c = mix(c, vec3(0.045, 0.041, 0.038) + 0.03 * vnoise(p * 6.0), soot * 0.88);
+	float edge = 0.40 + 0.24 * (fbm(p * 3.1 + 8.0) - 0.5) * 2.0;
+	float blot = smoothstep(edge - 0.07, edge + 0.05, sc.g) * 0.80 + smoothstep(0.05, 0.6, sc.g) * 0.16;
+	c = mix(c, blot_col * (0.85 + 0.4 * vnoise(p * 4.0)), blot * (1.0 - soot));
 	ALBEDO = c;
 	NORMAL_MAP = nm;
 	NORMAL_MAP_DEPTH = 0.9;

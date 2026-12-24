@@ -3,6 +3,7 @@ extends Node3D
 ## 부서진 수레와 술독, 그리고 이 모두를 쓸어 가는 큰 바람.
 ## 『사기』 「항우본기」: "圍漢王三匝。於是大風從西北而起，折木發屋，揚沙石，窈冥晝晦，逢迎楚軍。楚軍大亂，壞散"
 
+const Trees = preload("res://src/battle/trees.gd")
 const Battlefield = preload("res://src/battle/battlefield.gd")
 ## 에워싼 가운데와 세 겹의 반지름
 const C := Vector2(0.0, -10.0)
@@ -188,14 +189,10 @@ func _box(to: Node3D, size: Vector3, at: Vector3, m: Material, rot := Vector3.ZE
 
 
 func _grove() -> void:
-	var bark := StandardMaterial3D.new()
-	bark.albedo_color = Color(0.24, 0.20, 0.17)
-	bark.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-	bark.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	var leaf: StandardMaterial3D = bark.duplicate()
-	leaf.albedo_color = Color.WHITE
-	leaf.vertex_color_use_as_albedo = true
-	var kinds := [field._tree_meshes(0), field._tree_meshes(1), field._tree_meshes(2)]
+	var bark: Material = Trees.bark_material()
+	var leaf: Material = Trees.leaf_material()
+	leaf.set_shader_parameter("gale", 3.0)
+	var kinds := [Trees.build(0), Trees.build(1), Trees.build(2)]
 	for i in TREES.size():
 		var q: Array = TREES[i]
 		var n := Node3D.new()

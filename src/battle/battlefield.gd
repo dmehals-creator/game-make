@@ -2,6 +2,7 @@ extends Node3D
 ## 정형의 전장: 땅, 강(면만수), 먼 산, 붉은 해, 조나라 진(흰 깃발), 한의 강가 진, 갈대, 바위, 빛
 ## 좌표: x 동(+)·서(-), z 남(+)·북(-). 강은 남쪽, 조의 진은 북동쪽 언덕.
 
+const Trees = preload("res://src/battle/trees.gd")
 const RIVER_Z := 22.0
 const ZHAO_CAMP := Vector3(34.0, 0.0, -68.0)
 const HAN_CAMP := Vector3(0.0, 0.0, 15.0)
@@ -141,6 +142,10 @@ func set_grass(gale: float, snow: float) -> void:
 	if _grass_mat != null:
 		_grass_mat.set_shader_parameter("gale", gale)
 		_grass_mat.set_shader_parameter("snow", snow)
+
+
+func grass_material() -> ShaderMaterial:
+	return _grass_mat
 
 
 # ---------- 땅 ----------
@@ -856,10 +861,18 @@ func _build_grass() -> void:
 	mm.use_custom_data = true
 	mm.mesh = _tuft_mesh()
 	var pts := []
+	var tall := PackedFloat32Array()
 	var tries := 0
-	while pts.size() < 14000 and tries < 60000:
+	# 풀은 무리 지어 자란다: 우거진 데와 맨땅이 갈마든다
+	var patch := FastNoiseLite.new()
+	patch.seed = 77
+	patch.frequency = 0.042
+	while pts.size() < 14000 and tries < 90000:
 		tries += 1
 		var p := Vector3(randf_range(-115, 115), 0, randf_range(-150, 48))
+		var lush := smoothstep(-0.30, 0.42, patch.get_noise_2d(p.x, p.z) + randf_range(-0.10, 0.10))
+		if randf() > 0.10 + 0.90 * lush * lush:
+			continue
 		if absf(p.z - RIVER_Z) < 8.2:
 			continue
 		if Vector2(p.x - ZHAO_CAMP.x, p.z - ZHAO_CAMP.z).length() < RING_R + 1.0 or on_road(p):
@@ -871,9 +884,10 @@ func _build_grass() -> void:
 			continue
 		p.y = ground_at(p.x, p.z)
 		pts.append(p)
+		tall.append(lush)
 	mm.instance_count = pts.size()
 	for i in pts.size():
-		var sc := randf_range(0.7, 1.35)
+		var sc := randf_range(0.62, 1.12) * lerpf(0.72, 1.45, tall[i])
 		var b := Basis(Vector3.UP, randf() * TAU).scaled(Vector3(sc, sc * randf_range(0.8, 1.25), sc))
 		mm.set_instance_transform(i, Transform3D(b, pts[i]))
 		mm.set_instance_custom_data(i, Color(randf() * randf(), randf(), 0, 0))
@@ -918,99 +932,38 @@ func _tuft_mesh() -> ArrayMesh:
 
 
 # ---------- 나무 ----------
-## 전장 가장자리와 산기슭에 성긴 나무(줄기 + 잎 덩어리 몇 개). 가운데 싸움터는 비운다.
+## 전장 가장자리와 산기슭의 나무(trees.gd): 두세 그루씩 모여 선다. 가운데 싸움터는 비운다.
 func _build_trees() -> void:
-	var bark := StandardMaterial3D.new()
-	bark.albedo_color = Color(0.24, 0.20, 0.17)
-	bark.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-	bark.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	var leaf := StandardMaterial3D.new()
-	leaf.vertex_color_use_as_albedo = true
-	leaf.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-	leaf.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	leaf.roughness = 1.0
-	for v in 3:
-		var meshes := _tree_meshes(v)
-		var pts := []
-		for i in 60:
-			var p := Vector3(randf_range(-170, 170), 0, randf_range(-190, 70))
-			if absf(p.z - RIVER_Z) < 10.0:
+	var bark: Material = Trees.bark_material()
+	var leaf: Material = Trees.leaf_material()
+	var rr := RandomNumberGenerator.new()
+	rr.seed = 5150
+	var spots := [[], [], []]
+	for i in 74:
+		var c := Vector3(rr.randf_range(-165, 165), 0, rr.randf_range(-190, 70))
+		var v: int = [0, 0, 1, 1, 2][rr.randi() % 5]
+		for k in rr.randi_range(1, 3):
+			var p := c + Vector3(rr.randf_range(-6.5, 6.5), 0, rr.randf_range(-6.5, 6.5)) * float(mini(k, 1))
+			if absf(p.z - RIVER_Z) < 10.0 or on_road(p):
 				continue
 			if absf(p.x) < 62.0 and p.z > -125.0 and p.z < 40.0:
 				continue
 			if Vector2(p.x - ZHAO_CAMP.x, p.z - ZHAO_CAMP.z).length() < MOUND_R.x + 8.0:
 				continue
 			p.y = ground_at(p.x, p.z)
-			pts.append(p)
+			spots[v].append([p, rr.randf_range(0.75, 1.3) * (0.72 if k > 0 else 1.0), rr.randf() * TAU, rr.randf_range(0.94, 1.1)])
+	for v in 3:
 		for part in 2:
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.mesh = meshes[part]
-			mm.instance_count = pts.size()
-			for i in pts.size():
-				var rr := RandomNumberGenerator.new()
-				rr.seed = i * 13 + v * 1000
-				var sc := rr.randf_range(0.8, 1.5)
-				mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, rr.randf() * TAU).scaled(Vector3(sc, sc * rr.randf_range(0.9, 1.2), sc)), pts[i]))
+			mm.mesh = Trees.build(v)[part]
+			mm.instance_count = spots[v].size()
+			for i in spots[v].size():
+				var q: Array = spots[v][i]
+				mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, q[2]).scaled(Vector3(q[1], q[1] * q[3], q[1])), q[0]))
 			var mi := MultiMeshInstance3D.new()
 			mi.multimesh = mm
 			mi.material_override = bark if part == 0 else leaf
 			add_child(mi)
 
 
-## 나무 한 그루: [줄기, 잎] 메시. 종류마다 줄기 높이와 잎 덩어리 배치가 다르다.
-func _tree_meshes(v: int) -> Array:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 77 + v * 31
-	var h: float = [6.5, 8.5, 5.0][v]
-	var trunk := CylinderMesh.new()
-	trunk.top_radius = 0.12
-	trunk.bottom_radius = 0.28
-	trunk.height = h
-	trunk.radial_segments = 7
-	trunk.rings = 1
-	var ta := trunk.get_mesh_arrays()
-	var tv: PackedVector3Array = ta[Mesh.ARRAY_VERTEX]
-	for i in tv.size():
-		var y: float = tv[i].y + h * 0.5
-		tv[i] = Vector3(tv[i].x + sin(y * 0.7) * 0.12, y, tv[i].z)
-	ta[Mesh.ARRAY_VERTEX] = tv
-	var tm := ArrayMesh.new()
-	tm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, ta)
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var blobs := 4 + v
-	var base_col: Color = [Color(0.30, 0.33, 0.24), Color(0.26, 0.29, 0.22), Color(0.42, 0.36, 0.22)][v]
-	for b in blobs:
-		var t := float(b) / float(blobs - 1)
-		var c := Vector3(rng.randf_range(-1.1, 1.1) * (1.0 - t * 0.5), h * lerpf(0.62, 1.0, t), rng.randf_range(-1.1, 1.1) * (1.0 - t * 0.5))
-		var r := rng.randf_range(1.3, 2.1) * (1.0 - t * 0.35)
-		_blob(st, c, Vector3(r, r * 0.72, r), base_col, rng)
-	st.generate_normals()
-	return [tm, st.commit()]
-
-
-## 잎 덩어리: 일그러진 팔면체를 두 번 나눈 공(면마다 평평)
-func _blob(st: SurfaceTool, c: Vector3, rad: Vector3, col: Color, rng: RandomNumberGenerator) -> void:
-	var rings := 4
-	var seg := 7
-	var pts := []
-	for i in rings + 1:
-		var ph := PI * float(i) / float(rings)
-		var row := []
-		for j in seg:
-			var th := TAU * float(j) / float(seg) + (0.3 if i % 2 == 1 else 0.0)
-			var d := Vector3(sin(ph) * cos(th), cos(ph), sin(ph) * sin(th))
-			row.append(c + d * rad * rng.randf_range(0.85, 1.12))
-		pts.append(row)
-	for i in rings:
-		for j in seg:
-			var a: Vector3 = pts[i][j]
-			var b: Vector3 = pts[i][(j + 1) % seg]
-			var d2: Vector3 = pts[i + 1][j]
-			var e: Vector3 = pts[i + 1][(j + 1) % seg]
-			var k := rng.randf_range(0.85, 1.1) * lerpf(1.15, 0.7, float(i) / float(rings))
-			var cc := Color(col.r * k, col.g * k, col.b * k)
-			for q in [a, d2, b, b, d2, e]:
-				st.set_color(cc)
-				st.add_vertex(q)

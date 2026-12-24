@@ -5,6 +5,7 @@ const Battlefield = preload("res://src/battle/battlefield.gd")
 
 const PRIO := 10
 
+var traces = null                      # 싸움이 남긴 흔적(traces.gd)
 var _bursts: Array = []
 var _bi := 0
 var _trails := {}
@@ -420,8 +421,11 @@ func arrows(at: Vector3, radius: float, count := 36) -> void:
 			mm.set_instance_transform(i, Transform3D(tilt, e + Vector3(0, h + 0.3, -h * 0.35)))
 	var tw := mi.create_tween()
 	tw.tween_method(setter, 0.0, 1.0, 0.22)
-	tw.tween_callback(func() -> void: splash(at + Vector3(0, 0.3, 0), Vector3.UP, false, true))
-	tw.tween_interval(2.2)
+	tw.tween_callback(func() -> void:
+		splash(at + Vector3(0, 0.3, 0), Vector3.UP, false, true)
+		if traces != null:
+			traces.plant(ends, Vector3(0, 1.0, -0.36)))
+	tw.tween_interval(0.05 if traces != null else 2.2)
 	tw.tween_callback(mi.queue_free)
 
 
@@ -469,7 +473,12 @@ func volley(from: PackedVector2Array, at: Vector2, spread: float, fly: float, he
 	put.call(0.0)
 	var tw := mi.create_tween()
 	tw.tween_method(put, 0.0, 1.0, fly)
-	tw.tween_interval(3.0)
+	if traces != null and not fire:
+		tw.tween_callback(func() -> void:
+			var way: Vector3 = a[0] - b[0]
+			way.y = Vector2(way.x, way.z).length() * 1.15
+			traces.plant(b, way))
+	tw.tween_interval(0.05 if traces != null and not fire else 3.0)
 	tw.tween_callback(mi.queue_free)
 
 
@@ -554,6 +563,8 @@ void fragment() {
 
 ## 불: 땅에서 타오르는 자리(불화살). sec초 뒤 사그라든다
 func fire(at: Vector3, radius: float, sec: float, glow: float = 1.0) -> Dictionary:
+	if traces != null:
+		traces.burn(at, radius * 1.25)
 	# 불꽃: 붓으로 그린 혀 모양이 일렁이며 솟는다(셰이더가 모양과 색을 그림)
 	var fl := CPUParticles3D.new()
 	fl.amount = clampi(int(9.0 + radius * 7.0), 10, 26)
@@ -860,6 +871,26 @@ func _shards(at: Vector3) -> void:
 
 
 ## 피어오르는 흙먼지(col = 빛깔: 어두운 하늘 아래에서는 짙게)
+func dust_shade(col: Color) -> Color:
+	return Color(col.r * _dust_shade.r, col.g * _dust_shade.g, col.b * _dust_shade.b)
+
+
+var _dust_mat: StandardMaterial3D
+
+
+func dust_material() -> StandardMaterial3D:
+	if _dust_mat == null:
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.vertex_color_use_as_albedo = true
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		m.albedo_texture = _flame_tex()
+		m.render_priority = PRIO - 1
+		_dust_mat = m
+	return _dust_mat
+
+
 func dust(at: Vector3, size: float, n: int, sec: float = 1.6, col := Color(0.66, 0.58, 0.46)) -> void:
 	var p := CPUParticles3D.new()
 	p.one_shot = true
@@ -881,19 +912,12 @@ func dust(at: Vector3, size: float, n: int, sec: float = 1.6, col := Color(0.66,
 	q.size = Vector2(1.6, 1.3)
 	p.mesh = q
 	var g := Gradient.new()
-	col = Color(col.r * _dust_shade.r, col.g * _dust_shade.g, col.b * _dust_shade.b)
+	col = dust_shade(col)
 	g.set_color(0, Color(col.darkened(0.06), 0.0))
 	g.add_point(0.2, Color(col, 0.42))
 	g.set_color(g.get_point_count() - 1, Color(col.lightened(0.12), 0.0))
 	p.color_ramp = g
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.vertex_color_use_as_albedo = true
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	m.albedo_texture = _flame_tex()
-	m.render_priority = PRIO - 1
-	p.material_override = m
+	p.material_override = dust_material()
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(p)
 	p.global_position = at + Vector3(0, 0.4, 0)

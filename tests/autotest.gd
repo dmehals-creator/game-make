@@ -7,6 +7,7 @@ extends Node
 const LIMIT := 600.0
 
 var _raid: Array = []          # 열전: 다투는 자리로 보낸 부대
+var _part := -1                        # 열전 싸움의 지금 마디
 var _rear: Array = []          # 열전: 뒤에 남겨 적장을 붙든 부대
 var main: Node
 var battle = null
@@ -154,6 +155,12 @@ func _general(h, delta: float) -> void:
 	var foes: Array = a.alive_units(1)
 	if ours.is_empty() or foes.is_empty():
 		return
+	# 열전의 싸움은 마디가 바뀌면 자리도 새로 잡는다: 옛 줄로 돌려보내지 않는다
+	var part: int = battle.story.stage if battle.story != null and "stage" in battle.story else 0
+	if part != _part:
+		_part = part
+		_line.clear()
+		_raid.clear()
 	for u in ours:
 		if not _line.has(u.id):
 			_line[u.id] = u.goal
@@ -355,6 +362,17 @@ func _take_spot(ours: Array) -> int:
 		_line[u.id] = at
 		var g = goal.foe
 		if g != null and not g.broken:
+			# 창을 세운 보병에게 말로 먼저 부딪치지 않는다: 우리 보병이 붙들 때까지 그 뒤에서 기다린다
+			var wall = null
+			for v in _raid:
+				if v.kind == Army.INF:
+					wall = v
+			if u.kind == Army.CAV and g.kind == Army.INF and g.engaged < 0.2 and wall != null:
+				var wait: Vector2 = wall.pos + (wall.pos - g.pos).normalized() * 12.0
+				if u.pos.distance_to(wait) > 7.0 and u.order != Army.MOVE and u.engaged < 0.2:
+					a.order(u, Army.MOVE, wait)
+					n += 1
+				continue
 			if u.target != g and u.engaged < 0.3:
 				a.order(u, Army.ATTACK, Vector2.INF, g)
 				n += 1
@@ -465,6 +483,17 @@ func _fight(h, delta: float) -> Array:
 		return [Vector2.ZERO, [], []]
 	if goal.get("go", false):
 		return _go(h, p, goal.at, o, press, hold)
+	var free: bool = target == null and not goal.is_empty()
+	if free:
+		for j in battle.crowd.query(p, 4.5, 1):
+			free = free and battle.crowd.state[j] == battle.crowd.S_ROUT
+	if free:
+		if goal.has("cut") and p.distance_to(goal.cut) < 14.0:
+			# 군중에 들지 않는 사람들(해하에서 노래하는 군사)을 벤다
+			target = goal.cut
+		elif _style in ["solo", "hint"] and p.distance_to(goal.at) > 8.0:
+			# 명령하지 않는 봇도 화면이 가리키는 자리로는 간다
+			return [_to_input((Vector2(goal.at) - p).normalized(), h.cam_yaw), press, hold]
 	# 지휘하는 봇은 우리 부대 곁에서 싸운다: 벗과 맞붙은 적을 먼저, 너무 깊이 들어갔으면 돌아온다
 	var with_us: bool = battle.war != null and not _style in ["solo", "hint"] and battle.phase == "hold"
 	if with_us:
@@ -609,6 +638,7 @@ func _shots() -> void:
 		"05_officer": ph == "chase" and battle.officer != null and pt > 9.0,
 		"03c_thrust": ph == "hold" and _thrust_showing(),
 		"07_melee": _in_the_thick(),
+		"21_later": ph in ["hold", "chase"] and battle.time > float(Game.arg_value("--shots-after", "0")),
 	}
 	if battle.war != null:
 		conds.merge(_war_conds())

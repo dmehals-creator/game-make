@@ -11,6 +11,7 @@ const Crowd = preload("res://src/battle/crowd.gd")
 const Hero = preload("res://src/hero/hero.gd")
 const Officer = preload("res://src/battle/officer.gd")
 const Fx = preload("res://src/battle/fx.gd")
+const Traces = preload("res://src/battle/traces.gd")
 const Hud = preload("res://src/ui/hud.gd")
 const Companion = preload("res://src/battle/companion.gd")
 const War = preload("res://src/battle/war.gd")
@@ -24,6 +25,7 @@ var crowd: Node3D
 var hero: Node3D
 var officer = null
 var fx: Node3D
+var traces: Node3D                      # 싸움이 남긴 흔적(눈에 보이는 것뿐)
 var hud: CanvasLayer
 var cam: Camera3D
 var post_mat: ShaderMaterial
@@ -233,6 +235,9 @@ func _ready() -> void:
 	if weather != null:
 		add_child(weather)
 		weather.setup(self)
+	traces = Traces.new()
+	add_child(traces)
+	traces.setup(self)
 	hud = Hud.new()
 	hud.battle = self
 	add_child(hud)

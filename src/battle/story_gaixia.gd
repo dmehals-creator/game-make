@@ -9,8 +9,8 @@ enum { SONG, HUSH, HOLD }
 ## [쉬움, 보통, 어려움]. drain = 노래하는 진영 하나가 1초에 깎는 사기, need = 자리를 차지하고 다 쫓아내는 데 걸리는 초,
 ## every = 새 부대가 조여 오는 사이, vigor = 우리 힘의 곱, hold = 길목을 지키는 초, pass = 이만큼 놓치면 항우가 따라잡힌다
 const BOOK := {
-	"drain": [0.16, 0.21, 0.27], "need": [8.0, 9.5, 11.0], "every": [36.0, 30.0, 26.0], "vigor": [1.5, 1.28, 1.14],
-	"hold": [34.0, 38.0, 42.0], "pass": [42, 36, 30], "chief_hp": [210.0, 260.0, 310.0],
+	"drain": [0.14, 0.18, 0.24], "need": [8.0, 9.5, 11.0], "every": [36.0, 30.0, 26.0], "vigor": [1.55, 1.38, 1.18], "ward": [1.25, 1.12, 1.0],
+	"hold": [34.0, 38.0, 42.0], "pass": [60, 48, 40], "chief_hp": [210.0, 260.0, 310.0],
 }
 const DIRS := [["서쪽", Vector2(-1.0, -0.25)], ["동쪽", Vector2(1.0, -0.25)], ["북쪽", Vector2(0.15, -1.0)], ["북서쪽", Vector2(-0.75, -0.7)], ["북동쪽", Vector2(0.75, -0.7)]]
 const SIDE := ["서쪽", "동쪽", "북쪽"]
@@ -77,6 +77,7 @@ func muster(w) -> void:
 	super(w)
 	var army = w.army
 	army.vigor[0] = float(army.vigor[0]) * float(Game.arg_value("--us-vigor", str(BOOK.vigor[lv()])))
+	army.ward[0] = float(BOOK.ward[lv()])
 	army.tide_hi = 60.0
 	w.waves = []
 	_next_wave(1.2)
@@ -134,7 +135,7 @@ func _next_wave(early: float = 1.0) -> void:
 	var d: Vector2 = (DIRS[pick][1] as Vector2).normalized()
 	var m: float = 80.0 + [-6.0, 0.0, 6.0][lv()]
 	var hp: float = 1.6 * [0.88, 1.0, 1.1][lv()]
-	var units := [[Army.CAV, "한의 기병", 30, m, hp, 40.0]] if _sent % 2 == 0 else [[Army.INF, "한의 보병", 60, m, hp, 34.0]]
+	var units := [[Army.CAV, "한의 기병", 24, m, hp, 40.0]] if _sent % 2 == 0 else [[Army.INF, "한의 보병", 60, m, hp, 34.0]]
 	var at := Field.HOME + d * 52.0
 	at = Vector2(clampf(at.x, -56.0, 56.0), clampf(at.y, -66.0, 12.0))
 	war.waves.append({"name": "한군", "t": float(BOOK.every[lv()]) * early, "units": units, "side": "", "where": DIRS[pick][0], "warned": false,
@@ -505,7 +506,8 @@ func _set_dawn() -> void:
 	for u in army.alive_units(0):
 		army.cheer(u, 45.0)
 		if u.kind == Army.BOW:
-			army.place(u, POST + Vector2(0.0, -8.0), 0.0)
+			# 말이 지나는 길에서 비켜, 왼쪽 보병 뒤에 선다
+			army.place(u, POST + Vector2(-17.0, -4.0), 0.12)
 		elif u.kind == Army.CAV:
 			army.place(u, POST + Vector2(-25.0, 2.0), 0.35)
 	var h = battle.hero
@@ -767,7 +769,11 @@ func bot_goal() -> Dictionary:
 			best = k
 	if best < 0:
 		return {}
-	return {"at": Field.CAMPS[best], "units": 3, "foe": _guards[best] if best < _guards.size() else null}
+	var q := {"at": Field.CAMPS[best], "units": 3, "foe": _guards[best] if best < _guards.size() else null}
+	var one: Vector2 = battle.field.extra.near_singer(best, battle.hero.pos2())
+	if one != Vector2.INF:
+		q["cut"] = one
+	return q
 
 
 func bot_note() -> String:

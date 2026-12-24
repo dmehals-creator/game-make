@@ -252,7 +252,7 @@ static func _body_parts(look: Dictionary, lod_body: int, lod_joint: int) -> Dict
 					pat = P_GOWN
 					puff = 0.004 if not bn.contains("neck") else -0.004
 				elif bn.contains("shin") or bn.contains("thigh"):
-					col = (look["inner"] as Color).darkened(0.12)
+					col = (look["inner"] as Color).darkened(0.22)     # 치마 밖으로 비쳐도 속치마로 보이게
 					pat = P_PLAIN
 					puff = -0.008
 				elif bn.contains("hips"):
@@ -274,7 +274,7 @@ static func _body_parts(look: Dictionary, lod_body: int, lod_joint: int) -> Dict
 				p.z = lerpf(p.z, -0.067 + (p.z + 0.067) * 0.78, limb)
 				if bn.contains("thigh") or bn.contains("shin"):
 					var cx := 0.088 * signf(p.x)
-					var kk := 0.62 if bn.contains("thigh") else 0.80
+					var kk := 0.62 if bn.contains("thigh") else 0.70
 					p.x = cx + (p.x - cx) * kk
 					p.z = -0.02 + (p.z + 0.02) * kk
 			out["v"].append(p + n * puff)
@@ -486,8 +486,9 @@ static func _add_gown(out: Dictionary, look: Dictionary) -> void:
 	var leg := func(y: float, a: float) -> Array:
 		var k := clampf((0.97 - y) / 0.85, 0.0, 1.0)
 		var f := pow(k, 1.15)
-		var low := clampf((0.52 - y) / 0.40, 0.0, 1.0) * 0.95
-		low *= clampf(0.80 - cos(a) * 0.30, 0.5, 1.0)       # 뒤쪽 자락은 종아리에 밀린다
+		# 뒤쪽 자락은 무릎 바로 밑에서부터 종아리에 밀리고, 앞쪽은 무릎에 걸려 늘어진다
+		var rear := 0.5 - cos(a) * 0.5
+		var low := clampf((0.58 - y) / lerpf(0.44, 0.17, rear), 0.0, 1.0) * lerpf(0.55, 1.0, rear)
 		var s := clampf(0.5 + sin(a) * 0.9, 0.0, 1.0)
 		var bw := [["DEF-hips", 1.0 - f]]
 		if f > 0.0:

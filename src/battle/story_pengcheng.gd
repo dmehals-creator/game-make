@@ -7,10 +7,10 @@ const Field = preload("res://src/battle/pengcheng_field.gd")
 const Heroes = preload("res://src/hero/heroes.gd")
 
 enum { RING, GALE, RUN }
-## [쉬움, 보통, 어려움]. wind = 큰 바람이 불 때까지(초), every = 새 부대가 조여 오는 사이, vigor = 우리 힘의 곱
+## [쉬움, 보통, 어려움]. wind = 큰 바람이 불 때까지(초), every = 새 부대가 조여 오는 사이, vigor = 우리 힘의 곱, hold·ward = 버틸 때·달아날 때 덜 다치는 곱
 const BOOK := {
-	"wind": [74.0, 88.0, 100.0], "every": [27.0, 23.0, 20.0], "vigor": [1.34, 1.1, 1.0],
-	"knight_hp": [190.0, 230.0, 270.0], "king_hp": [170.0, 210.0, 250.0], "king_run": [5.5, 5.9, 6.2], "king_might": [1.2, 1.45, 1.7],
+	"wind": [74.0, 88.0, 100.0], "every": [27.0, 23.0, 20.0], "vigor": [1.5, 1.28, 1.12],
+	"hold": [1.3, 1.15, 1.0], "ward": [2.0, 1.6, 1.3], "knight_hp": [190.0, 230.0, 270.0], "king_hp": [170.0, 210.0, 250.0], "king_run": [5.5, 5.9, 6.2], "king_might": [1.2, 1.45, 1.7],
 }
 const DIRS := [["서쪽", Vector2(-1.0, -0.1)], ["동쪽", Vector2(1.0, -0.1)], ["북쪽", Vector2(0.0, -1.0)], ["북서쪽", Vector2(-0.72, -0.7)], ["북동쪽", Vector2(0.72, -0.7)]]
 const CINE := 6.0              # 바람의 볼거리(초)와 화면을 바꾸는 때
@@ -70,6 +70,7 @@ func muster(w) -> void:
 	army.formation[1] = "wedge"
 	army.tide_hi = 45.0
 	army.vigor[0] = float(army.vigor[0]) * float(Game.arg_value("--us-vigor", str(BOOK.vigor[lv()])))
+	army.ward[0] = float(BOOK.hold[lv()])
 	w.waves = []
 	_next_wave(1.25)
 	# 달아날 곳이 없는 군대는 쉽게 흩어지지 않는다
@@ -129,9 +130,9 @@ func _next_wave(early: float = 1.0) -> void:
 		1:
 			units = [[Army.INF, "초의 보병", 60, m, hp, 36.0]]
 		2:
-			units = [[Army.CAV, "초의 기병", 30, m, hp, 40.0]]
+			units = [[Army.CAV, "초의 기병", 24, m, hp, 40.0]]
 		0:
-			units = [[Army.INF, "강동의 보병", 60, m, hp, 38.0], [Army.CAV, "강동의 기병", 20, m, hp, 40.0]]
+			units = [[Army.INF, "강동의 보병", 60, m, hp, 38.0], [Army.CAV, "강동의 기병", 16, m, hp, 40.0]]
 	var at := Field.C + d * 45.0
 	war.waves.append({"name": "초군", "t": float(BOOK.every[lv()]) * early, "units": units, "side": "", "where": DIRS[pick][0], "warned": false,
 		"spots": [at + side * 6.0, at - side * 11.0], "to": Vector2(0.0, -4.0)})
@@ -184,7 +185,7 @@ func _close_in() -> void:
 	Game.sfx("drum", 0.0, 0.7)
 	var m: float = 90.0 + [-6.0, 0.0, 6.0][lv()]
 	var hp: float = 1.75 * [0.88, 1.0, 1.1][lv()]
-	for q in [[Army.INF, "서쪽 겹", Vector2(-1.0, 0.05), 60], [Army.INF, "동쪽 겹", Vector2(1.0, 0.05), 60], [Army.CAV, "북쪽 기병", Vector2(0.15, -1.0), 30], [Army.INF, "북서쪽 겹", Vector2(-0.7, -0.72), 60]].slice(0, 3 + (1 if lv() > 0 else 0)):
+	for q in [[Army.INF, "서쪽 겹", Vector2(-1.0, 0.05), 60], [Army.INF, "동쪽 겹", Vector2(1.0, 0.05), 60], [Army.CAV, "북쪽 기병", Vector2(0.15, -1.0), 24], [Army.INF, "북서쪽 겹", Vector2(-0.7, -0.72), 60]].slice(0, 3 + (1 if lv() > 0 else 0)):
 		var at: Vector2 = Field.C + (q[2] as Vector2).normalized() * 45.0
 		var u = war.army.join_unit(1, q[0], q[1], at, Crowd.yaw_of(-(q[2] as Vector2)), q[3], m, hp, 38.0)
 		if u != null:
@@ -282,6 +283,8 @@ func _flee() -> void:
 	# 바람이 초군의 얼굴로 분다("逢迎楚軍"): 걸음도 힘도 떨어진다
 	army.vigor[1] = float(army.vigor[1]) * 0.74
 	army.haste = [1.24, 0.84]
+	army.ward[0] = float(BOOK.ward[lv()])
+	army.brittle[0] = 0.3
 	for u in army.alive_units(1):
 		army.shock(u, 24.0, 130.0, "큰 바람")
 		u.frozen = 6.0
@@ -321,13 +324,13 @@ func _late() -> int:
 
 ## 정신을 차린 초군이 뒤를 쫓는다
 func _chase_tick(h: Vector2) -> void:
-	if _chased > 1 or run_t < [7.0, 24.0][_chased]:
+	if _chased > 1 or run_t < [9.0, 27.0][_chased]:
 		return
 	_chased += 1
 	var m: float = 82.0 + [-6.0, 0.0, 6.0][lv()]
 	var hp: float = 1.6 * [0.88, 1.0, 1.1][lv()]
 	var back := (h - Field.EXIT).normalized()
-	var list := [[Army.CAV, "초의 추격 기병", 30, 40.0], [Army.INF, "초의 추격대", 60, 34.0]] if _chased == 1 else [[Army.CAV, "강동의 추격 기병", 30, 40.0]]
+	var list := [[Army.CAV, "초의 추격 기병", 24, 40.0], [Army.INF, "초의 추격대", 60, 34.0]] if _chased == 1 else [[Army.CAV, "강동의 추격 기병", 24, 40.0]]
 	for i in list.size():
 		var q: Array = list[i]
 		var at: Vector2 = h + back.rotated([0.75, -0.35][i] if _chased == 1 else -0.9) * 34.0
@@ -597,7 +600,7 @@ func bot_goal() -> Dictionary:
 		GALE:
 			return {"at": Field.C, "units": 0, "foe": null, "still": true}
 		RUN:
-			return {"at": Field.EXIT, "units": 0, "foe": null, "go": true}
+			return {"at": Field.CART if not kids and run_t < 16.0 else Field.EXIT, "units": 0, "foe": null, "go": true}
 	return {}
 
 

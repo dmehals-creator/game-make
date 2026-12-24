@@ -193,7 +193,7 @@ func show_title() -> void:
 		var cont := _button("이어 하기 — " + cont_date, func() -> void: campaign_continue.emit(), 600)
 		box.add_child(cont)
 		first = cont
-	box.add_child(_button("전장 연습 — 정형 배수진", func() -> void: start_pressed.emit(), 600))
+	box.add_child(_button("열전 — 한신 · 항우 · 유방 · 우희", func() -> void: start_pressed.emit(), 600))
 	var leg := _button("천하영웅전 (두루마리가 아직 열리지 않았다)", func() -> void: pass, 600)
 	leg.disabled = true
 	box.add_child(leg)

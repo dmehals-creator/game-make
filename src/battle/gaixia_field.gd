@@ -509,6 +509,16 @@ func cut(inside: Callable, dir: Vector2, heavy: bool, at: Vector2) -> int:
 
 
 ## 노래가 멎는다: 불이 꺼지고 남은 군사들이 흩어진다
+## 그 진영에서 가장 가까운, 아직 노래하는 사람의 자리(없으면 INF — 시험 봇이 벨 곳)
+func near_singer(k: int, p: Vector2) -> Vector2:
+	var s: Dictionary = _sing[k]
+	var best := Vector2.INF
+	for j in s.p.size():
+		if float(s.f[j]) < 0.0 and not s.cut.has(j) and (best == Vector2.INF or p.distance_squared_to(s.p[j]) < p.distance_squared_to(best)):
+			best = s.p[j]
+	return best
+
+
 func hush(k: int) -> void:
 	var s: Dictionary = _sing[k]
 	if not s.on:
