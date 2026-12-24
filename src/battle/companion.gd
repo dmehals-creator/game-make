@@ -41,6 +41,8 @@ var skills_used := 0
 var downs := 0
 var told := false          # '기운이 찼다'를 한 번만 알린다
 var _cd := 0.4
+var _st := {}                  # 무기에 맞는 몸짓 묶음(Hero.stance)
+var _hits: Array = []
 var _act: Dictionary = {}
 var _done: Array = []
 var _combo := 0
@@ -104,11 +106,12 @@ func _ready() -> void:
 	doll = Doll.new()
 	add_child(doll)
 	var scholar := cid in SCHOLAR
-	doll.build({"cloth": Game.HAN.darkened(0.12), "armor": Color(0.16, 0.13, 0.11), "trim": Color(0.55, 0.45, 0.25),
+	doll.build({"cloth": Game.ours.darkened(0.12), "armor": Color(0.16, 0.13, 0.11), "trim": Color(0.55, 0.45, 0.25),
 		"cape": CAPES[slot % CAPES.size()], "cap": true, "armored": not scholar, "head": "cap" if scholar else "crest",
 		"weapon": "ji" if cid in SPEAR else "sword"})
 	doll.scale = Vector3.ONE * (1.14 if power > 0.9 else 1.05)
-	doll.apply(Hero.GUARD, 0.0, 0.0)
+	_st = Hero.stance("ji" if cid in SPEAR else "sword")
+	doll.apply(_st.guard, 0.0, 0.0)
 
 
 func place(p: Vector2, face: float) -> void:
@@ -141,11 +144,11 @@ func tick(delta: float, hero) -> void:
 	if live and up() and state != "skill":
 		gauge = minf(100.0, gauge + FILL * (1.0 if battle.war == null else 0.62) * delta)
 	var p := pos2()
-	var o := {"p": p, "pose": Hero.GUARD, "rate": 24.0, "spin": 0.0, "lift": 0.0}
+	var o := {"p": p, "pose": _st.guard, "rate": 24.0, "spin": 0.0, "lift": 0.0}
 	match state:
 		"down":
 			_vel = Vector2.ZERO
-			o.pose = Hero.ACTIONS["h3"]["keys"][3][1]
+			o.pose = _st.acts["h3"]["keys"][3][1]
 			if t >= DOWN_SEC:
 				state = "idle"
 				hp = max_hp * 0.6
@@ -155,7 +158,7 @@ func tick(delta: float, hero) -> void:
 		"attack":
 			_attack_tick(delta, o, live)
 		"taunt":
-			o.pose = Hero.GUARD_POSE
+			o.pose = _st.block
 			if t >= TAUNT_SEC or not live:
 				state = "idle"
 		_:
@@ -233,7 +236,7 @@ func _think(delta: float, o: Dictionary, hero, live: bool) -> void:
 		yaw = lerp_angle(yaw, hero.yaw, 1.0 - exp(-4.0 * delta))
 	_ph = fmod(_ph + delta * (1.4 + v / SPEED * 1.6), 1.0)
 	o.p = p + _vel * delta
-	o.pose = Hero.run_pose(_ph, v / SPEED)
+	o.pose = Hero.run_in(_st, _ph, v / SPEED)
 
 
 ## 칠 병사: 나와 가까운 적 가운데 한신에게서 너무 멀지 않은 것
@@ -258,7 +261,14 @@ func _find(hp2: Vector2) -> int:
 
 
 func _begin(name: String, to: Vector2) -> void:
-	_act = Hero.ACTIONS[name]
+	_act = _st.acts[name]
+	# 몸짓은 무기를 따르고, 세기와 닿는 거리는 누구나 같은 표를 쓴다
+	_hits = []
+	var base: Array = Hero.ACTIONS[name]["hits"]
+	for i in base.size():
+		var h: Array = base[i].duplicate()
+		h[0] = _act["hits"][mini(i, _act["hits"].size() - 1)][0]
+		_hits.append(h)
 	_done = []
 	t = 0.0
 	state = "attack"
@@ -279,9 +289,8 @@ func _attack_tick(delta: float, o: Dictionary, live: bool) -> void:
 	o.rate = 36.0
 	if _act.has("spin"):
 		o.spin = float(_act["spin"]) * TAU * smoothstep(0.1, 0.8, k)
-	var hits: Array = _act["hits"]
-	for hi in hits.size():
-		var h: Array = hits[hi]
+	for hi in _hits.size():
+		var h: Array = _hits[hi]
 		if k >= float(h[0]) and not (hi in _done):
 			_done.append(hi)
 			battle.ally_strike(self, String(h[1]), float(h[2]), float(h[3]), float(h[4]) * power * 0.45, float(h[5]), float(h[6]), false)
@@ -340,7 +349,7 @@ func _at(key: String, when: float) -> bool:
 
 
 func _skill_tick(delta: float, o: Dictionary) -> void:
-	var raise: Dictionary = Hero.ACTIONS["order"]["keys"][1][1]
+	var raise: Dictionary = _st.acts["order"]["keys"][1][1]
 	o.rate = 30.0
 	_vel = Vector2.ZERO
 	match String(skill.get("type", "break")):
@@ -355,7 +364,7 @@ func _skill_tick(delta: float, o: Dictionary) -> void:
 				_vel = _dir * 15.0
 				o.p = pos2() + _vel * delta
 				_ph = fmod(_ph + delta * 3.4, 1.0)
-				o.pose = Doll.mix_pose(Hero.run_pose(_ph, 1.0), Hero.ACTIONS["h1"]["keys"][2][1], 0.45)
+				o.pose = Doll.mix_pose(Hero.run_in(_st, _ph, 1.0), _st.acts["h1"]["keys"][2][1], 0.45)
 				_beat -= delta
 				if _beat <= 0.0:
 					_beat = 0.07
@@ -398,11 +407,11 @@ func _skill_tick(delta: float, o: Dictionary) -> void:
 				_leap(o, t / 0.48, 3.2)
 			elif t < 0.9:
 				o.p = _aim
-				o.pose = Doll.sample(Hero.ACTIONS["h3"]["keys"], 0.48 + (t - 0.48) * 0.7)
+				o.pose = Doll.sample(_st.acts["h3"]["keys"], 0.48 + (t - 0.48) * 0.7)
 				o.rate = 60.0
 			else:
 				o.p = pos2()
-				o.pose = Hero.ACTIONS["h2"]["keys"][1][1]
+				o.pose = _st.acts["h2"]["keys"][1][1]
 				o.spin = TAU * 2.0 * smoothstep(0.9, 1.5, t)
 			if _at("land", 0.48):
 				battle.ally_slam(self, 6.4, 24.0 * power, 9.0, 8.0, true)
@@ -415,7 +424,7 @@ func _skill_tick(delta: float, o: Dictionary) -> void:
 func _leap(o: Dictionary, k: float, h: float) -> void:
 	o.p = _from.lerp(_aim, k)
 	o.lift = sin(PI * k) * h
-	o.pose = Doll.sample(Hero.ACTIONS["h3"]["keys"], k * 0.46)
+	o.pose = Doll.sample(_st.acts["h3"]["keys"], k * 0.46)
 
 
 func _end_skill() -> void:

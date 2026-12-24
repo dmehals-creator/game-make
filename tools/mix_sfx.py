@@ -308,6 +308,21 @@ def ult():
     write("ult", room(glue(x, 1.8), 0.24, 1.3, 3000), -6.5)
 
 
+def quake():
+    """땅이 갈라지는 내리찍기(항우의 극): 깊은 울림 + 흙더미가 무너지는 소리"""
+    wood = find("wood-small.wav") + find("door.wav")
+    for k in range(3):
+        parts = [(sweep(1.5, 110 - 6 * k, 34, 3.4, 0.36), -4, 0.0), (fade(pitch(punch(21), 0.5 + 0.03 * k), 0.8, 0.4), 0, 0.004),
+                 (fade(pitch(punch(34), 0.62), 0.6, 0.3), -2, 0.01), (fade(band(pitch(punch(12), 0.7), 160), 0.2, 0.1), -4, 0.0)]
+        n = int(1.1 * SR); dirt = band(rng.standard_normal(n), 90, 900) * np.exp(-np.arange(n) / SR * 4.2)
+        parts.append((dirt, -7, 0.02))
+        for _ in range(34):                      # 튀었다 떨어지는 흙과 돌
+            at = 0.05 + 0.95 * rng.random() ** 1.6; src = load(wood[int(rng.integers(len(wood)))]) if rng.random() < 0.3 else punch(int(rng.integers(1, 38)))
+            bit = fade(band(pitch(src, rng.uniform(0.7, 1.5)), 260, 3800), rng.uniform(0.05, 0.13), 0.05)
+            parts.append((bit, -7 - 11 * at - 5 * rng.random(), at))
+        write("quake_%d" % k, room(fade(glue(mix(1.9, *parts), 1.7), 1.9, 0.8), 0.2, 1.1, 2600), -8.0)
+
+
 def din():
     """전장 소음: 멀리서 뒤엉켜 싸우는 소리 24초(끝과 처음이 이어지게 둥글게 섞음). 싸움이 붙은 만큼 크게 틀린다(Game.din)"""
     n = 24 * SR; out = np.zeros((n, 2))
@@ -342,7 +357,7 @@ def din():
     print("din", "24초 두 귀 · 평균 -23dB · 봉우리 %.1f · 이음매 %.2f(1보다 작으면 튀지 않음) · %.0fKB" % (20 * np.log10(np.abs(out).max()), jump, os.path.getsize(os.path.join(ROOT, "din.ogg")) / 1024))
 
 
-ALL = [hit, hit_heavy, clang, block, swing, roar, officer_shout, fall, hurt, bow, arrows, drum, ult, din]
+ALL = [hit, hit_heavy, clang, block, swing, roar, officer_shout, fall, hurt, bow, arrows, drum, ult, din, quake]
 if __name__ == "__main__":
     PACK = os.path.abspath(sys.argv[1])
     for f in ALL:

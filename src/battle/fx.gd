@@ -107,13 +107,13 @@ func splash(at: Vector3, dir: Vector3, red: bool, big: bool = false) -> void:
 
 
 ## 칼끝 궤적: 붓으로 그은 획. 매 프레임 칼 밑동과 끝을 넣으면 사이를 둥글게 이어 그린다. active가 거짓이면 마르며 사라져 간다.
-## who = 누구의 칼인가(0 한신 · 1~3 동료 · 9 적장)
-func trail(who: int, base: Vector3, tip: Vector3, active: bool, delta: float, heavy: bool = false) -> void:
+## who = 누구의 칼인가(0 한신 · 1~3 동료 · 9 적장) · reach = 칼끝 너머로 획이 뻗는 길이(m, 실제로 베는 거리가 눈에 보이게)
+func trail(who: int, base: Vector3, tip: Vector3, active: bool, delta: float, heavy: bool = false, reach: float = 0.2) -> void:
 	if not _trails.has(who):
 		if not active:
 			return
 		_trails[who] = Trail.new(self, _trail_mat)
-	_trails[who].tick(base, tip, active, delta, heavy)
+	_trails[who].tick(base, tip, active, delta, heavy, reach)
 
 
 class Trail:
@@ -132,7 +132,7 @@ class Trail:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(mi)
 
-	func tick(base: Vector3, tip: Vector3, active: bool, delta: float, heavy: bool) -> void:
+	func tick(base: Vector3, tip: Vector3, active: bool, delta: float, heavy: bool, reach: float) -> void:
 		if not active and pts.is_empty():
 			off = true
 			return
@@ -141,8 +141,8 @@ class Trail:
 		while pts.size() > 0 and pts[0][2] <= 0.0:
 			pts.pop_front()
 		if active:
-			var b := base.lerp(tip, 0.15)
-			var t := tip + (tip - base) * (0.22 if heavy else 0.1)
+			var t := tip + (tip - base).normalized() * reach
+			var b := base.lerp(t, 0.15)
 			var fresh := off or pts.is_empty()
 			var moved := 0.0 if fresh else t.distance_to(pts[-1][1])
 			if not fresh and pts.size() >= 2 and not pts[-1][5] and t.distance_to(pts[-2][1]) < STEP:
@@ -270,6 +270,54 @@ void fragment() {
 	var tw := mi.create_tween()
 	tw.tween_interval(2.5)
 	tw.tween_method(func(v: float) -> void: m.set_shader_parameter("alpha", v), 0.8, 0.0, 1.5)
+	tw.tween_callback(mi.queue_free)
+
+
+## 땅이 갈라진 자국: 가운데에서 뻗는 먹 금이 순식간에 자랐다가 천천히 스민다
+func crack(at: Vector3, radius: float) -> void:
+	var mi := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(radius * 2.0, radius * 2.0)
+	q.orientation = PlaneMesh.FACE_Y
+	mi.mesh = q
+	var m := ShaderMaterial.new()
+	m.shader = _sh("crack", """
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never;
+uniform float grow = 0.2;
+uniform float alpha = 0.9;
+uniform float seed = 0.0;
+float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233)) + seed) * 43758.5453); }
+float n(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+void fragment() {
+	vec2 c = (UV - 0.5) * 2.0;
+	float d = length(c);
+	float a = atan(c.y, c.x) + (n(vec2(d * 5.0, 2.0)) - 0.5) * 0.9 + (n(vec2(d * 15.0, 7.0)) - 0.5) * 0.28;
+	float best = 0.0;
+	for (int i = 0; i < 11; i++) {
+		float t = (float(i) + (h(vec2(float(i), 3.0)) - 0.5) * 0.8) / 11.0 * 6.28318 - 3.14159;
+		float len = mix(0.45, 1.0, h(vec2(float(i), 9.0)));
+		float da = abs(mod(a - t + 3.14159, 6.28318) - 3.14159) * d;
+		float w = 0.045 * (1.0 - d / len) + 0.004;
+		best = max(best, smoothstep(w, w * 0.35, da) * step(d, len * grow) * step(0.0, len - d));
+	}
+	float pit = smoothstep(0.2, 0.05, d + (n(UV * 13.0) - 0.5) * 0.12);
+	ALBEDO = vec3(0.075, 0.062, 0.05);
+	ALPHA = max(best, pit * 0.75) * alpha;
+}
+""")
+	m.set_shader_parameter("seed", randf() * 100.0)
+	m.render_priority = PRIO - 1
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	mi.global_position = Vector3(at.x, Battlefield.ground_at(at.x, at.z) + 0.08, at.z)
+	mi.rotation.y = randf() * TAU
+	var tw := mi.create_tween()
+	tw.tween_method(func(v: float) -> void: m.set_shader_parameter("grow", v), 0.25, 1.0, 0.16).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(2.6)
+	tw.tween_method(func(v: float) -> void: m.set_shader_parameter("alpha", v), 0.9, 0.0, 1.8)
 	tw.tween_callback(mi.queue_free)
 
 
@@ -506,54 +554,162 @@ void fragment() {
 
 ## 불: 땅에서 타오르는 자리(불화살). sec초 뒤 사그라든다
 func fire(at: Vector3, radius: float, sec: float) -> void:
-	for layer in 2:
-		var p := CPUParticles3D.new()
-		p.amount = 70 if layer == 0 else 26
-		p.lifetime = 0.8 if layer == 0 else 2.2
-		p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-		p.emission_sphere_radius = radius
-		p.direction = Vector3.UP
-		p.spread = 14.0
-		p.gravity = Vector3(0.6, 1.6, 0.0)
-		p.initial_velocity_min = 1.2 if layer == 0 else 1.6
-		p.initial_velocity_max = 3.2 if layer == 0 else 2.6
-		p.scale_amount_min = 0.5
-		p.scale_amount_max = 1.5 if layer == 0 else 2.8
-		var sc := Curve.new()
-		sc.add_point(Vector2(0.0, 0.5))
-		sc.add_point(Vector2(0.3, 1.0))
-		sc.add_point(Vector2(1.0, 0.0 if layer == 0 else 1.4))
-		p.scale_amount_curve = sc
-		var q := QuadMesh.new()
-		q.size = Vector2(0.9, 1.3) if layer == 0 else Vector2(1.6, 1.6)
-		p.mesh = q
-		var g := Gradient.new()
-		if layer == 0:
-			g.set_color(0, Color(1.0, 0.86, 0.42, 0.95))
-			g.add_point(0.45, Color(0.93, 0.36, 0.1, 0.85))
-			g.set_color(g.get_point_count() - 1, Color(0.35, 0.06, 0.03, 0.0))
-		else:
-			g.set_color(0, Color(0.1, 0.09, 0.08, 0.0))
-			g.add_point(0.3, Color(0.12, 0.1, 0.09, 0.42))
-			g.set_color(g.get_point_count() - 1, Color(0.2, 0.18, 0.16, 0.0))
-		p.color_ramp = g
-		var m := StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.vertex_color_use_as_albedo = true
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-		m.albedo_texture = _flame_tex()
-		m.render_priority = PRIO + (1 if layer == 0 else 0)
-		p.material_override = m
+	# 불꽃: 붓으로 그린 혀 모양이 일렁이며 솟는다(셰이더가 모양과 색을 그림)
+	var fl := CPUParticles3D.new()
+	fl.amount = clampi(int(9.0 + radius * 7.0), 10, 26)
+	fl.lifetime = 0.95
+	fl.preprocess = 1.0
+	fl.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	fl.emission_box_extents = Vector3(radius * 0.85, 0.08, radius * 0.85)
+	fl.direction = Vector3.UP
+	fl.spread = 4.0
+	fl.gravity = Vector3(0.25, 0.7, 0.0)
+	fl.initial_velocity_min = 0.15
+	fl.initial_velocity_max = 0.7
+	fl.scale_amount_min = 0.75 + radius * 0.16
+	fl.scale_amount_max = 1.25 + radius * 0.34
+	var q := QuadMesh.new()
+	q.size = Vector2(1.25, 2.1)
+	q.center_offset = Vector3(0, 0.9, 0)
+	fl.mesh = q
+	fl.material_override = _fire_mat("flame", PRIO + 1)
+	# 연기: 먹이 번지듯 뭉게뭉게 오르며 바람에 쏠린다
+	var sm := CPUParticles3D.new()
+	sm.amount = clampi(int(8.0 + radius * 4.0), 8, 18)
+	sm.lifetime = 4.2
+	sm.preprocess = 4.0
+	sm.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	sm.emission_sphere_radius = radius * 0.6
+	sm.direction = Vector3.UP
+	sm.spread = 9.0
+	sm.gravity = Vector3(0.55, 0.12, 0.1)
+	sm.initial_velocity_min = 1.7
+	sm.initial_velocity_max = 2.6
+	sm.scale_amount_min = 0.9 + radius * 0.25
+	sm.scale_amount_max = 1.5 + radius * 0.5
+	var sc := Curve.new()
+	sc.add_point(Vector2(0.0, 0.45))
+	sc.add_point(Vector2(1.0, 2.3))
+	sm.scale_amount_curve = sc
+	var q2 := QuadMesh.new()
+	q2.size = Vector2(1.7, 1.7)
+	sm.mesh = q2
+	sm.material_override = _fire_mat("smoke", PRIO)
+	# 불티
+	var em := CPUParticles3D.new()
+	em.amount = clampi(int(6.0 + radius * 5.0), 6, 18)
+	em.lifetime = 1.7
+	em.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	em.emission_sphere_radius = radius
+	em.direction = Vector3.UP
+	em.spread = 26.0
+	em.gravity = Vector3(0.8, 0.9, 0.0)
+	em.initial_velocity_min = 1.4
+	em.initial_velocity_max = 4.2
+	em.scale_amount_min = 0.5
+	em.scale_amount_max = 1.1
+	var q3 := QuadMesh.new()
+	q3.size = Vector2(0.075, 0.075)
+	em.mesh = q3
+	var g := Gradient.new()
+	g.set_color(0, Color(1.0, 0.82, 0.4, 1.0))
+	g.set_color(1, Color(0.8, 0.2, 0.05, 0.0))
+	em.color_ramp = g
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.vertex_color_use_as_albedo = true
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.render_priority = PRIO + 2
+	em.material_override = m
+	# 둘레를 비추는 일렁이는 빛
+	var lamp := OmniLight3D.new()
+	lamp.light_color = Color(1.0, 0.58, 0.26)
+	lamp.light_energy = 1.1 + radius * 0.35
+	lamp.omni_range = 5.5 + radius * 2.6
+	lamp.omni_attenuation = 1.4
+	lamp.shadow_enabled = false
+	add_child(lamp)
+	lamp.global_position = at + Vector3(0, 1.4, 0)
+	for p in [sm, fl, em]:
 		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(p)
-		p.global_position = at + Vector3(0, 0.4, 0)
+		p.global_position = at + Vector3(0, 0.05 if p != sm else 1.5, 0)
 		p.emitting = true
-		var tw := p.create_tween()
+		var tw: Tween = p.create_tween()
 		tw.tween_interval(sec)
 		tw.tween_callback(func() -> void: p.emitting = false)
-		tw.tween_interval(2.5)
+		tw.tween_interval(4.5)
 		tw.tween_callback(p.queue_free)
+	var base: float = lamp.light_energy
+	var fk := lamp.create_tween().set_loops(maxi(1, int(sec / 0.42)))
+	fk.tween_property(lamp, "light_energy", base * 0.72, 0.13)
+	fk.tween_property(lamp, "light_energy", base * 1.12, 0.17)
+	fk.tween_property(lamp, "light_energy", base * 0.9, 0.12)
+	fk.finished.connect(lamp.queue_free)
+
+
+static var _fire_mats := {}
+
+## 불꽃과 연기의 재질(한 번만 만든다). 카메라를 향해 서되 위아래는 기울지 않는다
+static func _fire_mat(kind: String, prio: int) -> ShaderMaterial:
+	if _fire_mats.has(kind):
+		return _fire_mats[kind]
+	var head := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+varying float v_life;
+varying float v_seed;
+float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float n(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+void vertex() {
+	v_life = INSTANCE_CUSTOM.y;
+	v_seed = fract(float(INSTANCE_ID) * 0.618034 + MODEL_MATRIX[3].x * 0.013);
+	vec3 at = MODEL_MATRIX[3].xyz;
+	float sc = length(MODEL_MATRIX[1].xyz);
+	vec3 to = normalize(vec3(CAMERA_POSITION_WORLD.x - at.x, 0.0001, CAMERA_POSITION_WORLD.z - at.z));
+	vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), to));
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(vec4(side * sc, 0.0), vec4(0.0, sc, 0.0, 0.0), vec4(to * sc, 0.0), vec4(at, 1.0));
+}
+"""
+	var body := """
+void fragment() {
+	float y = 1.0 - UV.y;
+	float x = UV.x * 2.0 - 1.0;
+	float t = TIME * 1.7 + v_seed * 23.0;
+	float sway = (n(vec2(y * 2.4 - t * 1.2, v_seed * 9.0)) - 0.5) * 1.1 * y;
+	float w = mix(0.60, 0.05, pow(y, 0.85)) * smoothstep(-0.06, 0.12, y);
+	float e = abs(x + sway) / max(w, 0.02);
+	float nz = n(vec2(x * 3.0 + v_seed * 5.0, y * 3.4 - t * 1.9)) * 0.62 + n(vec2(x * 8.5, y * 7.5 - t * 3.0 + v_seed * 11.0)) * 0.38;
+	float life = smoothstep(0.0, 0.16, v_life) * smoothstep(1.0, 0.5, v_life);
+	float b = (1.0 - e) * 0.85 + (nz - 0.52) * 0.95 - (1.0 - life) * 0.9 - y * 0.12;
+	vec3 c = mix(vec3(0.34, 0.055, 0.03), vec3(0.80, 0.22, 0.06), smoothstep(0.04, 0.13, b));
+	c = mix(c, vec3(0.96, 0.50, 0.11), smoothstep(0.17, 0.25, b));
+	c = mix(c, vec3(1.0, 0.80, 0.34), smoothstep(0.36, 0.46, b));
+	c = mix(c, vec3(1.0, 0.955, 0.74), smoothstep(0.62, 0.74, b));
+	ALBEDO = c;
+	ALPHA = smoothstep(0.0, 0.05, b) * 0.96;
+}
+""" if kind == "flame" else """
+void fragment() {
+	vec2 c = (UV - 0.5) * 2.0;
+	float d = length(c);
+	vec2 q = UV * 2.6 + vec2(v_seed * 31.0, v_seed * 17.0 + v_life * 0.8);
+	float nz = n(q) * 0.5 + n(q * 2.3) * 0.3 + n(q * 5.1) * 0.2;
+	float b = 1.0 - d + (nz - 0.5) * 1.15 - v_life * 0.42;
+	float a = smoothstep(0.0, 0.32, b);
+	float tone = mix(0.10, 0.44, smoothstep(0.1, 0.9, v_life)) + (nz - 0.5) * 0.12;
+	ALBEDO = vec3(tone * 1.02, tone * 0.97, tone * 0.9);
+	ALPHA = a * smoothstep(0.0, 0.1, v_life) * smoothstep(1.0, 0.45, v_life) * 0.62;
+}
+"""
+	var m := ShaderMaterial.new()
+	m.shader = Shader.new()
+	m.shader.code = head + body
+	m.render_priority = prio
+	_fire_mats[kind] = m
+	return m
 
 
 static var _flame: ImageTexture

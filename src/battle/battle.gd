@@ -16,6 +16,8 @@ const Companion = preload("res://src/battle/companion.gd")
 const War = preload("res://src/battle/war.gd")
 const Army = preload("res://src/battle/army.gd")
 const Weather = preload("res://src/battle/weather.gd")
+const Heroes = preload("res://src/hero/heroes.gd")
+const Story = preload("res://src/battle/story.gd")
 
 var field: Node3D
 var crowd: Node3D
@@ -28,7 +30,12 @@ var post_mat: ShaderMaterial
 
 var cam_yaw := 0.0
 var cam_pitch := -0.4
-var cam_dist := 9.5
+var cam_dist := 8.0
+var _near_k := 1.0               # 맞붙으면 카메라가 조금 다가가고, 빈 들을 달리면 조금 물러난다(거리에 곱함)
+var _near_want := 1.0
+var _near_t := 0.0
+var _lift := 0.0                 # 한신을 화면 가운데보다 조금 아래에 두어 머리 너머가 보이게
+var _zoom_save := 0.0            # 휠로 바꾼 거리는 손을 멈추면 한 번 저장한다
 var weather: Weather = null      # 날씨(지도에서 들어온 싸움만)
 var _kick := Vector3.ZERO        # 칼이 맞으면 카메라가 칼 가는 쪽으로 툭 밀렸다 돌아온다(용수철)
 var _kick_v := Vector3.ZERO
@@ -72,6 +79,13 @@ var _cine_snap := false
 ## 지도에서 들어온 싸움의 설정(비어 있으면 정형 전장 연습)
 var cfg: Dictionary = {}
 var campaign := false
+## 직접 움직이는 영웅(heroes.gd)과 우리 군대의 이름
+var hero_id := "hanxin"
+var hero_name := "한신"
+var our_name := "한"
+var our_seal := "漢"
+## 열전의 한 싸움(story.gd). 지도 싸움과 정형이면 null
+var story = null
 var enemy_name := "조"
 var enemy_seal := "趙"
 var enemy_total := 0
@@ -92,7 +106,8 @@ var perk_text := ""
 var _guard_tip := false
 ## 지도 싸움의 적장 버릇(이름으로 정함). 없으면 이름에서 셋 가운데 하나를 고른다.
 const LEADER_STYLE := {"장한": "guard", "장평": "guard", "조분": "fierce", "사마흔": "spear", "동예": "spear", "신양": "guard",
-	"위표": "fierce", "항우": "fierce", "용저": "fierce", "종리매": "spear", "계포": "guard", "항백": "guard", "범증": "guard"}
+	"위표": "fierce", "항우": "fierce", "용저": "fierce", "종리매": "spear", "계포": "guard", "항백": "guard", "범증": "guard",
+	"왕리": "guard", "소각": "fierce", "섭간": "spear"}
 const THRUST_WIND := 0.75
 const THRUST_LEN := 5.0
 const THRUST_W := 0.85
@@ -133,6 +148,11 @@ func _ready() -> void:
 	Game.reset_time()
 	cfg = Game.battle_setup
 	campaign = not cfg.is_empty()
+	our_name = String(cfg.get("us_name", "한"))
+	our_seal = String(cfg.get("us_seal", "漢"))
+	Game.ours = our_color()
+	hero_id = String(cfg.get("hero_id", "hanxin"))
+	hero_name = String(Heroes.info(hero_id).name)
 	if campaign:
 		enemy_name = String(cfg.get("them_name", "적"))
 		enemy_seal = String(cfg.get("them_seal", "敵"))
@@ -143,6 +163,10 @@ func _ready() -> void:
 		lay = "defend" if cfg.get("defending", false) and not cfg.get("trapped", false) else String(cfg.get("kind", "field"))
 		if not lay in ["siege", "ambush", "defend"]:
 			lay = "field"
+		if cfg.get("story", "") != "":
+			story = Story.new()
+			story.setup(self, String(cfg.story))
+			lay = story.layout()
 		foe_id = String(cfg.get("them_id", ""))
 	else:
 		foe_id = "chenyu"
@@ -151,7 +175,7 @@ func _ready() -> void:
 	Battlefield.hill = Vector2.INF
 	if campaign:
 		var hx := 24.0 if randf() < 0.5 else -24.0
-		Battlefield.hill = {"field": Vector2(hx, -17.0), "siege": Vector2(hx, -20.0), "defend": Vector2(hx, -19.0)}.get(lay, Vector2.INF)
+		Battlefield.hill = {"field": Vector2(hx, -17.0), "siege": Vector2(hx, -20.0), "defend": Vector2(hx, -19.0), "julu": Vector2(-24.0, -17.0)}.get(lay, Vector2.INF)
 	field = Battlefield.new()
 	add_child(field)
 	crowd = Crowd.new()
@@ -179,6 +203,7 @@ func _ready() -> void:
 			allies[k].hurt(dmg * 1.4))
 	hero = Hero.new()
 	hero.battle = self
+	hero.id = hero_id
 	add_child(hero)
 	hero.position = Vector3(0, 0, 8.0)
 	hero.yaw = PI
@@ -187,8 +212,12 @@ func _ready() -> void:
 		_apply_perks()
 	crowd.hero = hero
 	_spawn_allies()
+	if story != null:
+		add_child(story)
 	fx = Fx.new()
 	add_child(fx)
+	if field.julu != null:
+		field.julu.light(fx)
 	cam = Camera3D.new()
 	cam.fov = CAM_FOV
 	cam.near = 0.2
@@ -283,8 +312,8 @@ func say(who: String, key: String, rank: int = 1, wait: float = 0.0) -> void:
 
 func _who_name(who: String) -> String:
 	match who:
-		"hanxin":
-			return "한신"
+		hero_id:
+			return hero_name
 		"chenyu":
 			return "진여"
 		"foe_a", "foe_b":
@@ -306,6 +335,8 @@ func _foe_who(key: String) -> String:
 
 ## 싸움을 시작하는 한마디
 func _start_key() -> String:
+	if story != null:
+		return story.start_key()
 	if not campaign:
 		return "b_start_jx"
 	if cfg.get("surprise", false) or cfg.get("trapped", false):
@@ -370,6 +401,11 @@ func enemy_color() -> Color:
 	return Color(String(cfg.get("them_color", "#f4f1e8"))).lerp(Game.ZHAO, 0.25)
 
 
+## 우리 군대의 색: 한은 붉은색, 항우의 초는 푸른빛
+func our_color() -> Color:
+	return Color("#2c6a62") if our_name == "초" else Game.HAN
+
+
 # ---------- 보물(기연에서 얻은 것) ----------
 ## 그 사람이 지닌 보물이 그 힘을 내는가(who = "hero" 또는 동료 id)
 func relic_perk(who: String, perk: String) -> bool:
@@ -398,6 +434,7 @@ func _relic_names() -> Array:
 
 ## 지도에서 쌓은 공과 지닌 보물에 따라 영웅이 세진다(BattleCalc.HERO_PERKS · data/encounters.json)
 func _apply_perks() -> void:
+	perk_momentum = float(hero.info.momentum)
 	if relic_perk("hero", "sword"):
 		perk_cut = 1.15
 	if relic_perk("hero", "horse"):
@@ -430,7 +467,7 @@ func _apply_perks() -> void:
 			"hp", "hp2":
 				hero.max_hp *= 1.15
 			"momentum":
-				perk_momentum = 1.3
+				perk_momentum *= 1.3
 			"heavy":
 				perk_heavy = 1.2
 			"volley":
@@ -472,6 +509,8 @@ func _campaign_rout() -> void:
 	Game.music("chase", -8.0)
 	Game.add_shake(0.6)
 	_set_phase("chase")
+	if story != null:
+		story.on_rout()
 
 
 # ---------- 부대 싸움이 부르는 것(army.gd · mind.gd) ----------
@@ -573,7 +612,7 @@ func fake_banners(m: float) -> void:
 	var pts := []
 	for k in 46:
 		pts.append(Vector3(randf_range(-70, 70), 0.0, randf_range(12.0, 15.5)))
-	var fl: MultiMeshInstance3D = field.make_flags(pts, Game.HAN, 6.5)
+	var fl: MultiMeshInstance3D = field.make_flags(pts, Game.ours, 6.5)
 	if fl != null:
 		if fl.get_parent() == null:
 			add_child(fl)
@@ -665,12 +704,14 @@ func _set_phase(p: String) -> void:
 		"intro":
 			show_hud = false
 			hud.letterbox_target = 1.0
-			if campaign:
+			if story != null:
+				pass                # 앞 이야기 자막은 story.gd가 차례로 띄운다
+			elif campaign:
 				hud.banner(String(cfg.get("place", "")) + " 싸움", _campaign_intro_sub(), true, 3.0)
 			else:
 				hud.banner("배수진", "면만수 강가 · 물러날 곳이 없다", true, 3.0)
 			if not campaign:
-				say("hanxin", _start_key(), 3, 0.7)
+				say(hero_id, _start_key(), 3, 0.7)
 			cine_cam = true
 		"council":
 			show_hud = false
@@ -687,16 +728,18 @@ func _set_phase(p: String) -> void:
 			if campaign:
 				var place := String(cfg.get("place", ""))
 				objective = ("%s 지켜라" % World.eul(place)) if cfg.get("defending", false) else "%s군을 무너뜨려라" % enemy_name
+				if story != null:
+					objective = story.objective()
 				if perk_text != "":
 					hud.pop(perk_text, true)
 				meter_label = ""
-				say("hanxin", _start_key(), 3, 0.25)
+				say(hero_id, _start_key(), 3, 0.25)
 			Game.sfx("drum", 0.0)
 		"signal_ready":
 			objective = "조의 진이 비었다!"
 			meter = 100.0
 			hud.banner("조의 진이 비었다", "숨은 기병에게 신호를 보내라", true, 2.6)
-			say("hanxin", "b_signal", 3, 0.5)
+			say(hero_id, "b_signal", 3, 0.5)
 			Game.sfx("gong", -2.0)
 		"flags":
 			show_hud = false
@@ -715,17 +758,20 @@ func _set_phase(p: String) -> void:
 			hero.control = true
 			objective = ("무너지는 %s군을 쫓아라" % enemy_name) if campaign else "무너지는 조군을 쫓아라"
 			meter_label = ""
-			say("hanxin", "b_chase", 2, 0.9)
+			say(hero_id, "b_chase", 2, 0.9)
 		"victory":
 			objective = "승리"
 			Game.slowmo(0.25, 1.2)
-			if campaign:
+			if story != null:
+				var end: Array = story.on_win()
+				hud.banner(String(end[0]), String(end[1]), true, 4.5)
+			elif campaign:
 				var place := String(cfg.get("place", ""))
 				hud.banner(("%s 지켜 냈다" if cfg.get("defending", false) else "%s 얻었다") % World.eul(place), "", true, 3.5)
 			else:
 				hud.banner("오늘 조를 깨뜨렸다", "모여서 밥을 먹자", true, 3.5)
 			# 적장의 마지막 말이 끝난 뒤에 이긴 말
-			say("hanxin", "b_win" if campaign else "b_win_jx", 4, 2.6)
+			say(hero_id, story.win_key() if story != null else ("b_win" if campaign else "b_win_jx"), 4, 2.6)
 			Game.sfx("gong", 0.0)
 			_finish(true)
 		"defeat":
@@ -737,6 +783,13 @@ func _phase_tick(delta: float) -> void:
 	phase_t += delta
 	_thrust_tick(delta)
 	match phase:
+		"intro" when story != null:
+			var shot: Array = story.intro_cam(phase_t)
+			cine_pos = shot[0]
+			cine_look = shot[1]
+			var skip2 := Input.is_action_just_pressed("light") or Input.is_action_just_pressed("ui_ok")
+			if phase_t > story.intro_len() or (phase_t > 0.6 and skip2):
+				_set_phase("council")
 		"intro":
 			cine_pos = Vector3(-10.0 + phase_t * 2.5, 12.0 - phase_t * 1.6, 30.0 - phase_t * 3.0)
 			cine_look = Vector3(4.0, 1.0, -20.0 + phase_t * 6.0)
@@ -784,7 +837,7 @@ func _phase_tick(delta: float) -> void:
 					Game.sfx("drum", -4.0, randf_range(0.9, 1.1))
 			if phase_t >= 4.4 and phase_t - delta < 4.4:
 				hud.banner("조의 진에 붉은 깃발이 섰다!", "", true, 3.2)
-				say("hanxin", "b_flags", 3, 0.3)
+				say(hero_id, "b_flags", 3, 0.3)
 				Game.sfx("gong", 0.0)
 				_post_flash = 0.6
 			# 강가로 장면을 돌린다: 싸우던 모두가 멈추고 진을 돌아본다
@@ -811,7 +864,9 @@ func _phase_tick(delta: float) -> void:
 			if phase_t > 8.0:
 				_set_phase("chase")
 		"chase":
-			if officer == null and phase_t > 6.0:
+			if story != null and officer != null and officer == story.champ:
+				officer = null
+			if officer == null and phase_t > (6.0 if story == null else 4.0):
 				_spawn_officer()
 			if officer != null and officer.dead:
 				_set_phase("victory")
@@ -823,6 +878,28 @@ func _spawn_raiders() -> void:
 		var s: int = crowd.add_squad(Crowd.HAN, 1, Vector2(c.x - 6.0 + k * 12.0, c.z + 4.0), 0.4, 4, 3, 90.0, 4.0)
 		crowd.sq_mode[s] = Crowd.M_HOLD
 	_rebuild_flags()
+
+
+## 열전: 싸움 가운데 자리를 지키는 장수가 나선다(대장은 끝에 따로 나온다)
+func spawn_champion(name: String, side: String, st: String, at: Vector2, hp: float, home: Vector2) -> void:
+	officer = Officer.new()
+	officer.battle = self
+	officer.cloth = enemy_color().lerp(Game.ZHAO, 0.3)
+	officer.set_style(st)
+	officer.max_hp = hp
+	officer.hp = hp
+	officer.home = home
+	add_child(officer)
+	officer.position = gpos(at, 0.0)
+	officer.yaw = atan2(hero.pos2().x - at.x, hero.pos2().y - at.y)
+	officer.title = "%s %s" % [enemy_name, name]
+	var keep := foe_id
+	foe_id = ""
+	_officer_enter(name, side, OFFICER_TIP.get(st, ""))
+	foe_id = keep
+
+
+const OFFICER_TIP := {"fierce": "쉼 없이 몰아친다", "spear": "긴 극으로 세 번 찌른다", "guard": "막는 자세 — 강공격으로 깨뜨려라"}
 
 
 func _spawn_officer() -> void:
@@ -847,7 +924,7 @@ func _spawn_officer() -> void:
 		var ln := String(cfg.get("them_leader", ""))
 		officer.title = ("%s 대장 %s" % [enemy_name, ln]) if ln != "" else "%s군 부장" % enemy_name
 		objective = "%s 베어라" % World.eul(ln if ln != "" else "적장")
-		var tip: String = {"fierce": "쉼 없이 몰아친다", "spear": "긴 극으로 세 번 찌른다", "guard": "막는 자세 — 강공격으로 깨뜨려라"}.get(officer.style, "")
+		var tip: String = OFFICER_TIP.get(officer.style, "")
 		_officer_enter(ln if ln != "" else "%s군 부장" % enemy_name, "%s의 대장" % enemy_name if ln != "" else "적장이 나타났다", tip)
 	else:
 		officer.title = "성안군 진여"
@@ -868,7 +945,7 @@ func _officer_enter(name: String, side: String, tip: String) -> void:
 	if Game.voice_who != who:
 		Game.sfx("officer_shout", 0.0)
 	Game.sfx("gong", -6.0, 0.8)
-	say("hanxin", "b_duel", 3, sec + 0.3)
+	say(hero_id, "b_duel", 3, sec + 0.3)
 
 
 func _finish(win: bool) -> void:
@@ -943,12 +1020,15 @@ func _physics_process(delta: float) -> void:
 	var tip: Vector3 = hero.doll.sword_tip.global_position
 	var base: Vector3 = hero.doll.sword_base.global_position
 	var swinging: bool = hero.state == "action" and not String(hero.act.get("name", "")) in ["dodge", "hit", "order"]
-	fx.trail(0, base, tip, swinging, delta, bool(hero.act.get("heavy", false)) or String(hero.act.get("name", "")).begins_with("ult"))
+	var hits: Array = hero.act.get("hits", []) if swinging else []
+	# 획의 길이는 그 기술이 실제로 베는 거리만큼(발차기는 칼이 안 나간다)
+	var reach := 0.1 if hits.is_empty() or String(hero.act.get("name", "")) == "h0" else clampf(float(hits[0][2]) - 2.1, 0.3, 1.8)
+	fx.trail(0, base, tip, swinging, delta, bool(hero.act.get("heavy", false)) or String(hero.act.get("name", "")).begins_with("ult"), reach)
 	for k in allies.size():
 		var ad = allies[k].doll
-		fx.trail(1 + k, ad.sword_base.global_position, ad.sword_tip.global_position, allies[k].state in ["attack", "skill"], delta, allies[k].state == "skill")
+		fx.trail(1 + k, ad.sword_base.global_position, ad.sword_tip.global_position, allies[k].state in ["attack", "skill"], delta, allies[k].state == "skill", 1.5 if allies[k].state == "skill" else 0.5)
 	if officer != null:
-		fx.trail(9, officer.doll.sword_base.global_position, officer.doll.sword_tip.global_position, officer.state == "attack", delta)
+		fx.trail(9, officer.doll.sword_base.global_position, officer.doll.sword_tip.global_position, officer.state == "attack", delta, false, 0.5)
 	_post_flash = maxf(0.0, _post_flash - delta * 1.5)
 	post_mat.set_shader_parameter("flash", _post_flash)
 
@@ -964,6 +1044,30 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		cam_yaw -= event.relative.x * 0.0032 * Game.look_mult()
 		cam_pitch = clampf(cam_pitch - event.relative.y * 0.0022 * Game.look_mult(), -0.95, -0.12)
+	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		if war == null or not war.view.on:
+			Game.zoom_by(-0.7 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 0.7)
+			_zoom_save = 1.0
+
+
+## 카메라 거리: 고른 거리 × 싸움의 빽빽함. 다가갈 때는 재빨리, 물러날 때는 천천히(들락날락하지 않게)
+func _zoom_tick(real: float) -> void:
+	_near_t -= real
+	if _near_t <= 0.0:
+		_near_t = 0.2
+		var p: Vector2 = hero.pos2()
+		var foes: int = crowd.query(p, 4.5, Crowd.ZHAO).size()
+		if officer != null and not officer.dead and officer.pos2().distance_to(p) < 6.0:
+			foes += 3
+		_near_want = 0.86 if foes >= 3 else 1.0
+		if foes == 0 and hero.vel.length() > 5.0:
+			_near_want = 1.08
+	_near_k = move_toward(_near_k, _near_want, real * (0.3 if _near_want < _near_k else 0.12))
+	cam_dist = lerpf(cam_dist, float(Game.settings.zoom) * _near_k, 1.0 - exp(-9.0 * real))
+	if _zoom_save > 0.0:
+		_zoom_save -= real
+		if _zoom_save <= 0.0:
+			Game.save_settings()
 
 
 func _update_camera(delta: float) -> void:
@@ -972,10 +1076,12 @@ func _update_camera(delta: float) -> void:
 	cam_yaw -= stick * 2.6 * Game.look_mult() * real
 	var stick_y := Input.get_axis("cam_up", "cam_down")
 	cam_pitch = clampf(cam_pitch + stick_y * 1.4 * Game.look_mult() * real, -0.95, -0.12)
+	_zoom_tick(real)
 	var goal := hero.global_position + Vector3(0, 1.6, 0)
 	cam_focus = cam_focus.lerp(goal, 1.0 - exp(-10.0 * real))
 	var back := Vector3(sin(cam_yaw), 0, cos(cam_yaw))
 	var pos := cam_focus + back * cos(cam_pitch) * cam_dist + Vector3(0, -sin(cam_pitch) * cam_dist, 0)
+	pos.y = maxf(pos.y, Battlefield.ground_at(pos.x, pos.z) + 0.8)      # 언덕 속으로 들어가지 않게
 	if fixed_cam.size() >= 6:
 		cam.global_position = Vector3(fixed_cam[0], fixed_cam[1], fixed_cam[2])
 		cam.look_at(Vector3(fixed_cam[3], fixed_cam[4], fixed_cam[5]))
@@ -988,11 +1094,14 @@ func _update_camera(delta: float) -> void:
 	else:
 		cam.global_position = pos
 		cam.look_at(cam_focus)
+	_lift = move_toward(_lift, 0.0 if cine_cam else 0.075 * cam_dist, real * 1.6)
+	cam.v_offset = _lift
 	if war != null and war.view.k > 0.0:
 		var sk := smoothstep(0.0, 1.0, war.view.k)
 		cam.global_transform = cam.global_transform.interpolate_with(war.view.sky(), sk)
 		weather.rise(sk)
 		cam.h_offset = lerpf(0.0, -14.0 if war.view.council else 0.0, sk)
+		cam.v_offset = _lift * (1.0 - sk)
 	_kick_tick(real)
 	if Game.shake > 0.02:
 		# 프레임마다 아무 데나 튀지 않고 물결처럼 이어지는 떨림(초당 열두 번쯤) + 아주 조금 기울기
@@ -1096,11 +1205,11 @@ func strike(src, shape: String, rng: float, half: float, dmg: float, knock: floa
 			var kdir := d.normalized() if d.length() > 0.05 else f
 			var sq: int = crowd.squad[j]
 			if war != null and name != "ult" and crowd.sq_open[sq] <= 0.0 and crowd.sq_mode[sq] != Crowd.M_ROUT:
-				if firm >= Crowd.CLEAVE[1 if heavy else 0]:
+				if firm >= int(hero.info.get("cleave", Crowd.CLEAVE)[1 if heavy else 0]):
 					continue
 				firm += 1
 			var walled: bool = war != null and not heavy and name != "ult" and crowd.wall(j, -kdir)
-			if (randf() < Crowd.WALL_BLOCK) if walled else _shield_blocks(j, d, heavy, name):
+			if (randf() < float(hero.info.get("wall", Crowd.WALL_BLOCK))) if walled else _shield_blocks(j, d, heavy, name):
 				crowd.block(j, kdir)
 				if walled:
 					swept[sq] = [0, int(swept.get(sq, [0, 0])[1]) + 1]
@@ -1122,11 +1231,11 @@ func strike(src, shape: String, rng: float, half: float, dmg: float, knock: floa
 				if killed:
 					hit_stats["k_" + how] = int(hit_stats.get("k_" + how, 0)) + 1
 				swept[sq] = [maxi(side, int(swept.get(sq, [0, 0])[0])), int(swept.get(sq, [0, 0])[1]) + 1]
-				hero.momentum = minf(100.0, hero.momentum + float(MOMENTUM_HIT[how]) * perk_momentum * (1.0 - 0.5 * war.alone))
+				hero.momentum = minf(100.0, hero.momentum + float(MOMENTUM_HIT[how]) * perk_momentum * war.zeal())
 			n += 1
 			if killed:
 				_hero_kill()
-				hero.momentum = minf(100.0, hero.momentum + (0.65 if war == null else 0.45 * (1.0 - 0.5 * war.alone)) * perk_momentum)
+				hero.momentum = minf(100.0, hero.momentum + (0.65 if war == null else 0.45 * war.zeal()) * perk_momentum)
 				if phase == "hold":
 					meter = minf(100.0, meter + 0.015)
 			if n <= 6:
@@ -1150,7 +1259,8 @@ func strike(src, shape: String, rng: float, half: float, dmg: float, knock: floa
 			if died:
 				_hero_kill()
 				Game.slowmo(0.2, 1.0)
-				hud.banner("적장을 베었다", officer.title, true, 2.0)
+				var fell: Array = ["적장을 베었다", officer.title] if story == null else story.officer_fell(officer)
+				hud.banner(String(fell[0]), String(fell[1]), true, 2.4)
 				say(_foe_who("fall"), "fall", 5, 0.15)
 	if shape == "ring":
 		fx.ring(src.global_position, rng, name == "ult")
@@ -1332,7 +1442,7 @@ func _resolve_hero_hit(dmg: float, from: Vector2, attacker) -> String:
 		"hit":
 			if not _low_said and hero.hp > 0.0 and hero.hp < hero.max_hp * 0.3:
 				_low_said = true
-				say("hanxin", "b_low", 2, 0.35)
+				say(hero_id, "b_low", 2, 0.35)
 			hud.hurt_flash = 1.0
 			Game.add_shake(0.5)
 			cam_hit((hero.pos2() - from).normalized(), 12.0)
@@ -1349,20 +1459,20 @@ func command(name: String) -> void:
 	if war != null and phase == "hold" and name in ["charge", "hold", "follow"]:
 		war.command(name)
 		hud.pop({"charge": "모두 돌격", "hold": "모두 지켜라", "follow": "나를 따르라"}[name], name == "charge")
-		say("hanxin", {"charge": "b_charge", "hold": "b_hold", "follow": "o_follow"}[name], 2)
+		say(hero_id, {"charge": "b_charge", "hold": "b_hold", "follow": "o_follow"}[name], 2)
 		Game.sfx("roar" if name == "charge" else "drum", -3.0)
 		return
 	match name:
 		"charge":
 			crowd.set_mode(Crowd.HAN, Crowd.M_CHARGE, Vector2(0, -12.0))
 			hud.pop("돌격", true)
-			say("hanxin", "b_charge", 2)
+			say(hero_id, "b_charge", 2)
 			Game.sfx("roar", -3.0)
 			crowd.add_morale(Crowd.HAN, 6.0)
 		"hold":
 			crowd.set_mode(Crowd.HAN, Crowd.M_HOLD)
 			hud.pop("지켜라", false)
-			say("hanxin", "b_hold", 2)
+			say(hero_id, "b_hold", 2)
 			Game.sfx("drum", -2.0)
 		"volley":
 			if han_volley_cd > 0.0:
@@ -1376,7 +1486,7 @@ func command(name: String) -> void:
 			fx.volley_mark(gpos(aim, 0.0), HAN_VOLLEY_R, 1.0, Color(0.12, 0.11, 0.1))
 			han_volleys.append({"pos": aim, "t": 1.0})
 			hud.pop("쇠뇌", true)
-			say("hanxin", "b_volley", 2)
+			say(hero_id, "b_volley", 2)
 			Game.sfx("bow", 0.0, 0.85)
 
 
@@ -1387,9 +1497,9 @@ func interact() -> void:
 
 
 func on_ultimate(_h) -> void:
-	hud.faces.ult_cut("hanxin", "배수일격", "背水一擊")
+	hud.faces.ult_cut(hero_id, String(hero.info.ult), String(hero.info.ult_hanja))
 	_ult_n += 1
-	say("hanxin", "b_ult" if _ult_n % 2 == 1 else "b_ult2", 4)
+	say(hero_id, "b_ult" if _ult_n % 2 == 1 else "b_ult2", 4)
 	Game.slowmo(0.3, 0.7)
 	_post_flash = 0.45
 	crowd.add_morale(Crowd.HAN, 15.0)
@@ -1408,7 +1518,7 @@ func _duo() -> void:
 	_ally_at = -99.0
 	# 벗이나 은인이면 고사에서 온 이름이 따로 있다(data/skills.json의 duo)
 	var d2: Dictionary = Companion.info(_ally_who).get("duo", {})
-	hud.faces.duo_cut("hanxin", _ally_who, String(d2.get("name", "협공")), String(d2.get("hanja", "挾 攻")), String(d2.get("mean", "")))
+	hud.faces.duo_cut(hero_id, _ally_who, String(d2.get("name", "협공")), String(d2.get("hanja", "挾 攻")), String(d2.get("mean", "")))
 	say(_ally_who, "duo", 5, 1.15)
 	hit_stats["duo"] = int(hit_stats.get("duo", 0)) + 1
 	Game.slowmo(0.22, 1.0)
@@ -1436,6 +1546,15 @@ func _duo() -> void:
 
 func slowmo(scale: float, sec: float) -> void:
 	Game.slowmo(scale, sec)
+
+
+## 무거운 무기가 땅을 치는 순간: 흙이 튀고 땅이 갈라진다(k = 세기)
+func quake(at: Vector2, k: float) -> void:
+	at = clamp_hero(at, at)
+	fx.dust(gpos(at, 0.0), 1.6 + 2.2 * k, int(10 + 16 * k), 1.1)
+	fx.crack(gpos(at, 0.0), 1.6 + 2.0 * k)
+	Game.add_shake(0.5 * k)
+	Game.sfx("quake", -7.0 + 4.0 * minf(k, 1.5), randf_range(0.92, 1.05))
 
 
 var _din_cd := 0.0
@@ -1483,8 +1602,8 @@ func _on_hero_died() -> void:
 	if war != null and phase == "hold" and war.rescues > 0:
 		_rescue()
 		return
-	hud.banner("한신이 쓰러졌다", "", false, 2.5)
-	say("hanxin", "b_lose", 5, 0.5)
+	hud.banner("%s 쓰러졌다" % World.i_ga(hero_name), "", false, 2.5)
+	say(hero_id, "b_lose", 5, 0.5)
 	var tw := create_tween()
 	tw.tween_property(hero.doll, "rotation:x", -1.4, 0.6)
 	_set_phase("defeat")
@@ -1494,8 +1613,8 @@ func _on_hero_died() -> void:
 func _rescue() -> void:
 	war.rescues -= 1
 	war.stats["fallen"] = int(war.stats.get("fallen", 0)) + 1
-	hud.banner("한신이 쓰러졌다", "호위병이 끌어낸다 — 전세가 크게 기운다", false, 2.6)
-	say("hanxin", "b_low", 5, 0.4)
+	hud.banner("%s 쓰러졌다" % World.i_ga(hero_name), "호위병이 끌어낸다 — 전세가 크게 기운다", false, 2.6)
+	say(hero_id, "b_low", 5, 0.4)
 	Game.slowmo(0.3, 0.7)
 	Game.sfx("drum", 0.0, 0.55)
 	war.army.add_tide(-26.0)
@@ -1581,6 +1700,7 @@ func _han_volley_hit(at: Vector2) -> void:
 	Game.add_shake(0.3)
 	var n := 0
 	var shaken := {}
+	crowd.killer = "화살 비"
 	for j in crowd.query(at, HAN_VOLLEY_R, Crowd.ZHAO):
 		if randf() < 0.8:
 			var dir: Vector2 = (crowd.pos[j] - at).normalized()
@@ -1853,7 +1973,7 @@ func ally_rally(a) -> void:
 		for v in war.army.alive_units(0):
 			war.army.cheer(v, 14.0)
 		_rebuild_flags()
-		hud.pop("한신 체력 +40% · " + ("%s에 새 병사 마흔" % u.name if u != null else "온 군대의 사기가 오른다"), true)
+		hud.pop(hero_name + " 체력 +40% · " + ("%s에 새 병사 마흔" % u.name if u != null else "온 군대의 사기가 오른다"), true)
 		Game.sfx("drum", 0.0, 0.8)
 		Game.sfx("roar", -6.0, 1.1)
 		return
@@ -1864,7 +1984,7 @@ func ally_rally(a) -> void:
 			crowd.sq_mode[s] = Crowd.M_ADVANCE
 			crowd.sq_goal[s] = at + hero.forward2() * 9.0
 	_rebuild_flags()
-	hud.pop("한신 체력 +40% · 새 병사 마흔", true)
+	hud.pop(hero_name + " 체력 +40% · 새 병사 마흔", true)
 	Game.sfx("drum", 0.0, 0.8)
 	Game.sfx("roar", -6.0, 1.1)
 

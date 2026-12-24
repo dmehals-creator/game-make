@@ -9,7 +9,7 @@ const MOUND_R := Vector2(32.0, 26.0)
 const MOUND_H := 3.2
 const RING_R := 17.0
 ## 전장 모양: "" 정형(강·조나라 진) · "field" 들판(적 진) · "siege" 공성(성벽과 성문, 적 진 없음)
-## · "ambush" 산길 기습(양옆 벼랑, 강 없음) · "defend" 지키기(적 진 없음). 전투가 만들기 전에 정한다.
+## · "ambush" 산길 기습(양옆 벼랑, 강 없음) · "defend" 지키기(적 진 없음) · "julu" 거록(강 · 군량길 · 제후의 진). 전투가 만들기 전에 정한다.
 static var layout := ""
 ## 성벽 앞면(공성)
 const WALL_Z := -84.0
@@ -25,7 +25,12 @@ const HILL_H := 2.7
 
 
 static func has_camp() -> bool:
-	return layout == "" or layout == "field" or layout == "ambush"
+	return layout in ["", "field", "ambush", "julu"]
+
+## 벽을 쌓은 길(거록의 용도) — julu_field.gd의 ROAD. 비어 있으면 없음
+static var road := {}
+const Julu = preload("res://src/battle/julu_field.gd")
+var julu: Node3D = null
 
 var zhao_flags: MultiMeshInstance3D
 var han_flags: MultiMeshInstance3D
@@ -38,6 +43,7 @@ var _flag_mesh: Mesh
 
 
 func _ready() -> void:
+	road = Julu.ROAD if layout == "julu" else {}
 	_build_environment()
 	_build_ground()
 	if layout != "ambush":
@@ -49,6 +55,10 @@ func _ready() -> void:
 		_build_city_wall()
 	if layout == "ambush":
 		_build_pass()
+	elif layout == "julu":
+		julu = Julu.new()
+		add_child(julu)
+		julu.build(self)
 	else:
 		_build_han_camp()
 	_build_reeds()
@@ -230,12 +240,25 @@ static func ground_at(x: float, z: float) -> float:
 	return maxf(up, MOUND_H * sqrt(k)) if k > 0.0 else up
 
 
+static func on_road(p: Vector3) -> bool:
+	return not road.is_empty() and p.x > float(road.x0) - 1.0 and p.x < float(road.x1) + 1.0 and p.z > float(road.z0) and p.z < float(road.z1)
+
+
 ## 목책은 벽: 밖에 있던 것은 밖에, 안에 있던 것은 안에 머문다
 static func camp_wall(p: Vector2, prev: Vector2, pad: float) -> Vector2:
 	if layout == "siege":
 		p.y = maxf(p.y, WALL_Z + 3.0 + pad)
 	elif layout == "ambush" and p.y > PASS_Z:
 		p.x = clampf(p.x, -PASS_HALF + pad, PASS_HALF - pad)
+	if not road.is_empty() and p.x > float(road.x0) - pad - 3.0 and p.y > float(road.z0) and p.y < float(road.z1):
+		# 용도의 벽: 문이 열린 곳에서만 드나든다
+		var open: bool = p.y > road.gate.x and p.y < road.gate.y
+		if prev.x > float(road.x1):
+			p.x = maxf(p.x, float(road.x1) + pad)
+		elif prev.x > float(road.x0):
+			p.x = minf(p.x, float(road.x1) - pad) if open else clampf(p.x, float(road.x0) + pad, float(road.x1) - pad)
+		elif not open:
+			p.x = minf(p.x, float(road.x0) - pad)
 	if not has_camp():
 		return p
 	var c := Vector2(ZHAO_CAMP.x, ZHAO_CAMP.z)
@@ -624,7 +647,7 @@ func _build_han_camp() -> void:
 	var fpts := []
 	for i in 14:
 		fpts.append(Vector3(-26.0 + i * 4.0, 0, HAN_CAMP.z + 3.5 + randf_range(-0.6, 0.6)))
-	han_flags = make_flags(fpts, Game.HAN, 5.0)
+	han_flags = make_flags(fpts, Game.ours, 5.0)
 	for x in [-20.0, 4.0, 22.0]:
 		_tent(Vector3(x, 0, HAN_CAMP.z + 5.5), 1.9, 2.3, Color("#d9d1c0"))
 	# 큰 북 둘
@@ -708,7 +731,7 @@ func _build_rocks() -> void:
 				continue
 			if big and absf(p.x) < 55.0 and p.z > -100.0:
 				p.x += 75.0 * signf(p.x + 0.01)
-			if Vector2(p.x - ZHAO_CAMP.x, p.z - ZHAO_CAMP.z).length() < RING_R + 4.0:
+			if Vector2(p.x - ZHAO_CAMP.x, p.z - ZHAO_CAMP.z).length() < RING_R + 4.0 or on_road(p):
 				continue
 			p.y = ground_at(p.x, p.z) - 0.1
 			pts.append([p, randf_range(1.6, 3.2) if big else randf_range(0.25, 0.9)])
@@ -791,7 +814,7 @@ func _build_grass() -> void:
 		var p := Vector3(randf_range(-115, 115), 0, randf_range(-150, 48))
 		if absf(p.z - RIVER_Z) < 8.2:
 			continue
-		if Vector2(p.x - ZHAO_CAMP.x, p.z - ZHAO_CAMP.z).length() < RING_R + 1.0:
+		if Vector2(p.x - ZHAO_CAMP.x, p.z - ZHAO_CAMP.z).length() < RING_R + 1.0 or on_road(p):
 			continue
 		if Vector2((p.x - HAN_CAMP.x) * 0.5, p.z - HAN_CAMP.z).length() < 9.0:
 			continue

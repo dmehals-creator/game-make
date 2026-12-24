@@ -5,6 +5,7 @@ extends Control
 ##  - ult_cut(): 대기술을 쓸 때 위쪽을 스치는 눈매 띠
 ## 모든 시간은 느린 화면과 상관없이 실제 시간으로 흐른다.
 
+var battle = null               # hud.gd가 넣는다
 var sub: PanelContainer
 var sub_face: Portrait
 var sub_name: Label
@@ -71,7 +72,7 @@ func speak(who: String, name: String, text: String, sec: float, rank: int = 1) -
 	if pic:
 		sub_face.set_who(who)
 	sub_name.text = name
-	sub_name.add_theme_color_override("font_color", Game.HAN if who == "hanxin" else Game.INK2)
+	sub_name.add_theme_color_override("font_color", Game.HAN if battle != null and who == battle.hero_id else Game.INK2)
 	sub_text.text = "“%s”" % text
 	sub_t = 0.0
 	sub_life = sec

@@ -24,11 +24,16 @@ var weapon := "sword"
 ## 방금 맞은 공격을 막았는가(전투 쪽이 소리·안내에 씀)
 var last_blocked := false
 var _guard_cd := 2.0
+## 지키는 자리(열전): 한신이 leash보다 멀어지면 이 자리로 돌아간다
+var home := Vector2.INF
+var leash := 22.0
+var _st := {}
 var _speed := 1.0
 var _hits_done := []
 var _move := Vector2.ZERO
 var _close_t := 0.0
 var _pattern := ""
+var _ph := 0.0
 
 const PATTERNS := {
 	"combo": {"dur": 1.55, "tele": 0.45, "hits": [[0.45, 2.6, 60.0, 14.0], [0.75, 2.6, 60.0, 14.0], [1.05, 2.9, 70.0, 18.0]], "lunge": [[0.4, 0.55, 2.0], [0.7, 0.85, 2.0], [1.0, 1.15, 2.5]]},
@@ -51,7 +56,8 @@ func _ready() -> void:
 	add_child(doll)
 	doll.build({"cloth": cloth, "armor": Color(0.2, 0.2, 0.22), "trim": Color(0.75, 0.75, 0.72), "cape": cloth.lightened(0.15), "cap": true, "weapon": weapon})
 	doll.scale = Vector3.ONE * 1.12
-	doll.apply(Hero.GUARD, 0.0, 0.0)
+	_st = Hero.stance(weapon)
+	doll.apply(_st.guard, 0.0, 0.0)
 
 
 func pos2() -> Vector2:
@@ -70,12 +76,13 @@ func tick(delta: float, hero) -> void:
 	_guard_cd -= delta
 	stagger = maxf(0.0, stagger - delta)
 	var hp2: Vector2 = hero.pos2()
-	var to := hp2 - pos2()
+	var away: bool = home != Vector2.INF and hp2.distance_to(home) > leash
+	var to := hp2 - pos2() if not away else home - pos2()
 	var d := to.length()
-	var pose: Dictionary = Hero.GUARD
+	var pose: Dictionary = _st.guard
 	if stagger > 0.0:
 		state = "stagger"
-		pose = Hero.ACTIONS["hit"]["keys"][0][1]
+		pose = _st.acts["hit"]["keys"][0][1]
 		_move = _move.lerp(Vector2.ZERO, 1.0 - exp(-8.0 * delta))
 	elif state == "stagger":
 		state = "approach"
@@ -86,16 +93,16 @@ func tick(delta: float, hero) -> void:
 		else:
 			_move = Vector2.ZERO
 		_close_t = _close_t + delta if d < 3.0 else maxf(0.0, _close_t - delta)
-		if cd <= 0.0 and hero.state != "dead":
+		if cd <= 0.0 and hero.state != "dead" and not away:
 			_choose(d)
 		if d > 2.4:
-			var run := Hero.ACTIONS["dodge"]["keys"][1][1]
-			pose = Doll.mix_pose(Hero.GUARD, run, 0.35)
+			_ph = fmod(_ph + delta * 2.5, 1.0)
+			pose = Hero.run_in(_st, _ph, 0.75)
 	elif state == "guard":
 		# 막는 자세: 한신을 보며 천천히 다가오고, 앞에서 오는 약공격은 받아 낸다. 끝나면 곧바로 되받아친다.
 		yaw = lerp_angle(yaw, atan2(to.x, to.y), 1.0 - exp(-7.0 * delta))
 		_move = to.normalized() * 1.2 if d > 2.2 else Vector2.ZERO
-		pose = Hero.GUARD_POSE
+		pose = _st.block
 		doll.set_flash(0.35 if fmod(t, 0.5) < 0.12 else 0.0)
 		if t >= GUARD_T:
 			doll.set_flash(0.0)
@@ -124,7 +131,7 @@ func tick(delta: float, hero) -> void:
 			if k >= float(h[0]):
 				_hits_done.append(hi)
 				battle.officer_strike(self, float(h[1]), float(h[2]), float(h[3]))
-		pose = _attack_pose(_pattern, k / dur, tele / dur)
+		pose = _attack_pose(p)
 		if k >= dur:
 			state = "approach"
 			cd = randf_range(0.6, 1.2) * (0.6 if style == "fierce" else 1.0)
@@ -184,19 +191,18 @@ func _begin(name: String) -> void:
 	Game.sfx("officer_shout", -3.0)
 
 
-func _attack_pose(name: String, k: float, tele: float) -> Dictionary:
-	if name == "thrust3":
-		# 세 번 찌르기: 찌르기 동작을 세 번 되풀이
-		var seg3 := clampf((k - tele * 0.4) / (1.0 - tele * 0.4), 0.0, 0.999) * 3.0
-		return Doll.sample(Hero.ACTIONS["h1"]["keys"], fmod(seg3, 1.0) * 0.8)
-	if name == "thrust":
-		return Doll.sample(Hero.ACTIONS["h1"]["keys"], clampf((k - tele * 0.3) / (1.0 - tele * 0.3), 0.0, 1.0) * 0.8)
-	if name == "sweep":
-		return Doll.sample(Hero.ACTIONS["h2"]["keys"], clampf((k - tele) / (1.0 - tele), 0.0, 1.0))
-	var seg := clampf((k - tele * 0.6) * 3.0, 0.0, 2.99)
-	var which := int(seg)
-	var nm: String = ["l1", "l2", "l3"][which]
-	return Doll.sample(Hero.ACTIONS[nm]["keys"], seg - which)
+## 때리는 순간(hits의 때)에 몸짓의 가장 빠른 곳이 오게 맞춘다. 그 앞은 크게 치켜든 채 기다리는 예고
+const STROKES := {"combo": ["l1", "l2", "l3"], "thrust": ["h1"], "thrust3": ["h1", "h1", "h1"], "sweep": ["h2"]}
+const STROKE_RATE := {"combo": 1.7, "thrust": 1.5, "thrust3": 1.35, "sweep": 1.3}
+
+func _attack_pose(p: Dictionary) -> Dictionary:
+	var hs: Array = p["hits"]
+	var i := 0
+	while i < hs.size() - 1 and t > (float(hs[i][0]) + float(hs[i + 1][0])) * 0.5:
+		i += 1
+	var act: Dictionary = _st.acts[STROKES[_pattern][i]]
+	var peak: float = act["hits"][0][0]
+	return Doll.sample(act["keys"], clampf(peak + (t - float(hs[i][0])) * float(STROKE_RATE[_pattern]), 0.0, 1.0))
 
 
 ## 맞음. heavy면 휘청. 돌려줌: 죽었는지

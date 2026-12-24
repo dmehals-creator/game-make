@@ -146,7 +146,7 @@ func setup(max_per_kind: Array) -> void:
 	for k in max_per_kind.size():
 		var cap := int(max_per_kind[k])
 		var mat := Mannequin.crowd_material(k)
-		mat.set_shader_parameter("han_col", Game.HAN)
+		mat.set_shader_parameter("han_col", Game.ours)
 		mat.set_shader_parameter("zhao_col", Game.ZHAO.darkened(0.06))
 		var pair := []
 		for far in [false, true]:
@@ -281,7 +281,7 @@ func make_flags() -> void:
 	cloth.mesh = pm
 	cloth.instance_count = n
 	for s in n:
-		cloth.set_instance_color(s, Game.HAN if sq_team[s] == HAN else zhao_flag_col)
+		cloth.set_instance_color(s, Game.ours if sq_team[s] == HAN else zhao_flag_col)
 		cloth.set_instance_custom_data(s, Color(randf(), randf_range(-0.3, 0.3), 0, 0))
 	flag_poles = MultiMeshInstance3D.new()
 	flag_poles.multimesh = poles
@@ -922,7 +922,7 @@ func shoot(i: int, at: Vector2) -> bool:
 ## 방패로 막음: 조금 밀리고 번쩍일 뿐 다치지 않는다
 func block(j: int, dir: Vector2) -> void:
 	kb[j] += dir * 1.4
-	flash[j] = 0.45
+	flash[j] = 0.6
 	cd[j] = maxf(cd[j], 0.25)
 
 
@@ -931,7 +931,7 @@ func hold_pose(i: int, dir: Vector2, prog: float, blink: bool) -> void:
 	state[i] = S_ATTACK
 	st_t[i] = prog * ATTACK_T
 	face[i] = yaw_of(dir)
-	flash[i] = 0.8 if blink else 0.0
+	flash[i] = 0.95 if blink else 0.0
 
 
 ## 얼어붙는다(계책): 하던 것을 멈추고 두리번거린다
@@ -959,12 +959,17 @@ func release_thrust(i: int, dir: Vector2) -> void:
 	retarget[i] = 0.9
 
 
+## 맞은 병사가 번쩍이는 세기(한신이 친 것은 0.9). 병사끼리 주고받는 칼까지 환하게 번쩍이면
+## 싸움터가 흰 종이 인형으로 뒤덮여 내 칼이 어디에 맞았는지 묻힌다.
+const GLOW := {"동료": 0.75, "화살 비": 0.5, "세운 창": 0.4, "기병 돌격": 0.32, "쇠뇌": 0.25}
+
+
 ## 병사 하나에게 피해. lift > 0 이면 쓰러질 때 날아간다.
 func damage(j: int, amount: float, dir: Vector2, knock: float, lift: float, by_hero: bool) -> bool:
 	if not alive(j):
 		return false
 	hp[j] -= amount
-	flash[j] = 0.9
+	flash[j] = maxf(flash[j], 0.9 if by_hero else float(GLOW.get(killer, 0.14)))
 	kb[j] += dir * knock
 	if hp[j] <= 0.0:
 		lock_t[j] = 0.0

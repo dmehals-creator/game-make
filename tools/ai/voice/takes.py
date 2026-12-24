@@ -83,6 +83,19 @@ def score(c, m, x, e, k, same):
             - 5 * max(0, (.5 if m == "s" else .62) - e["voi"]))      # 목소리 없이 쉰 숨소리만 남은 것
 
 
+def faults(c, m, x, e, k, same):
+    """이대로 쓰면 안 되는 까닭들(없으면 빈 목록)"""
+    why = []
+    if k.get("err", 0) > 0.09: why.append(f"틀림 {k['err']} “{k.get('heard', '')}”")
+    if same < 0.45 and not c.startswith("e_"): why.append(f"닮음 {same:.2f}")
+    if k["mos"] < 1.9: why.append(f"자연 {k['mos']}")
+    if pitch_off(c, m, e["hz"]) > 4: why.append(f"높이 {e['hz']}Hz")
+    if e["voi"] < .5: why.append(f"울림 {e['voi']}")
+    if feel(m, x) < WANT[m]: why.append(f"감정 {m} {feel(m, x):.1f}")
+    if c not in WOMEN and type_off(c, x) > 1.6: why.append(f"사람됨 {type_off(c, x):.1f}(나이 {x['나이']})")
+    return why
+
+
 def listen(ref, dirs, heard=True):
     """폴더들의 녹음에 점수를 매긴다 → (인물, 대사) → [(점수, 파일, 닮음, 잰 것 …)]. heard = 받아쓰기까지 끝난 것만"""
     from match import measure
@@ -95,7 +108,9 @@ def listen(ref, dirs, heard=True):
             if c not in V or k not in V[c][1]: continue
             m = feeling(A, c, k, V[c][1][k]); v = A.SAME.get(c, c)
             same = float(np.array(e["vec"]) @ vp[v]) if v in vp else .7
-            best.setdefault((c, k), []).append((round(score(c, m, X[i], e, K[i], same), 2), f"{d}/{i}.wav", round(same, 2), K[i], e, X[i], m))
+            # 흠이 있는 녹음은 점수가 높아도 흠 없는 것에 자리를 내준다(크게 질렀지만 딴 사람 같은 것이 뽑히던 일)
+            sc = score(c, m, X[i], e, K[i], same) - 1.0 * len(faults(c, m, X[i], e, K[i], same))
+            best.setdefault((c, k), []).append((round(sc, 2), f"{d}/{i}.wav", round(same, 2), K[i], e, X[i], m))
     for r in best.values(): r.sort(key=lambda q: -q[0])
     return best
 
@@ -110,14 +125,7 @@ def choose(dst, ref, dirs):
     os.makedirs(dst, exist_ok=True); best = listen(ref, dirs); again, rows = [], []
     for (c, k), r in sorted(best.items()):
         s, f, same, a, e, x, m = r[0]
-        shutil.copy(f, f"{dst}/{c}__{k}.wav"); why = []
-        if a.get("err", 0) > 0.09: why.append(f"틀림 {a['err']} “{a.get('heard', '')}”")
-        if same < 0.45 and not c.startswith("e_"): why.append(f"닮음 {same}")
-        if a["mos"] < 1.9: why.append(f"자연 {a['mos']}")
-        if pitch_off(c, m, e["hz"]) > 4: why.append(f"높이 {e['hz']}Hz")
-        if e["voi"] < .5: why.append(f"울림 {e['voi']}")
-        if feel(m, x) < WANT[m]: why.append(f"감정 {m} {feel(m, x):.1f}")
-        if c not in WOMEN and type_off(c, x) > 1.6: why.append(f"사람됨 {type_off(c, x):.1f}(나이 {x['나이']})")
+        shutil.copy(f, f"{dst}/{c}__{k}.wav"); why = faults(c, m, x, e, a, same)
         rows.append((c, k, s, same, a["mos"], e["hz"], feel(m, x), m))
         if why: again.append(f"{c}__{k}"); print("다시", c, k, "·", " · ".join(why))
     json.dump(again, open(dst + "/again.json", "w"), ensure_ascii=False)

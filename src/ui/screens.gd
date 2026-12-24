@@ -18,11 +18,16 @@ const AlbumView = preload("res://src/ui/album_view.gd")
 
 const HEROES := [
 	{"id": "hanxin", "hanja": "韓信", "name": "한신", "line": "가랑이 밑에서 국사무쌍으로", "stage": "정형 · 배수진", "open": true},
-	{"id": "xiangyu", "hanja": "項羽", "name": "항우", "line": "힘은 산을 뽑고 기개는 세상을 덮었다", "stage": "거록 · 파부침주", "open": false},
+	{"id": "xiangyu", "hanja": "項羽", "name": "항우", "line": "산을 뽑는 힘, 세상을 덮는 기개", "stage": "거록 · 파부침주", "open": true},
 	{"id": "liubang", "hanja": "劉邦", "name": "유방", "line": "건달에서 황제로, 사람을 얻은 왕", "stage": "홍문연", "open": false},
 	{"id": "yuji", "hanja": "虞姬", "name": "우희", "line": "패왕 곁을 지킨 검무 (가상 각색)", "stage": "해하의 밤", "open": false},
 ]
 const LEGENDS := ["을지문덕", "이순신", "계백", "척준경", "관우", "제갈량", "여포", "사마의", "백기", "곽거병", "악비", "조운", "미나모토노 요시쓰네", "다케다 신겐", "우에스기 겐신", "오다 노부나가", "한니발"]
+
+## 열전의 싸움을 이긴 뒤 결과 창에 적는 원전 한 구절
+const TALE_END := {
+	"julu": "여러 장수는 모두 벽 위에서 구경만 하였다. 초의 군사는 하나가 열을 당하지 않는 이가 없었고, 초군의 함성이 하늘을 흔들었다. — 『사기』 「항우본기」",
+}
 
 var root: Control
 var theme_ui: Theme
@@ -380,21 +385,21 @@ func show_results(r: Dictionary) -> void:
 
 
 ## 결과 창의 왼쪽: 한신의 큰 그림과 싸움이 끝난 뒤의 한마디. 오른쪽 칸을 돌려준다.
-func _result_side(pc: PanelContainer, key: String) -> VBoxContainer:
+func _result_side(pc: PanelContainer, key: String, who: String = "hanxin") -> VBoxContainer:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 34)
 	pc.add_child(h)
 	var lv := VBoxContainer.new()
 	lv.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_child(lv)
-	var p := Portrait.make("hanxin", Vector2(330, 429), Portrait.BUST, "韓信")
+	var p := Portrait.make(who, Vector2(330, 429), Portrait.BUST, HEROES.filter(func(h): return h.id == who)[0].hanja)
 	p.on_paper = true
 	p.live = true
 	p.edge = 0.09
 	p.flip = true
 	p.reveal(0.7)
 	lv.add_child(p)
-	var q := Game.voice_text("hanxin", key)
+	var q := Game.voice_text(who, key)
 	if q != "":
 		lv.add_child(_label("“%s”" % q, 25, Game.HAN, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, 330.0))
 	var v := VBoxContainer.new()
@@ -418,10 +423,14 @@ func _campaign_results(r: Dictionary) -> void:
 	pc.custom_minimum_size = Vector2(1400, 0)
 	cc.add_child(pc)
 	var win: bool = r.get("win", false)
-	var v := _result_side(pc, "b_win" if win else "b_lose")
 	var cfg: Dictionary = r.get("cfg", {})
+	var own: String = cfg.get("hero_id", "hanxin")
+	var tale: bool = r.get("story", false)
+	var v := _result_side(pc, ("b_win_" + String(cfg.story) if tale else "b_win") if win else "b_lose", own)
 	var place: String = cfg.get("place", "")
 	var head := ("%s 지켜 냈다" % World.eul(place) if cfg.get("defending", false) else "%s 얻었다" % World.eul(place)) if win else "물러났다"
+	if tale:
+		head = ("%s 구했다" % World.eul(place)) if win else "강을 등지고 쓰러졌다"
 	v.add_child(_label("승리" if win else "패배", 130, Game.HAN if win else Game.INK, Game.font_brush))
 	v.add_child(_label(head, 40, Game.INK, Game.font_bold))
 	var us0 := int(cfg.get("us_troops", 0))
@@ -434,6 +443,19 @@ func _campaign_results(r: Dictionary) -> void:
 	_ally_row(v, r)
 	_review(v, r.get("review", {}), win)
 	v.add_child(_label("느낀 점을 알려 주세요: 다시 하고 싶은 정도(0~10), 가장 짜릿했던 순간, 가장 답답했던 순간", 22, Game.HAN, Game.font_body, HORIZONTAL_ALIGNMENT_CENTER, 1000.0))
+	if tale:
+		if win and TALE_END.has(cfg.story):
+			v.add_child(_label(TALE_END[cfg.story], 24, Game.INK3, Game.font_body, HORIZONTAL_ALIGNMENT_CENTER, 1000.0))
+		var row := HBoxContainer.new()
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation", 18)
+		var again := _button("다시 하기", func() -> void: retry.emit(), 300)
+		row.add_child(again)
+		row.add_child(_button("영웅 고르기", func() -> void: to_select.emit(), 300))
+		row.add_child(_button("처음 화면", func() -> void: to_title.emit(), 300))
+		v.add_child(row)
+		again.call_deferred("grab_focus")
+		return
 	var back := _button("지도로 돌아간다", func() -> void: to_map.emit(false), 400)
 	v.add_child(back)
 	back.call_deferred("grab_focus")
@@ -602,8 +624,13 @@ func _settings_grid(v: Control) -> void:
 	_setting(grid, func() -> String: return Game.look_text(), func() -> void:
 		Game.settings.look = (int(Game.settings.look) + 1) % Game.LOOK.size()
 		Game.save_settings())
+	_setting(grid, func() -> String: return Game.zoom_text(), func() -> void: Game.next_zoom())
 	_setting(grid, func() -> String: return Game.quality_text(), func() -> void: Game.next_quality())
 	_setting(grid, func() -> String: return Game.fullscreen_text(), func() -> void: Game.toggle_fullscreen())
+	# 한 번 해 본 조작은 다시 말하지 않으므로, 오랜만에 켠 사람은 처음부터 다시 볼 수 있게
+	_setting(grid, func() -> String: return "조작 귀띔: " + ("처음부터 다시" if Game.settings.knows.is_empty() else "해 본 것은 빼고"), func() -> void:
+		Game.settings.knows = {}
+		Game.save_settings())
 
 
 ## 처음 화면의 「기록첩」: 판이 끝나도 남는 것(src/core/album.gd)
@@ -691,6 +718,6 @@ func show_pause(campaign: bool = false) -> void:
 	else:
 		v.add_child(_button("처음부터 다시", func() -> void: retry.emit(), 520))
 		v.add_child(_button("처음 화면으로", func() -> void: to_title.emit(), 520))
-	var keys := "이동 WASD / 왼쪽 스틱  ·  카메라 마우스 / 오른쪽 스틱\n약공격 J·왼쪽 클릭 / X  ·  강공격 K·오른쪽 클릭 / Y  ·  회피 Space / A\n막기 Shift / B (맞기 직전이면 받아치기)  ·  대기술 Q / RB\n틈을 친다 E / RT  ·  지휘 화면 Tab / LB  ·  비책 R / 왼쪽 스틱 누르기\n돌격 1 / ↑  ·  지켜라 2 / ↓  ·  따르라 3 / ←  ·  쇠뇌 4 / →\n동료 필살기 Z · X · C / LT 누른 채 X · Y · B" if campaign else "이동 WASD / 왼쪽 스틱  ·  카메라 마우스 / 오른쪽 스틱\n약공격 J·왼쪽 클릭 / X  ·  강공격 K·오른쪽 클릭 / Y  ·  회피 Space / A\n막기 Shift / B (맞기 직전이면 받아치기)  ·  대기술 Q / RB\n돌격 1 / ↑  ·  지켜라 2 / ↓  ·  쇠뇌 4 / →  ·  신호 E / LB\n동료 필살기 Z · X · C / LT 누른 채 X · Y · B"
+	var keys := "이동 WASD / 왼쪽 스틱  ·  카메라 마우스 / 오른쪽 스틱 (휠: 당기기·밀기)\n약공격 J·왼쪽 클릭 / X  ·  강공격 K·오른쪽 클릭 / Y  ·  회피 Space / A\n막기 Shift / B (맞기 직전이면 받아치기)  ·  대기술 Q / RB\n틈을 친다 E / RT  ·  지휘 화면 Tab / LB  ·  비책 R / 왼쪽 스틱 누르기\n돌격 1 / ↑  ·  지켜라 2 / ↓  ·  따르라 3 / ←  ·  쇠뇌 4 / →\n동료 필살기 Z · X · C / LT 누른 채 X · Y · B" if campaign else "이동 WASD / 왼쪽 스틱  ·  카메라 마우스 / 오른쪽 스틱 (휠: 당기기·밀기)\n약공격 J·왼쪽 클릭 / X  ·  강공격 K·오른쪽 클릭 / Y  ·  회피 Space / A\n막기 Shift / B (맞기 직전이면 받아치기)  ·  대기술 Q / RB\n돌격 1 / ↑  ·  지켜라 2 / ↓  ·  쇠뇌 4 / →  ·  신호 E / LB\n동료 필살기 Z · X · C / LT 누른 채 X · Y · B"
 	v.add_child(_label(keys, 21, Game.INK2, Game.font_body, HORIZONTAL_ALIGNMENT_CENTER))
 	cont.call_deferred("grab_focus")

@@ -174,6 +174,8 @@ func spawn() -> void:
 		else:
 			foe0 += u.men0
 	army.weight[1] = float(foe0)
+	if battle.story != null:
+		battle.story.muster(self)
 	mind = Mind.new()
 	mind.setup(army, battle, temper, lv)
 	if Battlefield.hill != Vector2.INF:
@@ -212,8 +214,9 @@ func _place_foes() -> void:
 			z = -44.0
 		"defend":
 			z = -40.0
-	var inf: Array = army.units.filter(func(u): return u.team == 1 and u.kind == Army.INF)
-	var bow: Array = army.units.filter(func(u): return u.team == 1 and u.kind == Army.BOW)
+	var post: Array = [battle.story.guard, battle.story.bows] if battle.story != null else []      # 요충지를 지키는 부대는 제자리에
+	var inf: Array = army.units.filter(func(u): return u.team == 1 and u.kind == Army.INF and not u in post)
+	var bow: Array = army.units.filter(func(u): return u.team == 1 and u.kind == Army.BOW and not u in post)
 	var cav: Array = army.units.filter(func(u): return u.team == 1 and u.kind == Army.CAV)
 	if Battlefield.layout == "ambush":
 		# 길을 가던 긴 줄: 채비하지 못했다
@@ -229,6 +232,8 @@ func _place_foes() -> void:
 		army.place(bow[i], Vector2(-spots.bow[i].x, z - spots.bow[i].y), 0.0)
 	for i in cav.size():
 		army.place(cav[i], Vector2(-spots.cav[i].x, z - spots.cav[i].y), 0.0)
+	if battle.story != null:
+		battle.story.arrange(inf, bow, cav, z)
 
 
 ## 진형마다 부대가 설 자리(앞 = +y, 가운데 (0,0)). 돌려줌 {inf, bow, cav: [Vector2…]}
@@ -346,6 +351,8 @@ func tick(delta: float) -> void:
 	if not army.over:
 		mind.tick(delta)
 		_wave_tick(delta)
+		if battle.story != null:
+			battle.story.tick(delta)
 	_plot_tick(delta)
 	_fire_tick(delta)
 	_lead_tick(delta)
@@ -380,6 +387,9 @@ var _lead_cd := 0.0
 ## 우리 부대에서 떨어져 적 한가운데 있으면 홀로 싸우는 것이 된다
 func _alone_tick(delta: float) -> void:
 	var h: Vector2 = battle.hero.pos2()
+	if battle.hero.info.trait == "wanren":
+		_fury_tick(delta, h)
+		return
 	var near := false
 	for u in army.alive_units(0):
 		if u.men >= 10 and u.pos.distance_to(h) < 15.0:
@@ -394,9 +404,30 @@ func _alone_tick(delta: float) -> void:
 			tip("alone", "우리 부대와 떨어졌다 — 홀로 싸우면 크게 다치고 기세도 더디 찬다")
 
 
-## 한신이 맞는 아픔의 배율
+## 항우 — 만인적(萬人敵): 에워싼 적이 많을수록 세지고 덜 다친다. 곁의 부대는 그를 따라 힘껏 싸운다
+var fury := 0.0
+const LEAD_R := 14.0
+
+func _fury_tick(delta: float, h: Vector2) -> void:
+	var n: int = crowd.query(h, 7.5, 1).size()
+	var want := clampf((n - 5) / 13.0, 0.0, 1.0)
+	fury = move_toward(fury, want, delta * (0.9 if want > fury else 0.35))
+	if fury > 0.85:
+		tip("fury", "만인적(萬人敵) — 에워싸일수록 항우는 세진다")
+	for u in army.alive_units(0):
+		if u.pos.distance_to(h) < LEAD_R and u.pow_t < 0.4:
+			u.pow = maxf(u.pow if u.pow_t > 0.0 else 1.0, 1.22)
+			u.pow_t = 0.5
+
+
+## 영웅이 맞는 아픔의 배율
 func hurt_mult() -> float:
-	return HERO_HURT * (1.0 + 0.7 * alone)
+	return HERO_HURT * (1.0 + 0.7 * alone) * (1.0 - 0.42 * fury)
+
+
+## 영웅의 기세가 차는 빠르기
+func zeal() -> float:
+	return (1.0 - 0.5 * alone) * (1.0 + 0.5 * fury)
 
 
 func _lead_tick(delta: float) -> void:
@@ -533,7 +564,7 @@ func take_chance() -> bool:
 	stats["orders"] += 1
 	stats["taken"] = int(stats.get("taken", 0)) + 1
 	Game.learned("chance")
-	battle.say("hanxin", "b_flank", 3)
+	battle.say(battle.hero_id, "b_flank", 3)
 	battle.hud.pop("틈을 친다", true)
 	Game.sfx("gallop" if u.kind == Army.CAV else "drum", -2.0)
 	_drop_chance()
@@ -602,8 +633,8 @@ func _wave_spot(v: Dictionary, i: int) -> Vector2:
 
 
 func _check_end() -> void:
-	if army.over:
-		return
+	if army.over or battle.story != null and not battle.story.cut and not army.alive_units(0).is_empty():
+		return                  # 군량길이 살아 있는 동안은 적이 또 온다
 	if army.alive_units(1).is_empty() and waves.is_empty():
 		army.over = true
 		_on_tide_full(true)
@@ -626,14 +657,14 @@ func _on_tide_full(win: bool) -> void:
 func _on_broken(u) -> void:
 	if u.team == 1:
 		battle.hud.banner("%s 무너졌다" % World.i_ga("적 " + u.name), "", true, 1.8)
-		battle.say("hanxin", "o_break", 2, 0.3)
+		battle.say(battle.hero_id, "o_break", 2, 0.3)
 		Game.sfx("roar", -2.0)
 		Game.sfx("gong", -8.0, 1.2)
 		Game.add_shake(0.4)
 		battle.hero.momentum = minf(100.0, battle.hero.momentum + 9.0)
 	else:
 		battle.hud.banner("%s 무너졌다" % World.i_ga("우리 " + u.name), "", false, 1.8)
-		battle.say("hanxin", "o_lost", 2, 0.3)
+		battle.say(battle.hero_id, "o_lost", 2, 0.3)
 		Game.sfx("drum", 0.0, 0.6)
 	battle.battle_unit_broken(u)
 
@@ -672,7 +703,7 @@ func warn(p: Dictionary) -> void:
 	var title: String = say[0] % p.side if String(say[0]).contains("%s") else say[0]
 	plan_now = {"id": p.id, "title": "적의 %s" % title if p.id == "flank" else "적이 " + title, "tip": say[1], "t": 0.0, "warn": Mind.WARN, "life": Mind.WARN + 9.0}
 	battle.foe_say("m_" + String(p.id))
-	battle.say("hanxin", "c_" + String(p.id), 2, 1.9)
+	battle.say(battle.hero_id, "c_" + String(p.id), 2, 1.9)
 	Game.sfx("drum", -3.0, 0.8)
 	if is_instance_valid(plan_mark):
 		plan_mark.queue_free()
@@ -684,7 +715,7 @@ func warn(p: Dictionary) -> void:
 		plan_mark = battle.fx.path_arrow(pts, Color(0.72, 0.14, 0.1), 5.0, battle.ground_y, Mind.WARN + 5.0)
 
 
-const FOILED := {"flank": "기병이 옆을 찌르지 못했다", "hill": "언덕을 내주지 않았다", "hunt": "한신을 잡지 못했다",
+const FOILED := {"flank": "기병이 옆을 찌르지 못했다", "hill": "언덕을 내주지 않았다", "hunt": "장수를 잡지 못했다",
 	"assault": "총공격을 버텨 냈다", "feint": "거짓 후퇴에 속지 않았다"}
 
 ## 적의 작전이 끝났다. 통하지 않았으면 막아 낸 것으로 적고 알려 준다.
@@ -716,10 +747,10 @@ func hero_swing(swept: Dictionary, heavy: bool, name: String) -> void:
 		var u = army.units[id] if id >= 0 and id < army.units.size() else null
 		if name == "ult":
 			# 멀쩡한 대열의 앞은 대기술로도 다 흩지 못한다. 흔들린 대열이나 옆·뒤라면 통째로 흩어진다
-			crowd.shake_ranks(s, 72.0 if side == 0 else 110.0)
+			crowd.shake_ranks(s, (72.0 if side == 0 else 110.0) * float(battle.hero.info.shake))
 			continue
 		var closed: bool = crowd.sq_open[s] <= 0.0
-		crowd.shake_ranks(s, (SHAKE_HEAVY if heavy else SHAKE_LIGHT)[side] * few)
+		crowd.shake_ranks(s, (SHAKE_HEAVY if heavy else SHAKE_LIGHT)[side] * few * float(battle.hero.info.shake))
 		if u == null or u.team != 1 or not closed:
 			continue
 		if side > 0:
@@ -797,7 +828,7 @@ func use_plot(target = null) -> void:
 	var m := plot_power()
 	stats["plot"] = plot
 	battle.hud.banner(PLOTS[plot].name, PLOTS[plot].hanja, true, 2.0)
-	battle.say("hanxin", "s_" + plot, 3)
+	battle.say(battle.hero_id, "s_" + plot, 3)
 	Game.sfx("gong", -2.0, 0.9)
 	if not plot_used:
 		plot = best_plot()      # 같은 꾀에 두 번 속지는 않는다: 다음은 그다음으로 잘 듣는 비책
@@ -904,7 +935,7 @@ func _plot_tick(delta: float) -> void:
 			if plot_state.t > 5.0 and not plot_state.has("back"):
 				plot_state["back"] = true
 				battle.hud.banner("돌아서라", "지금 친다", true, 1.8)
-				battle.say("hanxin", "s_feint2", 3)
+				battle.say(battle.hero_id, "s_feint2", 3)
 				Game.sfx("roar", -1.0)
 				Game.sfx("drum", 0.0, 1.1)
 				for u in army.alive_units(1):
@@ -967,10 +998,11 @@ func duo(at: Vector2, r: float) -> int:
 ## 사기를 꺾은 까닭 → 갈래. 여기 없는 것(흐트러짐 · 곁으로 번짐)은 다른 까닭이 부른 것이라 셈에서 뺀다.
 const CAUSE := {"쓰러짐(한신)": "hero", "한신이 쓰러짐": "hero", "망치와 모루": "horse", "우회 돌격": "horse", "말에 치임": "horse",
 	"옆을 친 보병": "foot", "창에 걸림": "foot", "화살 비": "bow", "비책": "plot", "진형": "plot", "유인": "plot", "매복": "plot",
-	"고향 노래": "plot", "적의 덫": "plot", "동료가 벰": "ally", "동료 화살": "ally", "동료 계책": "ally", "협공": "ally"}
+	"고향 노래": "plot", "적의 덫": "plot", "동료가 벰": "ally", "동료 화살": "ally", "동료 계책": "ally", "협공": "ally",
+	"군량이 끊김": "food", "양식이 떨어짐": "food", "장수를 잃음": "hero"}
 const KILLER := {"한신": "hero", "동료": "ally", "쇠뇌": "bow", "쇠뇌병 칼": "bow", "화살 비": "bow", "보병": "foot", "세운 창": "foot",
 	"기병 돌격": "horse", "기병 칼": "horse"}
-const CAUSE_SEAL := {"hero": "將", "horse": "騎", "foot": "步", "bow": "弩", "plot": "計", "ally": "友"}
+const CAUSE_SEAL := {"hero": "將", "horse": "騎", "foot": "步", "bow": "弩", "plot": "計", "ally": "友", "food": "糧"}
 
 
 ## 이기면 적의 사기를 꺾은 것, 지면 우리 사기를 꺾은 것을 큰 차례로 셋까지.
@@ -984,7 +1016,7 @@ func review(win: bool) -> Dictionary:
 		if CAUSE.has(x):
 			part[CAUSE[x]] = float(part.get(CAUSE[x], 0.0)) + float(why[x])
 	# 쓰러뜨려서 꺾은 몫은 누가 쓰러뜨렸는지에 따라 나눈다
-	var n := {"hero": 0, "horse": 0, "foot": 0, "bow": 0, "plot": 0, "ally": 0}
+	var n := {"hero": 0, "horse": 0, "foot": 0, "bow": 0, "plot": 0, "ally": 0, "food": 0}
 	for x in by:
 		n[KILLER.get(x, "foot")] += int(by[x])
 	var others := 0
@@ -1016,10 +1048,12 @@ func review(win: bool) -> Dictionary:
 
 func _cause_text(g: String, n: int, win: bool) -> String:
 	var side: int = army.log.side[0 if win else 1]
+	if g == "food":
+		return "용도를 끊어 적을 굶겼다 (싸운 지 %d초)" % int(stats.get("cut", 0)) if win else "사흘 치 양식이 떨어졌다"
 	if win:
 		match g:
 			"hero":
-				return "한신이 앞장서 %d명을 베었다" % n
+				return "%s 앞장서 %d명을 베었다" % [World.i_ga(battle.hero_name), n]
 			"horse":
 				return "기병이 옆과 뒤를 %d번 찔렀다" % side if side > 0 else "기병이 들이쳐 %d명을 쓰러뜨렸다" % n
 			"foot":
@@ -1032,7 +1066,7 @@ func _cause_text(g: String, n: int, win: bool) -> String:
 		return "%s 함께 %d명을 베었다%s" % [World.wa("·".join(PackedStringArray(who))), n, " · 협공 %d번" % stats.duo if int(stats.duo) > 0 else ""]
 	match g:
 		"hero":
-			return "한신이 %d번 쓰러졌다" % (int(stats.get("fallen", 0)) + (1 if battle.hero.state == "dead" else 0))
+			return "%s %%d번 쓰러졌다" % World.i_ga(battle.hero_name) % (int(stats.get("fallen", 0)) + (1 if battle.hero.state == "dead" else 0))
 		"horse":
 			return "적 기병에게 옆과 뒤를 %d번 찔렸다" % side if side > 0 else "적 기병에게 %d명을 잃었다" % n
 		"foot":
@@ -1046,9 +1080,11 @@ func _cause_text(g: String, n: int, win: bool) -> String:
 func _next_tip(win: bool, rows: Array) -> String:
 	var seen := int(stats.get("seen", 0))
 	var taken := int(stats.get("taken", 0))
+	if battle.story != null and not battle.story.cut:
+		return "용도를 먼저 끊어야 새 군대가 그친다 — 기병과 한 부대를 데리고 장수가 함께 간다"
 	if not win:
 		if battle.hero.state == "dead" or alone_sec > 45.0:
-			return "한신은 우리 부대 곁에서 싸울 때 덜 다치고 숨도 고른다"
+			return "%s 우리 부대 곁에서 숨을 고르면 체력이 찬다" % World.eun(battle.hero_name)
 		if seen >= 3 and taken * 3 < seen:
 			return "틈이 보일 때 %s 하나만 눌러도 알맞은 부대가 바로 친다" % Game.button_name("chance")
 		match String(rows[0].id) if not rows.is_empty() else "":

@@ -39,7 +39,12 @@ func setup(a, b, t: String, lv: int) -> void:
 
 
 func mine() -> Array:
-	return army.alive_units(team)
+	var list: Array = army.alive_units(team)
+	# 열전의 싸움: 요충지를 지키는 부대는 작전에 끌려 나가지 않는다
+	if team == 1 and battle.story != null and not battle.story.cut and list.size() > 1:
+		list.erase(battle.story.guard)
+		list.erase(battle.story.bows)
+	return list
 
 
 func theirs() -> Array:

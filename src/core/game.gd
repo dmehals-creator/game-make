@@ -8,6 +8,8 @@ const INK2 := Color("#3A3632")
 const INK3 := Color("#6B645B")
 const INK4 := Color("#A39A8C")
 const HAN := Color("#B3261E")
+## 이 싸움에서 우리 군대의 색(한은 붉은색, 항우의 초는 푸른색) — battle.gd가 정한다
+var ours := HAN
 const CHU := Color("#2F6F62")
 const ZHAO := Color("#F4F1E8")
 const QIN := Color("#151515")
@@ -21,7 +23,7 @@ var font_brush: FontFile
 
 var args := PackedStringArray()
 var settings := {"blood": true, "shake": true, "volume": 0.8, "voice": 1.0, "difficulty": 1, "seen_prologue": false,
-	"fullscreen": true, "quality": 0, "auto_quality": 0, "auto_told": 0, "look": 2, "knows": {}}
+	"fullscreen": true, "quality": 0, "auto_quality": 0, "auto_told": 0, "look": 2, "zoom": 8.0, "knows": {}}
 const DIFFICULTY_NAMES := ["쉬움", "보통", "어려움"]
 const SETTINGS_PATH := "user://settings.cfg"
 ## 등급(이긴 판만): 이 점수를 넘으면 갑·을, 아니면 병. 진 판은 정.
@@ -321,6 +323,7 @@ func load_settings() -> void:
 	settings.auto_quality = maxi(0, int(settings.auto_quality) - 1)      # 지난번에 낮췄으면 한 단계 위에서 다시 재 본다
 	settings.quality = clampi(int(arg_value("--quality", str(settings.quality))), 0, 3)
 	settings.look = clampi(int(settings.look), 0, 4)
+	settings.zoom = clampf(float(settings.zoom), ZOOM_MIN, ZOOM_MAX)
 	apply_volume()
 
 
@@ -511,7 +514,34 @@ func look_mult() -> float:
 
 
 func look_text() -> String:
-	return "카메라: " + String(LOOK[int(settings.look)][0])
+	return "카메라 빠르기: " + String(LOOK[int(settings.look)][0])
+
+
+## 싸움에서 카메라와 한신 사이(m): 휠로 조금씩, 설정 단추로는 세 단계
+const ZOOM := [["가까이", 6.2], ["보통", 8.0], ["멀리", 11.0]]
+const ZOOM_MIN := 5.0
+const ZOOM_MAX := 14.0
+
+
+func _zoom_step() -> int:
+	var best := 0
+	for k in ZOOM.size():
+		if absf(float(ZOOM[k][1]) - float(settings.zoom)) < absf(float(ZOOM[best][1]) - float(settings.zoom)):
+			best = k
+	return best
+
+
+func zoom_text() -> String:
+	return "카메라 거리: " + String(ZOOM[_zoom_step()][0])
+
+
+func next_zoom() -> void:
+	settings.zoom = float(ZOOM[(_zoom_step() + 1) % ZOOM.size()][1])
+	save_settings()
+
+
+func zoom_by(step: float) -> void:
+	settings.zoom = clampf(float(settings.zoom) + step, ZOOM_MIN, ZOOM_MAX)
 
 
 ## 난이도에 따라 받는 피해 배율

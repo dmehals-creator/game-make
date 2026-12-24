@@ -1,12 +1,16 @@
 extends Node3D
-## 한신: 이동, 약공격 4연타, 강공격 파생 5가지, 회피(무적), 막기·받아치기, 대기술, 맞음, 명령.
-## 몸은 doll.gd(조각 이음 인형). 자세는 아래 POSES/ACTIONS의 열쇠 자세를 섞어 만든다.
+## 영웅: 이동, 약공격 4연타, 강공격 파생 5가지, 회피(무적), 막기·받아치기, 대기술, 맞음, 명령.
+## 몸은 doll.gd(조각 이음 인형). 자세는 열쇠 자세를 섞어 만든다 — 검(한신)은 아래 ACTIONS, 다른 영웅은 heroes.gd.
 
 const Doll = preload("res://src/hero/doll.gd")
+const Heroes = preload("res://src/hero/heroes.gd")
 
 signal died
 
 var battle = null
+var id := "hanxin"
+var info := {}                 # heroes.gd의 표
+var moves := {}                # 이 영웅의 몸짓
 var doll: Node3D
 var hp := 320.0
 var max_hp := 320.0
@@ -41,7 +45,7 @@ const SPEED := 6.6
 # 자세(라디안). 오른팔(-X)이 칼 팔.
 const GUARD := {
 	"hips": Vector3(0.0, -0.3, 0.0), "hips_y": -0.06, "torso": Vector3(0.06, 0.18, 0.0), "head": Vector3(0.0, 0.12, 0.0),
-	"arm_r": Vector3(-0.6, 0.25, -0.2), "elbow_r": Vector3(-0.55, 0.0, 0.0), "wrist_r": Vector3(-0.25, 0.0, 0.0),
+	"arm_r": Vector3(-0.6, 0.25, -0.2), "elbow_r": Vector3(-0.55, 0.0, 0.0), "wrist_r": Vector3(0.25, 0.0, 0.0),
 	"arm_l": Vector3(-0.25, 0.0, 0.35), "elbow_l": Vector3(-0.7, 0.0, 0.0),
 	"leg_r": Vector3(-0.3, 0.0, -0.08), "knee_r": Vector3(0.35, 0.0, 0.0),
 	"leg_l": Vector3(0.28, 0.0, 0.1), "knee_l": Vector3(0.3, 0.0, 0.0),
@@ -50,23 +54,23 @@ const GUARD := {
 const ACTIONS := {
 	# hits: [시각(0~1), 모양, 거리, 반각(도), 피해, 밀기, 띄우기]
 	"l1": {"dur": 0.34, "lunge": 1.4, "cancel": 0.55, "hits": [[0.36, "arc", 2.7, 75.0, 2.6, 3.0, 0.0]], "keys": [
-		[0.0, {"torso": Vector3(0.0, -0.7, 0.0), "arm_r": Vector3(-1.25, -1.0, -0.3), "elbow_r": Vector3(-0.3, 0, 0), "wrist_r": Vector3(-1.3, 0, 0), "hips": Vector3(0, -0.3, 0), "leg_r": Vector3(-0.3, 0, -0.08), "knee_r": Vector3(0.3, 0, 0), "leg_l": Vector3(0.25, 0, 0.1), "knee_l": Vector3(0.3, 0, 0), "hips_y": -0.06}],
-		[0.36, {"torso": Vector3(0.12, 0.55, 0.0), "arm_r": Vector3(-1.45, 0.6, 0.0), "wrist_r": Vector3(-1.4, 0, 0), "hips": Vector3(0, 0.2, 0), "leg_r": Vector3(-0.55, 0, 0), "knee_r": Vector3(0.2, 0, 0), "leg_l": Vector3(0.4, 0, 0.05), "knee_l": Vector3(0.55, 0, 0), "hips_y": -0.13}],
-		[0.65, {"torso": Vector3(0.12, 0.9, 0.0), "arm_r": Vector3(-1.25, 1.2, 0.2), "wrist_r": Vector3(-1.2, 0, 0), "hips": Vector3(0, 0.3, 0), "leg_r": Vector3(-0.5, 0, 0), "knee_r": Vector3(0.2, 0, 0), "leg_l": Vector3(0.4, 0, 0.05), "knee_l": Vector3(0.5, 0, 0), "hips_y": -0.12}],
+		[0.0, {"torso": Vector3(0.0, -0.7, 0.0), "arm_r": Vector3(-1.25, -1.0, -0.3), "elbow_r": Vector3(-0.3, 0, 0), "wrist_r": Vector3(1.3, 0, 0), "hips": Vector3(0, -0.3, 0), "leg_r": Vector3(-0.3, 0, -0.08), "knee_r": Vector3(0.3, 0, 0), "leg_l": Vector3(0.25, 0, 0.1), "knee_l": Vector3(0.3, 0, 0), "hips_y": -0.06}],
+		[0.36, {"torso": Vector3(0.12, 0.55, 0.0), "arm_r": Vector3(-1.45, 0.6, 0.0), "wrist_r": Vector3(1.4, 0, 0), "hips": Vector3(0, 0.2, 0), "leg_r": Vector3(-0.55, 0, 0), "knee_r": Vector3(0.2, 0, 0), "leg_l": Vector3(0.4, 0, 0.05), "knee_l": Vector3(0.55, 0, 0), "hips_y": -0.13}],
+		[0.65, {"torso": Vector3(0.12, 0.9, 0.0), "arm_r": Vector3(-1.25, 1.2, 0.2), "wrist_r": Vector3(1.2, 0, 0), "hips": Vector3(0, 0.3, 0), "leg_r": Vector3(-0.5, 0, 0), "knee_r": Vector3(0.2, 0, 0), "leg_l": Vector3(0.4, 0, 0.05), "knee_l": Vector3(0.5, 0, 0), "hips_y": -0.12}],
 		[1.0, GUARD]]},
 	"l2": {"dur": 0.34, "lunge": 1.4, "cancel": 0.55, "hits": [[0.36, "arc", 2.7, 75.0, 2.6, 3.0, 0.0]], "keys": [
-		[0.0, {"torso": Vector3(0.1, 0.9, 0.0), "arm_r": Vector3(-1.25, 1.15, 0.15), "wrist_r": Vector3(-1.25, 0, 0), "hips": Vector3(0, 0.3, 0), "hips_y": -0.1, "leg_r": Vector3(-0.45, 0, 0), "leg_l": Vector3(0.35, 0, 0.05), "knee_l": Vector3(0.45, 0, 0)}],
-		[0.36, {"torso": Vector3(0.12, -0.45, 0.0), "arm_r": Vector3(-1.45, -0.7, -0.1), "wrist_r": Vector3(-1.4, 0, 0), "hips": Vector3(0, -0.2, 0), "hips_y": -0.14, "leg_r": Vector3(0.35, 0, -0.05), "knee_r": Vector3(0.5, 0, 0), "leg_l": Vector3(-0.5, 0, 0), "knee_l": Vector3(0.2, 0, 0)}],
-		[0.65, {"torso": Vector3(0.1, -0.85, 0.0), "arm_r": Vector3(-1.2, -1.25, -0.3), "wrist_r": Vector3(-1.2, 0, 0), "hips": Vector3(0, -0.35, 0), "hips_y": -0.12, "leg_r": Vector3(0.3, 0, -0.05), "knee_r": Vector3(0.45, 0, 0), "leg_l": Vector3(-0.45, 0, 0), "knee_l": Vector3(0.2, 0, 0)}],
+		[0.0, {"torso": Vector3(0.1, 0.9, 0.0), "arm_r": Vector3(-1.25, 1.15, 0.15), "wrist_r": Vector3(1.25, 0, 0), "hips": Vector3(0, 0.3, 0), "hips_y": -0.1, "leg_r": Vector3(-0.45, 0, 0), "leg_l": Vector3(0.35, 0, 0.05), "knee_l": Vector3(0.45, 0, 0)}],
+		[0.36, {"torso": Vector3(0.12, -0.45, 0.0), "arm_r": Vector3(-1.45, -0.7, -0.1), "wrist_r": Vector3(1.4, 0, 0), "hips": Vector3(0, -0.2, 0), "hips_y": -0.14, "leg_r": Vector3(0.35, 0, -0.05), "knee_r": Vector3(0.5, 0, 0), "leg_l": Vector3(-0.5, 0, 0), "knee_l": Vector3(0.2, 0, 0)}],
+		[0.65, {"torso": Vector3(0.1, -0.85, 0.0), "arm_r": Vector3(-1.2, -1.25, -0.3), "wrist_r": Vector3(1.2, 0, 0), "hips": Vector3(0, -0.35, 0), "hips_y": -0.12, "leg_r": Vector3(0.3, 0, -0.05), "knee_r": Vector3(0.45, 0, 0), "leg_l": Vector3(-0.45, 0, 0), "knee_l": Vector3(0.2, 0, 0)}],
 		[1.0, GUARD]]},
 	"l3": {"dur": 0.4, "lunge": 1.8, "cancel": 0.6, "hits": [[0.4, "arc", 2.9, 45.0, 3.2, 3.5, 0.0]], "keys": [
 		[0.0, {"torso": Vector3(-0.25, 0.1, 0.0), "arm_r": Vector3(-2.7, 0.15, -0.3), "elbow_r": Vector3(-0.5, 0, 0), "wrist_r": Vector3(-0.5, 0, 0), "arm_l": Vector3(-1.0, 0, 0.3), "hips_y": 0.02, "leg_r": Vector3(-0.2, 0, 0), "leg_l": Vector3(0.2, 0, 0)}],
-		[0.4, {"torso": Vector3(0.45, 0.05, 0.0), "arm_r": Vector3(-0.85, 0.15, 0.0), "elbow_r": Vector3(-0.1, 0, 0), "wrist_r": Vector3(-0.8, 0, 0), "arm_l": Vector3(0.3, 0, 0.4), "hips_y": -0.2, "leg_r": Vector3(-0.7, 0, 0), "knee_r": Vector3(0.3, 0, 0), "leg_l": Vector3(0.45, 0, 0), "knee_l": Vector3(0.7, 0, 0)}],
-		[0.7, {"torso": Vector3(0.5, 0.05, 0.0), "arm_r": Vector3(-0.5, 0.2, 0.0), "wrist_r": Vector3(-0.3, 0, 0), "hips_y": -0.2, "leg_r": Vector3(-0.7, 0, 0), "knee_r": Vector3(0.3, 0, 0), "leg_l": Vector3(0.45, 0, 0), "knee_l": Vector3(0.7, 0, 0)}],
+		[0.4, {"torso": Vector3(0.45, 0.05, 0.0), "arm_r": Vector3(-1.15, 0.1, 0.0), "elbow_r": Vector3(-0.1, 0, 0), "wrist_r": Vector3(0.85, 0, 0), "arm_l": Vector3(0.3, 0, 0.4), "hips_y": -0.2, "leg_r": Vector3(-0.7, 0, 0), "knee_r": Vector3(0.3, 0, 0), "leg_l": Vector3(0.45, 0, 0), "knee_l": Vector3(0.7, 0, 0)}],
+		[0.7, {"torso": Vector3(0.5, 0.05, 0.0), "arm_r": Vector3(-0.6, 0.15, 0.0), "wrist_r": Vector3(0.75, 0, 0), "hips_y": -0.2, "leg_r": Vector3(-0.7, 0, 0), "knee_r": Vector3(0.3, 0, 0), "leg_l": Vector3(0.45, 0, 0), "knee_l": Vector3(0.7, 0, 0)}],
 		[1.0, GUARD]]},
 	"l4": {"dur": 0.5, "lunge": 1.0, "cancel": 0.75, "spin": 1.0, "hits": [[0.45, "ring", 3.1, 180.0, 3.4, 5.0, 0.0]], "keys": [
-		[0.0, {"torso": Vector3(0.1, -0.5, 0.0), "arm_r": Vector3(-1.5, -0.4, -0.5), "wrist_r": Vector3(-1.45, 0, 0), "hips_y": -0.15, "leg_r": Vector3(-0.4, 0, -0.2), "leg_l": Vector3(0.3, 0, 0.2), "knee_l": Vector3(0.4, 0, 0)}],
-		[0.5, {"torso": Vector3(0.15, 0.2, 0.0), "arm_r": Vector3(-1.55, -0.2, -0.6), "wrist_r": Vector3(-1.5, 0, 0), "hips_y": -0.2, "leg_r": Vector3(-0.4, 0, -0.25), "leg_l": Vector3(0.35, 0, 0.25), "knee_l": Vector3(0.5, 0, 0)}],
+		[0.0, {"torso": Vector3(0.1, -0.5, 0.0), "arm_r": Vector3(-1.5, -0.4, -0.5), "wrist_r": Vector3(1.45, 0, 0), "hips_y": -0.15, "leg_r": Vector3(-0.4, 0, -0.2), "leg_l": Vector3(0.3, 0, 0.2), "knee_l": Vector3(0.4, 0, 0)}],
+		[0.5, {"torso": Vector3(0.15, 0.2, 0.0), "arm_r": Vector3(-1.55, -0.2, -0.6), "wrist_r": Vector3(1.5, 0, 0), "hips_y": -0.2, "leg_r": Vector3(-0.4, 0, -0.25), "leg_l": Vector3(0.35, 0, 0.25), "knee_l": Vector3(0.5, 0, 0)}],
 		[1.0, GUARD]]},
 	"h0": {"dur": 0.52, "lunge": 0.8, "cancel": 0.7, "heavy": true, "hits": [[0.4, "arc", 3.0, 55.0, 1.5, 9.0, 0.0]], "keys": [
 		[0.0, {"torso": Vector3(-0.2, -0.3, 0), "leg_l": Vector3(0.4, 0, 0), "knee_l": Vector3(1.2, 0, 0), "arm_r": Vector3(0.3, 0, -0.3), "hips_y": 0.0}],
@@ -74,14 +78,14 @@ const ACTIONS := {
 		[0.65, {"torso": Vector3(-0.15, 0.1, 0), "leg_l": Vector3(-0.9, 0, 0.05), "knee_l": Vector3(0.6, 0, 0), "arm_l": Vector3(-1.2, 0.2, 0.2), "arm_r": Vector3(0.3, 0, -0.4)}],
 		[1.0, GUARD]]},
 	"h1": {"dur": 0.6, "lunge": 5.5, "lunge_from": 0.2, "lunge_to": 0.48, "cancel": 0.75, "heavy": true, "hits": [[0.42, "line", 3.4, 0.9, 5.0, 6.0, 0.0]], "keys": [
-		[0.0, {"torso": Vector3(0.0, -0.5, 0), "arm_r": Vector3(-0.5, 0, -0.2), "elbow_r": Vector3(-1.7, 0, 0), "wrist_r": Vector3(-0.2, 0, 0), "hips_y": -0.12, "leg_r": Vector3(0.3, 0, 0), "leg_l": Vector3(-0.2, 0, 0), "knee_r": Vector3(0.5, 0, 0)}],
-		[0.25, {"torso": Vector3(0.1, -0.6, 0), "arm_r": Vector3(-0.4, 0, -0.2), "elbow_r": Vector3(-1.9, 0, 0), "wrist_r": Vector3(-0.1, 0, 0), "hips_y": -0.25, "leg_r": Vector3(0.4, 0, 0), "knee_r": Vector3(0.8, 0, 0), "leg_l": Vector3(-0.4, 0, 0), "knee_l": Vector3(0.6, 0, 0)}],
-		[0.45, {"torso": Vector3(0.35, 0.25, 0), "arm_r": Vector3(-1.55, 0.1, 0), "elbow_r": Vector3(0, 0, 0), "wrist_r": Vector3(-1.5, 0, 0), "arm_l": Vector3(0.6, 0, 0.3), "hips_y": -0.25, "leg_r": Vector3(-0.9, 0, 0), "knee_r": Vector3(0.3, 0, 0), "leg_l": Vector3(0.6, 0, 0), "knee_l": Vector3(0.4, 0, 0)}],
-		[0.75, {"torso": Vector3(0.3, 0.25, 0), "arm_r": Vector3(-1.5, 0.1, 0), "wrist_r": Vector3(-1.45, 0, 0), "hips_y": -0.22, "leg_r": Vector3(-0.8, 0, 0), "knee_r": Vector3(0.3, 0, 0), "leg_l": Vector3(0.55, 0, 0), "knee_l": Vector3(0.4, 0, 0)}],
+		[0.0, {"torso": Vector3(0.0, -0.5, 0), "arm_r": Vector3(-0.5, 0, -0.2), "elbow_r": Vector3(-1.7, 0, 0), "wrist_r": Vector3(0.2, 0, 0), "hips_y": -0.12, "leg_r": Vector3(0.3, 0, 0), "leg_l": Vector3(-0.2, 0, 0), "knee_r": Vector3(0.5, 0, 0)}],
+		[0.25, {"torso": Vector3(0.1, -0.6, 0), "arm_r": Vector3(-0.4, 0, -0.2), "elbow_r": Vector3(-1.9, 0, 0), "wrist_r": Vector3(0.1, 0, 0), "hips_y": -0.25, "leg_r": Vector3(0.4, 0, 0), "knee_r": Vector3(0.8, 0, 0), "leg_l": Vector3(-0.4, 0, 0), "knee_l": Vector3(0.6, 0, 0)}],
+		[0.45, {"torso": Vector3(0.35, 0.25, 0), "arm_r": Vector3(-1.55, 0.1, 0), "elbow_r": Vector3(0, 0, 0), "wrist_r": Vector3(1.5, 0, 0), "arm_l": Vector3(0.6, 0, 0.3), "hips_y": -0.25, "leg_r": Vector3(-0.9, 0, 0), "knee_r": Vector3(0.3, 0, 0), "leg_l": Vector3(0.6, 0, 0), "knee_l": Vector3(0.4, 0, 0)}],
+		[0.75, {"torso": Vector3(0.3, 0.25, 0), "arm_r": Vector3(-1.5, 0.1, 0), "wrist_r": Vector3(1.45, 0, 0), "hips_y": -0.22, "leg_r": Vector3(-0.8, 0, 0), "knee_r": Vector3(0.3, 0, 0), "leg_l": Vector3(0.55, 0, 0), "knee_l": Vector3(0.4, 0, 0)}],
 		[1.0, GUARD]]},
 	"h2": {"dur": 0.7, "lunge": 1.0, "cancel": 0.85, "spin": 2.0, "heavy": true, "hits": [[0.3, "ring", 3.9, 180.0, 4.0, 7.0, 0.0], [0.62, "ring", 3.9, 180.0, 4.0, 8.0, 3.0]], "keys": [
-		[0.0, {"torso": Vector3(0.1, -0.6, 0), "arm_r": Vector3(-1.55, -0.3, -0.7), "wrist_r": Vector3(-1.5, 0, 0), "arm_l": Vector3(-1.3, 0, 0.9), "hips_y": -0.2, "leg_r": Vector3(-0.3, 0, -0.3), "leg_l": Vector3(0.3, 0, 0.3), "knee_l": Vector3(0.5, 0, 0), "knee_r": Vector3(0.5, 0, 0)}],
-		[0.8, {"torso": Vector3(0.15, 0.2, 0), "arm_r": Vector3(-1.55, -0.2, -0.8), "wrist_r": Vector3(-1.5, 0, 0), "arm_l": Vector3(-1.2, 0, 0.9), "hips_y": -0.22, "leg_r": Vector3(-0.3, 0, -0.3), "leg_l": Vector3(0.3, 0, 0.3), "knee_l": Vector3(0.5, 0, 0), "knee_r": Vector3(0.5, 0, 0)}],
+		[0.0, {"torso": Vector3(0.1, -0.6, 0), "arm_r": Vector3(-1.55, -0.3, -0.7), "wrist_r": Vector3(1.5, 0, 0), "arm_l": Vector3(-1.3, 0, 0.9), "hips_y": -0.2, "leg_r": Vector3(-0.3, 0, -0.3), "leg_l": Vector3(0.3, 0, 0.3), "knee_l": Vector3(0.5, 0, 0), "knee_r": Vector3(0.5, 0, 0)}],
+		[0.8, {"torso": Vector3(0.15, 0.2, 0), "arm_r": Vector3(-1.55, -0.2, -0.8), "wrist_r": Vector3(1.5, 0, 0), "arm_l": Vector3(-1.2, 0, 0.9), "hips_y": -0.22, "leg_r": Vector3(-0.3, 0, -0.3), "leg_l": Vector3(0.3, 0, 0.3), "knee_l": Vector3(0.5, 0, 0), "knee_r": Vector3(0.5, 0, 0)}],
 		[1.0, GUARD]]},
 	"h3": {"dur": 0.85, "lunge": 3.5, "lunge_from": 0.05, "lunge_to": 0.45, "cancel": 0.9, "heavy": true, "hits": [[0.48, "ring", 4.5, 180.0, 6.0, 7.0, 7.0]], "keys": [
 		[0.0, {"torso": Vector3(0.2, 0, 0), "hips_y": -0.25, "arm_r": Vector3(-0.3, 0, -0.3), "knee_r": Vector3(0.8, 0, 0), "knee_l": Vector3(0.8, 0, 0), "leg_r": Vector3(-0.5, 0, 0), "leg_l": Vector3(-0.5, 0, 0)}],
@@ -92,8 +96,8 @@ const ACTIONS := {
 	"h4": {"dur": 1.0, "lunge": 7.5, "lunge_from": 0.28, "lunge_to": 0.4, "cancel": 0.95, "heavy": true, "slowmo": true, "hits": [[0.72, "line", 7.8, 1.3, 9.0, 4.0, 2.5]], "keys": [
 		[0.0, {"torso": Vector3(0.4, -0.7, 0), "arm_r": Vector3(0.25, -0.5, -0.45), "wrist_r": Vector3(0.6, 0, 0), "arm_l": Vector3(-0.6, 0, 0.3), "hips_y": -0.28, "leg_r": Vector3(-0.6, 0, -0.1), "knee_r": Vector3(0.6, 0, 0), "leg_l": Vector3(0.5, 0, 0.1), "knee_l": Vector3(0.9, 0, 0)}],
 		[0.28, {"torso": Vector3(0.45, -0.75, 0), "arm_r": Vector3(0.3, -0.5, -0.45), "wrist_r": Vector3(0.6, 0, 0), "hips_y": -0.3, "leg_r": Vector3(-0.6, 0, -0.1), "knee_r": Vector3(0.6, 0, 0), "leg_l": Vector3(0.5, 0, 0.1), "knee_l": Vector3(0.9, 0, 0)}],
-		[0.4, {"torso": Vector3(0.3, 0.7, 0), "arm_r": Vector3(-1.4, 1.0, 0.0), "wrist_r": Vector3(-1.4, 0, 0), "arm_l": Vector3(0.4, 0, 0.6), "hips_y": -0.32, "leg_r": Vector3(-0.9, 0, 0), "knee_r": Vector3(0.3, 0, 0), "leg_l": Vector3(0.7, 0, 0), "knee_l": Vector3(0.6, 0, 0)}],
-		[0.85, {"torso": Vector3(0.3, 0.7, 0), "arm_r": Vector3(-1.4, 1.0, 0.0), "wrist_r": Vector3(-1.4, 0, 0), "arm_l": Vector3(0.4, 0, 0.6), "hips_y": -0.32, "leg_r": Vector3(-0.9, 0, 0), "knee_r": Vector3(0.3, 0, 0), "leg_l": Vector3(0.7, 0, 0), "knee_l": Vector3(0.6, 0, 0)}],
+		[0.4, {"torso": Vector3(0.3, 0.7, 0), "arm_r": Vector3(-1.4, 1.0, 0.0), "wrist_r": Vector3(1.4, 0, 0), "arm_l": Vector3(0.4, 0, 0.6), "hips_y": -0.32, "leg_r": Vector3(-0.9, 0, 0), "knee_r": Vector3(0.3, 0, 0), "leg_l": Vector3(0.7, 0, 0), "knee_l": Vector3(0.6, 0, 0)}],
+		[0.85, {"torso": Vector3(0.3, 0.7, 0), "arm_r": Vector3(-1.4, 1.0, 0.0), "wrist_r": Vector3(1.4, 0, 0), "arm_l": Vector3(0.4, 0, 0.6), "hips_y": -0.32, "leg_r": Vector3(-0.9, 0, 0), "knee_r": Vector3(0.3, 0, 0), "leg_l": Vector3(0.7, 0, 0), "knee_l": Vector3(0.6, 0, 0)}],
 		[1.0, GUARD]]},
 	"ult": {"dur": 1.3, "lunge": 0.0, "cancel": 1.0, "heavy": true, "hits": [[0.55, "ring", 10.0, 180.0, 40.0, 14.0, 9.0]], "keys": [
 		[0.0, GUARD],
@@ -110,14 +114,14 @@ const ACTIONS := {
 		[1.0, GUARD]]},
 	"order": {"dur": 0.7, "lunge": 0.0, "cancel": 0.5, "hits": [], "keys": [
 		[0.0, GUARD],
-		[0.3, {"torso": Vector3(-0.1, 0.1, 0), "arm_r": Vector3(-2.3, 0.1, -0.25), "elbow_r": Vector3(-0.1, 0, 0), "wrist_r": Vector3(-0.7, 0, 0), "arm_l": Vector3(0.1, 0, 0.4), "leg_r": Vector3(-0.3, 0, -0.1), "leg_l": Vector3(0.3, 0, 0.1), "knee_l": Vector3(0.3, 0, 0)}],
-		[0.8, {"torso": Vector3(-0.1, 0.1, 0), "arm_r": Vector3(-2.3, 0.1, -0.25), "elbow_r": Vector3(-0.1, 0, 0), "wrist_r": Vector3(-0.7, 0, 0), "arm_l": Vector3(0.1, 0, 0.4), "leg_r": Vector3(-0.3, 0, -0.1), "leg_l": Vector3(0.3, 0, 0.1), "knee_l": Vector3(0.3, 0, 0)}],
+		[0.3, {"torso": Vector3(-0.1, 0.1, 0), "arm_r": Vector3(-2.3, 0.1, -0.25), "elbow_r": Vector3(-0.1, 0, 0), "wrist_r": Vector3(0.7, 0, 0), "arm_l": Vector3(0.1, 0, 0.4), "leg_r": Vector3(-0.3, 0, -0.1), "leg_l": Vector3(0.3, 0, 0.1), "knee_l": Vector3(0.3, 0, 0)}],
+		[0.8, {"torso": Vector3(-0.1, 0.1, 0), "arm_r": Vector3(-2.3, 0.1, -0.25), "elbow_r": Vector3(-0.1, 0, 0), "wrist_r": Vector3(0.7, 0, 0), "arm_l": Vector3(0.1, 0, 0.4), "leg_r": Vector3(-0.3, 0, -0.1), "leg_l": Vector3(0.3, 0, 0.1), "knee_l": Vector3(0.3, 0, 0)}],
 		[1.0, GUARD]]},
 }
 
 const GUARD_POSE := {
 	"hips": Vector3(0.0, -0.4, 0.0), "hips_y": -0.12, "torso": Vector3(0.05, 0.45, 0.0),
-	"arm_r": Vector3(-1.05, 0.75, 0.0), "elbow_r": Vector3(-1.1, 0.0, 0.0), "wrist_r": Vector3(-1.35, 0.0, 0.0),
+	"arm_r": Vector3(-1.05, 0.75, 0.0), "elbow_r": Vector3(-1.1, 0.0, 0.0), "wrist_r": Vector3(1.35, 0.0, 0.0),
 	"arm_l": Vector3(-0.9, 0.3, 0.2), "elbow_l": Vector3(-1.3, 0.0, 0.0),
 	"leg_r": Vector3(-0.35, 0.0, -0.1), "knee_r": Vector3(0.45, 0.0, 0.0),
 	"leg_l": Vector3(0.35, 0.0, 0.12), "knee_l": Vector3(0.45, 0.0, 0.0),
@@ -125,11 +129,35 @@ const GUARD_POSE := {
 
 
 func _ready() -> void:
+	info = Heroes.info(id)
+	moves = Heroes.moves(id)
+	if moves.is_empty():
+		moves = ACTIONS
+	max_hp = float(info.hp)
+	hp = max_hp
 	doll = Doll.new()
 	add_child(doll)
-	doll.build({"cloth": Game.HAN, "armor": Color(0.09, 0.08, 0.07), "trim": Game.GOLD, "cape": Game.HAN, "cap": true, "weapon": "sword"})
-	doll.scale = Vector3.ONE * 1.08
-	doll.apply(GUARD, 0.0, 0.0)
+	doll.build(Heroes.look(id))
+	doll.scale = Vector3.ONE * float(info.scale)
+	doll.apply(_stand(), 0.0, 0.0)
+
+
+## 선 자세 · 막는 자세 · 달리는 자세(무기마다 다르다)
+func _stand() -> Dictionary:
+	return Heroes.ji_guard() if info.weapon == "ji" else GUARD
+
+
+func _block() -> Dictionary:
+	return Heroes.ji_block() if info.weapon == "ji" else GUARD_POSE
+
+
+func _run(ph: float, sp: float) -> Dictionary:
+	if info.weapon != "ji":
+		return run_pose(ph, sp)
+	var r := run_pose(ph, sp)
+	r["torso"] = (r["torso"] as Vector3) + Vector3(0.06, -0.3, 0) * sp
+	r.merge(Heroes.ji_run(), true)
+	return Doll.mix_pose(Heroes.ji_guard(), r, clampf(sp * 1.6, 0.0, 1.0))
 
 
 func pos2() -> Vector2:
@@ -219,7 +247,7 @@ func tick(delta: float) -> void:
 				pass
 			elif wish.length() > 0.0:
 				state = "move"
-				var target := wish.normalized() * SPEED * speed_k * minf(1.0, mi.length())
+				var target := wish.normalized() * float(info.speed) * speed_k * minf(1.0, mi.length())
 				vel = vel.lerp(target, 1.0 - exp(-14.0 * delta))
 				yaw = lerp_angle(yaw, atan2(wish.x, wish.y), 1.0 - exp(-14.0 * delta))
 			else:
@@ -267,8 +295,8 @@ func _start_from_buffer(wish: Vector2) -> bool:
 
 
 func _start(name: String, wish: Vector2) -> void:
-	var a: Dictionary = ACTIONS[name]
-	act = a.duplicate(true)
+	var a: Dictionary = moves[name]
+	act = a.duplicate()            # 열쇠 자세는 그대로 함께 쓴다(고치지 않는다)
 	act["name"] = name
 	act["done"] = []
 	act_t = 0.0
@@ -290,7 +318,7 @@ func _start(name: String, wish: Vector2) -> void:
 		inv_t = 0.28
 		Game.sfx("dodge", -4.0)
 	elif name != "hit" and name != "order":
-		Game.sfx("swing_heavy" if a.get("heavy", false) else "swing", -2.0)
+		Game.sfx(String(a.get("swing", "swing_heavy" if a.get("heavy", false) else "swing")), -2.0)
 	if a.get("slowmo", false):
 		battle.slowmo(0.35, 0.3)
 
@@ -319,6 +347,8 @@ func _run_action(delta: float, wish: Vector2) -> void:
 		if k >= float(h[0]):
 			done.append(hi)
 			var n: int = battle.strike(self, String(h[1]), float(h[2]), float(h[3]), float(h[4]), float(h[5]), float(h[6]), act.get("heavy", false), String(act["name"]))
+			if act.has("quake"):
+				battle.quake(pos2() + forward2() * (1.6 if String(h[1]) == "ring" else 2.6), float(act["quake"]))
 			if n > 0:
 				hits_landed += n
 				if battle.war == null:
@@ -343,6 +373,21 @@ func _run_action(delta: float, wish: Vector2) -> void:
 		spin = 0.0
 
 
+## 무기에 맞는 몸짓 묶음. 적장(officer.gd)과 동료(companion.gd)도 이것을 쓴다
+static func stance(weapon: String) -> Dictionary:
+	if weapon == "ji":
+		return {"ji": true, "acts": Heroes.moves("xiangyu"), "guard": Heroes.ji_guard(), "block": Heroes.ji_block()}
+	return {"ji": false, "acts": ACTIONS, "guard": GUARD, "block": GUARD_POSE}
+
+
+static func run_in(st: Dictionary, k: float, sp: float) -> Dictionary:
+	var r := run_pose(k, sp)
+	if not st.ji:
+		return r
+	r.merge(Heroes.ji_run(), true)
+	return Doll.mix_pose(st.guard, r, clampf(sp * 1.6, 0.0, 1.0))
+
+
 ## 달리는 자세(ph 0~1 한 걸음, sp 빠르기 비율). 동료 장수도 함께 쓴다.
 static func run_pose(k: float, sp: float) -> Dictionary:
 	var ph := k * TAU
@@ -364,12 +409,12 @@ func _animate(delta: float) -> void:
 		pose = Doll.sample(act["keys"], clampf(act_t / float(act["dur"]), 0.0, 1.0))
 		rate = 40.0
 	elif state == "guard":
-		pose = GUARD_POSE
+		pose = _block()
 		rate = 30.0
 	else:
-		var sp := vel.length() / SPEED
+		var sp := vel.length() / float(info.speed)
 		run_phase = fmod(run_phase + delta * (1.4 + sp * 1.6), 1.0)
-		pose = run_pose(run_phase, sp)
+		pose = _run(run_phase, sp)
 	doll.apply(pose, rate, delta)
 	doll.rotation.y = yaw + spin
 	doll.set_cape(-sin(spin) * 0.5, clampf(vel.length() / SPEED, 0.0, 1.5))

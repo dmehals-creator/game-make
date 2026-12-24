@@ -102,6 +102,29 @@ func _exit_tree() -> void:
 	Game.air("", 0.0)
 
 
+## 하루가 흐르는 빛(열전의 싸움): k = 0 아침 → 1 해 질 녘
+var _hour := -1.0
+
+func hour(k: float) -> void:
+	if absf(k - _hour) < 0.004:
+		return
+	_hour = k
+	var a: Dictionary = SKY["clear"]
+	var b: Dictionary = SKY["dusk"]
+	var u := smoothstep(0.42, 0.98, k)
+	var f = battle.field
+	var e: Environment = f.env
+	var bg: Color = a.bg.lerp(b.bg, u)
+	e.background_color = bg
+	e.fog_light_color = bg
+	e.ambient_light_color = a.amb.lerp(b.amb, u)
+	e.ambient_light_energy = lerpf(a.amb_e, b.amb_e, u)
+	f.sun_light.light_color = a.sun.lerp(b.sun, u)
+	f.sun_light.light_energy = lerpf(a.sun_e, b.sun_e, u)
+	f.sun_light.rotation_degrees = (a.rot as Vector3).lerp(b.rot, u)
+	battle.post_mat.set_shader_parameter("paper", a.paper.lerp(b.paper, u))
+
+
 ## 카메라가 하늘로 올라가면(지휘 화면) 안개를 걷고 내리는 것을 옅게 해 부대가 보이게 한다. k = 0(땅) ~ 1(하늘)
 func rise(k: float) -> void:
 	var e: Environment = battle.field.env

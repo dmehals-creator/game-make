@@ -61,7 +61,7 @@ func _process(_d: float) -> bool:
 				var o := Vector3(-5.0 + w * 7.0, 1.2, 9.0)
 				var a := lerpf(-1.3, 1.5, k)
 				var d := Vector3(sin(a), 0.35 - 0.5 * k, -cos(a)).normalized()
-				fx.trail(w, o + d * 0.4, o + d * (1.7 if w == 0 else 2.2), t <= 9.0, 1.0 / 60.0, w == 1)
+				fx.trail(w, o + d * 0.5, o + d * 1.5, t <= 9.0, 1.0 / 60.0, w == 1, 0.6 if w == 0 else 1.8)
 	for n in [4, 9, 16]:
 		if frames == 3 + n:
 			get_root().get_texture().get_image().save_png("%s/fx_%02d.png" % [out, n])

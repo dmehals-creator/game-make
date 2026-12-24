@@ -234,6 +234,10 @@ const SKY_WHY := {"rain": "비에 불화살은 듣지 않습니다.", "mist": "�
 const PLOT_TIP := {"feint": "지는 척 물러나 끌어내십시오.", "ambush": "숨겨 둔 병사로 옆구리를 치십시오.", "fire": "불을 놓으면 걷잡지 못할 것입니다.", "decoy": "깃발을 늘려 많은 척하십시오."}
 
 
+func _form_tip() -> String:
+	return String(battle.story.book.tip) if battle.story != null else FORM_TIP[war.foe_form]
+
+
 func _plot_tip() -> String:
 	var best: String = war.best_plot()
 	if best == {"fierce": "feint", "guard": "decoy", "spear": "fire"}[war.temper] or not SKY_WHY.has(battle.weather.id):
@@ -271,9 +275,9 @@ func _build_council() -> void:
 	var tip := HBoxContainer.new()
 	tip.add_theme_constant_override("separation", 14)
 	v.add_child(tip)
-	var who: String = war.advisor if war.advisor != "" else "hanxin"
+	var who: String = war.advisor if war.advisor != "" else battle.hero_id
 	tip.add_child(Portrait.make(who, Vector2(64, 64), Portrait.FACE))
-	_note = _lab("%s %s" % [FORM_TIP[war.foe_form], _plot_tip()], 21, Game.HAN, Game.font_bold, W - 80.0)
+	_note = _lab("%s %s" % [_form_tip(), _plot_tip()], 21, Game.HAN, Game.font_bold, W - 80.0)
 	tip.add_child(_note)
 	v.add_child(_lab("진형 — 우리 군사가 설 모양", 22, Game.INK3))
 	for f in war.FORM_ORDER:
@@ -596,9 +600,14 @@ func _draw_view() -> void:
 		canvas.draw_string(Game.font_bold, Vector2(0, 84), "기병 > 쇠뇌 > 보병 > 기병   ·   쇠뇌는 보병 뒤에서 쏘아야 산다   ·   맞붙은 적의 옆과 뒤가 약하다   ·   「지켜라」를 받은 보병은 화살을 반만 맞는다", HORIZONTAL_ALIGNMENT_CENTER, S.x, 21, Color(Game.INK2, a))
 	# 언덕
 	if war.army.hill != Vector2.INF:
-		_ground_ring(war.army.hill, war.army.HILL_R, [Game.HAN, Game.INK][war.army.hill_owner] if war.army.hill_owner >= 0 else Game.GOLD, 0.8 * a, 3.0)
+		_ground_ring(war.army.hill, war.army.HILL_R, [Game.ours, Game.INK][war.army.hill_owner] if war.army.hill_owner >= 0 else Game.GOLD, 0.8 * a, 3.0)
 		var hp := to_screen(war.army.hill, 2.5)
 		_tag(hp + Vector2(0, 26), "언덕" + ("" if war.army.hill_owner < 0 else " — " + ["우리", "적"][war.army.hill_owner]), 20, Color(Game.INK, a))
+	# 다투는 자리(열전)
+	if battle.story != null and not battle.story.cut:
+		var sp: Dictionary = battle.story.book.spot
+		_ground_ring(sp.at, sp.r, Color("#c2410c"), 0.9 * a, 5.0)
+		_tag(to_screen(sp.at, 3.0) + Vector2(0, 30), "%s — %s. 붙들면 끊긴다" % [sp.name, sp.what], 21, Color(Color("#8a2f10"), a))
 	# 명령 줄
 	for u in war.army.units:
 		if u.broken or u.team != 0 or council:
@@ -614,9 +623,9 @@ func _draw_view() -> void:
 			_arrow(to_screen(u.pos), to_screen(to), Color(Game.HAN, 0.75 * a) if u.order in [Army.ATTACK, Army.CHARGE] else Color(Game.GOLD.darkened(0.2), 0.8 * a), 6.0)
 	# 한신
 	var h := to_screen(battle.hero.pos2(), 1.0)
-	canvas.draw_circle(h, 15.0, Color(Game.HAN, a))
+	canvas.draw_circle(h, 15.0, Color(Game.ours, a))
 	canvas.draw_arc(h, 15.0, 0, TAU, 24, Color(Game.PAPER, a), 3.0, true)
-	canvas.draw_string(Game.font_title, h + Vector2(-9, 8), "韓", HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(Game.PAPER, a))
+	canvas.draw_string(Game.font_title, h + Vector2(-9, 8), String(battle.hero.info.hanja).left(1), HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(Game.PAPER, a))
 	for u in war.army.units:
 		if not u.broken:
 			draw_plate(canvas, u, plate_at(u), a, u == sel, u == hover, 1.0)
@@ -670,7 +679,7 @@ func _ground_ring(c: Vector2, r: float, col: Color, a: float, w: float) -> void:
 ## 부대 표: 글자 칸 + 이름 + 병사 막대. 싸움 화면(hud.gd)에서도 작게 쓴다.
 static func draw_plate(c: Control, u, p: Vector2, a: float, picked: bool, lit: bool, sc: float) -> void:
 	var han: bool = u.team == 0
-	var col: Color = Game.HAN if han else Color(0.16, 0.15, 0.14)
+	var col: Color = Game.ours if han else Color(0.16, 0.15, 0.14)
 	var W := 124.0 * sc
 	var H := 44.0 * sc
 	var r := Rect2(p.x - W * 0.5, p.y - H * 0.5, W, H)

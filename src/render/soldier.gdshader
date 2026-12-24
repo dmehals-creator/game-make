@@ -126,6 +126,7 @@ void fragment() {
 	} else {
 		col = body_pattern(v_col, v_rest, v_pat, plate_scale);
 	}
-	ALBEDO = mix(col, flash_col.rgb, v_flash);
+	// 확 밝았다가 빨리 꺼진다. 끝까지 하얗게 덮으면 갑옷이 지워져 석고상처럼 보인다
+	ALBEDO = mix(col, mix(flash_col.rgb, col * 2.4, 0.45), v_flash * v_flash * 0.85);
 	ROUGHNESS = 0.8;
 }

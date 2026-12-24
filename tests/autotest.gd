@@ -6,6 +6,7 @@ extends Node
 
 const LIMIT := 600.0
 
+var _raid: Array = []          # 열전: 다투는 자리로 보낸 부대
 var main: Node
 var battle = null
 var t := 0.0
@@ -124,6 +125,9 @@ func _general(h, delta: float) -> void:
 		for u in a.units:
 			men[u.team] += u.men if not u.broken else 0
 		note("전세 %d · 병사 %d:%d · 무너진 부대 %s · 체력 %d · 처치 %d" % [int(a.tide), men[0], men[1], str(a.log.broken), int(h.hp), h.kills])
+		if battle.story != null:
+			var st = battle.story
+			note("  용도 %d%%%s (우리 %d · 적 %d) · 양식 %.1f · 만인적 %.2f" % [int(st.hold_k * 100.0), " 끊음" if st.cut else "", st.ours_near, st.foes_near, st.food(), war.fury])
 	if not _hooked:
 		_hooked = true
 		a.unit_broken.connect(func(u):
@@ -154,6 +158,8 @@ func _general(h, delta: float) -> void:
 		if not _line.has(u.id):
 			_line[u.id] = u.goal
 	var left := 2
+	if battle.story != null and not battle.story.cut and _style == "plan":
+		left -= _take_spot(ours)
 	# 적의 작전을 받아친다
 	var p: Dictionary = war.mind.plan
 	var pid: String = "" if p.is_empty() else "%s%d" % [p.id, int(war.mind.time - float(p.t))]
@@ -261,6 +267,36 @@ func _general(h, delta: float) -> void:
 			left -= 1
 	if left > 0 and a.tide > 45.0 and war.waves.is_empty():
 		press_all(ours)
+
+
+## 열전의 싸움: 다투는 자리로 기병과 가까운 보병 하나를 보낸다. 돌려줌: 쓴 명령 수
+func _take_spot(ours: Array) -> int:
+	var st = battle.story
+	var a = battle.war.army
+	var at: Vector2 = st.book.spot.at
+	if _raid.is_empty():
+		if battle.phase_t < 9.0:
+			return 0
+		var inf = _pick(ours, at, [Army.INF])
+		if inf != null:
+			_raid.append(inf)
+		for u in ours:
+			if u.kind == Army.CAV and _raid.size() < 2:
+				_raid.append(u)
+		note("용도로 간다: %s" % _men(_raid))
+	_raid = _raid.filter(func(u): return not u.broken)
+	var n := 0
+	for u in _raid:
+		_line[u.id] = at
+		var g = st.guard
+		if g != null and not g.broken:
+			if u.target != g and u.engaged < 0.3:
+				a.order(u, Army.ATTACK, Vector2.INF, g)
+				n += 1
+		elif u.pos.distance_to(at) > 6.0 and u.order != Army.MOVE and u.engaged < 0.2:
+			a.order(u, Army.MOVE, at + Vector2(randf_range(-3, 3), 0))
+			n += 1
+	return n
 
 
 func _men(list: Array) -> String:
@@ -380,6 +416,12 @@ func _fight(h, delta: float) -> Array:
 				if way.length() > 2.0:
 					return [_to_input(way.normalized(), h.cam_yaw), ["dodge"] if randf() < 0.02 else [], []]
 				return [Vector2.ZERO, [], ["guard"] if not battle.crowd.query(p, 3.5, 1).is_empty() else []]
+	# 열전의 싸움: 보낸 부대와 함께 다투는 자리로 간다
+	if target == null and with_us and battle.story != null and not battle.story.cut and not _raid.is_empty():
+		var spot: Vector2 = battle.story.book.spot.at
+		var lead: bool = _raid.any(func(u): return u.pos.distance_to(spot) < p.distance_to(spot) + 7.0)
+		if p.distance_to(spot) > 7.0 and battle.crowd.query(p, 2.6, 1).size() < 2:
+			return [_to_input((spot - p).normalized(), h.cam_yaw) if lead else Vector2.ZERO, press, hold]
 	if target == null and with_us:
 		var mate = null
 		var md := 1e9
@@ -536,6 +578,14 @@ func _war_conds() -> Dictionary:
 		"15_rescue": _rescue_t > 0.0 and battle.time - _rescue_t < 2.4 and battle.time - _rescue_t > 1.0,
 		"16_alone": battle.war.alone > 0.95,
 	}
+	if battle.story != null:
+		var st = battle.story
+		var o = battle.officer
+		var act := String(battle.hero.act.get("name", "")) if battle.hero.state == "action" else ""
+		now["17_duel"] = o != null and o == st.champ and not o.dead and battle.hud.faces.cut == null and o.state == "attack" and o.t > 0.3 and o.pos2().distance_to(battle.hero.pos2()) < 4.5
+		now["18_burn"] = st._cine_t > 2.2
+		now["19_fury"] = battle.war.fury > 0.7 and act in ["h2", "h3", "h4", "ult", "l3"] and float(battle.hero.act_t) > 0.25
+		now["20_end"] = battle.phase == "victory" and battle.phase_t > 1.4
 	if int(battle.hit_stats.get("duo", 0)) > _duo_n:
 		_duo_n = int(battle.hit_stats.duo)
 		_duo_t = battle.time

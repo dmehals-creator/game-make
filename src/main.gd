@@ -4,8 +4,10 @@ extends Node
 ##   서장: --jump prologue [--beat 말번호] — 끝나면 지도로
 ##   지도: --seed N(새 게임 주사위), --map-sel 땅id(그 땅을 골라 둠), --map-dlg attack|scheme|recruit|event|defend|end(그 창을 열어 둠)
 ##   지도 싸움 본보기: --campaign field|siege|ambush|defend (--autotest나 --jump battle과 함께)
+##   열전의 싸움: --story julu (항우 · 거록)
 
 const BattleScene = preload("res://src/battle/battle.gd")
+const Story = preload("res://src/battle/story.gd")
 const Battlefield = preload("res://src/battle/battlefield.gd")
 const Screens = preload("res://src/ui/screens.gd")
 const Autotest = preload("res://tests/autotest.gd")
@@ -30,7 +32,7 @@ func _ready() -> void:
 	screens = Screens.new()
 	add_child(screens)
 	screens.start_pressed.connect(func() -> void: show_select())
-	screens.hero_chosen.connect(func(_id: String) -> void: start_battle())
+	screens.hero_chosen.connect(_on_hero_chosen)
 	screens.retry.connect(func() -> void: start_battle())
 	screens.to_select.connect(func() -> void: show_select())
 	screens.to_title.connect(func() -> void: show_title())
@@ -47,6 +49,8 @@ func _ready() -> void:
 	var camp := Game.arg_value("--campaign", "")
 	if camp != "":
 		Game.battle_setup = sample_setup(camp)
+	if Game.arg_value("--story", "") != "":
+		Game.battle_setup = Story.cfg_of(Game.arg_value("--story", ""))
 	if Game.has_arg("--autotest"):
 		_again = int(Game.arg_value("--again", "0"))
 		bot = Autotest.new()
@@ -110,9 +114,12 @@ func _ready() -> void:
 				var fake := {"win": true, "time": 214.0, "kills": 612, "parries": 7, "damage": 96, "han_alive": 160, "streak": 87,
 					"grade": "을", "score": 300, "prev_best": 286, "difficulty": 1, "ally_left": 0.62, "enemy_left": 0.2,
 					"allies": [{"id": "zhanger", "name": "장이", "kills": 161, "skills": 5, "skill": "문경지교", "downs": 0}]}
+				if Game.arg_value("--story", "") != "":
+					fake["story"] = true
+					camp = "field"
 				if camp != "":
 					fake["campaign"] = true
-					fake["cfg"] = sample_setup(camp)
+					fake["cfg"] = sample_setup(camp) if not fake.has("story") else Story.cfg_of(Game.arg_value("--story", ""))
 					fake["allies"] = [{"id": "fankuai", "name": "번쾌", "kills": 169, "skills": 3, "skill": "두주불사", "downs": 0},
 						{"id": "zhangliang", "name": "장량", "kills": 21, "skills": 2, "skill": "운주유악", "downs": 0}]
 					fake["review"] = {"rows": [{"seal": "將", "text": "한신이 앞장서 222명을 베었다", "share": 0.46}, {"seal": "騎", "text": "기병이 옆과 뒤를 3번 찔렀다", "share": 0.21},
@@ -317,7 +324,18 @@ func _back_to_map(auto: bool) -> void:
 	show_map(ctx, res)
 
 
+## 열전: 고른 영웅의 싸움으로. 한신은 정형, 다른 영웅은 story.gd의 싸움
+func _on_hero_chosen(id: String) -> void:
+	_battle_ctx = {}
+	Game.battle_setup = {}
+	for k in Story.CFG:
+		if String(Story.CFG[k].hero_id) == id:
+			Game.battle_setup = Story.cfg_of(k)
+	start_battle()
+
+
 func show_select() -> void:
+	Game.battle_setup = {}
 	_backdrop()
 	mode = "select"
 	screens.show_select()
@@ -395,6 +413,15 @@ func _on_battle_finished(result: Dictionary) -> void:
 		screens.show_results(result)
 		return
 	mode = "results"
+	if String(Game.battle_setup.get("story", "")) != "":
+		# 열전의 싸움: 지도로 돌아가지 않고 다시 하기·영웅 고르기로
+		result["campaign"] = true
+		result["story"] = true
+		result["cfg"] = Game.battle_setup
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		Game.music("victory" if result.get("win", false) else "title", -9.5, false)
+		screens.show_results(result)
+		return
 	if result.get("win", false):
 		result["prev_best"] = Game.submit_score(int(result.get("score", 0)), int(result.get("difficulty", 1)))
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

@@ -6,6 +6,7 @@ extends Node3D
 
 const Mannequin = preload("res://src/render/mannequin.gd")
 
+const PALM := Vector3(-0.022, 0.07, 0.0)   # 손목에서 주먹 한가운데까지(손 뼈 기준)
 const JOINTS := ["hips", "torso", "head", "arm_r", "elbow_r", "wrist_r", "arm_l", "elbow_l", "leg_r", "knee_r", "leg_l", "knee_l"]
 
 var j := {}
@@ -24,6 +25,16 @@ var _b := {}    # 뼈 이름 → 번호
 var _g0 := {}   # 뼈 번호 → 인형이 차렷 자세(관절 회전 0)일 때의 전역 회전
 var _hips_rest := Vector3.ZERO
 var _root_basis := Basis()   # 맨 아래 'root' 뼈의 쉬는 회전(눕혀져 있음 — 엉덩이 높이를 더할 때 이 축으로 바꿔야 함)
+## 두 손으로 쥐는 긴 무기(극). 자세에 "grip"(오른손이 쥐는 곳)·"aim"(날이 향하는 쪽)이 있으면 두 팔이 그 자루를 따라가고,
+## 없으면 오른팔은 관절 자세대로 두고 왼손만 자루를 찾아 쥔다. 둘 다 가슴(두 어깨 사이) 기준:
+## grip = 미터(x+ 왼쪽, y+ 위, z+ 앞), aim = 라디안(x 위로 든 각, y 왼쪽으로 돌린 각), off = 왼손이 쥐는 곳(날 쪽 +), lh = 왼손으로 쥐는 정도
+const POLE_KEYS := ["grip", "aim"]
+var two_hand := false
+var _pole := 0.0
+var _off := 0.45
+var _left := 1.0
+var _want_off := 0.45
+var _want_left := 1.0
 
 
 ## look: {"cloth": 색, "armor": 색, "trim": 색, "cape": 색 또는 null, "cap": true/false, "weapon": "sword"|"ji"}
@@ -50,6 +61,9 @@ func build(look: Dictionary) -> void:
 		_make_cape(torso, cape_col)
 	for jn in JOINTS:
 		_cur[jn] = Vector3.ZERO
+	_cur["grip"] = Vector3(-0.22, -0.4, 0.1)
+	_cur["aim"] = Vector3.ZERO
+	two_hand = look.get("weapon", "sword") == "ji"
 	_drive()
 
 
@@ -98,7 +112,7 @@ func _make_body(cloth: Color, armor: Color, trim: Color, look: Dictionary) -> vo
 	ba.bone_name = "DEF-hand.R"
 	skel.add_child(ba)
 	var grip := Node3D.new()
-	grip.transform = Transform3D((_g0[_b["DEF-hand.R"]] as Basis).inverse(), Vector3(-0.022, 0.07, 0.0))
+	grip.transform = Transform3D((_g0[_b["DEF-hand.R"]] as Basis).inverse(), PALM)
 	ba.add_child(grip)
 	_weapon(grip, look.get("weapon", "sword"), trim)
 
@@ -228,6 +242,14 @@ func apply(pose: Dictionary, rate: float, delta: float) -> void:
 		cur = cur.lerp(target, k)
 		_cur[jn] = cur
 		(j[jn] as Node3D).rotation = cur
+	if two_hand:
+		var has: bool = pose.has("aim")
+		_pole = lerpf(_pole, 1.0 if has else 0.0, k)
+		if has:
+			for pk in POLE_KEYS:
+				_cur[pk] = (_cur[pk] as Vector3).lerp(pose[pk], k)
+		_want_off = lerpf(_want_off, float(pose.get("off", 0.45)), k)
+		_want_left = lerpf(_want_left, float(pose.get("lh", 1.0)), k)
 	var hy: float = pose.get("hips_y", 0.0)
 	hips_y = lerpf(hips_y, hy, k)
 	(j["hips"] as Node3D).position.y = hips_base + hips_y
@@ -255,6 +277,7 @@ func _drive() -> void:
 	_pose_bone(g, "DEF-head", qt * lh)
 	_pose_bone(g, "DEF-shoulder.R", qt)
 	_pose_bone(g, "DEF-shoulder.L", qt)
+	skel.set_bone_pose_position(_b["DEF-hips"], _hips_rest + _root_basis.inverse() * Vector3(0, hips_y, 0))
 	var qar := qt * (j["arm_r"] as Node3D).basis
 	var qer := qar * (j["elbow_r"] as Node3D).basis
 	var qwr := qer * (j["wrist_r"] as Node3D).basis
@@ -266,6 +289,8 @@ func _drive() -> void:
 	_pose_bone(g, "DEF-upper_arm.L", qal)
 	_pose_bone(g, "DEF-forearm.L", qel)
 	_pose_bone(g, "DEF-hand.L", qel)
+	if two_hand:
+		_hold_pole(g, qt)
 	for side in ["r", "l"]:
 		var up := "R" if side == "r" else "L"
 		var ql := qh * (j["leg_" + side] as Node3D).basis
@@ -273,7 +298,75 @@ func _drive() -> void:
 		_pose_bone(g, "DEF-thigh." + up, ql)
 		_pose_bone(g, "DEF-shin." + up, qk)
 		_pose_bone(g, "DEF-foot." + up, qk)
-	skel.set_bone_pose_position(_b["DEF-hips"], _hips_rest + _root_basis.inverse() * Vector3(0, hips_y, 0))
+
+
+## 두 손으로 자루를 쥔다: 날이 향할 쪽과 오른손 자리를 정하고, 두 팔을 두 마디 관절 풀이로 그 자리에 보낸다
+func _hold_pole(g: Dictionary, qt: Basis) -> void:
+	var sr := skel.get_bone_global_pose(_b["DEF-upper_arm.R"]).origin
+	var sl := skel.get_bone_global_pose(_b["DEF-upper_arm.L"]).origin
+	var up := skel.get_bone_rest(_b["DEF-forearm.R"]).origin.length()
+	var fo := skel.get_bone_rest(_b["DEF-hand.R"]).origin.length()
+	var grip := Vector3.ZERO
+	var aim := Vector3(0, 0, 1)
+	if _pole < 0.999:
+		var hand := skel.get_bone_global_pose(_b["DEF-hand.R"])
+		grip = hand * PALM
+		aim = (g[_b["DEF-hand.R"]] as Basis) * ((_g0[_b["DEF-hand.R"]] as Basis).inverse() * Vector3(0, 0, 1))
+	if _pole > 0.001:
+		var c: Vector3 = _cur["grip"]
+		var a: Vector3 = _cur["aim"]
+		var pg := (sr + sl) * 0.5 + qt * c
+		var pa := qt * Vector3(sin(a.y) * cos(a.x), sin(a.x), cos(a.y) * cos(a.x))
+		grip = grip.lerp(pg, _pole) if _pole < 0.999 else pg
+		aim = aim.slerp(pa, _pole).normalized() if _pole < 0.999 else pa
+		var r := _solve_arm(sr, grip, aim, up, fo, qt * Vector3(-0.5, -0.8, -0.35))
+		_pose_bone(g, "DEF-upper_arm.R", r[0])
+		_pose_bone(g, "DEF-forearm.R", r[1])
+		_pose_bone(g, "DEF-hand.R", r[2])
+		# 팔이 닿지 않아 손이 덜 간 만큼 왼손 자리도 맞춘다
+		grip = skel.get_bone_global_pose(_b["DEF-hand.R"]) * PALM
+	# 왼손: 바라는 자리에서 가장 가까운, 팔이 닿는 곳
+	var reach := (up + fo) * 0.97 + 0.05
+	var mid := (sl - grip).dot(aim)
+	var gap := (grip + aim * mid - sl).length()
+	var can := 0.0
+	if gap < reach:
+		var half := sqrt(reach * reach - gap * gap)
+		var o := clampf(clampf(_want_off, mid - half, mid + half), -0.72, 1.35)
+		if absf(o) < 0.17:
+			o = 0.17 if _want_off >= 0.0 else -0.17
+		_off = o
+		can = 1.0
+	_left = lerpf(_left, can * _want_left, 0.35)
+	if _left > 0.02:
+		var l := _solve_arm(sl, grip + aim * _off, aim, up, fo, qt * Vector3(0.55, -0.8, -0.15))
+		var names := ["DEF-upper_arm.L", "DEF-forearm.L", "DEF-hand.L"]
+		for i in 3:
+			var q: Basis = l[i]
+			if _left < 0.98:
+				var was: Basis = (g[_b[names[i]]] as Basis) * (_g0[_b[names[i]]] as Basis).inverse()
+				q = Basis(was.get_rotation_quaternion().slerp(q.get_rotation_quaternion(), _left))
+			_pose_bone(g, names[i], q)
+
+
+## 어깨 s에서 손바닥이 자루의 p를 쥐도록: [위팔, 아래팔, 손]의 회전(차렷 자세 기준)
+func _solve_arm(s: Vector3, p: Vector3, aim: Vector3, up: float, fo: float, pole: Vector3) -> Array:
+	var f := (p - s).normalized()
+	f = (f - aim * f.dot(aim))
+	f = f.normalized() if f.length() > 0.05 else -pole.normalized()
+	var d := p - f * PALM.length() - s
+	var l := clampf(d.length(), absf(up - fo) + 0.03, up + fo - 0.004)
+	var n := d.normalized()
+	var ca := clampf((up * up + l * l - fo * fo) / (2.0 * up * l), -1.0, 1.0)
+	var pp := pole - n * pole.dot(n)
+	pp = pp.normalized() if pp.length() > 0.01 else Vector3(0, 0, -1)
+	var d1 := n * ca + pp * sqrt(1.0 - ca * ca)
+	var d2 := (n * l - d1 * up).normalized()
+	var x := n.cross(pp).normalized()
+	var hz := aim
+	var hy := -(d2 - aim * d2.dot(aim))
+	hy = hy.normalized() if hy.length() > 0.12 else -f
+	return [Basis(x, -d1, x.cross(-d1)), Basis(x, -d2, x.cross(-d2)), Basis(hy.cross(hz), hy, hz)]
 
 
 func _pose_bone(g: Dictionary, bn: String, q: Basis) -> void:
@@ -310,20 +403,63 @@ static func mix_pose(a: Dictionary, b: Dictionary, t: float) -> Dictionary:
 		var vb: Vector3 = b.get(key, Vector3.ZERO)
 		out[key] = va.lerp(vb, t)
 	out["hips_y"] = lerpf(a.get("hips_y", 0.0), b.get("hips_y", 0.0), t)
+	if a.has("aim") or b.has("aim"):
+		for pk in POLE_KEYS:
+			out[pk] = (a.get(pk, b.get(pk)) as Vector3).lerp(b.get(pk, a.get(pk)), t)
+		out["off"] = lerpf(a.get("off", 0.45), b.get("off", 0.45), t)
+		out["lh"] = lerpf(a.get("lh", 1.0), b.get("lh", 1.0), t)
 	return out
 
 
-## 열쇠 자세들 [[시각 0~1, 자세], ...] 사이를 부드럽게
+## 열쇠 자세들 [[시각 0~1, 자세], ...] 사이를 잇는다. 열쇠마다 멈칫거리지 않고 지나가게(단조 3차 곡선):
+## 휘두르는 날은 맞는 순간에 가장 빠르고, 되돌아서는 곳에서만 멎는다.
 static func sample(keys: Array, k: float) -> Dictionary:
-	if keys.is_empty():
+	var n := keys.size()
+	if n == 0:
 		return {}
-	if k <= keys[0][0]:
+	if k <= float(keys[0][0]):
 		return keys[0][1]
-	for i in range(keys.size() - 1):
-		var a: Array = keys[i]
-		var b: Array = keys[i + 1]
-		if k <= b[0]:
-			var t := (k - float(a[0])) / maxf(0.0001, float(b[0]) - float(a[0]))
-			t = t * t * (3.0 - 2.0 * t)
-			return mix_pose(a[1], b[1], t)
-	return keys[keys.size() - 1][1]
+	if k >= float(keys[n - 1][0]):
+		return keys[n - 1][1]
+	var i := 0
+	while k > float(keys[i + 1][0]):
+		i += 1
+	var a: Dictionary = keys[i][1]
+	var b: Dictionary = keys[i + 1][1]
+	var h := maxf(0.0001, float(keys[i + 1][0]) - float(keys[i][0]))
+	var s := (k - float(keys[i][0])) / h
+	var before: Dictionary = keys[i - 1][1] if i > 0 else {}
+	var h0 := maxf(0.0001, float(keys[i][0]) - float(keys[i - 1][0])) if i > 0 else 1.0
+	var after: Dictionary = keys[i + 2][1] if i + 2 < n else {}
+	var h1 := maxf(0.0001, float(keys[i + 2][0]) - float(keys[i + 1][0])) if i + 2 < n else 1.0
+	# 에르미트 곡선의 무게
+	var s2 := s * s
+	var s3 := s2 * s
+	var w1 := 3.0 * s2 - 2.0 * s3
+	var t0 := (s3 - 2.0 * s2 + s) * h
+	var t1 := (s3 - s2) * h
+	var out := {}
+	var names := JOINTS
+	if a.has("aim") or b.has("aim"):
+		names = JOINTS + POLE_KEYS
+		out["off"] = lerpf(a.get("off", 0.45), b.get("off", 0.45), w1)
+		out["lh"] = lerpf(a.get("lh", 1.0), b.get("lh", 1.0), w1)
+	for key in names:
+		var va: Vector3 = a.get(key, Vector3.ZERO)
+		var vb: Vector3 = b.get(key, Vector3.ZERO)
+		var v := va.lerp(vb, w1)
+		var d := (vb - va) / h
+		if i > 0:
+			v += _slope((va - (before.get(key, Vector3.ZERO) as Vector3)) / h0, d) * t0
+		if i + 2 < n:
+			v += _slope(d, ((after.get(key, Vector3.ZERO) as Vector3) - vb) / h1) * t1
+		out[key] = v
+	out["hips_y"] = lerpf(a.get("hips_y", 0.0), b.get("hips_y", 0.0), w1)
+	return out
+
+
+## 두 기울기의 조화 평균(방향이 바뀌는 곳은 0 — 지나치지 않는다)
+static func _slope(p: Vector3, q: Vector3) -> Vector3:
+	return Vector3(2.0 * p.x * q.x / (p.x + q.x) if p.x * q.x > 0.0 else 0.0,
+		2.0 * p.y * q.y / (p.y + q.y) if p.y * q.y > 0.0 else 0.0,
+		2.0 * p.z * q.z / (p.z + q.z) if p.z * q.z > 0.0 else 0.0)
