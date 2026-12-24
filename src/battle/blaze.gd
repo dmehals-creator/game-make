@@ -176,15 +176,16 @@ func _clump() -> ArrayMesh:
 	rng.seed = 99
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var put := func(pts: Array, cols: Array) -> void:
+	var put := func(pts: Array, cols: Array, plume: Array = []) -> void:
 		for k in pts.size():
 			st.set_normal(Vector3.UP)
 			st.set_color(cols[k])
 			st.set_uv(Vector2(0.5, clampf((pts[k] as Vector3).y / 2.2, 0.0, 1.0)))
+			st.set_uv2(plume[k] if not plume.is_empty() else Vector2(-1.0, 0.0))
 			st.add_vertex(pts[k])
 	var stem := Color(0.50, 0.41, 0.25)
 	var leaf := Color(0.72, 0.60, 0.36)
-	var ear := Color(0.93, 0.87, 0.74)
+	var ear := Color(0.90, 0.80, 0.61)
 	for i in 5:
 		var a := TAU * i / 5.0 + rng.randf_range(-0.5, 0.5)
 		var root := Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.04, 0.30)
@@ -202,11 +203,12 @@ func _clump() -> ArrayMesh:
 			var m := o + d * 0.30 + Vector3(0, 0.26, 0)
 			var e := o + d * 0.66 + Vector3(0, 0.02, 0)
 			put.call([o, m - w, m + w, m - w, e, m + w], [leaf.darkened(0.2), leaf, leaf, leaf, leaf.lightened(0.08), leaf])
-		# 이삭: 바람 쪽으로 고개 숙인 깃털
-		var n := top + Vector3(0.10, 0.17, 0.02)
-		var f := top + Vector3(0.36, 0.13, 0.05)
-		var u := Vector3(-0.35, 0.8, 0.45).normalized() * 0.062
-		put.call([top, n - u, n + u, n - u, f, n + u], [ear.darkened(0.18), ear.darkened(0.06), ear, ear.darkened(0.06), ear, ear])
+		# 이삭: 바람 쪽으로 고개 숙인 깃털(가까이서는 가닥가닥 갈라진다 — 셰이더의 plume)
+		var n := top + Vector3(0.12, 0.17, 0.02)
+		var f := top + Vector3(0.46, 0.10, 0.06)
+		var u := Vector3(-0.35, 0.8, 0.45).normalized() * 0.078
+		put.call([top, n - u, n + u, n - u, f, n + u], [ear.darkened(0.2), ear.darkened(0.07), ear, ear.darkened(0.07), ear, ear],
+			[Vector2(0.0, 0.0), Vector2(0.38, -1.0), Vector2(0.38, 1.0), Vector2(0.38, -1.0), Vector2(1.0, 0.0), Vector2(0.38, 1.0)])
 	return st.commit()
 
 
@@ -223,7 +225,10 @@ uniform sampler2D fire_map : hint_default_black, filter_linear, repeat_disable;
 uniform vec4 fire_rect;
 uniform float snow = 0.0;
 uniform float wet = 0.0;
+uniform vec3 hero = vec3(0.0, -100.0, 0.0);
 varying float v_h;
+varying vec2 v_ear;
+varying float v_far;
 varying vec2 v_fire;
 varying float v_tone;
 void vertex() {
@@ -242,8 +247,14 @@ void vertex() {
 	mat3 m = mat3(MODEL_MATRIX);
 	VERTEX += transpose(m) * push / dot(m[0], m[0]);
 	VERTEX.y -= length(push) * 0.35 * h2;
+	// 영웅의 곁과 카메라 앞은 갈대가 누워 길이 트인다(영웅이 가려지지 않게)
+	vec2 eye = CAMERA_POSITION_WORLD.xz;
+	vec2 to = hero.xz - eye;
+	float along = clamp(dot(wp.xz - eye, to) / max(dot(to, to), 0.01), -0.4, 1.0);
+	float gap = length(wp.xz - eye - to * along);
+	float lane = (1.0 - smoothstep(1.0, 2.7, gap)) * step(-50.0, hero.y) * (1.0 - smoothstep(6.0, 10.0, CAMERA_POSITION_WORLD.y - hero.y));
 	// 밟히면 옆으로 쓰러진다
-	float down = smoothstep(0.12, 0.62, trod) * 0.82;
+	float down = max(smoothstep(0.12, 0.62, trod) * 0.82, lane * 0.74);
 	float a = INSTANCE_CUSTOM.x * 6.2831;
 	VERTEX.xz += vec2(cos(a), sin(a)) * down * VERTEX.y * 0.75;
 	VERTEX.y *= 1.0 - down;
@@ -251,13 +262,31 @@ void vertex() {
 	VERTEX.y *= mix(1.0, 0.10 + 0.10 * INSTANCE_CUSTOM.y, smoothstep(0.25, 0.95, fm.g));
 	v_fire = fm;
 	v_tone = INSTANCE_CUSTOM.y;
+	v_ear = UV2;
+	v_far = distance(wp, CAMERA_POSITION_WORLD);
 	NORMAL = normalize(vec3(0.0, 1.0, 0.0));
 }
 void fragment() {
+	// 이삭은 가까이서 보면 가운데 줄기에서 비스듬히 뻗은 털이다
+	float hair = 0.0;
+	if (v_ear.x >= 0.0) {
+		float w = abs(v_ear.y);
+		hair = abs(fract(v_ear.x * 13.0 - w * 1.9 + v_tone * 3.0) - 0.5) * 2.0;
+		float cut = w * mix(1.25, 0.0, smoothstep(9.0, 26.0, v_far));
+		if (w > 0.16 && hair < cut)
+			discard;
+	}
 	vec3 c = COLOR.rgb * mix(0.40, 1.06, smoothstep(0.0, 0.85, v_h)) * mix(0.86, 1.08, v_tone);
+	if (v_ear.x >= 0.0)          // 무더기마다 희고 누름이 달라야 멀리서 눈밭처럼 뭉치지 않는다
+		c *= mix(0.80, 1.0, max(hair, smoothstep(9.0, 26.0, v_far))) * mix(0.62, 1.10, v_tone);
 	c = mix(c, vec3(0.86, 0.88, 0.90), snow * smoothstep(0.3, 1.0, v_h) * 0.8);
 	c *= 1.0 - wet * 0.28;
 	c = mix(c, vec3(0.045, 0.038, 0.034), clamp(v_fire.g * 1.15 + v_fire.r * 0.55, 0.0, 1.0));
+	// 뒷면도 하늘을 보게(뒤집힌 법선이면 잿빛으로 죽는다). 조금만 어둡게
+	if (!FRONT_FACING) {
+		NORMAL = -NORMAL;
+		c *= 0.80;
+	}
 	ALBEDO = c;
 	// 타들어 가는 끝
 	EMISSION = mix(vec3(0.75, 0.16, 0.03), vec3(1.0, 0.62, 0.18), v_h) * v_fire.r * (1.0 - v_fire.g) * smoothstep(0.15, 0.8, v_h + v_fire.r * 0.4) * 1.1;
@@ -273,6 +302,11 @@ func shade(snow: float, wet: float, scar: Texture2D) -> void:
 	_rmat.set_shader_parameter("wet", wet)
 	if scar != null:
 		_rmat.set_shader_parameter("scar", scar)
+
+
+## 영웅이 선 자리: 그 둘레와 카메라 앞의 갈대를 눕힌다
+func part(at: Vector3) -> void:
+	_rmat.set_shader_parameter("hero", at)
 
 
 ## 바람을 바꾼다: 갈대와 풀이 눕는 쪽, 연기가 흐르는 쪽

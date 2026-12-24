@@ -306,6 +306,7 @@ func tick(delta: float) -> void:
 		if stage != SURGE:
 			_wind_tick(delta)          # 불길이 번지는 동안에는 바람이 돌지 않는다
 		blaze.tick(delta)
+		blaze.part(battle.hero.position if not battle.cine_cam else Vector3(0, -100, 0))
 		if Battlefield.ablaze:
 			_scorch(delta)
 	if stage == NONE or stage == DONE:

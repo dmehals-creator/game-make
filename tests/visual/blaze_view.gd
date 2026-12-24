@@ -14,6 +14,8 @@ var _t := 0.0
 ## [이름, 카메라, 보는 곳, 불을 놓은 뒤 초]
 const SHOTS := [
 	["reeds", Vector3(8, 3.6, 4), Vector3(0, 0.8, -26), 0.0],
+	["ears", Vector3(2.0, 2.6, -14.0), Vector3(-1.0, 1.5, -19.0), 0.0],
+	["lane", Vector3(2.0, 3.4, -15.0), Vector3(-0.4, 1.2, -21.5), 0.0],
 	["spark", Vector3(30, 6, -2), Vector3(-4, 1, -22), 1.2],
 	["wall", Vector3(31, 7.5, 0), Vector3(-4, 1.5, -22), 2.8],
 	["lee", Vector3(5, 2.3, -40), Vector3(-2, 3.4, -14), 3.4],
@@ -76,4 +78,5 @@ func _process(_d: float) -> bool:
 	if _i >= SHOTS.size():
 		return true
 	cam.look_at_from_position(SHOTS[_i][1], SHOTS[_i][2])
+	blaze.part(SHOTS[_i][2] * Vector3(1, 0, 1) if SHOTS[_i][0] == "lane" else Vector3(0, -100, 0))
 	return false
