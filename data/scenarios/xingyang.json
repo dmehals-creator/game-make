@@ -1,0 +1,1815 @@
+{
+ "id": "xingyang",
+ "title": "형양 — 버티는 자가 이긴다",
+ "subtitle": "기원전 205년 5월 — 팽성에서 지고 돌아온 유방",
+ "player": "han",
+ "start": [
+  -205,
+  5
+ ],
+ "deadline": [
+  -202,
+  12
+ ],
+ "orders_per_month": 3,
+ "chu_alert": 60,
+ "goal": {
+  "owns": [
+   "pengcheng"
+  ]
+ },
+ "lose": {
+  "not_owns": [
+   "xingyang"
+  ]
+ },
+ "map": {
+  "ridges": [
+   {
+    "name": "진령",
+    "w": 5.6,
+    "h": 9.0,
+    "pts": [
+     [
+      -0.083,
+      0.758
+     ],
+     [
+      0.003,
+      0.727
+     ],
+     [
+      0.074,
+      0.68
+     ]
+    ]
+   },
+   {
+    "name": "효산",
+    "w": 3.8,
+    "h": 6.2,
+    "pts": [
+     [
+      0.1,
+      0.664
+     ],
+     [
+      0.173,
+      0.639
+     ],
+     [
+      0.235,
+      0.674
+     ],
+     [
+      0.327,
+      0.674
+     ]
+    ]
+   },
+   {
+    "name": "태항산",
+    "w": 4.6,
+    "h": 7.5,
+    "pts": [
+     [
+      0.295,
+      0.528
+     ],
+     [
+      0.358,
+      0.452
+     ],
+     [
+      0.38,
+      0.399
+     ],
+     [
+      0.434,
+      0.005
+     ],
+     [
+      0.475,
+      -0.115
+     ]
+    ]
+   },
+   {
+    "name": "여량산",
+    "w": 3.0,
+    "h": 5.2,
+    "pts": [
+     [
+      0.128,
+      0.309
+     ],
+     [
+      0.16,
+      0.177
+     ],
+     [
+      0.189,
+      -0.006
+     ]
+    ]
+   },
+   {
+    "name": "중조산",
+    "w": 2.6,
+    "h": 4.4,
+    "pts": [
+     [
+      0.081,
+      0.549
+     ],
+     [
+      0.155,
+      0.555
+     ],
+     [
+      0.237,
+      0.54
+     ]
+    ]
+   },
+   {
+    "name": "대파산",
+    "w": 3.8,
+    "h": 6.0,
+    "pts": [
+     [
+      -0.085,
+      1.084
+     ],
+     [
+      -0.007,
+      1.119
+     ]
+    ]
+   },
+   {
+    "name": "복우산",
+    "w": 3.8,
+    "h": 5.2,
+    "pts": [
+     [
+      0.121,
+      0.733
+     ],
+     [
+      0.212,
+      0.785
+     ],
+     [
+      0.32,
+      0.826
+     ]
+    ]
+   },
+   {
+    "name": "대별산",
+    "w": 4.4,
+    "h": 5.6,
+    "pts": [
+     [
+      0.43,
+      1.079
+     ],
+     [
+      0.485,
+      1.112
+     ]
+    ]
+   },
+   {
+    "name": "태산",
+    "w": 4.0,
+    "h": 6.4,
+    "pts": [
+     [
+      0.725,
+      0.356
+     ],
+     [
+      0.843,
+      0.365
+     ]
+    ]
+   },
+   {
+    "name": "기몽산",
+    "w": 3.6,
+    "h": 4.6,
+    "pts": [
+     [
+      0.836,
+      0.48
+     ],
+     [
+      0.885,
+      0.408
+     ]
+    ]
+   }
+  ],
+  "rivers": [
+   {
+    "name": "황하",
+    "w": 1.25,
+    "pts": [
+     [
+      0.114,
+      -0.042
+     ],
+     [
+      0.082,
+      0.21
+     ],
+     [
+      0.071,
+      0.496
+     ],
+     [
+      0.077,
+      0.533
+     ],
+     [
+      0.086,
+      0.552
+     ],
+     [
+      0.107,
+      0.569
+     ],
+     [
+      0.135,
+      0.576
+     ],
+     [
+      0.217,
+      0.558
+     ],
+     [
+      0.335,
+      0.55
+     ],
+     [
+      0.483,
+      0.49
+     ],
+     [
+      0.525,
+      0.463
+     ],
+     [
+      0.562,
+      0.42
+     ],
+     [
+      0.594,
+      0.367
+     ],
+     [
+      0.716,
+      0.097
+     ],
+     [
+      0.8,
+      -0.042
+     ]
+    ]
+   },
+   {
+    "name": "위수",
+    "w": 0.75,
+    "pts": [
+     [
+      -0.053,
+      0.655
+     ],
+     [
+      0.052,
+      0.602
+     ]
+    ]
+   },
+   {
+    "name": "낙수(하남)",
+    "w": 0.5,
+    "pts": [
+     [
+      0.065,
+      0.689
+     ],
+     [
+      0.13,
+      0.685
+     ],
+     [
+      0.217,
+      0.713
+     ],
+     [
+      0.245,
+      0.709
+     ],
+     [
+      0.276,
+      0.673
+     ],
+     [
+      0.307,
+      0.596
+     ]
+    ]
+   },
+   {
+    "name": "분수",
+    "w": 0.55,
+    "pts": [
+     [
+      0.26,
+      -0.032
+     ],
+     [
+      0.27,
+      0.084
+     ],
+     [
+      0.264,
+      0.131
+     ],
+     [
+      0.245,
+      0.191
+     ],
+     [
+      0.192,
+      0.303
+     ],
+     [
+      0.156,
+      0.366
+     ],
+     [
+      0.121,
+      0.407
+     ],
+     [
+      0.073,
+      0.446
+     ]
+    ]
+   },
+   {
+    "name": "장수",
+    "w": 0.45,
+    "pts": [
+     [
+      0.371,
+      0.324
+     ],
+     [
+      0.473,
+      0.376
+     ],
+     [
+      0.502,
+      0.376
+     ],
+     [
+      0.516,
+      0.368
+     ],
+     [
+      0.538,
+      0.338
+     ],
+     [
+      0.605,
+      0.154
+     ],
+     [
+      0.68,
+      0.03
+     ]
+    ]
+   },
+   {
+    "name": "제수",
+    "w": 0.5,
+    "pts": [
+     [
+      0.407,
+      0.523
+     ],
+     [
+      0.46,
+      0.51
+     ],
+     [
+      0.517,
+      0.535
+     ],
+     [
+      0.549,
+      0.528
+     ],
+     [
+      0.601,
+      0.472
+     ],
+     [
+      0.643,
+      0.444
+     ],
+     [
+      0.664,
+      0.42
+     ],
+     [
+      0.679,
+      0.369
+     ],
+     [
+      0.691,
+      0.254
+     ],
+     [
+      0.717,
+      0.217
+     ],
+     [
+      0.824,
+      0.185
+     ],
+     [
+      0.911,
+      0.144
+     ]
+    ]
+   },
+   {
+    "name": "홍구",
+    "w": 0.5,
+    "pts": [
+     [
+      0.399,
+      0.534
+     ],
+     [
+      0.452,
+      0.529
+     ],
+     [
+      0.486,
+      0.545
+     ],
+     [
+      0.499,
+      0.573
+     ],
+     [
+      0.489,
+      0.698
+     ],
+     [
+      0.471,
+      0.807
+     ],
+     [
+      0.48,
+      0.843
+     ],
+     [
+      0.503,
+      0.872
+     ],
+     [
+      0.532,
+      0.882
+     ],
+     [
+      0.56,
+      0.875
+     ]
+    ]
+   },
+   {
+    "name": "영수",
+    "w": 0.45,
+    "pts": [
+     [
+      0.318,
+      0.731
+     ],
+     [
+      0.409,
+      0.783
+     ],
+     [
+      0.502,
+      0.884
+     ],
+     [
+      0.599,
+      0.918
+     ],
+     [
+      0.699,
+      0.991
+     ]
+    ]
+   },
+   {
+    "name": "수수",
+    "w": 0.45,
+    "pts": [
+     [
+      0.492,
+      0.637
+     ],
+     [
+      0.497,
+      0.683
+     ],
+     [
+      0.519,
+      0.719
+     ],
+     [
+      0.637,
+      0.773
+     ],
+     [
+      0.767,
+      0.813
+     ],
+     [
+      0.895,
+      0.782
+     ]
+    ]
+   },
+   {
+    "name": "사수",
+    "w": 0.5,
+    "pts": [
+     [
+      0.757,
+      0.472
+     ],
+     [
+      0.768,
+      0.574
+     ],
+     [
+      0.787,
+      0.632
+     ],
+     [
+      0.844,
+      0.736
+     ],
+     [
+      0.919,
+      0.805
+     ]
+    ]
+   },
+   {
+    "name": "회수",
+    "w": 0.9,
+    "pts": [
+     [
+      0.379,
+      1.011
+     ],
+     [
+      0.471,
+      1.024
+     ],
+     [
+      0.538,
+      1.022
+     ],
+     [
+      0.633,
+      1.003
+     ],
+     [
+      0.73,
+      0.971
+     ],
+     [
+      0.84,
+      0.918
+     ],
+     [
+      0.905,
+      0.878
+     ],
+     [
+      0.951,
+      0.837
+     ],
+     [
+      1.051,
+      0.731
+     ]
+    ]
+   },
+   {
+    "name": "한수",
+    "w": 0.8,
+    "pts": [
+     [
+      -0.048,
+      0.943
+     ],
+     [
+      0.068,
+      0.951
+     ],
+     [
+      0.13,
+      0.97
+     ],
+     [
+      0.185,
+      1.011
+     ],
+     [
+      0.228,
+      1.071
+     ]
+    ]
+   },
+   {
+    "name": "유수",
+    "w": 0.45,
+    "pts": [
+     [
+      0.945,
+      0.416
+     ],
+     [
+      0.969,
+      0.325
+     ],
+     [
+      0.986,
+      0.212
+     ]
+    ]
+   }
+  ],
+  "regions": [
+   [
+    "魏",
+    0.12,
+    0.3
+   ],
+   [
+    "趙",
+    0.52,
+    0.16
+   ],
+   [
+    "齊",
+    0.8,
+    0.13
+   ],
+   [
+    "河南",
+    0.17,
+    0.73
+   ],
+   [
+    "梁",
+    0.7,
+    0.6
+   ],
+   [
+    "楚",
+    0.87,
+    0.86
+   ]
+  ]
+ },
+ "factions": {
+  "han": {
+   "name": "한",
+   "seal": "漢",
+   "lord": "liubang",
+   "color": "#b0281f",
+   "gold": 1500,
+   "grain": 60000,
+   "ai": "player"
+  },
+  "chu": {
+   "name": "서초",
+   "seal": "楚",
+   "lord": "xiangyu",
+   "color": "#2c7a70",
+   "gold": 5000,
+   "grain": 200000,
+   "ai": "chu",
+   "war": [
+    "han"
+   ]
+  },
+  "wei": {
+   "name": "서위",
+   "seal": "魏",
+   "lord": "weibao",
+   "color": "#3f4f78",
+   "gold": 800,
+   "grain": 32000,
+   "ai": "neutral"
+  },
+  "zhao": {
+   "name": "조",
+   "seal": "趙",
+   "lord": "",
+   "color": "#7a4f63",
+   "gold": 900,
+   "grain": 40000,
+   "ai": "defensive",
+   "war": [
+    "han"
+   ]
+  },
+  "qi": {
+   "name": "제",
+   "seal": "齊",
+   "lord": "",
+   "color": "#8a6a2c",
+   "gold": 1200,
+   "grain": 60000,
+   "ai": "neutral"
+  }
+ },
+ "provinces": {
+  "xingyang": {
+   "name": "형양",
+   "owner": "han",
+   "pos": [
+    0.446,
+    0.583
+   ],
+   "terrain": "city",
+   "capital": true,
+   "pop": 20,
+   "slots": 5,
+   "builds": [
+    "farm",
+    "barracks",
+    "wall"
+   ],
+   "wall": 62,
+   "troops": 26000,
+   "train": 52,
+   "support": 60,
+   "governor": "liubang",
+   "desc": "강가의 큰 창고 오창을 등에 진 성. 한과 초가 여기서 두 해를 겨뤘다."
+  },
+  "chenggao": {
+   "name": "성고",
+   "owner": "han",
+   "pos": [
+    0.344,
+    0.658
+   ],
+   "terrain": "pass",
+   "capital": false,
+   "pop": 8,
+   "slots": 3,
+   "builds": [
+    "wall"
+   ],
+   "wall": 80,
+   "troops": 7000,
+   "train": 50,
+   "support": 55,
+   "governor": "zhoubo",
+   "desc": "범수 가의 험한 성. 이곳이 뚫리면 낙양까지 막을 것이 없다."
+  },
+  "luoyang": {
+   "name": "낙양",
+   "owner": "han",
+   "pos": [
+    0.228,
+    0.636
+   ],
+   "terrain": "city",
+   "capital": false,
+   "pop": 22,
+   "slots": 5,
+   "builds": [
+    "farm",
+    "market",
+    "market"
+   ],
+   "wall": 60,
+   "troops": 9000,
+   "train": 45,
+   "support": 58,
+   "governor": "hanxin",
+   "desc": "천하의 한가운데. 사람과 돈이 모이는 큰 도시."
+  },
+  "wan": {
+   "name": "완",
+   "owner": "han",
+   "pos": [
+    0.293,
+    0.905
+   ],
+   "terrain": "city",
+   "capital": false,
+   "pop": 24,
+   "slots": 5,
+   "builds": [
+    "farm",
+    "farm",
+    "market"
+   ],
+   "wall": 55,
+   "troops": 5000,
+   "train": 38,
+   "support": 50,
+   "governor": "wangling",
+   "desc": "남양의 큰 고을. 이어진 성이 수십이고 쌓아 둔 것이 많다."
+  },
+  "anyi": {
+   "name": "안읍",
+   "owner": "wei",
+   "pos": [
+    0.141,
+    0.496
+   ],
+   "terrain": "plain",
+   "capital": true,
+   "pop": 18,
+   "slots": 4,
+   "builds": [
+    "farm",
+    "farm",
+    "market"
+   ],
+   "wall": 55,
+   "troops": 16000,
+   "train": 46,
+   "support": 52,
+   "governor": "weibao",
+   "desc": "하동의 도읍. 소금 못이 가깝고 강이 앞을 막아 준다."
+  },
+  "jingxing": {
+   "name": "정형",
+   "owner": "zhao",
+   "pos": [
+    0.453,
+    0.095
+   ],
+   "terrain": "pass",
+   "capital": false,
+   "pop": 6,
+   "slots": 2,
+   "builds": [
+    "wall"
+   ],
+   "wall": 75,
+   "troops": 12000,
+   "train": 45,
+   "support": 50,
+   "governor": "",
+   "desc": "태항산을 넘는 외길 어귀. 수레 두 대가 나란히 가지 못한다."
+  },
+  "handan": {
+   "name": "한단",
+   "owner": "zhao",
+   "pos": [
+    0.488,
+    0.3
+   ],
+   "terrain": "city",
+   "capital": true,
+   "pop": 24,
+   "slots": 5,
+   "builds": [
+    "farm",
+    "market",
+    "market",
+    "barracks"
+   ],
+   "wall": 65,
+   "troops": 22000,
+   "train": 44,
+   "support": 55,
+   "governor": "",
+   "desc": "조나라의 옛 도읍. 북쪽에서 가장 번화한 거리."
+  },
+  "lixia": {
+   "name": "역하",
+   "owner": "qi",
+   "pos": [
+    0.742,
+    0.285
+   ],
+   "terrain": "plain",
+   "capital": false,
+   "pop": 14,
+   "slots": 3,
+   "builds": [
+    "farm",
+    "wall"
+   ],
+   "wall": 55,
+   "troops": 14000,
+   "train": 44,
+   "support": 50,
+   "governor": "",
+   "desc": "제나라의 서쪽 문. 제수가 앞을 흐른다."
+  },
+  "linzi": {
+   "name": "임치",
+   "owner": "qi",
+   "pos": [
+    0.874,
+    0.251
+   ],
+   "terrain": "city",
+   "capital": true,
+   "pop": 30,
+   "slots": 5,
+   "builds": [
+    "farm",
+    "farm",
+    "market",
+    "market"
+   ],
+   "wall": 65,
+   "troops": 18000,
+   "train": 44,
+   "support": 58,
+   "governor": "",
+   "desc": "칠만 호가 사는 동쪽의 큰 도읍. 물고기와 소금이 난다."
+  },
+  "waihuang": {
+   "name": "외황",
+   "owner": "chu",
+   "pos": [
+    0.549,
+    0.654
+   ],
+   "terrain": "plain",
+   "capital": false,
+   "pop": 12,
+   "slots": 3,
+   "builds": [
+    "farm"
+   ],
+   "wall": 50,
+   "troops": 12000,
+   "train": 58,
+   "support": 40,
+   "governor": "zhonglimei",
+   "desc": "양 땅의 들. 열세 살 아이가 항우를 말린 곳."
+  },
+  "dingtao": {
+   "name": "정도",
+   "owner": "chu",
+   "pos": [
+    0.631,
+    0.539
+   ],
+   "terrain": "city",
+   "capital": false,
+   "pop": 22,
+   "slots": 4,
+   "builds": [
+    "farm",
+    "market",
+    "market"
+   ],
+   "wall": 52,
+   "troops": 9000,
+   "train": 50,
+   "support": 42,
+   "governor": "xiangbo",
+   "desc": "천하의 물길이 만나는 장사 도시. 항량이 이곳에서 죽었다."
+  },
+  "suiyang": {
+   "name": "수양",
+   "owner": "chu",
+   "pos": [
+    0.658,
+    0.698
+   ],
+   "terrain": "plain",
+   "capital": false,
+   "pop": 20,
+   "slots": 4,
+   "builds": [
+    "farm",
+    "farm",
+    "market"
+   ],
+   "wall": 58,
+   "troops": 12000,
+   "train": 55,
+   "support": 45,
+   "governor": "longju",
+   "desc": "양나라의 옛 도읍. 팽성으로 가는 길목."
+  },
+  "chen": {
+   "name": "진",
+   "owner": "chu",
+   "pos": [
+    0.523,
+    0.812
+   ],
+   "terrain": "plain",
+   "capital": false,
+   "pop": 14,
+   "slots": 3,
+   "builds": [
+    "farm"
+   ],
+   "wall": 48,
+   "troops": 8000,
+   "train": 50,
+   "support": 44,
+   "governor": "jibu",
+   "desc": "진승이 왕을 일컬은 곳. 홍구가 끝나는 물가."
+  },
+  "pengcheng": {
+   "name": "팽성",
+   "owner": "chu",
+   "pos": [
+    0.772,
+    0.735
+   ],
+   "terrain": "city",
+   "capital": true,
+   "pop": 28,
+   "slots": 5,
+   "builds": [
+    "farm",
+    "farm",
+    "market",
+    "barracks",
+    "wall"
+   ],
+   "wall": 72,
+   "troops": 45000,
+   "train": 72,
+   "support": 60,
+   "governor": "xiangyu",
+   "desc": "서초의 도읍. 지난달 유방의 오십육만이 여기서 무너졌다."
+  },
+  "xiapi": {
+   "name": "하비",
+   "owner": "chu",
+   "pos": [
+    0.883,
+    0.678
+   ],
+   "terrain": "river",
+   "capital": false,
+   "pop": 16,
+   "slots": 4,
+   "builds": [
+    "farm",
+    "market"
+   ],
+   "wall": 50,
+   "troops": 8000,
+   "train": 50,
+   "support": 48,
+   "governor": "",
+   "desc": "장량이 다리에서 노인의 신을 주워 준 곳."
+  }
+ },
+ "roads": [
+  {
+   "a": "luoyang",
+   "b": "chenggao",
+   "kind": "pass",
+   "name": "공현 길목"
+  },
+  {
+   "a": "chenggao",
+   "b": "xingyang",
+   "kind": "plain"
+  },
+  {
+   "a": "luoyang",
+   "b": "wan",
+   "kind": "mountain",
+   "name": "노양의 산길"
+  },
+  {
+   "a": "luoyang",
+   "b": "anyi",
+   "kind": "ford",
+   "name": "황하 나루"
+  },
+  {
+   "a": "xingyang",
+   "b": "waihuang",
+   "kind": "plain"
+  },
+  {
+   "a": "xingyang",
+   "b": "chen",
+   "kind": "river",
+   "name": "홍구를 따라"
+  },
+  {
+   "a": "xingyang",
+   "b": "dingtao",
+   "kind": "plain",
+   "name": "제수를 따라"
+  },
+  {
+   "a": "wan",
+   "b": "chen",
+   "kind": "long",
+   "name": "남쪽 큰길"
+  },
+  {
+   "a": "waihuang",
+   "b": "dingtao",
+   "kind": "plain"
+  },
+  {
+   "a": "waihuang",
+   "b": "suiyang",
+   "kind": "plain"
+  },
+  {
+   "a": "chen",
+   "b": "suiyang",
+   "kind": "plain"
+  },
+  {
+   "a": "dingtao",
+   "b": "suiyang",
+   "kind": "plain"
+  },
+  {
+   "a": "suiyang",
+   "b": "pengcheng",
+   "kind": "plain"
+  },
+  {
+   "a": "pengcheng",
+   "b": "xiapi",
+   "kind": "river",
+   "name": "사수를 따라"
+  },
+  {
+   "a": "anyi",
+   "b": "jingxing",
+   "kind": "mountain",
+   "name": "태원을 돌아"
+  },
+  {
+   "a": "jingxing",
+   "b": "handan",
+   "kind": "plain"
+  },
+  {
+   "a": "handan",
+   "b": "dingtao",
+   "kind": "ford",
+   "name": "백마 나루"
+  },
+  {
+   "a": "handan",
+   "b": "lixia",
+   "kind": "ford",
+   "name": "평원 나루"
+  },
+  {
+   "a": "lixia",
+   "b": "linzi",
+   "kind": "plain"
+  },
+  {
+   "a": "dingtao",
+   "b": "lixia",
+   "kind": "plain"
+  },
+  {
+   "a": "linzi",
+   "b": "xiapi",
+   "kind": "mountain",
+   "name": "성양의 산길"
+  }
+ ],
+ "chars": {
+  "liubang": {
+   "name": "유방",
+   "hanja": "劉邦",
+   "faction": "han",
+   "at": "xingyang",
+   "str": 64,
+   "int": 72,
+   "pol": 74,
+   "cha": 98,
+   "gi": 100,
+   "amb": 0,
+   "skill": "lord",
+   "title": "한왕"
+  },
+  "zhangliang": {
+   "name": "장량",
+   "hanja": "張良",
+   "faction": "han",
+   "at": "xingyang",
+   "str": 18,
+   "int": 99,
+   "pol": 86,
+   "cha": 86,
+   "gi": 90,
+   "amb": 10,
+   "skill": "divine",
+   "loyalty": 92,
+   "intro": "한(韓)나라 재상 집안 사람. 박랑사에서 진시황의 수레를 쳤고, 다리 위 노인에게 병법서를 받았다는 꾀주머니다."
+  },
+  "chenping": {
+   "name": "진평",
+   "hanja": "陳平",
+   "faction": "han",
+   "at": "xingyang",
+   "str": 30,
+   "int": 96,
+   "pol": 72,
+   "cha": 55,
+   "gi": 30,
+   "amb": 75,
+   "skill": "discord",
+   "loyalty": 70,
+   "intro": "가난한 집에서 책을 즐기던 꾀 많은 사람. 위왕과 항우를 차례로 섬겼으나 쓰이지 못했다."
+  },
+  "fankuai": {
+   "name": "번쾌",
+   "hanja": "樊噲",
+   "faction": "han",
+   "at": "xingyang",
+   "str": 93,
+   "int": 32,
+   "pol": 28,
+   "cha": 70,
+   "gi": 98,
+   "amb": 25,
+   "skill": "charge",
+   "loyalty": 98
+  },
+  "guanying": {
+   "name": "관영",
+   "hanja": "灌嬰",
+   "faction": "han",
+   "at": "xingyang",
+   "str": 85,
+   "int": 60,
+   "pol": 50,
+   "cha": 58,
+   "gi": 85,
+   "amb": 40,
+   "skill": "cavalry",
+   "loyalty": 88,
+   "trade": true
+  },
+  "jixin": {
+   "name": "기신",
+   "hanja": "紀信",
+   "faction": "han",
+   "at": "xingyang",
+   "str": 72,
+   "int": 42,
+   "pol": 40,
+   "cha": 55,
+   "gi": 100,
+   "amb": 10,
+   "skill": "loyal",
+   "loyalty": 100
+  },
+  "liyiji": {
+   "name": "역이기",
+   "hanja": "酈食其",
+   "faction": "han",
+   "at": "xingyang",
+   "str": 12,
+   "int": 82,
+   "pol": 70,
+   "cha": 72,
+   "gi": 80,
+   "amb": 30,
+   "skill": "persuade",
+   "loyalty": 86
+  },
+  "xiahouying": {
+   "name": "하후영",
+   "hanja": "夏侯嬰",
+   "faction": "han",
+   "at": "xingyang",
+   "str": 74,
+   "int": 58,
+   "pol": 62,
+   "cha": 80,
+   "gi": 95,
+   "amb": 20,
+   "skill": "rescue",
+   "loyalty": 96
+  },
+  "hanxin": {
+   "name": "한신",
+   "hanja": "韓信",
+   "faction": "han",
+   "at": "luoyang",
+   "str": 80,
+   "int": 98,
+   "pol": 72,
+   "cha": 62,
+   "gi": 60,
+   "amb": 70,
+   "skill": "many",
+   "title": "치속도위",
+   "loyalty": 70,
+   "hero": true,
+   "lead_after": "general_named"
+  },
+  "caoshen": {
+   "name": "조참",
+   "hanja": "曹參",
+   "faction": "han",
+   "at": "luoyang",
+   "str": 84,
+   "int": 70,
+   "pol": 88,
+   "cha": 76,
+   "gi": 85,
+   "amb": 35,
+   "skill": "veteran",
+   "loyalty": 90
+  },
+  "zhanger": {
+   "name": "장이",
+   "hanja": "張耳",
+   "faction": "han",
+   "status": "offmap",
+   "str": 58,
+   "int": 76,
+   "pol": 80,
+   "cha": 86,
+   "gi": 70,
+   "amb": 55,
+   "skill": "",
+   "intro": "위(魏)의 이름난 선비로 조(趙)를 세우는 데 앞장섰다. 상산왕이 되었으나 진여에게 쫓겨 한으로 온다.",
+   "at": "luoyang",
+   "loyalty": 80
+  },
+  "xiaohe": {
+   "name": "소하",
+   "hanja": "蕭何",
+   "faction": "han",
+   "at": "luoyang",
+   "str": 28,
+   "int": 82,
+   "pol": 99,
+   "cha": 88,
+   "gi": 95,
+   "amb": 20,
+   "skill": "supply",
+   "title": "승상",
+   "loyalty": 98
+  },
+  "luwan": {
+   "name": "노관",
+   "hanja": "盧綰",
+   "faction": "han",
+   "at": "luoyang",
+   "str": 52,
+   "int": 45,
+   "pol": 56,
+   "cha": 62,
+   "gi": 70,
+   "amb": 45,
+   "skill": "",
+   "loyalty": 95
+  },
+  "zhoubo": {
+   "name": "주발",
+   "hanja": "周勃",
+   "faction": "han",
+   "at": "chenggao",
+   "str": 82,
+   "int": 52,
+   "pol": 58,
+   "cha": 60,
+   "gi": 90,
+   "amb": 30,
+   "skill": "defend",
+   "loyalty": 92
+  },
+  "lishang": {
+   "name": "역상",
+   "hanja": "酈商",
+   "faction": "han",
+   "at": "chenggao",
+   "str": 78,
+   "int": 55,
+   "pol": 52,
+   "cha": 58,
+   "gi": 85,
+   "amb": 30,
+   "skill": "",
+   "loyalty": 88
+  },
+  "wangling": {
+   "name": "왕릉",
+   "hanja": "王陵",
+   "faction": "han",
+   "status": "wander",
+   "from": [
+    -206,
+    9
+   ],
+   "str": 74,
+   "int": 56,
+   "pol": 64,
+   "cha": 76,
+   "gi": 95,
+   "amb": 30,
+   "skill": "band",
+   "intro": "패(沛)의 호걸. 유방이 젊을 때 형님으로 모시던 사람이다. 남양에서 무리 수천을 모아 스스로 서 있었다.",
+   "at": "wan",
+   "loyalty": 80
+  },
+  "lujia": {
+   "name": "육가",
+   "hanja": "陸賈",
+   "faction": "han",
+   "status": "wander",
+   "from": [
+    -206,
+    5
+   ],
+   "str": 22,
+   "int": 84,
+   "pol": 76,
+   "cha": 82,
+   "gi": 75,
+   "amb": 20,
+   "skill": "persuade",
+   "intro": "초(楚) 사람. 말솜씨로 이름난 손님으로, 제후들에게 사신으로 다니며 마음을 움직인다.",
+   "at": "wan",
+   "loyalty": 80
+  },
+  "shusuntong": {
+   "name": "숙손통",
+   "hanja": "叔孫通",
+   "faction": "han",
+   "status": "wander",
+   "from": [
+    -205,
+    1
+   ],
+   "str": 18,
+   "int": 80,
+   "pol": 84,
+   "cha": 70,
+   "gi": 50,
+   "amb": 40,
+   "skill": "scholar",
+   "intro": "설(薛) 사람으로 진(秦)의 박사였다. 항우 밑을 떠나 제자 백여 명과 함께 한으로 왔다.",
+   "at": "luoyang",
+   "loyalty": 80
+  },
+  "xiangyu": {
+   "name": "항우",
+   "hanja": "項羽",
+   "faction": "chu",
+   "at": "pengcheng",
+   "str": 100,
+   "int": 72,
+   "pol": 38,
+   "cha": 72,
+   "gi": 100,
+   "amb": 0,
+   "skill": "overlord",
+   "title": "서초패왕",
+   "intro": "초(楚) 명장 항연의 손자. 거록에서 진군을 깨뜨리고 스스로 서초패왕이 되었다."
+  },
+  "fanzeng": {
+   "name": "범증",
+   "hanja": "范增",
+   "faction": "chu",
+   "at": "pengcheng",
+   "str": 20,
+   "int": 96,
+   "pol": 78,
+   "cha": 60,
+   "gi": 95,
+   "amb": 30,
+   "skill": "divine",
+   "title": "아보",
+   "loyalty": 95,
+   "intro": "일흔 살에 항량을 찾아간 꾀 많은 노인. 항우가 아보(아버지 다음가는 이)라 부른다."
+  },
+  "zhonglimei": {
+   "name": "종리매",
+   "hanja": "鍾離眜",
+   "faction": "chu",
+   "at": "waihuang",
+   "str": 84,
+   "int": 70,
+   "pol": 55,
+   "cha": 62,
+   "gi": 85,
+   "amb": 35,
+   "skill": "",
+   "loyalty": 88,
+   "intro": "항우의 이름난 장수. 한신과는 예부터 가깝게 지냈다."
+  },
+  "longju": {
+   "name": "용저",
+   "hanja": "龍且",
+   "faction": "chu",
+   "at": "suiyang",
+   "str": 90,
+   "int": 50,
+   "pol": 40,
+   "cha": 55,
+   "gi": 90,
+   "amb": 40,
+   "skill": "charge",
+   "loyalty": 92,
+   "intro": "항우가 아끼는 용맹한 장수."
+  },
+  "jibu": {
+   "name": "계포",
+   "hanja": "季布",
+   "faction": "chu",
+   "at": "chen",
+   "str": 82,
+   "int": 58,
+   "pol": 50,
+   "cha": 75,
+   "gi": 100,
+   "amb": 20,
+   "skill": "loyal",
+   "loyalty": 95,
+   "intro": "초(楚)의 장수. '황금 백 근보다 계포의 한 번 승낙이 낫다'는 말이 돌 만큼 약속을 지킨다."
+  },
+  "xiangbo": {
+   "name": "항백",
+   "hanja": "項伯",
+   "faction": "chu",
+   "at": "dingtao",
+   "str": 50,
+   "int": 55,
+   "pol": 50,
+   "cha": 60,
+   "gi": 40,
+   "amb": 30,
+   "skill": "",
+   "loyalty": 70,
+   "intro": "항우의 숙부. 장량의 오랜 벗으로, 홍문의 잔치에서 칼춤을 막아 유방을 감쌌다."
+  },
+  "weibao": {
+   "name": "위표",
+   "hanja": "魏豹",
+   "faction": "wei",
+   "at": "anyi",
+   "str": 70,
+   "int": 52,
+   "pol": 56,
+   "cha": 52,
+   "gi": 20,
+   "amb": 85,
+   "skill": "",
+   "title": "서위왕",
+   "intro": "위(魏)나라 왕족. 형 위구를 이어 위왕이 되었고, 항우가 서위왕으로 옮겼다. 형세를 보아 편을 바꾼다."
+  },
+  "baizhi": {
+   "name": "백직",
+   "hanja": "柏直",
+   "faction": "wei",
+   "at": "anyi",
+   "str": 68,
+   "int": 46,
+   "pol": 40,
+   "cha": 40,
+   "gi": 60,
+   "amb": 40,
+   "skill": "",
+   "loyalty": 75,
+   "intro": "서위의 대장. 한왕은 그를 두고 '입에서 아직 젖내가 난다, 한신을 당하지 못한다'고 했다."
+  },
+  "fengjing": {
+   "name": "풍경",
+   "hanja": "馮敬",
+   "faction": "wei",
+   "at": "anyi",
+   "str": 72,
+   "int": 44,
+   "pol": 38,
+   "cha": 42,
+   "gi": 60,
+   "amb": 40,
+   "skill": "cavalry",
+   "loyalty": 75,
+   "intro": "진(秦) 장군 풍무택의 아들. 서위의 기병을 이끈다."
+  }
+ },
+ "events": [],
+ "skills": {
+  "lord": {
+   "name": "용인",
+   "desc": "사람을 쓸 줄 안다. 한의 장수들 충성이 잘 떨어지지 않는다."
+  },
+  "supply": {
+   "name": "군량 보급",
+   "desc": "태수로 있으면 그 땅 논밭의 곡식 +25%, 한 전체 군량 소비 −10%."
+  },
+  "divine": {
+   "name": "신산",
+   "desc": "계략 성공률이 크게 오르고, 적의 계략을 알아챈다."
+  },
+  "charge": {
+   "name": "돌격",
+   "desc": "싸움에서 공격력 +10%."
+  },
+  "rescue": {
+   "name": "구출",
+   "desc": "같은 싸움의 장수가 사로잡히지 않게 지킨다."
+  },
+  "veteran": {
+   "name": "백전",
+   "desc": "싸움에서 잃는 병사 −10%."
+  },
+  "defend": {
+   "name": "견수",
+   "desc": "지킬 때 방어력 +15%."
+  },
+  "cavalry": {
+   "name": "기병",
+   "desc": "들판에서 공격력 +10%, 이긴 뒤 추격으로 적을 더 잃게 함."
+  },
+  "persuade": {
+   "name": "유세",
+   "desc": "등용·회유·항복 권고가 잘 된다."
+  },
+  "loyal": {
+   "name": "충절",
+   "desc": "어떤 일이 있어도 배신하지 않는다."
+  },
+  "many": {
+   "name": "다다익선",
+   "desc": "거느린 병사가 많을수록 강하다(1만 명 넘는 1만 명마다 +5%, 최대 +25%). 직접 싸울 수 있다."
+  },
+  "overlord": {
+   "name": "패왕",
+   "desc": "싸움에서 공격력 +30%, 적의 사기를 꺾는다."
+  },
+  "discord": {
+   "name": "이간",
+   "desc": "이간 계략이 크게 잘 된다."
+  },
+  "bayu": {
+   "name": "판순 용사",
+   "desc": "합류할 때 날랜 종(賨) 용사 3천이 함께 온다. 산길 싸움 공격력 +10%."
+  },
+  "crossbow": {
+   "name": "쇠뇌",
+   "desc": "싸움에서 공격력 +5%. 직접 싸울 때 부장으로 함께 가면 한군 쇠뇌 일제사격을 더 자주 쏜다."
+  },
+  "scholar": {
+   "name": "예법",
+   "desc": "태수로 있으면 그 땅 민심이 매달 +3. 객사에 인재가 더 자주 찾아온다."
+  },
+  "band": {
+   "name": "의병",
+   "desc": "합류할 때 거느리던 무리 3천이 함께 온다. 어떤 일이 있어도 배신하지 않는다."
+  }
+ },
+ "schemes": {
+  "discord": {
+   "name": "이간",
+   "cost": 100,
+   "desc": "적 장수 한 명의 충성을 깎는다. 충성이 바닥나면 떠나거나 넘어온다."
+  },
+  "rumor": {
+   "name": "유언비어",
+   "cost": 80,
+   "desc": "적 땅의 민심을 깎는다. 민심이 바닥이면 반란이 일어나 병사가 흩어진다."
+  },
+  "lure": {
+   "name": "회유",
+   "cost": 150,
+   "desc": "충성이 낮은 적 장수를 넘어오게 한다. 태수라면 땅째로 넘어오기도 한다."
+  },
+  "plank": {
+   "name": "명수잔도",
+   "cost": 200,
+   "desc": "끊긴 잔도를 요란하게 고치는 척한다. 장한이 폐구 쪽으로 군사를 모으면, 두 달 동안 옛길로 진창을 기습할 수 있다."
+  },
+  "bluff": {
+   "name": "허장성세",
+   "cost": 50,
+   "desc": "우리 땅 한 곳의 군세를 부풀려 보인다. 석 달 동안 적이 그 땅을 치지 못한다."
+  },
+  "flood": {
+   "name": "수공",
+   "cost": 300,
+   "desc": "강가의 적 성(폐구) 곁 들판을 얻으면 쓸 수 있다. 두세 달 둑을 쌓았다가 터뜨려 성벽 −50, 병사 −30%. 한 성에 한 번."
+  },
+  "counter": {
+   "name": "반간",
+   "cost": 200,
+   "desc": "적의 장수가 우리와 내통한다는 증거를 흘린다. 석 달 동안 의심을 받아 싸움에 나서지 못하고 충성이 크게 떨어진다. 그 장수와 주군의 지략이 낮을수록, 우리 사람이 된 첩자가 있으면 더 잘 된다."
+  },
+  "supply": {
+   "name": "군량 끊기",
+   "cost": 120,
+   "desc": "날랜 기병으로 적의 곡식 수레를 덮친다. 두 달 동안 그 땅의 병사가 매달 8%씩 줄고 훈련이 떨어지며, 쳐들어오지 못한다. 들키면 우리 병사 300명을 잃는다."
+  },
+  "song": {
+   "name": "고향 노래",
+   "cost": 100,
+   "desc": "밤마다 적진 둘레에서 적병의 고향 노래를 부른다. 두 달 안에 그 땅을 치면 적이 사기가 꺾인 채 싸운다 — 뒷날 사면초가(四面楚歌)라 불릴 꾀다."
+  },
+  "bait": {
+   "name": "유인과 매복",
+   "cost": 80,
+   "desc": "우리 땅 한 곳을 비어 보이게 하고 골짜기에 군사를 숨긴다. 석 달 동안 적이 쉽게 달려들고, 들어온 적은 길 한복판에서 양쪽으로 덮친다."
+  },
+  "north": {
+   "name": "북쪽을 가리킨다",
+   "cost": 200,
+   "desc": "제와 조가 함께 초를 친다는 글을 항왕에게 보낸다. 초의 경계가 10~16 떨어진다. 석 달에 한 번."
+  }
+ },
+ "facilities": {
+  "farm": {
+   "name": "논밭",
+   "done": "논밭을 일궜다",
+   "seal": "田",
+   "cost": 150,
+   "months": 1,
+   "desc": "매달 곡식이 들어온다. 가을걷이(9월)에는 석 달 치를 더 거둔다."
+  },
+  "market": {
+   "name": "시장",
+   "done": "시장을 열었다",
+   "seal": "市",
+   "cost": 200,
+   "months": 1,
+   "desc": "매달 돈이 들어온다."
+  },
+  "barracks": {
+   "name": "병영",
+   "done": "병영을 세웠다",
+   "seal": "營",
+   "cost": 200,
+   "months": 1,
+   "desc": "매달 병사가 모이고 훈련이 오른다."
+  },
+  "wall": {
+   "name": "성벽",
+   "done": "성벽을 쌓았다",
+   "seal": "城",
+   "cost": 250,
+   "months": 2,
+   "desc": "다 지으면 성벽이 크게 높아지고, 그 뒤로 매달 고친다. 지킬 때 강하다."
+  },
+  "inn": {
+   "name": "객사",
+   "done": "객사를 지었다",
+   "seal": "館",
+   "cost": 150,
+   "months": 1,
+   "desc": "떠돌던 인재가 찾아와 묵는다. 인재 찾기와 등용도 잘 된다."
+  },
+  "expand": {
+   "name": "땅 넓히기",
+   "done": "땅을 넓혀 칸을 하나 늘렸다",
+   "seal": "拓",
+   "cost": 0,
+   "months": 2,
+   "desc": "빈 칸이 하나 늘어난다(가장 많이 8칸). 넓힐수록 값이 오른다."
+  },
+  "forge": {
+   "name": "대장간",
+   "done": "대장간을 차렸다",
+   "seal": "冶",
+   "cost": 300,
+   "months": 2,
+   "desc": "이 땅의 군대가 강해지고(싸울 때 힘 +10%, 나가 싸우든 지키든), 훈련이 오른다."
+  }
+ }
+}

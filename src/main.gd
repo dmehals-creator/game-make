@@ -15,7 +15,10 @@ const Autotest = preload("res://tests/autotest.gd")
 const DialogCheck = preload("res://tests/dialog_check.gd")
 const MapScreen = preload("res://src/strategy/map_screen.gd")
 const Prologue = preload("res://src/story/prologue.gd")
-const SCENARIO := "hanzhong"
+## 어느 시대에서 시작하나(시험 옵션 --scenario)
+var SCENARIO: String:
+	get:
+		return Game.arg_value("--scenario", "hanzhong")
 
 var current: Node
 var screens: CanvasLayer
