@@ -94,8 +94,8 @@ func _build_environment() -> void:
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Game.PAPER
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.93, 0.89, 0.81)
-	env.ambient_light_energy = 0.62
+	env.ambient_light_color = Color(0.92, 0.885, 0.85)       # 맑은 날의 빛은 weather.gd의 SKY["clear"]와 같은 값(함께 고칠 것)
+	env.ambient_light_energy = 0.55
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	env.ssao_enabled = true
 	env.ssao_radius = 1.6
@@ -112,12 +112,12 @@ func _build_environment() -> void:
 	we.environment = env
 	add_child(we)
 	sun_light = DirectionalLight3D.new()
-	sun_light.light_color = Color(1.0, 0.95, 0.88)
-	sun_light.light_energy = 1.15
+	sun_light.light_color = Color(1.0, 0.94, 0.85)
+	sun_light.light_energy = 1.36
 	sun_light.shadow_enabled = true
 	sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun_light.directional_shadow_max_distance = 110.0
-	sun_light.rotation_degrees = Vector3(-46.0, -38.0, 0.0)
+	sun_light.rotation_degrees = Vector3(-37.0, -68.0, 0.0)       # 옆에서 낮게: 그림자가 길게 누워 부대의 두께가 보인다
 	add_child(sun_light)
 	# 붉은 해(낙관처럼)
 	var sun := MeshInstance3D.new()

@@ -1,6 +1,6 @@
 """녹음 마무리: WAV(<인물>__<대사 이름>.wav) → assets/voice/<인물>/<대사 이름>.ogg
 
-앞뒤 빈 소리를 자르고(앞 0.03초·뒤 0.12초 남김), 낮은 웅웅거림을 빼고, 방 안의 울림을 아주 조금 얹는다(room). 몸집이 큰 장수는 반음쯤 낮춘다(LOWER).
+앞뒤 빈 소리를 자르고(앞 0.03초·뒤 0.12초 남김), 낮은 웅웅거림을 빼고, 방 안의 울림을 아주 조금 얹는다(room). 몸집이 큰 장수는 반음쯤 낮추고(LOWER), 노인은 말을 조금 느리게 한다(SLOW).
 크기·누름·쉼은 그 말의 감정을 따르고(MOOD), 가슴소리는 사람됨을 따른다(BODY). 12/24에 배운 것: 모든 말을 같은 크기로 눌러 맞추고 쉼을 줄였더니
 속삭임이 외침만큼 커지고 말끝의 숨이 사라져 연기가 작게 들렸고, 노인에게 가슴소리를 보태 젊게 들렸다. 슬픈 말은 작고 길게, 외침은 크게, 노인은 얇게 둔다.
 싸움터의 말(b_*·명령 c_*·부대 소식 o_*·비책 s_*·적장의 작전 m_*·skill·enter·taunt·fall·sally)은 북소리와 함성 위로 들려야 하므로 크기와 쉼의 폭이 좁다.
@@ -51,6 +51,20 @@ def lufs(x, sr):
 
 # 반음 단위로 낮추는 폭(말이 그만큼 느려져 더 묵직해진다)
 LOWER = {"xiangyu": 0.9, "fankuai": 0.9, "zhanghan": 0.4, "longju": 0.8, "wangling": 0.5}
+
+
+# 높낮이는 그대로 두고 말만 느리게: 말이 느려야 나이가 들린다(운영자: 소하·범증·장한 "더 늙게")
+SLOW = {"xiaohe": 1.07, "fanzeng": 1.06, "zhanghan": 1.04}
+
+
+def slow(x, sr, k):
+    if k <= 1.0:
+        return x
+    with tempfile.TemporaryDirectory() as d:
+        a, b = os.path.join(d, "a.wav"), os.path.join(d, "b.wav")
+        sf.write(a, x, sr, subtype="FLOAT")
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", a, "-af", f"atempo={1 / k:.4f}", "-c:a", "pcm_f32le", b], check=True)
+        return sf.read(b)[0].astype(np.float64)
 
 
 def biquad(x, sr, kind, f0, g, q=0.8):
@@ -141,7 +155,7 @@ def finish(fn, dst, who, how, k=1.0, codec=("-c:a", "libvorbis", "-q:a", "4")):
     level, thr, ratio, keep = how
     x, sr = sf.read(fn)
     x = (x if x.ndim == 1 else x.mean(1)).astype(np.float64)
-    x = lower(x, sr, LOWER.get(who, 0.0))
+    x = slow(lower(x, sr, LOWER.get(who, 0.0)), sr, SLOW.get(who, 1.0))
     x = sosfiltfilt(butter(2, 60.0, "high", fs=sr, output="sos"), x)
     x = body(x, sr, k)
     r = np.sqrt(np.convolve(x ** 2, np.ones(int(sr * 0.02)) / int(sr * 0.02), "same"))

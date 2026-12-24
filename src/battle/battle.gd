@@ -1119,6 +1119,8 @@ func _physics_process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if war != null and cine_cam and (event.is_action_pressed("cmd_view") or event.is_action_pressed("stratagem")):
+		return          # 볼거리(대계가 터지는 동안 · 큰 바람)가 도는 동안에는 하늘 시점과 비책을 받지 않는다
 	if war != null and event.is_action_pressed("cmd_view") and phase == "hold" and not war.view.on:
 		war.view.open()
 		get_viewport().set_input_as_handled()

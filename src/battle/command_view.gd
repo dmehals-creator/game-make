@@ -740,7 +740,7 @@ func _draw_view() -> void:
 ## 글 한 줄을 종이 조각에. 돌려줌: 그 자리
 func _tag(p: Vector2, s: String, size: int, col: Color) -> Rect2:
 	var w := Game.font_bold.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-	var x := clampf(p.x - w * 0.5, 14.0, canvas.size.x - w - 14.0)
+	var x := clampf(p.x - w * 0.5, 632.0 if council else 14.0, canvas.size.x - w - 14.0)     # 작전 회의에서는 왼쪽 두루마리에 가리지 않게
 	canvas.draw_rect(Rect2(x - 12, p.y - size, w + 24, size + 14), Color(Game.PAPER, 0.93 * col.a))
 	canvas.draw_rect(Rect2(x - 12, p.y - size, w + 24, size + 14), Color(Game.INK, 0.8 * col.a), false, 2.0)
 	canvas.draw_string(Game.font_bold, Vector2(x, p.y + 1), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
