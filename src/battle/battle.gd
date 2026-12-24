@@ -577,6 +577,19 @@ func army_hammer(u, t) -> void:
 		Game.sfx("drum", -4.0, 0.7)
 
 
+## 우리 기병이 세운 창에 걸려 물러난다
+func army_spiked(u, t) -> void:
+	fx.dust(gpos(u.pos, 0.0), 5.0, 22, 1.5)
+	var round_: bool = not t.squads.is_empty() and crowd.sq_round[t.squads[0]] == 1
+	hud.note("%s 세운 창에 걸려 물러난다 — %s" % [World.i_ga(u.name), "둥근진에는 옆이 없다. 쇠뇌로 두들겨라" if round_ else "보병이 붙잡은 적의 옆을 쳐라"], false)
+	Game.sfx("clang", -4.0, 0.8)
+
+
+## 노린 적이 창 뒤에 있어 우리 기병이 들어갈 길을 못 찾았다
+func army_no_way(u, t) -> void:
+	hud.note("적 %s 창 뒤에 숨었다 — %s 들어갈 길이 없다" % [World.i_ga(t.name), World.i_ga(u.name)], false)
+
+
 ## 보병이 맞붙은 적의 옆으로 붙었다
 func army_flank(u, t) -> void:
 	if u.team == 0:
@@ -980,7 +993,7 @@ func _officer_enter(name: String, side: String, tip: String) -> void:
 	if Game.voice_who != who:
 		Game.sfx("officer_shout", 0.0)
 	Game.sfx("gong", -6.0, 0.8)
-	say(hero_id, "b_duel", 3, sec + 0.3)
+	say(hero_id, "c_hunt" if officer != null and officer.unbeaten else "b_duel", 3, sec + 0.3)      # 맞설 수 없는 적장 앞에서는 큰소리치지 않는다
 
 
 func _finish(win: bool) -> void:

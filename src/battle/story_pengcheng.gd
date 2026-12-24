@@ -519,6 +519,14 @@ func objective() -> String:
 	return "바람이 불 때까지 버텨라" if stage != RUN else "서북쪽으로 달아나라"
 
 
+func mute_foe() -> bool:
+	return stage != RING
+
+
+func tide_say() -> String:
+	return "초의 본대가 뒤를 쫓는다 — 맞서지 말고 내달려라" if stage == RUN else ""
+
+
 func tip() -> String:
 	return "서북쪽 하늘이 누렇습니다. 곧 큰 바람이 붑니다. 둥글게 뭉쳐, 그때까지만 버티십시오."
 

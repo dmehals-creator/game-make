@@ -417,7 +417,7 @@ func _release() -> void:
 	battle.say(battle.hero_id, "s_flood", 6)
 	Game.sfx("horn", 0.0)
 	Game.sfx("quake", 0.0, 0.7)
-	Game.sfx("flood", 2.0)
+	Game.sfx("flood", -3.0)
 
 
 func _surge_tick(delta: float) -> void:
@@ -504,7 +504,7 @@ func _burn_tick(delta: float) -> void:
 	elif c < CUT_WALL and wind_k > 0.0:
 		if c - rdt < CUT_FIRE:
 			battle._cine_snap = true
-			Game.sfx("blaze", 2.0)
+			Game.sfx("blaze", -3.0)
 			Game.slowmo(0.75, 1.4)
 		# 적의 등 뒤, 사람 키 높이: 갈대 너머에서 불의 벽이 일어나 밀려온다
 		var w := (c - CUT_FIRE) / (CUT_WALL - CUT_FIRE)
@@ -516,7 +516,7 @@ func _burn_tick(delta: float) -> void:
 			battle._cine_snap = true
 			battle.say(battle.hero_id, "s_blaze2", 6, 0.3)
 			if wind_k <= 0.0:
-				Game.sfx("blaze", 2.0)
+				Game.sfx("blaze", -3.0)
 		# 옆에서: 불길이 바람을 타고 달린다. 차츰 높아져 온 들판이 탄다
 		var from := CUT_WALL if wind_k > 0.0 else CUT_FIRE
 		var u := clampf((c - from) / (CINE_FIRE - from), 0.0, 1.0)
@@ -653,7 +653,7 @@ func _spring() -> void:
 	Game.sfx("horn", -2.0, 0.85)
 	if id == "blaze":
 		_kindle()
-		Game.sfx("blaze", 2.0)
+		Game.sfx("blaze", -3.0)
 		return
 	var x: float = battle.hero.pos2().x
 	var d := 1.0 if x > -4.0 else -1.0
@@ -663,7 +663,7 @@ func _spring() -> void:
 	Battlefield.torrent = true
 	battle.hud.banner(PLANS[id].name, PLANS[id].hanja + " — 적이 상류의 둑을 텄다", false, 1.8)
 	Game.sfx("quake", 0.0, 0.7)
-	Game.sfx("flood", 2.0)
+	Game.sfx("flood", -3.0)
 
 
 func _spring_tick(delta: float) -> void:

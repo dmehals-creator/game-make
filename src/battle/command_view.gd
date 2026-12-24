@@ -257,6 +257,10 @@ func _build_council() -> void:
 	side.add_theme_stylebox_override("panel", _sb(Color(Game.PAPER, 0.95), Color(Game.INK, 0.9), 2, 18 if _tight else 22))
 	side.position = Vector2(26, 16 if _tight else 26)
 	add_child(side)
+	# 글이 길어 화면을 넘치면 판을 통째로 조금 줄인다(「이대로 친다」가 늘 보이게)
+	var panel := side
+	panel.resized.connect(func() -> void:
+		panel.scale = Vector2.ONE * clampf((S.y - panel.position.y - 12.0) / maxf(1.0, panel.size.y), 0.7, 1.0))
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6 if _tight else 9)
 	side.add_child(v)

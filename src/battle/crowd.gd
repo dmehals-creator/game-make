@@ -106,6 +106,7 @@ var sq_open := PackedFloat32Array()
 var sq_power := PackedFloat32Array()
 var sq_guard := PackedFloat32Array()
 var sq_speed := PackedFloat32Array()
+var sq_spiked := PackedInt32Array()     # 이번 돌격에서 세운 창에 걸린 말의 수
 var sq_brace := PackedByteArray()
 var sq_round := PackedByteArray()
 var sq_unit := PackedInt32Array()
@@ -201,6 +202,7 @@ func add_squad(t: int, k: int, center: Vector2, facing: float, cols: int, rows: 
 	sq_guard.append(1.0)
 	sq_speed.append(1.0)
 	sq_brace.append(0)
+	sq_spiked.append(0)
 	sq_round.append(0)
 	sq_unit.append(-1)
 	sq_quiet.append(0)
@@ -784,7 +786,10 @@ func _ram(i: int, s: int, p: Vector2, v: Vector2, sp: float) -> void:
 			damage(j, 2.6 * sq_power[s] / sq_guard[sj], dir, 2.0, 0.0, false)
 			shake_ranks(sj, 2.4)
 			killer = "세운 창"
-			damage(i, 5.2 * sq_power[sj] / sq_guard[s], -dir, 1.0, 0.0, false)
+			sq_spiked[s] += 1
+			# 우리 기병은 창 앞에서 고삐를 챈다: 앞줄만 찔리고 나머지는 말이 놀라 물러선다(army.gd의 _rein)
+			var deep := 1.0 if team[i] != HAN or randf() < 0.45 else 0.3
+			damage(i, 5.2 * deep * sq_power[sj] / sq_guard[s], -dir, 1.0, 0.0, false)
 			lower(s, 60.0 / float(maxi(8, sq_size[s])) * 0.5, "창에 걸림")
 			return
 		var foot: bool = CLASS[kind[j]] != C_CAV

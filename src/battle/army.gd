@@ -220,6 +220,8 @@ func outlook(u: Unit, v: Unit) -> Array:
 		return ["맞붙은 적의 " + ("옆구리" if side == 1 else "등"), 1]
 	match [u.kind, v.kind]:
 		[CAV, BOW]:
+			if _spears_on(u, v, u.pos, v.pos) > 0:
+				return ["가는 길에 적 보병의 창이 서 있다", -1]
 			return ["쇠뇌는 기병에 약하다", 1]
 		[INF, CAV]:
 			return ["창은 기병에 강하다", 1]
@@ -229,6 +231,8 @@ func outlook(u: Unit, v: Unit) -> Array:
 				return ["쇠뇌는 보병에 강하다", 1]
 			return ["앞을 막아 줄 보병이 없다 — 붙잡히면 무너진다", 0]
 		[CAV, INF]:
+			if not v.squads.is_empty() and crowd.sq_round[v.squads[0]] == 1:
+				return ["둥근진에는 옆이 없다 — 창에 걸린다", -1]
 			if v.engaged > 0.2:
 				return ["보병이 붙잡은 적을 돌아 친다", 1]
 			return ["세워 둔 창 앞이다 — 크게 다친다", -1]
@@ -294,6 +298,7 @@ func order(u: Unit, what: int, at: Vector2 = Vector2.INF, target: Unit = null, b
 	u.target = target if what == ATTACK else null
 	for s in u.squads:
 		crowd.sq_quiet[s] = 1 if what == BACK else 0
+		crowd.sq_spiked[s] = 0
 	if by == "player":
 		u.idle_t = 0.0
 	if by == "player" and u.urged <= 0.0 and what != BACK:
@@ -803,8 +808,10 @@ func _volley_land(a: Dictionary) -> void:
 	if pool.is_empty():
 		return
 	var p: float = SHOT_HIT * vigor[u.team] * Crowd.VERSUS[1][v.kind] * (1.25 if formation[u.team] == "geese" else 1.0) * (1.2 if a.high else 1.0) * sky("bow")
+	# 벌려 선 쇠뇌(기러기진)는 웅크린 둥근진을 여러 쪽에서 쏜다: 방패가 다 막지 못하고, 몇 번이면 대열이 흐트러진다
+	var cross: bool = formation[u.team] == "geese" and formation[v.team] == "circle"
 	var shields: bool = v.kind == INF and v.order == HOLD and v.engaged < 0.15
-	if shields:
+	if shields and not (cross and u.team == HAN):
 		p *= SHIELD_UP
 	if Battlefield.in_reeds(v.pos):
 		p *= REED_SHOT
@@ -817,7 +824,7 @@ func _volley_land(a: Dictionary) -> void:
 			crowd.damage(i, SHOT_DMG * randf_range(0.7, 1.4) / crowd.sq_guard[crowd.squad[i]], (crowd.pos[i] - u.pos).normalized(), 1.2, 0.0, false)
 			hits += 1
 	for s in v.squads:
-		crowd.shake_ranks(s, 1.0 + 26.0 * hits / maxf(6.0, float(v.men)))
+		crowd.shake_ranks(s, (1.0 + 26.0 * hits / maxf(6.0, float(v.men))) * ((2.6 if u.team == HAN else 1.5) if cross else 1.0))
 	if battle != null:
 		battle.army_volley_land(u, v, hits)
 
@@ -869,6 +876,8 @@ func _run_cav(u: Unit, delta: float) -> void:
 		order_done.emit(u)
 		return
 	var t := u.target
+	if u.team == HAN and u.ride in ["go", "run"] and _rein(u, t):
+		return
 	if u.via.is_empty():
 		u.ride_t += delta
 	u.look_cd -= delta
@@ -897,15 +906,25 @@ func _run_cav(u: Unit, delta: float) -> void:
 			var along := (t.pos - u.pos).dot(u.dir)
 			if off < 6.0 or u.ride_t > 9.0 or (along > 10.0 and along < 24.0 and absf((t.pos - u.pos).cross(u.dir)) < 5.0):
 				# 그사이 적 보병이 내달릴 길을 막아섰으면 한 번 더 다른 쪽을 찾는다
-				if u.retry < 2 and _spears_on(u, t, u.pos, t.pos) > 0:
-					u.retry += 1
-					u.ride = ""
-					return
+				if _spears_on(u, t, u.pos, t.pos) > 0:
+					if u.retry < 2:
+						u.retry += 1
+						u.ride = ""
+						return
+					# 우리 기병은 창 사이로 뛰어들지 않는다: 물러서서 다음 명령을 기다린다
+					if u.team == HAN:
+						order(u, MOVE, u.pos + (u.pos - t.pos).normalized() * 18.0, null, "ai")
+						u.by = "player"
+						if battle != null:
+							battle.army_no_way(u, t)
+						return
 				u.retry = 0
 				u.dir = (t.pos - u.pos).normalized()
 				u.ride = "run"
 				u.ride_t = 0.0
 				u.struck = false
+				for s in u.squads:
+					crowd.sq_spiked[s] = 0
 				log.charges[u.team] += 1
 				if battle != null:
 					battle.army_charge(u, t)
@@ -941,6 +960,21 @@ func _run_cav(u: Unit, delta: float) -> void:
 			# 지나간 뒤에는 말을 돌려 줄을 맞춘다(곧바로 다시 들이치지 못한다)
 			if u.ride_t > 5.0:
 				u.ride = ""
+
+
+## 세운 창에 걸린 우리 기병은 돌격을 거두고 온 길로 물러난다(다 죽을 때까지 들이박지 않는다)
+func _rein(u: Unit, t: Unit) -> bool:
+	var n := 0
+	for s in u.squads:
+		n += crowd.sq_spiked[s]
+	if n < maxi(5, int(u.men * 0.3)):
+		return false
+	var by := u.by
+	order(u, MOVE, u.pos - u.dir * 26.0, null, "ai")
+	u.by = by
+	if battle != null:
+		battle.army_spiked(u, t)
+	return true
 
 
 ## 기병의 사냥: 영웅을 꿰뚫고 지나가 다시 돌아선다

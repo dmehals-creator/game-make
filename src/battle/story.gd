@@ -106,6 +106,11 @@ func mute() -> bool:
 	return false
 
 
+## 적 부대가 무너진 것은 알리지 않는다(달아나는 싸움에서는 뒤에서 벌어지는 일이다)
+func mute_foe() -> bool:
+	return false
+
+
 ## 영웅이 한 번 휘둘렀다. inside(자리)는 그 자리가 칼에 닿았는지 알려 준다. 돌려줌: 이 싸움에만 있는 것을 맞힌 수
 func hero_swung(_inside: Callable, _dir: Vector2, _heavy: bool) -> int:
 	return 0
@@ -183,6 +188,11 @@ func start_key() -> String:
 
 func win_key() -> String:
 	return "b_win_" + id
+
+
+## 전세 띠 아래의 한마디("" = 평소대로). 이기는 것이 아니라 달아나는 싸움에서는 다른 말을 한다
+func tide_say() -> String:
+	return ""
 
 
 func objective() -> String:

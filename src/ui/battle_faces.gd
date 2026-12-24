@@ -74,6 +74,10 @@ func speak(who: String, name: String, text: String, sec: float, rank: int = 1) -
 	sub_name.text = name
 	sub_name.add_theme_color_override("font_color", Game.HAN if battle != null and who == battle.hero_id else Game.INK2)
 	sub_text.text = "“%s”" % text
+	# 긴 말은 두 줄로 나눈다
+	var w := Game.font_bold.get_string_size(sub_text.text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 31).x
+	sub_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if w > 760.0 else TextServer.AUTOWRAP_OFF
+	sub_text.custom_minimum_size.x = clampf(w * 0.5 + 70.0, 420.0, 760.0) if w > 760.0 else 0.0
 	sub_t = 0.0
 	sub_life = sec
 	sub_rank = rank
@@ -243,7 +247,11 @@ func _process(delta: float) -> void:
 		if not talking:
 			a = minf(a, maxf(0.0, (sub_life - sub_t) / 0.35))
 		sub.modulate.a = a
-		sub.position = Vector2((size.x - sub.size.x) * 0.5, size.y - 172.0 - lift + (1.0 - minf(1.0, sub_t / 0.16)) * 18.0)
+		# 가운데에 두되, 왼쪽 아래 영웅 칸과 겹치면 오른쪽으로 비킨다
+		var x := (size.x - sub.size.x) * 0.5
+		if battle != null and battle.show_hud and battle.hud != null and battle.hud.letterbox <= 0.01:
+			x = maxf(x, 628.0)
+		sub.position = Vector2(x, size.y - 80.0 - maxf(92.0, sub.size.y - 14.0) - lift + (1.0 - minf(1.0, sub_t / 0.16)) * 18.0)
 	if cut != null:
 		cut_t += real
 		var into := 0.26 if _cut_kind == "officer" else 0.16

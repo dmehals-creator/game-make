@@ -42,6 +42,8 @@ var _rush_cd := 7.0
 var _men_was := []
 var _still_n := 0
 var _plan_log := {}
+var _cav_was := {}
+var _cav_t := {}
 var _first_eng := {}
 var _line := {}                # 부대 번호 → 작전 회의에서 선 자리
 var _pulled := {}              # 부대 번호 → 뒤로 뺀 때
@@ -159,6 +161,19 @@ func _general(h, delta: float) -> void:
 	for u in a.units:
 		if u.engaged > 0.1 and not _first_eng.has(u.id):
 			_first_eng[u.id] = t
+		# --log-cav: 기병이 한꺼번에 줄면 어디서 무엇에 당했는지 적는다
+		if u.kind == Army.CAV and Game.has_arg("--log-cav"):
+			if not _cav_was.has(u.id):
+				_cav_was[u.id] = u.men
+			if u.team == 0 and fmod(t, 1.0) + delta >= 1.0:
+				note("  말 자리: %d명 %.0f,%.0f %s 돌아갈 곳 %s · 과녁 %s · 적 보병 %s" % [u.men, u.pos.x, u.pos.y, u.ride, str(u.via), "" if u.target == null else "%.0f,%.0f" % [u.target.pos.x, u.target.pos.y],
+					"  ".join(a.alive_units(1).filter(func(v): return v.kind == Army.INF).map(func(v): return "%.0f,%.0f" % [v.pos.x, v.pos.y]))])
+			var was: int = _cav_was[u.id]
+			if was - u.men >= 3:
+				note("  말이 쓰러짐: %s %s %d → %d · 명령 %d %s · 자리 %.0f,%.0f · 마지막 까닭 %s · 과녁 %s" % [["우리", "적"][u.team], u.name, was, u.men, u.order, u.ride, u.pos.x, u.pos.y, battle.crowd.killer, _men([u.target] if u.target != null else [])])
+			if was != u.men and (was - u.men >= 3 or t - float(_cav_t.get(u.id, 0.0)) > 1.0):
+				_cav_was[u.id] = u.men
+				_cav_t[u.id] = t
 	if _style == "hint" and not battle.war.chance.is_empty() and float(battle.war.chance.t) > 1.0:
 		battle.war.take_chance()
 	if _style in ["solo", "idle", "hint"]:
@@ -255,11 +270,14 @@ func _general(h, delta: float) -> void:
 		for v in foes:
 			var s: float = v.pos.distance_to(u.pos)
 			if v.kind == Army.INF:
+				if war.foe_form == "circle" and v.open <= 0.0:
+					continue             # 둥근진에는 옆이 없다: 창에 걸린다
 				s += -25.0 if v.engaged > 0.2 else 80.0
 			elif v.kind == Army.BOW:
 				s += -8.0 if v.engaged < 0.2 else -15.0
 				if foes.any(func(w): return w.kind == Army.INF and w.engaged < 0.15 and w.pos.distance_to(v.pos) < 18.0):
 					s += 60.0
+				s += 45.0 * a._spears_on(u, v, u.pos, v.pos)
 			else:
 				s += 0.0 if v.engaged > 0.2 else 40.0
 			if s < bs:
@@ -267,6 +285,7 @@ func _general(h, delta: float) -> void:
 				best = v
 		if best != null:
 			a.order(u, Army.ATTACK, Vector2.INF, best)
+			note("기병을 보냄: %s → %s(맞붙음 %.1f · 거리 %.0f)" % [_men([u]), _men([best]), best.engaged, best.pos.distance_to(u.pos)])
 			left -= 1
 		elif u.pos.distance_to(_line[u.id]) > 16.0:
 			a.order(u, Army.MOVE, _line[u.id])

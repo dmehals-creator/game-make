@@ -175,7 +175,7 @@ func _place_faces() -> void:
 	if plan_face.visible:
 		if plan_face.cid != battle.foe_id:
 			plan_face.set_who(battle.foe_id)
-		plan_face.position = Vector2(canvas.size.x * 0.5 - PLAN_W * 0.5 + 8.0, PLAN_Y + 8.0)
+		plan_face.position = Vector2(canvas.size.x * 0.5 - PLAN_W * 0.5 + 8.0, _plan_y() + 8.0)
 	var o = battle.officer if battle != null else null
 	foe_face.visible = on and o != null and not o.dead and Portrait.has_pic(foe_face.cid)
 	if foe_face.visible:
@@ -401,6 +401,7 @@ func _draw_objective(S: Vector2) -> void:
 
 
 # ---------- 부대 싸움 ----------
+var _marks_at := []            # 싸움터의 표시가 화면에서 놓인 자리(부대 표가 비킨다)
 const PLAN_W := 640.0
 const PLAN_Y := 132.0
 
@@ -444,6 +445,8 @@ func _draw_tide(S: Vector2) -> void:
 		say = "전세 — 무너지기 직전이다"
 	elif a.tide < -18.0:
 		say = "전세 — 밀리고 있다"
+	if battle.story != null and battle.story.tide_say() != "":
+		say = battle.story.tide_say()
 	_t(Vector2(x, 114), say, 18, Game.HAN if a.tide > 18.0 else (Game.INK3 if a.tide > -18.0 else Color("#8a2f10")), Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, w)
 
 
@@ -482,6 +485,7 @@ func _draw_story(S: Vector2) -> void:
 	# 싸움터의 표시: 다투는 자리 위에 뜨는 낙관과 거리
 	var cam: Camera3D = battle.cam
 	var used := []
+	_marks_at.clear()
 	for m in st.marks():
 		var at: Vector3 = battle.gpos(m.at, 6.4)
 		var d: float = battle.hero.pos2().distance_to(m.at)
@@ -489,12 +493,20 @@ func _draw_story(S: Vector2) -> void:
 		if cam.is_position_behind(at):
 			# 등 뒤에 있으면 화면 가장자리에
 			p = Vector2(S.x - 70.0 if cam.global_transform.basis.x.dot(at - cam.global_position) > 0.0 else 70.0, S.y * 0.45)
-		p = Vector2(clampf(p.x, 400.0, S.x - 390.0), clampf(p.y, 158.0, S.y * 0.62))
+		# 적장의 체력 칸이나 적의 작전을 알리는 띠가 떠 있으면 그 아래로 비킨다
+		var top := 158.0
+		if absf(clampf(p.x, 400.0, S.x - 390.0) - mid) < PLAN_W * 0.5 + 96.0:
+			if not battle.war.plan_now.is_empty():
+				top = _plan_y() + 88.0 + 38.0
+			elif _officer_on():
+				top = PLAN_Y + 78.0 + 38.0
+		p = Vector2(clampf(p.x, 400.0, S.x - 390.0), clampf(p.y, top, S.y * 0.62))
 		# 두 표가 화면 가장자리에 함께 몰리면 아래로 비켜 세운다
 		for w in used:
 			if absf(w.x - p.x) < 190.0 and absf(w.y - p.y) < 92.0:
 				p.y = w.y + 96.0
 		used.append(p)
+		_marks_at.append(p)
 		var col: Color = m.get("col", Color("#c2410c"))
 		canvas.draw_circle(p, 23.0, Color(0.937, 0.902, 0.824, 0.92))
 		canvas.draw_arc(p, 21.0, -PI * 0.5, -PI * 0.5 + TAU * maxf(0.001, float(m.k)), 40, col, 6.0, true)
@@ -522,6 +534,8 @@ func _draw_units() -> void:
 		var p := cam.unproject_position(at)
 		if p.x < 40.0 or p.x > canvas.size.x - 40.0 or p.y < 140.0 or p.y > canvas.size.y - 180.0:
 			continue
+		if _marks_at.any(func(w): return absf(w.x - p.x) < 118.0 and absf(w.y + 14.0 - p.y) < 62.0):
+			continue                 # 싸움터의 표시(살길·아이…)와 겹치면 표시를 살린다
 		var sc := clampf(26.0 / d, 0.5, 0.82)
 		View.draw_plate(canvas, u, p, clampf(1.25 - d / 90.0, 0.35, 0.95), false, false, sc)
 		if u == marked and mark_t > 0.0:
@@ -544,6 +558,16 @@ func _draw_units() -> void:
 		y += 50.0
 
 
+## 적장의 체력 칸이 떠 있는가
+func _officer_on() -> bool:
+	return battle.officer != null and not battle.officer.dead
+
+
+## 작전 띠의 높이: 적장의 체력 칸과 겹치면 그 아래로
+func _plan_y() -> float:
+	return PLAN_Y + (86.0 if _officer_on() else 0.0)
+
+
 ## 적의 작전: 무엇을 하려는지와 받아칠 길. 붉은 줄이 다 차면 움직인다
 func _draw_plan(S: Vector2) -> void:
 	var p: Dictionary = battle.war.plan_now
@@ -551,7 +575,7 @@ func _draw_plan(S: Vector2) -> void:
 		return
 	var x := S.x * 0.5 - PLAN_W * 0.5
 	var into := clampf(float(p.t) / 0.2, 0.0, 1.0)
-	var y := PLAN_Y - (1.0 - into) * 20.0
+	var y := _plan_y() - (1.0 - into) * 20.0
 	_panel(Rect2(x, y, PLAN_W, 88), into)
 	var tx := x + (94.0 if plan_face.visible else 20.0)
 	var hot: bool = float(p.t) < float(p.warn)

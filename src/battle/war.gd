@@ -17,7 +17,7 @@ const HERO_HURT := 2.0
 ## 진형: 송곳 > 기러기 > 둥근 > 송곳
 const FORMS := {
 	"wedge": {"name": "송곳진", "hanja": "錐行陣", "beats": "geese", "do": "보병·기병의 힘 +18% · 빠르기 +12%", "risk": "맞으면 조금 더 아프다"},
-	"geese": {"name": "기러기진", "hanja": "雁行陣", "beats": "circle", "do": "쇠뇌의 힘 +25% · 더 멀리 쏜다", "risk": "가운데가 얇다"},
+	"geese": {"name": "기러기진", "hanja": "雁行陣", "beats": "circle", "do": "쇠뇌 +25% · 더 멀리 · 둥근진을 흐트러뜨린다", "risk": "가운데가 얇다"},
 	"circle": {"name": "둥근진", "hanja": "圓陣", "beats": "wedge", "do": "덜 다친다(-18%) · 옆과 뒤가 없다", "risk": "걸음이 느리다"},
 }
 const FORM_ORDER := ["wedge", "geese", "circle"]
@@ -163,14 +163,16 @@ func spawn() -> void:
 	var main := []
 	for i in clampi(int(round((2.2 if siege else 2.6) * k)), 1, 4):
 		main.append([Army.INF, ["본대", "왼쪽 본대", "오른쪽 본대", "본대 뒷줄"][i], 60, m_em + 3.0, hp, 36.0])
-	if k >= 0.9:
+	# 신중한 장수가 지키는 성: 성벽 아래의 쇠뇌 두 부대를 믿고, 뒤이어 나오는 것은 보병뿐이고 후군도 없다(더하면 지휘를 잘해도 진다)
+	var walled: bool = siege and temper == "guard"
+	if k >= 0.9 and not walled:
 		main.append([Army.CAV, "별동 기병", 30, m_em + 3.0, hp * 1.05, 40.0])
-	if temper == "guard" and k >= 0.9:
+	if temper == "guard" and k >= 0.9 and not walled:
 		main.append([Army.BOW, "본대 쇠뇌", 45, m_em, hp, 26.0])
 	waves.append({"name": "본대", "t": every, "units": main, "side": side, "warned": false})
 	if k >= 0.75:
 		var last := [[Army.INF, "친위대", 60, m_em + 14.0, hp * 1.25, 60.0]]
-		for i in clampi(int(round(1.7 * k)) - 1, 0, 2):
+		for i in (clampi(int(round(1.7 * k)) - 1, 0, 2) if not walled else 0):
 			last.append([Army.INF, ["후군", "후군 뒷줄"][i], 60, m_em + 3.0, hp, 34.0])
 		waves.append({"name": "친위대", "t": every, "units": last, "side": "", "warned": false})
 	foe_form = {"fierce": "wedge", "guard": "circle", "spear": "geese"}[temper]
@@ -663,6 +665,8 @@ func _on_tide_full(win: bool) -> void:
 
 func _on_broken(u) -> void:
 	if battle.story != null and battle.story.mute() or grand.showing():
+		return
+	if u.team == 1 and battle.story != null and battle.story.mute_foe():
 		return
 	if u.team == 1:
 		battle.hud.banner("%s 무너졌다" % World.i_ga("적 " + u.name), "", true, 1.8)
