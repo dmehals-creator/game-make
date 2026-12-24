@@ -14,6 +14,8 @@ signal prologue                 # 서장 다시 보기
 ## 지도에서 들어온 싸움이 끝나고 지도로(auto면 싸움을 맡김)
 signal to_map(auto: bool)
 
+const AlbumView = preload("res://src/ui/album_view.gd")
+
 const HEROES := [
 	{"id": "hanxin", "hanja": "韓信", "name": "한신", "line": "가랑이 밑에서 국사무쌍으로", "stage": "정형 · 배수진", "open": true},
 	{"id": "xiangyu", "hanja": "項羽", "name": "항우", "line": "힘은 산을 뽑고 기개는 세상을 덮었다", "stage": "거록 · 파부침주", "open": false},
@@ -197,8 +199,12 @@ func show_title() -> void:
 	box.add_child(leg)
 	var lrow := HBoxContainer.new()
 	lrow.add_theme_constant_override("separation", 10)
-	lrow.add_child(_button("설정", show_settings, 295))
-	lrow.add_child(_button("끝내기", func() -> void: quit_game.emit(), 295))
+	# 기록첩은 적힌 것이 생긴 뒤부터(처음 켠 사람에게 빈 책을 내밀지 않는다)
+	var book := not Album.is_empty()
+	lrow.add_child(_button("설정", show_settings, 193 if book else 295))
+	if book:
+		lrow.add_child(_button("기록첩", show_album, 194))
+	lrow.add_child(_button("끝내기", func() -> void: quit_game.emit(), 193 if book else 295))
 	box.add_child(lrow)
 	var foot := _label("시험판 M3-4 · 싸움에 전략, 무게 있는 목소리 · 지도는 마우스·키보드·패드, 싸움은 키보드·마우스와 패드", 23, Game.INK2, Game.font_bold, HORIZONTAL_ALIGNMENT_LEFT)
 	foot.add_theme_constant_override("outline_size", 12)
@@ -598,6 +604,32 @@ func _settings_grid(v: Control) -> void:
 		Game.save_settings())
 	_setting(grid, func() -> String: return Game.quality_text(), func() -> void: Game.next_quality())
 	_setting(grid, func() -> String: return Game.fullscreen_text(), func() -> void: Game.toggle_fullscreen())
+
+
+## 처음 화면의 「기록첩」: 판이 끝나도 남는 것(src/core/album.gd)
+func show_album() -> void:
+	clear()
+	in_settings = true
+	var dim := ColorRect.new()
+	dim.color = Color(Game.INK, 0.35)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(dim)
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(cc)
+	var book := AlbumView.new()
+	book.add_theme_stylebox_override("panel", _paper_panel())
+	book.closed.connect(func() -> void: to_title.emit())
+	cc.add_child(book)
+
+
+func _paper_panel() -> StyleBoxFlat:
+	var s := _sb(Color(Game.PAPER, 0.98), Game.INK, 3)
+	s.content_margin_left = 34
+	s.content_margin_right = 34
+	s.content_margin_top = 16
+	s.content_margin_bottom = 14
+	return s
 
 
 ## 처음 화면의 「설정」

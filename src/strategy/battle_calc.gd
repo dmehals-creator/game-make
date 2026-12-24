@@ -248,6 +248,15 @@ static func prepare_direct(w: World, a: Dictionary) -> Dictionary:
 ## 직접 싸운 결과를 넣는다. result = {win, ally_left(0~1), enemy_left(0~1)}
 static func apply_direct(w: World, a: Dictionary, result: Dictionary) -> Dictionary:
 	var def := defender_side(w, a.to, a.get("surprise", false))
+	var att := attacker_side(w, a)
+	var ours: bool = a.get("faction", "") == w.player
+	if bool(result.get("win", false)) == ours:
+		# 기록첩에 적을 것: 직접 싸워 이긴 횟수, 그 가운데 더 강한 적을 꺾은 횟수
+		var pa := power(w, att, maxf(1.0, float(att.troops)))
+		var pd := power(w, def, maxf(1.0, float(def.troops)))
+		w.stats["direct"] = int(w.stats.get("direct", 0)) + 1
+		if (pd / maxf(pa, 1.0) if ours else pa / maxf(pd, 1.0)) >= Album.UPSET:
+			w.stats["upset"] = int(w.stats.get("upset", 0)) + 1
 	var r := {"win": bool(result.get("win", false)), "att_start": int(a.troops), "def_start": int(def.troops), "rounds": 0,
 		"routed": "def" if result.get("win", false) else "att", "direct": true,
 		"att_left": int(float(a.troops) * clampf(float(result.get("ally_left", 0.5)), 0.0, 1.0)),
@@ -322,6 +331,8 @@ static func apply(w: World, a: Dictionary, r: Dictionary, def: Dictionary) -> vo
 		if afid == w.player:
 			w.stats.won += 1
 			w.stats.taken += 1
+			if a.get("surprise", false):
+				w.stats["surprise"] = int(w.stats.get("surprise", 0)) + 1
 			if dfid == "yong":
 				w.flags["yong_beaten"] = true
 			w.chu = clampi(w.chu + chu_gain(pid), 0, 100)

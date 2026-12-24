@@ -10,7 +10,7 @@ const KINDS := [
 	["scheme", "--kind", "counter"], ["scheme", "--kind", "song"], ["scheme", "--kind", "supply"], ["scheme", "--kind", "bait"], ["scheme", "--kind", "north"],
 	["scheme", "--kind", "lure"], ["scheme", "--kind", "flood"], ["scheme", "--kind", "bluff"],
 	["roster", "--join", "hanxin", "--relics", "hanxin:strategy_book,hanxin:night_sword,hanxin:black_horse"],
-	["defend"], ["end"], ["build"], ["facility"], ["join"], ["found"], ["persuade", "--join", "zhonglimei", "--asker", "hanxin"],
+	["defend"], ["end", "--map-months", "12"], ["end", "--map-months", "12", "--how", "defeat"], ["end", "--map-months", "12", "--how", "timeout"], ["build"], ["facility"], ["join"], ["found"], ["persuade", "--join", "zhonglimei", "--asker", "hanxin"],
 	["persuade", "--join", "zhonglimei", "--won", "0"], ["report"], ["roster"], ["roster", "--join", "hanxin"],
 	["news", "--map-months", "2"], ["news", "--map-months", "5"], ["news", "--map-months", "8"], ["news", "--map-months", "13"],
 ]
@@ -65,12 +65,30 @@ func run() -> void:
 				print("[창] 화면을 넘침: %s — %d×%d(화면 %d×%d)" % [tag, pc.size.x, pc.size.y, scr.x, scr.y])
 	if k == 0:
 		bad += await _roster_scroll(base)
+		bad += await _album()
 	var vs := get_viewport().get_visible_rect().size
 	if vs != Vector2(1920, 1080):
 		bad += 1
 		print("[창] 화면 크기가 1920×1080이 아님: %s" % str(vs))
 	print("[창] %d개를 열어 봄 · 넘침 %d · 가장 큰 창 %s %d · 열리지 않은 것 %s" % [n, bad, tallest[0], tallest[1], str(empty)])
 	Game.quit(0 if bad == 0 else 1)
+
+
+## 처음 화면의 기록첩: 다 채운 것·조금 채운 것이 화면 안에 드는가
+func _album() -> int:
+	var bad := 0
+	for full in [false, true]:
+		Album.live = false
+		Album.demo(World.new_game("hanzhong", 1), full)
+		main.screens.show_album()
+		for i in 6:
+			await get_tree().process_frame
+		var pc: Control = main.screens.root.find_children("*", "PanelContainer", true, false)[0]
+		print("[창] 기록첩(%s): %d×%d" % ["다 채움" if full else "조금", pc.size.x, pc.size.y])
+		if pc.size.x > 1904.0 or pc.size.y > 1064.0:
+			bad += 1
+			print("[창] 화면을 넘침: 기록첩")
+	return bad
 
 
 ## 인재 명부를 끝까지 내린 뒤 여러 사람 위로 마우스를 옮겨도 보던 자리가 그대로인가(12/23 운영자: 자꾸 위로 올라가서 볼 수 없다)

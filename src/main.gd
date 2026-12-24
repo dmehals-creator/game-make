@@ -1,6 +1,6 @@
 extends Node
 ## 화면 흐름: 처음 화면 → 천하 지도(한중) ⇄ 직접 싸우는 전투, 또는 전장 연습(정형) → 결과. 멈춤(Esc·Start).
-## 시험 옵션: --jump title|select|battle|pause|results|map|prologue, --shot 경로, --autotest
+## 시험 옵션: --jump title|settings|album|select|battle|pause|results|map|prologue, --shot 경로, --autotest
 ##   서장: --jump prologue [--beat 말번호] — 끝나면 지도로
 ##   지도: --seed N(새 게임 주사위), --map-sel 땅id(그 땅을 골라 둠), --map-dlg attack|scheme|recruit|event|defend|end(그 창을 열어 둠)
 ##   지도 싸움 본보기: --campaign field|siege|ambush|defend (--autotest나 --jump battle과 함께)
@@ -96,6 +96,10 @@ func _ready() -> void:
 			"settings":
 				show_title()
 				screens.show_settings()
+			"album":
+				show_title()
+				Album.demo(World.new_game(SCENARIO, 1))
+				screens.show_album()
 			"map":
 				start_campaign(false)
 			"prologue":
@@ -276,6 +280,9 @@ func show_map(ctx: Dictionary = {}, result: Dictionary = {}) -> void:
 	m.direct_battle.connect(_on_direct_battle)
 	m.to_title.connect(func() -> void: show_title())
 	m.restart.connect(func() -> void: start_campaign(false))
+	m.to_album.connect(func() -> void:
+		show_title()
+		screens.show_album())
 	Game.music("map", -6.5)
 	if not ctx.is_empty():
 		m.resume_battle(ctx, result)

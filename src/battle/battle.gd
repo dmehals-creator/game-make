@@ -1403,6 +1403,7 @@ func on_ultimate(_h) -> void:
 ## 협공: 두 얼굴이 함께 스치고, 둘레의 적 부대가 통째로 흔들린다
 func _duo() -> void:
 	Game.learned("duo")
+	Album.mark("duos", _ally_who)
 	_ult_at = -99.0
 	_ally_at = -99.0
 	# 벗이나 은인이면 고사에서 온 이름이 따로 있다(data/skills.json의 duo)

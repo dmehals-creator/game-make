@@ -6,6 +6,7 @@ extends Control
 signal direct_battle(setup: Dictionary, ctx: Dictionary)
 signal to_title
 signal restart
+signal to_album            # 판이 끝난 창의 「기록첩」
 
 const MapView = preload("res://src/strategy/map_view.gd")
 const Companion = preload("res://src/battle/companion.gd")
@@ -1640,6 +1641,7 @@ func _pump() -> void:
 		phase = "orders"
 		Turn.finish_month(w)
 		if w.ended == "":
+			Album.sync(w)
 			w.save(AUTO_SLOT)
 		_month_fx()
 		_show_banner()
@@ -2715,39 +2717,121 @@ func _dlg_event(q: Dictionary) -> void:
 func _dlg_end() -> void:
 	var how := w.ended
 	var title: String = {"victory": "관중을 얻다", "defeat": "한중에서 스러지다", "timeout": "때를 놓치다"}.get(how, "끝")
-	var root_v := _dialog("", 1240)
+	var names := Album.finish(w)
+	var root_v := _dialog("", 1600)
+	root_v.add_theme_constant_override("separation", 10)
 	var row := _hbox(root_v, 28)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
+	v.add_theme_constant_override("separation", 8)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(v)
 	var last := ["hanxin", "ev_victory"] if how == "victory" else ["liubang", "ev_defeat_nanzheng"]
 	if w.chars.has(last[0]):
-		row.add_child(_bust_named(last[0], 340, 442))
-	v.add_child(_lbl(title, 60, Game.INK, Game.font_brush))
+		row.add_child(_bust_named(last[0], 262, 341))
+	var head := _hbox(v, 24)
+	head.add_child(_lbl(title, 60, Game.INK, Game.font_brush))
+	_run_name(head, names)
 	if w.chars.has(last[0]):
-		_quote(v, last[0], last[1], 28, 780)
+		_quote(v, last[0], last[1], 26, 1160)
 		_say_all([last], 1.2)
-	var why := ""
 	for i in range(w.chronicle.size() - 1, -1, -1):
 		if w.chronicle[i].kind == "end":
-			why = w.chronicle[i].text
+			v.add_child(_lbl(w.chronicle[i].text + (" 역사에서는 기원전 205년 6월에 폐구가 떨어졌다(장한 자결)." if how == "victory" else ""), 21, Game.INK3, null, 1160))
 			break
-	if why != "":
-		v.add_child(_lbl(why, 26, Game.INK2, null, 780))
 	var st: Dictionary = w.stats
-	var months := w.now() - World.key(int(w.scen.start[0]), int(w.scen.start[1]))
-	v.add_child(_lbl("걸린 달 %d · 이긴 싸움 %d · 진 싸움 %d · 빼앗은 땅 %d · 잃은 땅 %d" % [months, int(st.won), int(st.lost), int(st.taken), int(st.lost_provs)], 24, Game.INK, Game.font_bold, 780))
-	v.add_child(_lbl("등용 %d명 · 계략 성공 %d / 실패 %d · 배신 %d번" % [int(st.recruited), int(st.schemes_ok), int(st.schemes_fail), int(st.betrayals)], 24, Game.INK, Game.font_bold, 780))
-	if how == "victory":
-		v.add_child(_lbl("역사에서는 기원전 205년 6월에 폐구가 떨어졌다(장한 자결).", 22, Game.INK3, null, 780))
-	v.add_child(_lbl("느낀 점을 알려 주세요: 다시 하고 싶은 정도(0~10), 가장 짜릿했던 순간, 가장 답답했던 순간", 22, Game.HAN, null, 780))
-	var h := _hbox(v, 16)
+	v.add_child(_lbl("걸린 달 %d · 이긴 싸움 %d(직접 %d) · 진 싸움 %d · 빼앗은 땅 %d · 잃은 땅 %d" % [Album.months_of(w), int(st.won), int(st.get("direct", 0)), int(st.lost),
+		int(st.taken), int(st.lost_provs)], 23, Game.INK, Game.font_bold, 1160))
+	v.add_child(_lbl("등용 %d명 · 계략 성공 %d / 실패 %d · 기연 %d · 배신 %d번" % [int(st.recruited), int(st.schemes_ok), int(st.schemes_fail), w.met.size(), int(st.betrayals)],
+		23, Game.INK, Game.font_bold, 1160))
+	_hline(root_v)
+	var mid := _hbox(root_v, 30)
+	_end_ways(mid)
+	_end_people(mid)
+	_hline(root_v)
+	root_v.add_child(_lbl("느낀 점을 알려 주세요: 다시 하고 싶은 정도(0~10), 가장 짜릿했던 순간, 가장 답답했던 순간", 22, Game.HAN))
+	var h := _hbox(root_v, 16)
 	h.add_child(_btn("처음부터 다시", func() -> void: restart.emit(), 280))
-	h.add_child(_btn("처음 화면", func() -> void: to_title.emit(), 280))
+	h.add_child(_btn("기록첩", func() -> void: to_album.emit(), 220))
+	h.add_child(_btn("처음 화면", func() -> void: to_title.emit(), 240))
 	h.add_child(_btn("지도 보기", _close_dialog, 220))
-	_focus_first(v)
+	_focus_first(h)
 	Game.music("victory" if how == "victory" else "title", -9.5, how != "victory")
+
+
+## 이 판의 이름: 붉은 도장(한자)과 뜻. 함께 맞은 이름은 작게
+func _run_name(parent: Control, names: Array) -> void:
+	if names.is_empty():
+		return
+	var n := Album.name_info(names[0])
+	var seal := PanelContainer.new()
+	seal.add_theme_stylebox_override("panel", _flat(Game.HAN, Game.HAN, 0, 12, 4))
+	seal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	seal.add_child(_lbl(n.hanja, 34, Game.PAPER, Game.font_title))
+	parent.add_child(seal)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", -2)
+	v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	parent.add_child(v)
+	v.add_child(_lbl("「%s」 — %s" % [n.name, n.mean], 25, Game.INK, Game.font_bold))
+	var more := names.slice(1).map(func(x): return "「%s」" % Album.name_info(x).name)
+	v.add_child(_lbl("이 판의 이름" + ("" if more.is_empty() else " · 함께 얻은 이름 " + " ".join(PackedStringArray(more))), 19, Game.INK3))
+
+
+## 걸어온 갈림길: 고른 길은 붉게, 가지 않은 길은 흐리게(어느 판에서도 가 보지 않았으면 그렇다고 적는다)
+func _end_ways(parent: Control) -> void:
+	var v := VBoxContainer.new()
+	v.custom_minimum_size = Vector2(860, 0)
+	v.add_theme_constant_override("separation", 6)
+	parent.add_child(v)
+	var ways := Album.ways_of(w)
+	var h := _hbox(v, 12)
+	h.add_child(_lbl("걸어온 갈림길", 26, Game.INK, Game.font_bold))
+	var all: int = w.scen.events.filter(func(e): return e.has("choices")).size()
+	var t := _lbl("이르지 못한 갈림길 %d곳" % (all - ways.size()) if ways.size() < all else "모든 갈림길에 이르렀다", 19, Game.INK3)
+	t.size_flags_vertical = Control.SIZE_SHRINK_END
+	h.add_child(t)
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 20)
+	g.add_theme_constant_override("v_separation", 8)
+	v.add_child(g)
+	for q in ways:
+		var c := VBoxContainer.new()
+		c.custom_minimum_size = Vector2(420, 0)
+		c.add_theme_constant_override("separation", -3)
+		g.add_child(c)
+		c.add_child(_lbl(q.title, 19, Game.INK, Game.font_bold))
+		for i in q.labels.size():
+			var on: bool = i in q.picks
+			var new_way := not Album.has("ways", "%s/%d" % [q.id, i])
+			c.add_child(_lbl("● " + q.labels[i] if on else "○ " + q.labels[i] + (" — 가 보지 않은 길" if new_way else ""), 18,
+				Game.HAN if on else (Game.INK3 if new_way else Game.INK4), Game.font_bold if on else null))
+
+
+## 모은 사람들과, 기록첩에 새로 적힌 것
+func _end_people(parent: Control) -> void:
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 8)
+	parent.add_child(v)
+	var ours := Album.ours(w)
+	var h := _hbox(v, 12)
+	h.add_child(_lbl("모은 사람", 26, Game.INK, Game.font_bold))
+	h.add_child(_lbl("%d / %d" % [ours.size(), w.chars.size()], 26, Game.HAN, Game.font_bold))
+	var fl := HFlowContainer.new()
+	fl.add_theme_constant_override("h_separation", 5)
+	fl.add_theme_constant_override("v_separation", 5)
+	fl.custom_minimum_size = Vector2(620, 0)
+	v.add_child(fl)
+	for cid in ours:
+		fl.add_child(_face(cid, 57.0, Game.HAN if cid in w.fresh.get("people", []) else Game.INK, 2.0))
+	var got := []
+	for k in [["people", "사람"], ["ways", "갈림길"], ["meets", "기연"], ["relics", "보물"], ["names", "이름"]]:
+		var n: int = w.fresh.get(k[0], []).size()
+		if n > 0:
+			got.append("%s %d" % [k[1], n])
+	if not got.is_empty():
+		v.add_child(_rich("[b]기록첩에 새로 적힌 것[/b]  [color=#B3261E][b]%s[/b][/color]" % " · ".join(PackedStringArray(got)), 21, 620))
 
 
 # ---------- 출병 ----------
@@ -3307,7 +3391,9 @@ func demo(kind: String, pid: String) -> void:
 			phase = "defend"
 			_pump()
 		"end":
-			Events.end_game(w, "victory", "삼진을 평정했다.")
+			Album.live = false
+			var how := Game.arg_value("--how", "victory")
+			Events.end_game(w, how, {"victory": "삼진을 평정했다.", "defeat": "남정이 떨어졌다."}.get(how, "때를 놓쳤다."))
 			_pump()
 		"pick":
 			_start_pick("attack", at)
