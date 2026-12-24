@@ -24,9 +24,12 @@
 ## 대사를 더하거나 바꿀 때
 1. `voices_src.py`의 `V`(또는 `SKILL`)에 줄을 넣고 `python3 tools/ai/voices_src.py` → `data/voices.json`. `acting.py`의 `ACT`에 그 줄의 연기 지시(영어)를 넣음. 웃음·한숨·외침은 글에도 살려 씀("하하하!", "크윽…", 느낌표) — 지시만으로는 잘 안 나옴.
 2. 모델 받기: `openbmb/VoxCPM2`(Apache 2.0)를 `<모델 폴더>/voxcpm2`에. 재는 데 `openai/whisper-large-v3-turbo` → `whisper`, UTMOS → `utmos/utmos_cpu.jit`, WeSpeaker(CC-BY 4.0) → `wespk`, `laion/voiceclap-commercial`(CC BY 4.0) → `vclap`. 파이썬: `torch`, `voxcpm`, `transformers`, `librosa`, `soundfile`, `onnxruntime`. 재는 모델은 게임에 들어가지 않음.
-3. `export HF_HUB_OFFLINE=1 AI_MODELS=<모델 폴더>` 뒤 `tools/ai/voice/`에서
-   `python takes.py order 주문.json ../voice_refs/refs.json 3 [인물 또는 인물__대사 …]` → `python act.py 주문.json 폴더 16` → `python ear.py 폴더` · `python match.py 폴더` → `python check.py 폴더 주문.json` → `python takes.py choose 고른폴더 ../voice_refs/refs.json 폴더`.
-   글이 틀렸거나 목소리가 멀어진 줄은 `고른폴더/again.json`에 남음 → `TAKE=4 python takes.py order …`처럼 다른 씨앗으로 그 줄만 다시.
+3. `export HF_HUB_OFFLINE=1 AI_MODELS=<모델 폴더>` 뒤 `tools/ai/voice/`에서(본 목소리 표는 `../voice_refs/refs.json`)
+   - 주문과 녹음: `python takes.py order 주문.json ../voice_refs/refs.json 3 [인물 또는 인물__대사 …]` → `python act.py 주문.json 폴더 16`
+   - 재기: `python match.py 폴더` · `python ear.py 폴더` · `python check.py 폴더 주문.json --sound`(셋을 함께 돌려도 됨) → 나은 것 둘만 추려 받아쓰기: `python takes.py short ../voice_refs/refs.json 폴더 2` → `python check.py 폴더 주문.json --only 폴더/short.json`(받아쓰기가 가장 느림)
+   - 고르기: `python takes.py choose 고른폴더 ../voice_refs/refs.json 폴더 [폴더 …]`. 글이 틀렸거나 목소리가 멀어진 줄은 `고른폴더/again.json`에 남음 → `TAKE=4 python takes.py order …`처럼 다른 씨앗으로 그 줄만 다시.
+   - **많은 대사를 새로 녹음할 때는 두 번에 나눔**: ① `order … --anchors`(사람마다 외침·슬픔·웃음 대사 하나씩)를 여러 번 녹음해 고르고 `python takes.py bind 본목소리.json 고른폴더`로 본보기에 적음 → ② `order … --rest`로 나머지를 그 본보기에 이어 말하게 함.
+   - 본 목소리나 본보기가 바뀌었으면 `python keep.py 본목소리.json`으로 `voice_refs/`에 남김.
 4. `python tools/ai/finish_voices.py <고른폴더>` → `python tools/ai/voice/lips.py [인물__대사 …]` → `godot --headless --path . --import`.
 - CPU만으로 1초 말에 약 1~1.5초(네 코어, 16줄 묶음). 모델 하나가 기억 공간 약 7GB를 쓰니 한 번에 하나만.
 
@@ -38,6 +41,7 @@
 - 연기 지시는 영어가 감정이 더 크게 실리고, 우리말이 더 낮고 자연스러움. 둘 다 녹음해 놓고 고르는 것이 가장 나음.
 - 노인은 점잖게 아뢰는 글("이 늙은이가 한 말씀…")과 **중국어 지시**(`acting.py`의 `ZH`)로 뽑은 것이 가장 낮고 늙음. "허어…"로 여는 글이나 우리말 지시는 젊고 높게 나옴. 대사는 언제나 우리말.
 - 본 목소리 하나를 고르기 전에 외침·슬픔·웃음 대사를 두세 번씩 시켜 볼 것: 차분할 때 좋은 목소리가 외치면 새되거나, 울면 다른 사람이 되는 일이 많음(후보 넷 가운데 하나둘).
+- **이어 말하기**(고른 녹음을 앞에 두고 그다음 말을 하게 함, `prompt`)가 본 목소리만 줄 때보다 자연스럽고 닮음(번쾌: 자연 2.7 → 3.2, 닮음 .69 → .80). 아주 짧은 말("알겠다")은 가끔 딴 사람처럼 나오므로 닮음으로 걸러 내고, 이어 말하지 않은 것도 한 번은 녹음해 둠.
 - 굵기·걸걸함만 보고 고르지 말 것: 운영자는 자연스러움 3.1~3.7(5점)인 쪽을 골랐고 2점대의 거친 소리는 고르지 않았음.
 
 ## 그림을 새로 넣은 뒤

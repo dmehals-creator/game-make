@@ -20,7 +20,8 @@ var font_title: FontVariation
 var font_brush: FontFile
 
 var args := PackedStringArray()
-var settings := {"blood": true, "shake": true, "volume": 0.8, "voice": 1.0, "difficulty": 1, "seen_prologue": false}
+var settings := {"blood": true, "shake": true, "volume": 0.8, "voice": 1.0, "difficulty": 1, "seen_prologue": false,
+	"fullscreen": true, "quality": 0, "auto_quality": 0, "auto_told": 0, "look": 2}
 const DIFFICULTY_NAMES := ["쉬움", "보통", "어려움"]
 const SETTINGS_PATH := "user://settings.cfg"
 ## 등급(이긴 판만): 이 점수를 넘으면 갑·을, 아니면 병. 진 판은 정.
@@ -107,6 +108,26 @@ func _ready() -> void:
 	_fps_label.add_theme_color_override("font_outline_color", Color(0, 0, 0))
 	_fps_label.add_theme_constant_override("outline_size", 6)
 	fl.add_child(_fps_label)
+	# 게임 바깥 일을 알리는 종이 쪽지(위쪽 가운데)
+	_note_label = Label.new()
+	_note_label.visible = false
+	_note_label.add_theme_font_override("font", font_bold)
+	_note_label.add_theme_font_size_override("font_size", 24)
+	_note_label.add_theme_color_override("font_color", INK)
+	var paper := StyleBoxFlat.new()
+	paper.bg_color = Color(PAPER, 0.95)
+	paper.border_color = INK2
+	paper.set_border_width_all(2)
+	paper.set_corner_radius_all(4)
+	paper.set_content_margin_all(12)
+	paper.content_margin_left = 22
+	paper.content_margin_right = 22
+	_note_label.add_theme_stylebox_override("normal", paper)
+	fl.add_child(_note_label)
+	_note_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_note_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_note_label.offset_top = 134
+	apply_window()
 	for i in 24:
 		var p := AudioStreamPlayer.new()
 		p.bus = "Master"
@@ -164,11 +185,12 @@ func _process(delta: float) -> void:
 	_duck_music(real)
 	_din_tick(real)
 	_air_tick(real)
+	_speed_tick(real)
 	if _fps_label.visible:
 		_fps_acc += real
 		if _fps_acc > 0.5:
 			_fps_acc = 0.0
-			_fps_label.text = "초당 %d장 · %s" % [Engine.get_frames_per_second(), RenderingServer.get_video_adapter_name()]
+			_fps_label.text = "초당 %d장 · %s · 그림 품질 %s" % [Engine.get_frames_per_second(), RenderingServer.get_video_adapter_name(), QUALITY_NAMES[quality_level() + 1]]
 	if get_tree().paused:
 		return
 	_hitstop = maxf(0.0, _hitstop - real)
@@ -244,6 +266,9 @@ func _input(event: InputEvent) -> void:
 		_fps_label.visible = not _fps_label.visible
 		_fps_acc = 1.0
 		_fps_label.text = "초당 …장"
+	if event is InputEventKey and event.pressed and not event.echo and (event.physical_keycode == KEY_F11 or event.physical_keycode == KEY_ENTER and event.alt_pressed):
+		toggle_fullscreen()
+		get_viewport().set_input_as_handled()
 	if event is InputEventJoypadButton:
 		pad = true
 		pad_id = event.device
@@ -293,6 +318,9 @@ func load_settings() -> void:
 	settings.difficulty = clampi(int(arg_value("--difficulty", str(settings.difficulty))), 0, 2)
 	settings.volume = clampf(float(settings.volume), 0.0, 1.0)
 	settings.voice = clampf(float(settings.voice), 0.0, 1.0)
+	settings.auto_quality = maxi(0, int(settings.auto_quality) - 1)      # 지난번에 낮췄으면 한 단계 위에서 다시 재 본다
+	settings.quality = clampi(int(arg_value("--quality", str(settings.quality))), 0, 3)
+	settings.look = clampi(int(settings.look), 0, 4)
 	apply_volume()
 
 
@@ -335,6 +363,134 @@ func apply_volume() -> void:
 		var vv: float = settings.voice
 		AudioServer.set_bus_volume_db(vb, linear_to_db(maxf(vv, 0.0001)))
 		AudioServer.set_bus_mute(vb, vv <= 0.001)
+
+
+# ---------- 전체 화면과 그림 품질 ----------
+## 그림 품질: 입체 그림을 그리는 크기의 몫(FSR로 키움) · 구석 그늘 · 그림자 결 · 풀. 글과 단추는 언제나 화면 크기 그대로 또렷하게 그린다.
+const QUALITY_NAMES := ["알아서", "높음", "보통", "낮음"]
+const QUALITY := [
+	{"scale": 1.0, "ssao": true, "shadow": 2048, "grass": 1.0},
+	{"scale": 0.8, "ssao": true, "shadow": 2048, "grass": 0.65},
+	{"scale": 0.64, "ssao": false, "shadow": 1024, "grass": 0.4}]
+const SMOOTH_FPS := 42.0        # 이보다 느린 때가 5초쯤 이어지면 '알아서'가 한 단계 낮춘다
+signal quality_changed
+var _watch: Node = null         # 지금 입체 그림을 그리는 장면(전투·천하 지도). 없으면 재지 않는다
+var _note_label: Label
+var _note_t := 0.0
+var _speed_wait := 4.0
+var _speed_t := 0.0
+var _speed_n := 0
+var _slow_seen := 0
+var _long_seen := 0
+
+
+## 시험 옵션 없이 켰을 때만(사진 크기를 지킨다)
+func apply_window() -> void:
+	if not args.is_empty() or DisplayServer.get_name() == "headless":
+		return
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if settings.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
+
+
+func toggle_fullscreen() -> void:
+	settings.fullscreen = not settings.fullscreen
+	save_settings()
+	apply_window()
+
+
+func fullscreen_text() -> String:
+	return "전체 화면: " + ("켬" if settings.fullscreen else "끔")
+
+
+## 0 높음 · 1 보통 · 2 낮음
+func quality_level() -> int:
+	return clampi(int(settings.quality) - 1 if int(settings.quality) > 0 else int(settings.auto_quality), 0, 2)
+
+
+func quality_text() -> String:
+	var q := int(settings.quality)
+	return "그림 품질: " + ("알아서(지금 %s)" % QUALITY_NAMES[quality_level() + 1] if q == 0 else QUALITY_NAMES[q])
+
+
+func next_quality() -> String:
+	settings.quality = (int(settings.quality) + 1) % QUALITY_NAMES.size()
+	settings.auto_quality = 0
+	settings.auto_told = 0
+	_speed_reset(4.0)
+	save_settings()
+	quality_changed.emit()
+	return quality_text()
+
+
+## 이 화면의 입체 그림을 지금 품질에 맞춘다(전투·지도가 처음과 quality_changed 때 부름). px = 화면 세로 점 수
+func fit_view(vp: Viewport, px: float, env: Environment, grass: MultiMesh = null) -> void:
+	var q: Dictionary = QUALITY[quality_level()]
+	# 4K처럼 점이 아주 촘촘한 화면은 세로 1440점까지만 그려서 키운다
+	var k: float = float(q.scale) * minf(1.0, 1440.0 / maxf(px, 1.0))
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if k < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
+	vp.scaling_3d_scale = k
+	env.ssao_enabled = q.ssao
+	RenderingServer.directional_shadow_atlas_set_size(int(q.shadow), true)
+	if grass != null:
+		grass.visible_instance_count = int(grass.instance_count * float(q.grass))
+
+
+## 이 장면이 떠 있는 동안 화면 속도를 잰다
+func watch_speed(scene: Node) -> void:
+	_watch = scene
+	_speed_reset(4.0)
+
+
+func _speed_reset(wait: float) -> void:
+	_speed_wait = wait
+	_speed_t = 0.0
+	_speed_n = 0
+	_slow_seen = 0
+
+
+## '알아서': 2초 반마다 초당 장수를 재어, 두 번 잇따라 느리면 한 단계 낮춘다. 불러오는 동안의 멈칫은 세지 않는다
+func _speed_tick(real: float) -> void:
+	if _note_t > 0.0:
+		_note_t -= real
+		_note_label.visible = _note_t > 0.0
+		_note_label.modulate.a = clampf(_note_t, 0.0, 1.0)
+	if int(settings.quality) != 0 or quality_level() >= 2 or not is_instance_valid(_watch) or not _watch.is_inside_tree() or not args.is_empty():
+		return
+	# 한두 장이 오래 걸리는 것은 불러오는 멈칫이지만, 잇따르면 정말 느린 것이다
+	_long_seen = _long_seen + 1 if real > 0.3 else 0
+	if get_tree().paused or (_long_seen > 0 and _long_seen < 6) or not get_window().has_focus():
+		_speed_reset(1.5)
+		return
+	if _speed_wait > 0.0:
+		_speed_wait -= real
+		return
+	_speed_t += real
+	_speed_n += 1
+	if _speed_t < 2.5:
+		return
+	_slow_seen = _slow_seen + 1 if _speed_n / _speed_t < SMOOTH_FPS else 0
+	_speed_t = 0.0
+	_speed_n = 0
+	if _slow_seen >= 2:
+		settings.auto_quality = quality_level() + 1
+		_speed_reset(2.0)
+		if quality_level() > int(settings.auto_told):      # 같은 말을 켤 때마다 되풀이하지 않는다
+			settings.auto_told = quality_level()
+			_note_label.text = "움직임이 부드럽도록 그림 품질을 '%s'으로 낮췄습니다 — Esc를 눌러 바꿀 수 있습니다" % QUALITY_NAMES[quality_level() + 1]
+			_note_t = 7.0
+		save_settings()
+		quality_changed.emit()
+
+
+## 싸움에서 마우스·오른쪽 스틱으로 카메라를 돌리는 빠르기
+const LOOK := [["아주 느리게", 0.5], ["느리게", 0.75], ["보통", 1.0], ["빠르게", 1.35], ["아주 빠르게", 1.8]]
+
+
+func look_mult() -> float:
+	return LOOK[int(settings.look)][1]
+
+
+func look_text() -> String:
+	return "카메라: " + String(LOOK[int(settings.look)][0])
 
 
 ## 난이도에 따라 받는 피해 배율

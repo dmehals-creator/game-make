@@ -37,6 +37,7 @@ var _t := 0.0
 
 # 3D
 var vp: SubViewport
+var _env: Environment
 var _tex: TextureRect
 var cam: Camera3D
 var sun: DirectionalLight3D
@@ -79,6 +80,8 @@ func _ready() -> void:
 	_tex.show_behind_parent = true
 	add_child(_tex)
 	resized.connect(_fit)
+	Game.quality_changed.connect(_fit)
+	Game.watch_speed(self)
 	if w != null:
 		_build()
 
@@ -106,6 +109,7 @@ func _build() -> void:
 	env.ambient_light_color = Color(0.94, 0.91, 0.86)
 	env.ambient_light_energy = 0.62
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	_env = env
 	env.ssao_enabled = true
 	env.ssao_radius = 0.9
 	env.ssao_intensity = 1.8
@@ -187,6 +191,7 @@ func _fit() -> void:
 	var px := size * Vector2(maxf(0.2, sc.x), maxf(0.2, sc.y))
 	var k := minf(1.0, 2000.0 / maxf(px.x, 1.0))
 	vp.size = Vector2i(maxi(64, int(px.x * k)), maxi(64, int(px.y * k)))
+	Game.fit_view(vp, float(vp.size.y), _env)
 	if selected == "":
 		goal_d = _over_d()
 		goal_t = _over_t()

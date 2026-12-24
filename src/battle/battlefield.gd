@@ -33,6 +33,7 @@ var env: Environment
 var sun_light: DirectionalLight3D
 var sun_disc: MeshInstance3D       # 하늘의 붉은 해
 var _grass_mat: ShaderMaterial
+var grass: MultiMesh          # 그림 품질에 따라 보이는 수를 줄인다(심은 차례가 뒤섞여 있어 고르게 성겨진다)
 var _flag_mesh: Mesh
 
 
@@ -811,6 +812,7 @@ func _build_grass() -> void:
 	m.shader = load("res://src/render/grass.gdshader")
 	mi.material_override = m
 	_grass_mat = m
+	grass = mm
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.extra_cull_margin = 2.0
 	add_child(mi)

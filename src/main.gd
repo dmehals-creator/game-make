@@ -399,7 +399,7 @@ func _set_paused(on: bool) -> void:
 	if on:
 		Engine.time_scale = 1.0
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		screens.show_pause(not _battle_ctx.is_empty())
+		screens.show_pause(not _battle_ctx.is_empty() or Game.has_arg("--campaign"))
 	else:
 		screens.clear()
 		if not Game.has_arg("--autotest"):

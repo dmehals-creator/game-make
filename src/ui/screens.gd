@@ -487,6 +487,16 @@ func _volume_text() -> String:
 	return "소리 크기: " + ("끔" if v <= 0 else "%d%%" % v)
 
 
+## 누르면 바뀌는 설정 단추 하나
+func _setting(box: Control, text: Callable, change: Callable) -> void:
+	var b := _button("", func() -> void: pass, 400)
+	b.pressed.connect(func() -> void:
+		change.call()
+		b.text = text.call())
+	b.text = text.call()
+	box.add_child(b)
+
+
 func show_pause(campaign: bool = false) -> void:
 	clear()
 	var dim := ColorRect.new()
@@ -505,47 +515,39 @@ func show_pause(campaign: bool = false) -> void:
 	v.add_child(_label("멈춤", 110, Game.INK, Game.font_brush))
 	var cont := _button("이어 하기", func() -> void: resume.emit(), 520)
 	v.add_child(cont)
-	var shake_b := _button("", func() -> void: pass, 520)
-	shake_b.pressed.connect(func() -> void:
+	# 설정: 누를 때마다 다음 것으로 바뀌고 바로 저장된다
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 12)
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(grid)
+	_setting(grid, func() -> String: return "화면 흔들림: " + ("켬" if Game.settings.shake else "끔"), func() -> void:
 		Game.settings.shake = not Game.settings.shake
-		Game.save_settings()
-		shake_b.text = "화면 흔들림: " + ("켬" if Game.settings.shake else "끔"))
-	shake_b.text = "화면 흔들림: " + ("켬" if Game.settings.shake else "끔")
-	v.add_child(shake_b)
-	var blood_b := _button("", func() -> void: pass, 520)
-	blood_b.pressed.connect(func() -> void:
+		Game.save_settings())
+	_setting(grid, func() -> String: return "피 표현: " + ("붉은 먹" if Game.settings.blood else "검은 먹"), func() -> void:
 		Game.settings.blood = not Game.settings.blood
-		Game.save_settings()
-		blood_b.text = "피 표현: " + ("붉은 먹" if Game.settings.blood else "검은 먹"))
-	blood_b.text = "피 표현: " + ("붉은 먹" if Game.settings.blood else "검은 먹")
-	v.add_child(blood_b)
-	var diff_b := _button("", func() -> void: pass, 520)
-	diff_b.pressed.connect(func() -> void:
+		Game.save_settings())
+	_setting(grid, func() -> String: return "난이도: " + Game.DIFFICULTY_NAMES[int(Game.settings.difficulty)], func() -> void:
 		Game.settings.difficulty = (int(Game.settings.difficulty) + 1) % 3
-		Game.save_settings()
-		diff_b.text = "난이도: " + Game.DIFFICULTY_NAMES[int(Game.settings.difficulty)])
-	diff_b.text = "난이도: " + Game.DIFFICULTY_NAMES[int(Game.settings.difficulty)]
-	v.add_child(diff_b)
-	var vol_b := _button("", func() -> void: pass, 520)
-	vol_b.pressed.connect(func() -> void:
+		Game.save_settings())
+	_setting(grid, func() -> String: return _volume_text(), func() -> void:
 		# 100 → 80 → 60 → 40 → 20 → 0(끔) → 100
 		var cur := int(roundf(float(Game.settings.volume) * 5.0))
-		cur = 5 if cur <= 0 else cur - 1
-		Game.settings.volume = cur / 5.0
+		Game.settings.volume = (5 if cur <= 0 else cur - 1) / 5.0
 		Game.apply_volume()
-		Game.save_settings()
-		vol_b.text = _volume_text())
-	vol_b.text = _volume_text()
-	v.add_child(vol_b)
-	var voice_b := _button("", func() -> void: pass, 520)
-	voice_b.pressed.connect(func() -> void: voice_b.text = Game.next_voice_volume())
-	voice_b.text = Game.voice_volume_text()
-	v.add_child(voice_b)
+		Game.save_settings())
+	_setting(grid, func() -> String: return Game.voice_volume_text(), func() -> void: Game.next_voice_volume())
+	_setting(grid, func() -> String: return Game.look_text(), func() -> void:
+		Game.settings.look = (int(Game.settings.look) + 1) % Game.LOOK.size()
+		Game.save_settings())
+	_setting(grid, func() -> String: return Game.quality_text(), func() -> void: Game.next_quality())
+	_setting(grid, func() -> String: return Game.fullscreen_text(), func() -> void: Game.toggle_fullscreen())
 	if campaign:
 		v.add_child(_button("싸움을 맡기고 지도로", func() -> void: to_map.emit(true), 520))
 	else:
 		v.add_child(_button("처음부터 다시", func() -> void: retry.emit(), 520))
 		v.add_child(_button("처음 화면으로", func() -> void: to_title.emit(), 520))
-	var keys := "이동 WASD / 왼쪽 스틱  ·  카메라 마우스 / 오른쪽 스틱\n약공격 J·왼쪽 클릭 / X  ·  강공격 K·오른쪽 클릭 / Y  ·  회피 Space / A\n막기 Shift / B (맞기 직전이면 받아치기)  ·  대기술 Q / RB\n돌격 1 / ↑  ·  지켜라 2 / ↓  ·  쇠뇌 4 / →  ·  신호 E / LB\n동료 필살기 Z · X · C / LT 누른 채 X · Y · B"
+	var keys := "이동 WASD / 왼쪽 스틱  ·  카메라 마우스 / 오른쪽 스틱\n약공격 J·왼쪽 클릭 / X  ·  강공격 K·오른쪽 클릭 / Y  ·  회피 Space / A\n막기 Shift / B (맞기 직전이면 받아치기)  ·  대기술 Q / RB\n틈을 친다 E / RT  ·  지휘 화면 Tab / LB  ·  비책 R / 왼쪽 스틱 누르기\n돌격 1 / ↑  ·  지켜라 2 / ↓  ·  따르라 3 / ←  ·  쇠뇌 4 / →\n동료 필살기 Z · X · C / LT 누른 채 X · Y · B" if campaign else "이동 WASD / 왼쪽 스틱  ·  카메라 마우스 / 오른쪽 스틱\n약공격 J·왼쪽 클릭 / X  ·  강공격 K·오른쪽 클릭 / Y  ·  회피 Space / A\n막기 Shift / B (맞기 직전이면 받아치기)  ·  대기술 Q / RB\n돌격 1 / ↑  ·  지켜라 2 / ↓  ·  쇠뇌 4 / →  ·  신호 E / LB\n동료 필살기 Z · X · C / LT 누른 채 X · Y · B"
 	v.add_child(_label(keys, 21, Game.INK2, Game.font_body, HORIZONTAL_ALIGNMENT_CENTER))
 	cont.call_deferred("grab_focus")

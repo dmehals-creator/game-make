@@ -4058,7 +4058,11 @@ func _menu() -> void:
 	v.add_child(_btn("저장한 곳 불러오기", go_load, 600, "" if has_save else "저장한 것이 없다"))
 	var auto_ok := FileAccess.file_exists(World.SAVE_DIR + AUTO_SLOT + ".sav")
 	v.add_child(_lbl("매달 처음에 저절로 저장한다(처음 화면의 '이어 하기')." if auto_ok else "", 21, Game.INK3))
-	var vh := _hbox(v, 12)
+	var vh := GridContainer.new()
+	vh.columns = 2
+	vh.add_theme_constant_override("h_separation", 12)
+	vh.add_theme_constant_override("v_separation", 12)
+	v.add_child(vh)
 	var vol_b := _btn("", func() -> void: pass, 294)
 	vol_b.pressed.connect(func() -> void:
 		# 100 → 80 → … → 끔 → 100
@@ -4073,6 +4077,16 @@ func _menu() -> void:
 	voice_b.pressed.connect(func() -> void: voice_b.text = Game.next_voice_volume())
 	voice_b.text = Game.voice_volume_text()
 	vh.add_child(voice_b)
+	var qual_b := _btn(Game.quality_text(), func() -> void: pass, 294)
+	qual_b.pressed.connect(func() -> void: qual_b.text = Game.next_quality())
+	vh.add_child(qual_b)
+	var full_b := _btn(Game.fullscreen_text(), func() -> void: pass, 294)
+	full_b.pressed.connect(func() -> void:
+		Game.toggle_fullscreen()
+		full_b.text = Game.fullscreen_text())
+	vh.add_child(full_b)
+	for b in vh.get_children():
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_child(_btn("처음 화면으로", func() -> void: to_title.emit(), 600))
 	_focus_first(v)
 

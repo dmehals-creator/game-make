@@ -226,7 +226,10 @@ func _draw_radar(S: Vector2) -> void:
 		dia.append(dia[0])
 		canvas.draw_polyline(dia, Game.GOLD, 2.5, true)
 	if battle.weather != null and battle.weather.id != "clear":
-		_t(c + Vector2(-RADAR_R, RADAR_R + 24.0), "%s %s" % [battle.weather.s.hanja, battle.weather.s.name], 21, Game.INK2, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, RADAR_R * 2.0, 5)
+		var tag: String = "%s %s" % [battle.weather.s.hanja, battle.weather.s.name]
+		var tw := Game.font_bold.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 26.0
+		_panel(Rect2(c + Vector2(-tw * 0.5, RADAR_R + 5.0), Vector2(tw, 32.0)))
+		_t(c + Vector2(-tw * 0.5, RADAR_R + 28.0), tag, 20, Game.INK2, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, tw)
 	# 한신: 몸이 향한 쪽을 가리키는 붉은 화살촉
 	var hf: Vector2 = battle.hero.forward2()
 	var up := Vector2(hf.dot(r), -hf.dot(f)).normalized()

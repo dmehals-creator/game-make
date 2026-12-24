@@ -80,7 +80,9 @@ void fragment() {
 	// 비: 젖어 어두워지고 낮은 자리에 물기가 고인다
 	float pool = wet * smoothstep(0.52, 0.66, fbm(p * 0.19 + 21.0));
 	c *= 1.0 - wet * 0.34;
-	c = mix(c, vec3(0.42, 0.42, 0.41), pool * 0.55);
+	// 고인 물: 비스듬히 보면 흐린 하늘이 비치고, 하늘에서 내려다보면(지휘 화면) 젖은 흙빛이다
+	float slant = 1.0 - abs(dot(NORMAL, VIEW));
+	c = mix(c, mix(c * 0.80, vec3(0.42, 0.42, 0.41), smoothstep(0.06, 0.42, slant)), pool * 0.55);
 	// 눈: 밟힌 데와 도드라진 데는 흙이 비친다
 	float sn = snow * smoothstep(0.26, 0.50, fbm(p * 0.21 + 5.0) * 0.8 + fbm(p * 1.3) * 0.25 - dirt * 0.13);
 	c = mix(c, vec3(0.80, 0.82, 0.85) * (0.93 + 0.1 * n2), sn * 0.92);

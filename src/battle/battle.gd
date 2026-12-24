@@ -196,6 +196,10 @@ func _ready() -> void:
 	add_child(cam)
 	cam.current = true
 	post_mat = add_post(cam)
+	_fit_quality()
+	Game.quality_changed.connect(_fit_quality)
+	get_viewport().size_changed.connect(_fit_quality)
+	Game.watch_speed(self)
 	if weather != null:
 		add_child(weather)
 		weather.setup(self)
@@ -953,16 +957,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		war.use_plot()
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		cam_yaw -= event.relative.x * 0.0032
-		cam_pitch = clampf(cam_pitch - event.relative.y * 0.0022, -0.95, -0.12)
+		cam_yaw -= event.relative.x * 0.0032 * Game.look_mult()
+		cam_pitch = clampf(cam_pitch - event.relative.y * 0.0022 * Game.look_mult(), -0.95, -0.12)
 
 
 func _update_camera(delta: float) -> void:
 	var real := delta / maxf(Engine.time_scale, 0.0001)
 	var stick := Input.get_axis("cam_left", "cam_right")
-	cam_yaw -= stick * 2.6 * real
+	cam_yaw -= stick * 2.6 * Game.look_mult() * real
 	var stick_y := Input.get_axis("cam_up", "cam_down")
-	cam_pitch = clampf(cam_pitch + stick_y * 1.4 * real, -0.95, -0.12)
+	cam_pitch = clampf(cam_pitch + stick_y * 1.4 * Game.look_mult() * real, -0.95, -0.12)
 	var goal := hero.global_position + Vector3(0, 1.6, 0)
 	cam_focus = cam_focus.lerp(goal, 1.0 - exp(-10.0 * real))
 	var back := Vector3(sin(cam_yaw), 0, cos(cam_yaw))
@@ -1014,6 +1018,11 @@ func _kick_tick(real: float) -> void:
 	cam.global_position += _kick
 	_punch = 0.0 if _punch < 0.02 else _punch * pow(0.0002, real)
 	cam.fov = CAM_FOV - _punch
+
+
+## 그림 품질(멈춤 화면·'알아서')이 바뀌거나 창 크기가 바뀔 때
+func _fit_quality() -> void:
+	Game.fit_view(get_viewport(), float(get_window().size.y), field.env, field.grass)
 
 
 ## 화면 전체를 덮는 수묵 후처리 사각형을 카메라에 붙인다
