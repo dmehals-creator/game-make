@@ -78,7 +78,8 @@ void fragment() {
 	// 먹의 농담 네 단계 + 부드러운 섞임
 	float l = clamp(lum * 1.12, 0.0, 0.999);
 	float band = floor(l * 4.0) / 3.0;
-	float soft = mix(band, l, 0.4);
+	// 먼 산과 하늘은 단계를 짓지 않고 번지게 둔다(선염) — 단계를 지으면 산 아랫자락이 찢어진 종이처럼 끊겨 보인다
+	float soft = mix(band, l, mix(0.4, 0.92, smoothstep(110.0, 190.0, z)));
 	vec3 tone = mix(ink.rgb, paper.rgb, soft);
 	// 채도가 높은 곳(붉은 깃발, 한의 망토, 피)은 색을 남긴다
 	// 밝은 붉은색이 형광처럼 튀지 않게 주홍 안료의 밝기로 눌러 준다

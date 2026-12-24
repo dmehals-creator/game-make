@@ -5,6 +5,7 @@
 - 1초에 25칸, 칸마다 두 글자: 벌림 '0'~'9', 모양 'a'(이) · 'e'(아) · 'i'(우). 게임의 Game.voice_mouth()가 읽는다.
 
 쓰는 법: AI_MODELS=모델폴더 python lips.py [인물[__대사] …]     (이름을 안 쓰면 모두. 끝난 것도 다시 만든다)
+        … python lips.py --part 1/3   여러 갈래로 나눠 만들 때(조각은 data/lips.1of3.json) → 다 되면 python lips.py --join 3
 """
 import glob, json, os, sys, warnings
 warnings.filterwarnings("ignore")
@@ -134,12 +135,26 @@ def pack(s):
     return "".join(chr(48 + a) + chr(101 + b) for a, b in zip(o, r))
 
 
-def main(only):
+def join(n):
+    """조각 n개를 한 표로 모은다"""
+    V = json.load(open(os.path.join(ROOT, "data", "voices.json"), encoding="utf-8")); out = {}
+    ps = [os.path.join(ROOT, "data", f"lips.{i + 1}of{n}.json") for i in range(n)]
+    for p in ps:
+        for c, v in json.load(open(p)).items(): out.setdefault(c, {}).update(v)
+    out = {c: dict(sorted(out[c].items())) for c in sorted(out) if c in V}
+    json.dump(out, open(os.path.join(ROOT, "data", "lips.json"), "w"), ensure_ascii=False, separators=(",", ":"))
+    for p in ps: os.remove(p)
+    print("입 모양표", sum(len(v) for v in out.values()))
+
+
+def main(only, part=None):
     V = json.load(open(os.path.join(ROOT, "data", "voices.json"), encoding="utf-8"))
-    fp = os.path.join(ROOT, "data", "lips.json")
-    out = json.load(open(fp)) if os.path.exists(fp) and only else {}
+    fp = os.path.join(ROOT, "data", "lips.%dof%d.json" % part if part else "lips.json")
+    out = json.load(open(fp)) if os.path.exists(fp) and only and not part else {}
     ear = Ear(); n = 0; far = []; jobs = []
-    for f in sorted(glob.glob(os.path.join(ROOT, "assets", "voice", "*", "*.ogg"))):
+    files = sorted(glob.glob(os.path.join(ROOT, "assets", "voice", "*", "*.ogg")))
+    if part: files = files[len(files) * (part[0] - 1) // part[1]:len(files) * part[0] // part[1]]
+    for f in files:
         c, k = f.split(os.sep)[-2], os.path.splitext(os.path.basename(f))[0]
         t = V.get(c, {}).get("lines", {}).get(k)
         if t is None or (only and c not in only and f"{c}__{k}" not in only): continue
@@ -159,4 +174,7 @@ def main(only):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    a = sys.argv[1:]
+    if a[:1] == ["--join"]: join(int(a[1]))
+    elif a[:1] == ["--part"]: main([], tuple(int(v) for v in a[1].split("/")))
+    else: main(a)

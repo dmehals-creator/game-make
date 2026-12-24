@@ -10,6 +10,7 @@ var seeds: Array = [1]
 var verbose := false
 var save_test := false
 var saves := ""
+var keep := -1                     # --keep N: N달째의 판을 user://saves/keep_<씨앗>.sav로 남긴다(tests/saves/에 넣을 본보기)
 var econ := false
 var errors := 0
 var ahead_n := 0
@@ -36,6 +37,8 @@ func _init() -> void:
 				econ = true
 			"--saves":
 				saves = a[i + 1]
+			"--keep":
+				keep = int(a[i + 1])
 	# 규칙 파일 하나라도 읽히지 않으면 그 규칙 없이 판이 흘러가 '위반 0'으로 끝나 버린다(12/24에 실제로 있었던 일)
 	for f in ["world", "rules", "battle_calc", "orders", "plots", "encounters", "events", "ai", "turn"]:
 		var code: GDScript = load("res://src/strategy/%s.gd" % f)
@@ -98,6 +101,8 @@ func _play(seed_value: int, w: World = null) -> Dictionary:
 		_invariants(w, seed_value)
 		if w.ended != "":
 			break
+		if months == keep:
+			w.save("keep_%d" % seed_value)
 		if save_test and months == 6:
 			w = _roundtrip(w, seed_value)
 		var ahead := Turn.ahead(w)
