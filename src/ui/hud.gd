@@ -302,6 +302,29 @@ func _draw_allies() -> void:
 			canvas.draw_rect(r.grow(4.0 + (1.0 - g) * 26.0), Color(Game.HAN, g * 0.8), false, 4.0)
 
 
+## 이을 수 있는 짧은 동안: 영웅의 머리 위에 협공 도장과 누를 단추, 줄어드는 붓줄
+func _draw_duo_cue() -> void:
+	var c: Array = battle.duo_cue()
+	if c.is_empty():
+		return
+	var cam: Camera3D = battle.cam
+	var at: Vector3 = battle.hero.global_position + Vector3(0, 2.6, 0)
+	if cam.is_position_behind(at):
+		return
+	var p := cam.unproject_position(at)
+	p = Vector2(clampf(p.x, 420.0, canvas.size.x - 420.0), clampf(p.y - 58.0, 450.0, canvas.size.y - 330.0))
+	var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.02)
+	var r := Rect2(p - Vector2(33, 33), Vector2(66, 66))
+	canvas.draw_rect(r.grow(5.0 + beat * 5.0), Color(Game.HAN, 0.25 + 0.35 * beat), false, 4.0)
+	canvas.draw_rect(r, Color(Game.HAN, 0.96))
+	canvas.draw_rect(r.grow(-4.0), Color(Game.PAPER, 0.85), false, 2.0)
+	_t(Vector2(r.position.x, r.position.y + 51), "挾", 48, Game.PAPER, Game.font_title, HORIZONTAL_ALIGNMENT_CENTER, 66.0)
+	_brush(Vector2(p.x + 46, p.y + 22), Game.button_name(c[0]), 60, Game.HAN, HORIZONTAL_ALIGNMENT_LEFT, 300.0, 12)
+	var w: float = 170.0 * float(c[1])
+	canvas.draw_rect(Rect2(p.x - w * 0.5 - 2.0, p.y + 44, w + 4.0, 11), Color(0.937, 0.902, 0.824, 0.9))
+	canvas.draw_rect(Rect2(p.x - w * 0.5, p.y + 46, w, 7), Game.HAN)
+
+
 ## 책사가 노리는 부대 위의 도장: 기운이 찬 책사마다 하나씩(이간이면 두 부대를 잇는 줄까지)
 func _draw_wits() -> void:
 	if battle.phase != "hold" or faces.cut != null:
@@ -486,6 +509,7 @@ func _draw_hud() -> void:
 		_draw_radar(S)
 		_draw_hero(S)
 		_draw_allies()
+		_draw_duo_cue()
 		_draw_kills(S)
 		_draw_officer(S)
 		_draw_hints(S)
@@ -974,6 +998,16 @@ func _draw_hero(S: Vector2) -> void:
 		canvas.draw_rect(Rect2(24.0, ay, 366, 36), Color(Game.HAN, 0.92 * ak * pulse))
 		_t(Vector2(24.0, ay + 26.0), "홀로 적진에 있다 — 더 아프다", 21, Color(Game.PAPER, ak), Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, 366.0)
 		ay -= 42.0
+	if full and n > 0 and battle.phase in ["hold", "signal_ready", "chase"] and battle.duo_cue().is_empty():
+		# 기세와 동료의 기운이 함께 찼다: 잇달아 누르면 협공(부르고 나면 영웅 머리 위의 도장이 이어받는다)
+		for k in n:
+			if battle.ally_ready(k):
+				var db := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.008)
+				canvas.draw_rect(Rect2(24.0, ay, 366, 36), Color("#5b1712").lerp(Color("#a3201a"), db))
+				canvas.draw_rect(Rect2(24.0, ay, 366, 36).grow(-3.0), Color(Game.PAPER, 0.55), false, 1.5)
+				_t(Vector2(24.0, ay + 26.0), "협공할 때 — %s 다음 %s" % [Game.button_name("ally_%d" % (k + 1)), Game.button_name("ultimate")], 21, Game.PAPER, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, 366.0)
+				ay -= 42.0
+				break
 	if battle.war != null and battle.phase == "hold":
 		# 타고난 것(만인적 · 득인 · 검무): 찬 만큼 물드는 띠
 		var g: Dictionary = battle.war.gift.bar()

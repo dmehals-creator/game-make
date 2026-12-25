@@ -461,12 +461,11 @@ func _press(who: String) -> void:
 			continue
 		hit.append(k.u)
 	for u in hit:
-		var near: bool = u.pos.distance_to(battle.hero.pos2()) < 21.0
-		army.shock(u, PRESS * (0.5 if near else 1.0), 130.0, "협공")
-		battle.fx.ring(battle.gpos(u.pos, 0.0), 11.0, true, 1.0)
-		battle.fx.ring(battle.gpos(u.pos, 0.0), 7.0, false, 0.8)
-		battle.fx.stain(battle.gpos(u.pos, 0.0), 4.5, true)
+		battle.pair.tug(u, PRESS * (0.5 if u.pos.distance_to(battle.hero.pos2()) < 21.0 else 1.0))
 	if hit.is_empty():
+		# 부대를 노리는 꾀가 아니었으면(적장 찌르기 · 발 묶기) 가까운 적 하나
+		for u in battle.pair.near_foes(1):
+			battle.pair.tug(u, PRESS * 0.5)
 		return
 	pressed += hit.size()
 	battle.hud.mark_unit(hit[0])

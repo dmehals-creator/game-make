@@ -19,6 +19,7 @@ const Army = preload("res://src/battle/army.gd")
 const Weather = preload("res://src/battle/weather.gd")
 const Heroes = preload("res://src/hero/heroes.gd")
 const Story = preload("res://src/battle/story.gd")
+const Duo = preload("res://src/battle/duo.gd")
 
 var field: Node3D
 var crowd: Node3D
@@ -139,6 +140,7 @@ const DUO_SEC := 2.8
 const CAM_FOV := 58.0
 var _ult_at := -99.0
 var _ally_at := -99.0
+var pair: Node3D                        # 협공이 터지는 모습과 하는 일(duo.gd)
 var _ally_who := ""
 var _charge_back: Array = []
 var _charge_t := 0.0
@@ -249,6 +251,10 @@ func _ready() -> void:
 	traces = Traces.new()
 	add_child(traces)
 	traces.setup(self)
+	pair = Duo.new()
+	add_child(pair)
+	pair.setup(self)
+	pair.warm()
 	hud = Hud.new()
 	hud.battle = self
 	add_child(hud)
@@ -286,6 +292,8 @@ func _ready() -> void:
 		cam_focus = hero.position + Vector3(0, 1.6, 0)
 		for a in allies:
 			a.place(hero.pos2() + Vector2(-3.0 if a.slot == 0 else 3.0, 0.5), hero.yaw)
+		if Game.has_arg("--link"):          # 이을 때의 안내(挾 도장과 「협공할 때」)까지
+			hero.momentum = 100.0
 		get_tree().create_timer(float(Game.arg_value("--ally-t", "2.5"))).timeout.connect(func() -> void:
 			var k := int(Game.arg_value("--ally-k", "0"))
 			allies[k].gauge = 100.0
@@ -1106,6 +1114,7 @@ func _physics_process(delta: float) -> void:
 		crowd.ally_up[k] = 1 if allies[k].up() else 0
 	crowd.tick(delta)
 	_allies_tick(delta)
+	pair.tick(delta)
 	streak_t -= delta
 	if streak_t <= 0.0:
 		streak = 0
@@ -1796,7 +1805,7 @@ func on_ultimate(_h) -> void:
 		_duo.call_deferred()
 
 
-## 협공: 두 얼굴이 함께 스치고, 둘레의 적 부대가 통째로 흔들린다
+## 협공: 두 얼굴이 함께 스치고, 칼이 내려앉는 순간 둘레의 적 부대가 통째로 흔들린다(그 뒤는 동료마다 다르다: duo.gd)
 func _duo() -> void:
 	Game.learned("duo")
 	Album.mark("duos", _ally_who)
@@ -1808,27 +1817,49 @@ func _duo() -> void:
 	say(_ally_who, "duo", 5, 1.15)
 	hit_stats["duo"] = int(hit_stats.get("duo", 0)) + 1
 	Game.slowmo(0.22, 1.0)
-	Game.add_shake(1.8)
-	cam_hit(hero.forward2(), 34.0, 7.0)
+	Game.add_shake(0.8)
 	Game.sfx("gong", 0.0, 1.1)
-	_post_flash = 0.7
-	var at: Vector2 = hero.pos2()
-	fx.ring(gpos(at, 0.0), 15.0, true, 0.9)
-	fx.ring(gpos(at, 0.0), 11.0, false, 0.7)
-	fx.stain(gpos(at, 0.0), 6.0, true)
-	for j in crowd.query(at, 14.0, Crowd.ZHAO):
-		var d: Vector2 = crowd.pos[j] - at
-		if crowd.blast(j, randf_range(5.0, 11.0), -d.normalized(), d.normalized(), 11.0, randf_range(3.0, 7.0), true, 0.5):
-			_hero_kill()
-	if officer != null and not officer.dead and officer.pos2().distance_to(at) < 14.0:
-		officer.hurt(minf(90.0, maxf(0.0, officer.hp - 1.0)), true)
-	if war != null:
-		war.duo(at, 14.0)
-		war.wits.press(_ally_who)
-	else:
-		for s in crowd.sq_team.size():
-			if crowd.sq_team[s] == Crowd.ZHAO and crowd.sq_anchor[s].distance_to(at) < 18.0:
-				crowd.lower(s, 25.0, "협공")
+	_post_flash = 0.5
+	pair.go(_ally_who)
+
+
+## 협공이 쓰러뜨린 한 명(영웅의 것으로 센다)
+func duo_kill() -> void:
+	_hero_kill()
+
+
+func ally_kill(a) -> void:
+	_ally_kill(a)
+
+
+## 화면이 한 번 번쩍인다
+func flash_post(k: float) -> void:
+	_post_flash = maxf(_post_flash, k)
+
+
+func sky_name() -> String:
+	return weather.id if weather != null else "clear"
+
+
+## 지금 잇달아 누르면 협공이 되는가: ["ultimate"] 또는 ["ally_2"]와 남은 몫(1 → 0). 아니면 []
+func duo_cue() -> Array:
+	if not phase in ["hold", "signal_ready", "chase"]:
+		return []
+	var k := 1.0 - (time - _ally_at) / DUO_SEC
+	if k > 0.0 and hero.momentum >= 100.0:
+		return ["ultimate", k]
+	k = 1.0 - (time - _ult_at) / DUO_SEC
+	if k > 0.0:
+		for i in allies.size():
+			if ally_ready(i):
+				return ["ally_%d" % (i + 1), k]
+	return []
+
+
+## 이 동료를 지금 부를 수 있는가(책사는 쓸 꾀가 있어야)
+func ally_ready(i: int) -> bool:
+	var a = allies[i]
+	return a.can_skill() and (war == null or not war.wits.on(a) or war.wits.ready(a))
 
 
 func slowmo(scale: float, sec: float) -> void:

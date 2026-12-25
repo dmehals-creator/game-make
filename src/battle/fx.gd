@@ -431,7 +431,8 @@ func arrows(at: Vector3, radius: float, count := 36) -> void:
 
 # ---------- 부대 싸움 ----------
 ## 쇠뇌대의 일제사격: 쏜 사람마다 화살 하나가 하늘로 솟았다가 적 위로 떨어진다
-func volley(from: PackedVector2Array, at: Vector2, spread: float, fly: float, height: Callable, fire: bool = false) -> void:
+## tail이 있으면 그 길이만큼 붉은 먹 꼬리를 끌고, arch가 작을수록 머리 위로 낮게 난다
+func volley(from: PackedVector2Array, at: Vector2, spread: float, fly: float, height: Callable, fire: bool = false, tail: float = 0.0, arch: float = 1.0) -> void:
 	var n := from.size()
 	if n == 0:
 		return
@@ -487,7 +488,25 @@ func volley(from: PackedVector2Array, at: Vector2, spread: float, fly: float, he
 		for i in n:
 			for q in 4:
 				glow.set_instance_color(i * 4 + q, [Color(1.0, 0.86, 0.45, 1.0), Color(0.98, 0.52, 0.12, 0.85), Color(0.85, 0.24, 0.05, 0.6), Color(0.30, 0.10, 0.06, 0.38)][q])
-	var top: float = 5.0 + a[0].distance_to(b[0]) * 0.22
+	var streak: MultiMesh = null
+	if tail > 0.0:
+		streak = MultiMesh.new()
+		streak.transform_format = MultiMesh.TRANSFORM_3D
+		streak.mesh = _tail_mesh(tail)
+		streak.instance_count = n
+		var sm := StandardMaterial3D.new()
+		sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		sm.vertex_color_use_as_albedo = true
+		sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		sm.cull_mode = BaseMaterial3D.CULL_DISABLED
+		sm.render_priority = PRIO + 1
+		var si := MultiMeshInstance3D.new()
+		si.multimesh = streak
+		si.material_override = sm
+		si.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		si.extra_cull_margin = 60.0
+		mi.add_child(si)
+	var top: float = (5.0 + a[0].distance_to(b[0]) * 0.22) * arch
 	var put := func(k: float) -> void:
 		for i in n:
 			var u := clampf((k - lag[i]) / (1.0 - 0.16), 0.0, 1.0)
@@ -497,6 +516,9 @@ func volley(from: PackedVector2Array, at: Vector2, spread: float, fly: float, he
 			var d: Vector3 = (p1 - p0) + Vector3.UP * top * 4.0 * (1.0 - 2.0 * u)
 			var bs := Basis.looking_at(d.normalized(), Vector3.UP if absf(d.normalized().y) < 0.98 else Vector3.RIGHT)
 			mm.set_instance_transform(i, Transform3D(bs, pos))
+			if streak != null:
+				# 떠난 만큼만 꼬리가 자라고, 박히면 사라진다
+				streak.set_instance_transform(i, Transform3D(bs.scaled_local(Vector3(1.0, 1.0, clampf(u * 4.0, 0.01, 1.0) if u < 1.0 else 0.001)), pos))
 			if glow != null:
 				for q in 4:
 					var r: float = [0.42, 0.50, 0.46, 0.60][q] * (1.0 if u > 0.0 and u < 1.0 else 0.01)
@@ -511,6 +533,26 @@ func volley(from: PackedVector2Array, at: Vector2, spread: float, fly: float, he
 			traces.plant(b, way))
 	tw.tween_interval(0.05 if traces != null and not fire else 3.0)
 	tw.tween_callback(mi.queue_free)
+
+
+## 화살 뒤에 끌리는 먹 꼬리: 엇갈린 두 면, 촉 쪽은 짙고 끝은 가늘게 사라진다
+static func _tail_mesh(long: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var ink := Color(Game.HAN.r, Game.HAN.g, Game.HAN.b)
+	for ax in [Vector3.RIGHT, Vector3.UP]:
+		var cuts := [[-0.4, 0.05, 0.95], [long * 0.35, 0.042, 0.62], [long, 0.008, 0.0]]
+		for k in 2:
+			var p: Array = cuts[k]
+			var q: Array = cuts[k + 1]
+			var pts := [
+				[ax * p[1] + Vector3.BACK * p[0], p[2]], [ax * -p[1] + Vector3.BACK * p[0], p[2]],
+				[ax * -q[1] + Vector3.BACK * q[0], q[2]], [ax * q[1] + Vector3.BACK * q[0], q[2]]]
+			for o in [0, 1, 2, 0, 2, 3]:
+				st.set_color(Color(ink, float(pts[o][1])))
+				st.set_normal(Vector3.UP)
+				st.add_vertex(pts[o][0])
+	return st.commit()
 
 
 ## 땅에 그리는 굵은 화살표: 적이 어디로 움직이려는지(붉은 먹) · 우리 명령(금빛). 돌려준 마디는 부른 쪽이 지운다.

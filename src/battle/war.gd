@@ -602,7 +602,7 @@ func _lesson_tick(delta: float) -> void:
 				return
 			continue
 		if battle.hero.momentum >= 100.0 and _unsaid("duo"):
-			_teach("duo", ["ally_%d" % (k + 1), "ultimate"], "잇달아 누르면 %s 함께 치는 협공" % World.wa(a.title))
+			_teach("duo", ["ally_%d" % (k + 1), "ultimate"], "잇달아 누르면 협공 — %s" % Companion.duo_text(a.cid))
 			return
 		if _unsaid("ally"):
 			_teach("ally", ["ally_%d" % (k + 1)], "%s의 필살기가 준비됐다" % a.title)
@@ -1360,7 +1360,7 @@ func _next_tip(win: bool, rows: Array) -> String:
 	if not stats.has("plot") and (grand.id == "" or grand.foe):
 		return "쓰지 않은 비책이 있다 — 「%s」, 적이 몰려들 때 %s" % [PLOTS[plot].name, Game.button_name("stratagem")] if plot != "" else ""
 	if int(stats.duo) == 0 and not battle.allies.is_empty():
-		return "동료의 필살기 바로 뒤에 %s — 둘이 함께 치는 협공" % Game.button_name("ultimate")
+		return "동료의 필살기 바로 뒤에 %s — 협공은 동료마다 다르게 터진다" % Game.button_name("ultimate")
 	if army.log.hammer[0] == 0:
 		return "보병이 붙잡은 적의 등을 기병으로 치면 「망치와 모루」 — 대열이 단번에 무너진다"
 	return ""

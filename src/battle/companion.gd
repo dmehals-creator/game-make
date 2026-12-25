@@ -89,6 +89,12 @@ static func kind_text(id: String) -> String:
 	return String(k.get("desc", ""))
 
 
+## 영웅의 대기술을 이으면(협공) 무슨 일이 벌어지는가 한 줄: "함께 내리찍은 힘이 땅을 가르며 적진을 뚫는다"
+static func duo_text(id: String) -> String:
+	var k: Dictionary = table().get("_종류", {}).get(String(info(id).get("type", "")), {})
+	return String(k.get("duo", ""))
+
+
 ## 지도에서 들어왔으면 지금 능력, 아니면(정형 전장 연습·열전) 시나리오에 적힌 능력
 static func char_of(id: String) -> Dictionary:
 	if Game.world != null and Game.world.chars.has(id):

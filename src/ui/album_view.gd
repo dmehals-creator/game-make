@@ -242,7 +242,7 @@ func _duos(p: Control) -> void:
 		var on: bool = id in got
 		var d: Dictionary = Companion.info(id).duo
 		var nm: String = w.chars[id].name if w.chars.has(id) else id
-		_chip(fl, d.name if on else nm + " ？", 99, on, ("[b]%s[/b] %s — %s (%s)" % [d.name, d.hanja, d.mean, nm]) if on
+		_chip(fl, d.name if on else nm + " ？", 99, on, ("[b]%s[/b] %s — %s (%s) · %s" % [d.name, d.hanja, d.mean, nm, Companion.duo_text(id)]) if on
 			else "[b]%s[/b] — 함께 나가 %s 필살기를 쓴 바로 뒤에 %s: 고사에서 온 이름의 협공." % [nm, World.i_ga(nm), Game.button_name("ultimate")], 17)
 
 

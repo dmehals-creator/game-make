@@ -2032,8 +2032,14 @@ func _ult_line(cid: String) -> String:
 		for k in u.book:
 			if k != u.own:
 				more.append(String(Wits.info(k).get("name", "")))
-		return "꾀 [b][color=#B3261E]「%s」[/color][/b]%s — 싸움터에서 때를 골라 쓴다" % [u.get("name", ""), "" if more.is_empty() else " · " + " · ".join(PackedStringArray(more))]
-	return "필살기 [b][color=#B3261E]「%s」[/color][/b] — %s" % [u.get("name", ""), Companion.kind_text(cid)]
+		return "꾀 [b][color=#B3261E]「%s」[/color][/b]%s — 싸움터에서 때를 골라 쓴다%s" % [u.get("name", ""), "" if more.is_empty() else " · " + " · ".join(PackedStringArray(more)), _duo_line(cid)]
+	return "필살기 [b][color=#B3261E]「%s」[/color][/b] — %s%s" % [u.get("name", ""), Companion.kind_text(cid), _duo_line(cid)]
+
+
+## 영웅의 필살기를 이으면: "협공 「쾌등위오」 — 함께 내리찍은 힘이 땅을 가르며 적진을 뚫는다"
+func _duo_line(cid: String) -> String:
+	var d := String(Companion.info(cid).get("duo", {}).get("name", ""))
+	return "\n[color=#6B645B]협공%s — %s[/color]" % [" 「%s」" % d if d != "" else "", Companion.duo_text(cid)]
 
 
 ## 칼 대신 꾀로 싸우는 사람인가
