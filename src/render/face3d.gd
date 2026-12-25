@@ -2,6 +2,9 @@ extends RefCounted
 ## 영웅·동료·적장의 입체 얼굴: 초상에서 만든 얼굴 모양과 그림(tools/ai/face3d.py)을 머리뼈에 붙인다. 병사에게는 쓰지 않는다.
 ## 자리는 사람 몸의 쉬는 자세(T자) 기준이라 머리뼈의 쉬는 자세를 거꾸로 돌려 붙이면 제자리에 온다.
 
+## 종이에 그린 살빛을 들판의 햇빛에 맞게 눅인다(귀와 목의 살도 같은 값을 써야 얼굴만 뜨지 않는다)
+const TONE := Color(0.88, 0.82, 0.74)
+
 static var _data := {}
 static var _mesh := {}
 
@@ -101,6 +104,7 @@ static func attach(skel: Skeleton3D, id: String, rest: Transform3D) -> ShaderMat
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://src/render/face3d.gdshader")
 	mat.set_shader_parameter("tex", load("res://assets/faces/%s.webp" % id))
+	mat.set_shader_parameter("tone", TONE)
 	mi.material_override = mat
 	ba.add_child(mi)
 	return mat

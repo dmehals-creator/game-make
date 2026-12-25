@@ -2,7 +2,7 @@ extends RefCounted
 ## 초상에 나온 사람마다의 머리와 옷깃: 입체 얼굴(face3d.gd)을 붙이는 영웅·동료·적장이 초상과 같은 사람으로 보이게 한다.
 ## 병사와 이름 없는 장수는 예전 모습(mannequin.gd의 _add_head) 그대로다.
 ## top: bun 상투 · crown 작은 금관 · pony 높이 묶어 늘어뜨림 · cap 두건(뒤로 끈 둘) · guan 문관의 관 · helm 투구 · band 이마띠 · diadem 항우의 머리띠와 관
-## tie 상투 끈 · pin 비녀 · feather 꿩 깃 · down 등으로 내린 머리 · wild 흩날리는 머리 · hair 머리 빛 · beard [길이, 너비] · jaw 볼수염 굵기 · collar 옷깃 · fur 털 깃
+## tie 상투 끈 · pin 비녀 · feather 꿩 깃 · ribbon 상투 끈의 긴 자락(길이) · down 등으로 내린 머리 · wild 흩날리는 머리 · hair 머리 빛 · beard [길이, 너비] · jaw 볼수염 굵기 · collar 옷깃 · fur 털 깃
 
 const BLACK := "#1d1b1c"
 const DARK := "#454243"
@@ -13,7 +13,7 @@ const GOLD := "#c39a3b"
 const INK := "#17161a"
 
 const T := {
-	"hanxin": {"top": "bun", "tie": RED, "feather": true, "beard": [0.016, 0.009], "collar": "#7d1f25"},
+	"hanxin": {"top": "bun", "tie": RED, "ribbon": 0.40, "beard": [0.016, 0.009], "collar": "#7d1f25"},
 	"xiangyu": {"top": "diadem", "tie": "#6b4b2a", "wild": true, "beard": [0.050, 0.019], "jaw": 0.008, "collar": INK},
 	"liubang": {"top": "bun", "tie": RED, "pin": "#dcd6c4", "beard": [0.046, 0.029], "jaw": 0.012, "collar": "#8f1d22"},
 	"yuji": {},
@@ -152,6 +152,8 @@ static func add_head(M, out: Dictionary, look: Dictionary) -> void:
 	if w.get("feather", false):
 		for sx in [-1.0, 1.0]:
 			_feather(M, out, sx)
+	if w.has("ribbon"):
+		_ribbon(M, out, tie, float(w.ribbon))
 	if top == "cap":
 		var back := -0.006
 		M._tube(out, [[1.8935, 0.004, 0.004, -0.036], [1.889, 0.036, 0.040, -0.034], [1.872, 0.064, 0.074, -0.026], [1.840, 0.086, 0.102, -0.014], [1.800, 0.0945, 0.1165, back], [1.770, 0.0940, 0.1195, -0.003], [1.744, 0.0925, 0.1205, -0.001]], 22, cap, 0.0, 0.0, _head, true)
@@ -191,18 +193,18 @@ static func _repat(out: Dictionary, n: int, pat: float) -> void:
 		out["p"][i] = pat
 
 
-static func _ear(M, out: Dictionary, sx: float, skin: Color) -> void:
+static func _ear(M, out: Dictionary, sx: float, skin: Color, big := 1.0) -> void:
 	var c := Vector3(0, 1.668, -0.004)
 	# [바깥 자리, 크기, 어둡기]
-	var rings := [[0.066, 0.92, 0.10], [0.0925, 1.0, 0.0], [0.0965, 0.86, 0.0], [0.0905, 0.62, 0.22], [0.0860, 0.05, 0.36]]
+	var rings := [[0.066, 0.92, 0.10], [0.0925, 1.0, 0.0], [0.0965, 0.86, 0.0], [0.0930, 0.62, 0.22], [0.0900, 0.05, 0.36]]
 	var seg := 12
 	var start: int = (out["v"] as Array).size()
 	for r in rings.size():
 		for s in seg + 1:
 			var a := TAU * float(s) / float(seg)
 			var drop := 1.0 - 0.28 * maxf(0.0, -cos(a))          # 귓불은 좁게
-			var y := cos(a) * 0.031 * float(rings[r][1])
-			var z := sin(a) * 0.0185 * float(rings[r][1]) * drop
+			var y := cos(a) * 0.031 * float(rings[r][1]) * big
+			var z := sin(a) * 0.0185 * float(rings[r][1]) * drop * big
 			var p := Vector3(sx * (float(rings[r][0]) + (0.004 if z < 0.0 else 0.0) * float(rings[r][1])), c.y + y - z * 0.16, c.z + z - y * 0.20)
 			var n := Vector3(sx * (0.35 if r == 1 else 1.0), cos(a) * (1.0 if r <= 1 else -0.3), sin(a) * (1.0 if r <= 1 else -0.3))
 			M._vert(out, p, n, skin.darkened(float(rings[r][2])), 0.0, P_BARE, HW)
@@ -218,6 +220,18 @@ static func _tails(M, out: Dictionary, col: Color, y: float, ln: float) -> void:
 	for sx in [-1.0, 1.0]:
 		rope(M, out, [[Vector3(sx * 0.004, y, -0.124), 0.008, 0.003], [Vector3(sx * 0.020, y - ln * 0.35, -0.146), 0.017, 0.003], [Vector3(sx * 0.034, y - ln * 0.75, -0.158), 0.019, 0.003], [Vector3(sx * 0.044, y - ln * 1.05, -0.160), 0.016, 0.002]],
 			col, 0.0, func(k): return _nape(k * 0.16), 6)
+
+
+## 상투 끈의 긴 자락 둘: 상투 밑에서 매듭져 뒤로 흘러내린다(초상의 붉은 끈). 등만 보이는 싸움에서도 누구인지 알게
+static func _ribbon(M, out: Dictionary, col: Color, ln: float) -> void:
+	M._sphere(out, Vector3(0, 1.838, -0.066), 0.015, col, 0.0, HW)
+	for sx in [-1.0, 1.0]:
+		var pts := []
+		for k in 9:
+			var t := float(k) / 8.0
+			var z := -0.064 - 0.100 * sin(minf(1.0, t * 2.0) * PI * 0.5) - 0.034 * t * (1.0 + sin(t * 7.0 + sx * 0.9))
+			pts.append([Vector3(sx * (0.006 + 0.060 * t + 0.010 * sin(t * 5.0)), 1.842 - ln * t * (1.0 - 0.10 * sx), z), 0.010 + 0.014 * sin(PI * minf(0.62, 0.10 + t * 0.6)), 0.0030])
+		rope(M, out, pts, col, 0.0, func(k): return _nape(clampf((k - 3) / 5.0, 0.0, 0.7)), 6)
 
 
 ## 꿩 깃: 상투 끈에 꽂아 뒤로 휜다(마디 무늬)

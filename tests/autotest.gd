@@ -965,12 +965,15 @@ func _war_conds() -> Dictionary:
 
 
 ## w = 우리 책사의 꾀가 이루어진 뒤 몇 초(앞의 사진보다 작은 수를 주면 그다음 꾀를 기다린다), x = 적의 꾀가 걸어 온 뒤 몇 초
+## b = 「떨쳐 내기」를 쓸 수 있게 된 뒤 몇 초(다음 것은 앞의 수보다 작게), f = 떨쳐 낸 뒤 몇 초, s = 둘 넘는 병사가 영웅에게 칼을 든 뒤 몇 초
 ## --shots-list g0.9,g3.2,a2,t45: 차례로 여러 장. g = 대계(우리 것이든 적의 덫이든)가 터진 뒤 몇 초, a = 볼거리가 끝난 뒤 몇 초, t = 싸움이 시작된 뒤 몇 초, v = 이긴 뒤 몇 초
 var _list_n := 0
 var _list_busy := false
 var _shown_t := -1.0
-var _nth := {"w": 0, "x": 0}
-var _prev := {"w": -1.0, "x": -1.0}
+var _nth := {"w": 0, "x": 0, "b": 0, "f": 0, "s": 0}
+var _prev := {"w": -1.0, "x": -1.0, "b": -1.0, "f": -1.0, "s": -1.0}
+var _bursts := {"b": [], "f": [], "s": []}
+var _was_b := {"b": false, "f": false, "s": false}
 func _listed() -> void:
 	if _list_busy or battle.war == null:
 		return
@@ -984,14 +987,20 @@ func _listed() -> void:
 	var q: String = all[_list_n]
 	var at := float(q.substr(1))
 	var burst: float = g._cine_t if g.showing() else (g._spring_t if g.foe and g.stage == g.SURGE else -1.0)   # 적의 덫이 터질 때는 볼거리 없이 그 자리에서
-	if q[0] in ["w", "x"] and at < float(_prev[q[0]]):
+	if _nth.has(q[0]) and at < float(_prev[q[0]]):
 		_nth[q[0]] += 1
 		_prev[q[0]] = at
-	var logs := {"w": battle.war.wits.log, "x": battle.war.wits.foe_log}
+	var hr = battle.hero
+	var is_b := {"b": hr.can_burst(), "f": hr.state == "action" and String(hr.act.get("name", "")) == "burst", "s": battle.crowd.strikes.size() >= 2}
+	for k in is_b:
+		if is_b[k] and not _was_b[k]:
+			_bursts[k].append({"t": battle.time, "near": hr.crowded})
+		_was_b[k] = is_b[k]
+	var logs := {"w": battle.war.wits.log, "x": battle.war.wits.foe_log, "b": _bursts.b, "f": _bursts.f, "s": _bursts.s}
 	var since := {}
 	for k in logs:
 		since[k] = battle.time - float(logs[k][_nth[k]].t) if logs[k].size() > int(_nth[k]) else -1.0
-	var now: float = {"w": since.w, "x": since.x, "g": burst, "a": battle.time - _shown_t if _shown_t >= 0.0 else -1.0, "t": battle.time, "v": battle.phase_t if battle.phase == "victory" else -1.0}[q[0]]
+	var now: float = {"w": since.w, "x": since.x, "b": since.b, "f": since.f, "s": since.s, "g": burst, "a": battle.time - _shown_t if _shown_t >= 0.0 else -1.0, "t": battle.time, "v": battle.phase_t if battle.phase == "victory" else -1.0}[q[0]]
 	# 때가 가까워질 때까지는 그리지 않는다(처음 몇 장은 버려지므로 조금 앞서 켠다)
 	var soon: bool = now >= at - (0.5 if q[0] == "g" else 0.8) or (q[0] == "g" and now >= 0.0 and at < 1.0)
 	RenderingServer.render_loop_enabled = soon
@@ -1000,7 +1009,7 @@ func _listed() -> void:
 		return
 	_list_busy = true
 	_list_n += 1
-	if q[0] in ["w", "x"]:
+	if _nth.has(q[0]):
 		_prev[q[0]] = at
 		note("꾀 사진 %s: %s" % [q, str(logs[q[0]][_nth[q[0]]])])
 	await _take(q.replace(".", "_"))

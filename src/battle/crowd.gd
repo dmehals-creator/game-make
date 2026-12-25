@@ -33,6 +33,7 @@ const OPEN_SEC := 7.0
 ## 한신과 동료가 부대에 주는 아픔 [앞, 옆, 뒤]. 대열이 선 부대의 앞은 벽이고, 흐트러지면 무더기로 쓰러진다.
 const CHAMP := [0.34, 0.36, 0.48]
 const CHAMP_OPEN := 1.35
+const LONE_FEAR := 0.5            # 우리 군이 뒤따르지 않는 칼에는 적이 이만큼 덜 무너진다(lone이 1일 때)
 const WALL_BLOCK := 0.6           # 대열이 선 부대의 앞을 약하게 칠 때 막힐 확률
 const CLEAVE := [4, 9]            # 대열이 선 병사는 한 번 휘둘러 이만큼까지만 닿는다 [약, 강]
 const BLAST_OPEN := 0.6          # 흐트러진 부대에서는 이만큼
@@ -1011,6 +1012,10 @@ func _resolve_attack(i: int, t: int, tp: Vector2, has_t: bool) -> void:
 ## 다음 damage가 어느 쪽에서 들어오는가(0 앞 · 1 옆 · 2 뒤): 쓰러질 때 사기가 꺾이는 크기를 정한다
 var _hit_side := 0
 var _steady := false
+## 영웅이 우리 부대와 떨어져 홀로 적진에 있는 정도 0~1(war.gd의 alone)
+var lone := 0.0
+## 대열이 선 부대가 영웅과 동료의 칼을 견디는 만큼(작을수록 단단하다)
+var champ_k := 1.0
 
 
 ## 영웅·동료·쇠뇌처럼 밖에서 주는 피해. 방향과 대열을 따져 곱한 뒤 damage로 넘긴다.
@@ -1021,7 +1026,7 @@ func smite(j: int, amount: float, from: Vector2, dir: Vector2, knock: float, lif
 	var side := side_of(s, from)
 	_hit_side = side
 	var closed := sq_open[s] <= 0.0 and sq_mode[s] != M_ROUT
-	var m: float = CHAMP[side] + pierce if closed else CHAMP_OPEN
+	var m: float = CHAMP[side] * champ_k + pierce if closed else CHAMP_OPEN
 	# 대열이 선 앞줄은 가볍게 맞아서는 움찔하지 않는다
 	_steady = closed and side == 0 and pierce < 0.2
 	var dead := damage(j, amount * m / sq_guard[s], dir, knock * (0.35 if _steady else 1.0), lift, by_hero)
@@ -1179,6 +1184,8 @@ func _kill(j: int, dir: Vector2, lift: float, by_hero: bool) -> void:
 		# 벽처럼 선 대열은 한신 혼자 앞에서 몇을 베어도 덜 흔들린다
 		if by_hero and _hit_side == 0 and sq_open[s] <= 0.0:
 			loss *= 0.6
+		if by_hero:
+			loss *= 1.0 - LONE_FEAR * lone
 		lower(s, loss, "쓰러짐(한신)" if by_hero else "쓰러짐")
 		shake_ranks(s, [2.0, 5.0, 8.0][_hit_side] * (0.5 if by_hero else 1.0))
 		if sq_captain[s] == j:

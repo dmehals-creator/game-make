@@ -56,15 +56,18 @@ vec3 lady_marks(vec3 col, vec3 p) {
 // 여인의 머리: 가르마를 타 양옆으로 빗어 넘긴 머리선을 점마다 가른다. bare면 얼굴을 그리지 않는다(입체 얼굴을 붙임)
 vec3 lady_head(vec3 skin, vec3 p, bool bare) {
 	float ax = abs(p.x);
-	float line = 1.7575 - 16.0 * ax * ax;
+	float line = (bare ? 1.7490 : 1.7575) - 16.0 * ax * ax;
 	float top = smoothstep(line - 0.0025, line + 0.0025, p.y);
 	float back = (1.0 - smoothstep(-0.008, 0.004, p.z)) * smoothstep(1.594, 1.602, p.y + 0.4 * max(0.0, p.z));
-	float side = smoothstep(0.0665, 0.0700, ax) * smoothstep(1.640, 1.652, p.y) * (1.0 - smoothstep(0.036, 0.046, p.z));
+	float side = smoothstep(0.0665, 0.0700, ax) * (1.0 - smoothstep(0.036, 0.046, p.z))
+		* (bare ? smoothstep(1.684, 1.692, p.y + 0.35 * max(0.0, -p.z)) * step(0.050, ax) : smoothstep(1.640, 1.652, p.y));
 	float hair = max(top, max(back, side));
 	// 가르마와 빗질 결
 	float part = (1.0 - smoothstep(0.0010, 0.0024, ax)) * smoothstep(0.0, 0.02, p.z + 0.03);
-	float comb = bp_noise(vec2(atan(p.y - 1.66, p.z + 0.02) * 9.0, ax * 160.0));
-	vec3 black = mix(vec3(0.010, 0.009, 0.010), vec3(0.055, 0.052, 0.058), smoothstep(0.62, 0.90, comb));
+	// 결은 가르마에서 목덜미의 쪽으로 모인다
+	float ray = atan(p.y - 1.640, p.z + 0.135);
+	float comb = bp_noise(vec2(ray * 46.0, ax * 26.0)) * 0.6 + bp_noise(vec2(ray * 120.0, ax * 40.0)) * 0.4;
+	vec3 black = mix(vec3(0.008, 0.007, 0.008), vec3(0.046, 0.043, 0.047), smoothstep(0.35, 0.80, comb));
 	black = mix(black, skin * 0.55, part);
 	return mix(bare ? skin : lady_marks(skin, p), black, hair);
 }

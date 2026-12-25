@@ -77,7 +77,7 @@ func build(look: Dictionary) -> void:
 	_cur["aim"] = Vector3.ZERO
 	two_hand = look.get("weapon", "sword") in ["ji", "flag"]
 	if look.get("weapon", "") == "flag":
-		_make_flag(String(look.get("glyph", "令")), look.get("flag", Game.ours))
+		_make_flag(String(look.get("glyph", "令")), look.get("flag", Game.HAN))
 	_drive()
 
 
@@ -104,7 +104,7 @@ func _make_body(cloth: Color, armor: Color, trim: Color, look: Dictionary) -> vo
 			"head": "crest" if look.get("cap", true) else "bun", "robe": 1.0})
 		if Face3D.has(face_id):
 			bl["face3d"] = true
-			bl["skin"] = Face3D.skin(face_id) * Color(0.93, 0.88, 0.80)
+			bl["skin"] = Face3D.skin(face_id) * Face3D.TONE
 			bl["chin"] = Face3D.chin(face_id)
 		mi.mesh = Mannequin.body_mesh(bl)
 	mi.skin = Mannequin.skin()
@@ -116,7 +116,7 @@ func _make_body(cloth: Color, armor: Color, trim: Color, look: Dictionary) -> vo
 	if look.has("hair"):
 		body_mat.set_shader_parameter("hair_col", look["hair"])
 	if Face3D.has(face_id):
-		body_mat.set_shader_parameter("skin_col", Face3D.skin(face_id) * Color(0.93, 0.88, 0.80))
+		body_mat.set_shader_parameter("skin_col", Face3D.skin(face_id) * Face3D.TONE)
 	if look.has("wear"):
 		if look.get("armored", true):
 			body_mat.set_shader_parameter("armor_col", Vector3(armor.srgb_to_linear().r, armor.srgb_to_linear().g, armor.srgb_to_linear().b))
@@ -284,7 +284,9 @@ func _make_flag(glyph: String, c: Color) -> void:
 	l.size = Vector2(160, 160)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	l.add_theme_font_override("font", Game.font_title)
+	# 화면 없는 그림 시험(--script)에는 Game이 없으므로 이름으로 찾아본다
+	var g: Node = Engine.get_main_loop().root.get_node_or_null("Game")
+	l.add_theme_font_override("font", g.font_title if g != null else load("res://assets/fonts/NotoSerifKR-VF.ttf"))
 	l.add_theme_font_size_override("font_size", 122)
 	l.add_theme_color_override("font_color", Color.WHITE)
 	vp.add_child(l)

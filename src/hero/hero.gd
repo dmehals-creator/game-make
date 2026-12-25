@@ -32,6 +32,7 @@ var buffer_t := 0.0
 var guard_t := 0.0
 var inv_t := 0.0
 var hit_t := 0.0
+var hit_glow := 1.0            # 맞아서 번쩍이는 세기: 버텨 낸 잔 칼질에는 살짝만
 var lock = null
 var spin := 0.0
 var run_phase := 0.0
@@ -511,7 +512,7 @@ func _animate(delta: float) -> void:
 	doll.apply(pose, rate, delta)
 	doll.rotation.y = yaw + spin
 	doll.set_cape(-sin(spin) * 0.5, clampf(vel.length() / SPEED, 0.0, 1.5))
-	doll.set_flash(maxf(0.0, inv_t * 2.0) if state == "action" and act.get("name", "") == "dodge" else (1.0 if hit_t > 0.0 else 0.0))
+	doll.set_flash(maxf(0.0, inv_t * 2.0) if state == "action" and act.get("name", "") == "dodge" else (hit_glow if hit_t > 0.0 else 0.0))
 	hit_t = maxf(0.0, hit_t - delta)
 
 
@@ -552,6 +553,7 @@ func take_hit(dmg: float, from: Vector2, small: bool = false) -> String:
 	hp -= dmg * m
 	damage_taken += dmg * m
 	hit_t = 0.12
+	hit_glow = 1.0
 	hurt_ago = 0.0
 	grit = minf(1.0, grit + (0.1 if small else 0.2))
 	if hp <= 0.0:
@@ -564,8 +566,10 @@ func take_hit(dmg: float, from: Vector2, small: bool = false) -> String:
 		poise -= 1.0
 		poise_cd = 1.1
 		if armor or fury_t > 0.0 or sturdy_t > 0.0 or poise > 0.0:
+			hit_glow = 0.28
 			return "nick"
 	elif not armor and fury_t > 0.0 and dmg < 20.0:
+		hit_glow = 0.28
 		return "nick"
 	if not armor:
 		combo = 0

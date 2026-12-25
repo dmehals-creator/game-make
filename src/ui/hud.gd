@@ -826,12 +826,14 @@ func _draw_strikes() -> void:
 		var p := cam.unproject_position(at)
 		if p.x < 20.0 or p.y < 20.0 or p.x > canvas.size.x - 20.0 or p.y > canvas.size.y - 20.0:
 			continue
-		var sc := clampf(9.0 / maxf(2.0, cam.global_position.distance_to(at)), 0.5, 1.4)
-		var c := Color(Game.HAN.lerp(Color("#ff4a2a"), k), 0.35 + 0.6 * k)
-		var ln := (30.0 - 12.0 * k) * sc
-		var th := (3.0 + 6.0 * k) * sc
-		canvas.draw_line(p + Vector2(-ln * 0.35, -ln), p + Vector2(0, 0), c, th, true)
-		canvas.draw_line(p + Vector2(ln * 0.35, -ln), p + Vector2(0, 0), c, th, true)
+		var sc := clampf(9.0 / maxf(2.0, cam.global_position.distance_to(at)), 0.6, 1.5)
+		var c := Color(Game.HAN.lerp(Color("#ff4a2a"), k), 0.55 + 0.45 * k)
+		var ln := (46.0 - 16.0 * k) * sc
+		var th := (6.0 + 8.0 * k) * sc
+		# 종이빛 테두리를 먼저 그어 어두운 병사들 위에서도 또렷하게
+		for q in [[Color(Game.PAPER, c.a * 0.85), th + 5.0 * sc], [c, th]]:
+			canvas.draw_line(p + Vector2(-ln * 0.38, -ln), p, q[0], q[1], true)
+			canvas.draw_line(p + Vector2(ln * 0.38, -ln), p, q[0], q[1], true)
 
 
 ## 새 조작 귀띔(war.gd의 lesson): 위쪽 가운데 종이 쪽지. 누를 단추는 붉은 칸

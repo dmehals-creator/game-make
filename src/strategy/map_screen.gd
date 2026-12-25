@@ -2051,7 +2051,7 @@ func _allies_line(ids: Array) -> String:
 		if cid != "" and cid != hero and not Companion.info(cid).is_empty():
 			out.append("%s [b][color=#B3261E]「%s」[/color][/b]" % [w.cname(cid), Companion.info(cid).get("name", "")])
 	if out.is_empty():
-		return "[color=#6B645B]%s 혼자 싸운다 — 부장을 데려가면 곁에서 필살기를 쓴다.[/color]" % World.i_ga(w.cname(hero))
+		return "[color=#6B645B]%s 혼자 싸운다 — 부장을 데려가면 곁에서 필살기와 꾀를 쓴다.[/color]" % World.i_ga(w.cname(hero))
 	return "직접 싸우면 함께 뛰는 동료  " + " · ".join(PackedStringArray(out))
 
 
@@ -2894,7 +2894,9 @@ func _attack_default(from: String) -> Array:
 	var arms := rest.filter(func(x): return not _is_wise(x))
 	var minds := rest.filter(func(x): return _is_wise(x))
 	arms.sort_custom(func(a, b): return w.chars[a]["str"] > w.chars[b]["str"])
-	minds.sort_custom(func(a, b): return w.chars[a]["int"] > w.chars[b]["int"])
+	# 살림하는 사람(소하의 군량 · 숙손통의 군율)은 다른 책사가 없을 때만 싸움터로 부른다
+	var sly := func(x: String) -> float: return float(w.chars[x]["int"]) - (12.0 if String(Companion.info(x).get("own", "")) in ["supply", "drill"] else 0.0)
+	minds.sort_custom(func(a, b): return sly.call(a) > sly.call(b))
 	var order := (arms.slice(0, 1) + minds.slice(0, 1)) if not (st.leader != hero and st.leader != "" and not _is_wise(st.leader)) else (minds.slice(0, 1) + arms.slice(0, 1))
 	for x in order:
 		if st.lieuts.size() < (BattleCalc.MAX_LIEUTS if with_hero else 1):

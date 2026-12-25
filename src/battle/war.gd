@@ -13,7 +13,12 @@ const Grand = preload("res://src/battle/grand.gd")
 const Wits = preload("res://src/battle/wits.gd")
 
 ## 부대 싸움에서 한신이 맞는 아픔(정형 연습의 몇 배). 혼자 뛰어들면 버티지 못하게
-const HERO_HURT := 2.0
+const HERO_HURT := 2.4
+## 부대끼리 맞붙을 때 적의 힘 [쉬움, 보통, 어려움]. 영웅이 에워싸여도 싸울 수 있게 된 만큼(12/25),
+## 부대를 부리지 않고 칼만 휘두르면 우리 군대가 먼저 무너지게 — 맞수·보통에서 부리면 거의 이기고, 홀로 싸우면 반쯤 진다
+const FOE_POW := [2.0, 2.5, 2.8]
+const STORY_POW := 1.52        # 열전의 싸움은 저마다의 BOOK이 우리 힘을 정한다
+const CHAMP_K := 0.9           # 대열이 선 부대가 영웅의 칼을 견디는 만큼(crowd.gd의 champ_k)
 
 ## 진형: 송곳 > 기러기 > 둥근 > 송곳
 const FORMS := {
@@ -154,7 +159,8 @@ func spawn() -> void:
 	# 적의 수 k: 맞수면 1쯤. 힘이 크게 기울어도 완만하게 — 유리한 싸움도 싸움이고, 불리한 싸움도 부리기에 달렸다
 	var k: float = 1.02 * clampf(pow(ratio, 0.35), 0.6, 1.34) * [0.85, 1.0, 1.15][lv] * (1.0 + 0.08 * Array(cfg.get("allies", [])).size()) / 1.16
 	var hp: float = float(Game.arg_value("--foe-hp", "1.64")) * clampf(pow(ratio, 0.2), 0.8, 1.18) * [0.88, 1.0, 1.1][lv]
-	army.vigor = [float(Game.arg_value("--our-pow", "1.3")), float(Game.arg_value("--foe-pow", "1.52"))]
+	army.vigor = [float(Game.arg_value("--our-pow", "1.3")), float(Game.arg_value("--foe-pow", str(FOE_POW[lv] if battle.story == null else STORY_POW)))]
+	crowd.champ_k = float(Game.arg_value("--champ", str(CHAMP_K)))
 	# 적은 세 번에 나누어 온다: 선봉 → 본대 → 친위대. 힘이 약한 적은 뒤가 없다
 	var n_inf := clampi(int(round((2.4 if siege else 3.2) * k)), 2, 5)
 	var n_bow := 1 + (1 if k > 1.3 or siege else 0)
@@ -166,7 +172,7 @@ func spawn() -> void:
 	for i in n_cav:
 		army.add_unit(1, Army.CAV, "기병대" if n_cav == 1 else ["왼쪽 기병대", "오른쪽 기병대"][i], Vector2(0, -40), 0.0, 30, m_em, hp * 1.05, 40.0)
 	waves = []
-	var every: float = [60.0, float(Game.arg_value("--every", "45")), 42.0][lv]
+	var every: float = [58.0, float(Game.arg_value("--every", "41")), 37.0][lv]
 	var side := ""
 	if temper == "spear" and Battlefield.layout in ["", "field", "defend"]:
 		side = "왼쪽" if randf() < 0.5 else "오른쪽"
@@ -432,11 +438,12 @@ func alone_tick(delta: float, h: Vector2) -> void:
 		alone_sec += delta
 		if alone > 0.9:
 			tip("alone", "우리 부대와 떨어졌다 — 홀로 싸우면 크게 다치고 기세도 더디 찬다")
+	crowd.lone = alone
 
 
 ## 영웅이 맞는 아픔의 배율
 func hurt_mult() -> float:
-	return HERO_HURT * (1.0 + 0.7 * alone) * gift.hurt()
+	return float(Game.arg_value("--hero-hurt", str(HERO_HURT))) * (1.0 + 0.7 * alone) * gift.hurt()
 
 
 ## 영웅의 기세가 차는 빠르기

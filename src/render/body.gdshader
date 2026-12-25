@@ -94,7 +94,7 @@ void fragment() {
 		// 입체 얼굴을 붙인 머리: 이마 위 · 뒤통수 · 귀 위가 머리카락
 		vec3 q = v_rest;
 		float x2 = q.x * q.x;
-		float line = 1.752 - 0.68 * x2 - 629.0 * x2 * x2;
+		float line = 1.743 - 0.68 * x2 - 1400.0 * x2 * x2;          // 얼굴 그림의 위 테두리 밑까지 내려야 살빛 줄이 비치지 않는다
 		float top = smoothstep(line - 0.002, line + 0.002, q.y);
 		float back = (1.0 - smoothstep(-0.020, -0.012, q.z)) * smoothstep(1.592, 1.604, q.y);
 		float side = smoothstep(1.692, 1.698, q.y) * (1.0 - smoothstep(0.050, 0.060, q.z));

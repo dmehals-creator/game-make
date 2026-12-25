@@ -631,6 +631,11 @@ static func _add_lady_head(out: Dictionary, look: Dictionary) -> void:
 			out["i"].append_array([a0, a0 + 1, b0, a0 + 1, b0 + 1, b0])
 	# 귀 앞으로 흘러내린 머리와 옥 귀걸이, 뒤에 꽂은 비녀
 	for sx in [-1.0, 1.0]:
+		if look.get("face3d", false):
+			# 초상 얼굴: 흘러내린 머리는 얼굴 그림에 있으니 귀를 내놓는다
+			Wardrobe._ear(new(), out, sx, look["skin"], 0.84)
+			_sphere(out, Vector3(sx * 0.0945, 1.632, 0.003), 0.0075, look["jade"], 0.0, hw)
+			continue
 		_box(out, Vector3(sx * 0.076, 1.672, 0.018), Vector3(0.010, 0.115, 0.028), Basis(Vector3.FORWARD, sx * 0.05), hair, 0.0, P_PLAIN, hw)
 		_sphere(out, Vector3(sx * 0.080, 1.612, -0.004), 0.0105, look["jade"], 0.0, hw)
 	_box(out, Vector3(-0.010, 1.665, -0.128), Vector3(0.200, 0.009, 0.009), Basis(Vector3.FORWARD, -0.30), look["jade"], 0.0, P_PLAIN, hw)
