@@ -630,6 +630,14 @@ func fire(at: Vector3, radius: float, sec: float, glow: float = 1.0) -> Dictiona
 	sm.initial_velocity_max = 2.7
 	sm.scale_amount_min = (1.2 + radius * 0.34) * tiny
 	sm.scale_amount_max = (1.8 + radius * 0.6) * tiny
+	if tiny < 1.0:                                      # 횃불의 연기는 가늘게 이어져 오른다(드문드문 떠오르면 공처럼 보임)
+		sm.amount = 22
+		sm.lifetime = 3.0
+		sm.preprocess = 3.0
+		sm.spread = 4.0
+		sm.initial_velocity_min = 0.95
+		sm.initial_velocity_max = 1.15
+		sm.gravity = Vector3(0.32, 0.05, 0.05)
 	var sc := Curve.new()
 	sc.add_point(Vector2(0.0, 0.45))
 	sc.add_point(Vector2(1.0, 2.3))
