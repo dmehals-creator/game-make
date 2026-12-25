@@ -189,7 +189,13 @@ func _general(h, delta: float) -> void:
 	var wn := int(war.stats.get("wits", 0))
 	if wn != _wit_n:
 		_wit_n = wn
+		if Game.has_arg("--link"):            # 책사와의 협공 보기: 꾀를 쓸 때마다 기세를 채워 필살기를 잇게 한다
+			battle.hero.momentum = 100.0
 		note("꾀: %s" % " / ".join(battle.allies.filter(func(x): return x.wise).map(func(x): return "%s %s(없앤 적 %d)" % [x.title, war.wits.deeds_text(x), int(war.wits.undone.get(x.cid, 0))])))
+	var dn: int = int(battle.hit_stats.get("duo", 0)) + war.wits.pressed * 100
+	if dn != _duo_was:
+		_duo_was = dn
+		note("협공 %d번 · 꾀에 걸린 부대 %d · 적 부대 사기 %s" % [dn % 100, war.wits.pressed, " ".join(war.army.alive_units(1).map(func(u): return "%s %d" % [u.name, u.morale]))])
 	for k in war.wits.tricked:
 		if not k.has("noted"):
 			k["noted"] = true
@@ -593,6 +599,10 @@ func _fight(h, delta: float) -> Array:
 	var hold := []
 	var p: Vector2 = h.pos2()
 	var target = null
+	if Game.has_arg("--link") and h.momentum >= 100.0 and _press_cd <= 0.0 and battle.time - battle._ally_at < 2.2:
+		_press_cd = 0.3
+		_ult_used += 1
+		return [Vector2.ZERO, ["ultimate"], []]
 	# 쇠뇌 예고 원 안이면 밖으로 빠져나간다
 	for v in battle.volleys:
 		var vp: Vector2 = v["pos"]
@@ -772,8 +782,10 @@ func _fight(h, delta: float) -> Array:
 	var move := Vector2.ZERO
 	if dist > 2.3:
 		move = _to_input(to.normalized(), h.cam_yaw)
-	if dist < 3.2 and _press_cd <= 0.0 and hold.is_empty():
-		if h.momentum >= 100.0 and battle.crowd.query(p, 8.0, 1).size() >= 6:
+	# 동료의 필살기나 책사의 꾀 바로 뒤라면 가까이에 적이 없어도 이어 쓴다(협공)
+	var link: bool = battle.war != null and h.momentum >= 100.0 and battle.time - battle._ally_at < 2.2 and battle.time - battle._ally_at > 0.5
+	if (dist < 3.2 or link) and _press_cd <= 0.0 and hold.is_empty():
+		if h.momentum >= 100.0 and (link or battle.crowd.query(p, 8.0, 1).size() >= 6):
 			press.append("ultimate")
 			_ult_used += 1
 			_press_cd = 0.6
@@ -810,6 +822,7 @@ func _fight(h, delta: float) -> Array:
 var _ms := {"t": 0.0, "lock": 0.0, "hits": 0, "chain": 0.0, "worst": 0.0, "hp": 0.0, "kills": 0, "cuts": 0, "near": 0.0, "dmg0": -1.0, "k0": 0, "n0": 0, "burst": 0, "was": ""}
 var _ms_i := 0
 var _wit_n := 0
+var _duo_was := 0
 var _wit_wait := {}
 var _ms_hold := 0.0
 func _mash(h, delta: float) -> Array:

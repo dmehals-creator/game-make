@@ -152,9 +152,9 @@ func _on_broken(u) -> void:
 	_prey = _prey.filter(func(x): return x.u != u)
 
 
-## 이 부대가 이미 꾀에 걸려 있나
+## 이 부대가 이미 꾀에 걸려 있나(깃발이 오르기 직전인 것도: 두 책사가 같은 부대에 겹쳐 쓰지 않게)
 func caught(u) -> bool:
-	return u.feud != null or u.frozen > 0.0 or forged.any(func(f): return f.u == u)
+	return u.feud != null or u.frozen > 0.0 or forged.any(func(f): return f.u == u) or _prey.any(func(k): return k.u == u and war.clock - float(k.t) < 1.6)
 
 
 # ---------- 알맞은 꾀 고르기 ----------
@@ -180,7 +180,10 @@ func _best(a) -> Dictionary:
 		var last := float(used.get(a.cid, {}).get(id, -999.0))
 		if war.clock - last < AGAIN_SEC:
 			s.score -= AGAIN
-		s.score -= _taken(a, s)
+		var off := _taken(a, s)
+		if off > 5.0:
+			continue
+		s.score -= off
 		if best.is_empty() or s.score > best.score:
 			best = s
 	return best
@@ -189,6 +192,11 @@ func _best(a) -> Dictionary:
 ## 책사가 둘이면 서로 다른 꾀를 쥔다: 앞사람이 쥔 것과 같은 꾀나 같은 부대는 덜 고른다
 func _taken(a, s: Dictionary) -> float:
 	var off := 0.0
+	# 간파는 한 사람이면 넉넉하다: 기운이 찬 사람이, 둘 다 같으면 앞사람이 맡는다
+	if s.id == "see":
+		var who: Array = battle.allies.filter(func(b): return on(b) and b.up() and "see" in b.skill.get("book", []))
+		var full: Array = who.filter(func(b): return b.can_skill())
+		return 0.0 if (full if not full.is_empty() else who)[0] == a else 9.0
 	for b in battle.allies:
 		if b == a:
 			break
@@ -211,7 +219,7 @@ func _weigh(id: String, a) -> Dictionary:
 	match id:
 		"see":
 			var p: Dictionary = war.mind.plan
-			if p.is_empty() or (p.go and float(p.t) > Mind.WARN + 4.0) or p.has("sprung"):
+			if p.is_empty() or (p.go and float(p.t) > Mind.WARN + 4.0) or p.has("sprung") or war.clock - float(p.get("seen", -99.0)) < 2.5:
 				return {}
 			for u in p.units:
 				if not u.broken:
@@ -374,11 +382,14 @@ func take(a) -> Dictionary:
 	var w := pick(a).duplicate()
 	if w.is_empty():
 		return w
-	_press_on = ""
+	if _press_on == a.cid:
+		_press_on = ""
 	if not used.has(a.cid):
 		used[a.cid] = {}
 		deeds[a.cid] = {}
 	used[a.cid][w.id] = war.clock
+	if w.id == "see" and not war.mind.plan.is_empty():
+		war.mind.plan["seen"] = war.clock
 	for k in ["u", "v"]:
 		if w.has(k):
 			_prey.append({"u": w[k], "who": a.cid, "t": war.clock})

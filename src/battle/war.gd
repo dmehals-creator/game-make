@@ -13,10 +13,10 @@ const Grand = preload("res://src/battle/grand.gd")
 const Wits = preload("res://src/battle/wits.gd")
 
 ## 부대 싸움에서 한신이 맞는 아픔(정형 연습의 몇 배). 혼자 뛰어들면 버티지 못하게
-const HERO_HURT := 2.4
+const HERO_HURT := 2.0
 ## 부대끼리 맞붙을 때 적의 힘 [쉬움, 보통, 어려움]. 영웅이 에워싸여도 싸울 수 있게 된 만큼(12/25),
 ## 부대를 부리지 않고 칼만 휘두르면 우리 군대가 먼저 무너지게 — 맞수·보통에서 부리면 거의 이기고, 홀로 싸우면 반쯤 진다
-const FOE_POW := [2.0, 2.5, 2.8]
+const FOE_POW := [1.8, 2.2, 2.6]
 const STORY_POW := 1.52        # 열전의 싸움은 저마다의 BOOK이 우리 힘을 정한다
 const CHAMP_K := 0.8           # 대열이 선 부대가 영웅의 칼을 견디는 만큼(crowd.gd의 champ_k)
 ## 영웅의 칼에 하나 쓰러질 때 부대가 겁먹는 만큼. 베는 맛은 그대로 두고, 적의 군대를 무너뜨리는 것은 부대와 함께여야 한다:
@@ -24,6 +24,9 @@ const CHAMP_K := 0.8           # 대열이 선 부대가 영웅의 칼을 견디
 const AWE := 0.75
 const LONE_FEAR := 0.7
 const LONE_EDGE := 0.35
+const RAM_GAP := 1.0             # 적 기병의 부딪침(crowd.gd의 ram_gap · ram_top · trot)
+const RAM_TOP := 1.5
+const TROT := 0.5
 
 ## 진형: 송곳 > 기러기 > 둥근 > 송곳
 const FORMS := {
@@ -164,7 +167,9 @@ func spawn() -> void:
 	# 적의 수 k: 맞수면 1쯤. 힘이 크게 기울어도 완만하게 — 유리한 싸움도 싸움이고, 불리한 싸움도 부리기에 달렸다
 	var k: float = 1.02 * clampf(pow(ratio, 0.35), 0.6, 1.34) * [0.85, 1.0, 1.15][lv] * (1.0 + 0.08 * Array(cfg.get("allies", [])).size()) / 1.16
 	var hp: float = float(Game.arg_value("--foe-hp", "1.64")) * clampf(pow(ratio, 0.2), 0.8, 1.18) * [0.88, 1.0, 1.1][lv]
-	crowd.ram_top = float(Game.arg_value("--ram", str(crowd.ram_top)))
+	crowd.ram_gap = float(Game.arg_value("--ram-gap", str(RAM_GAP)))
+	crowd.ram_top = float(Game.arg_value("--ram-top", str(RAM_TOP)))
+	crowd.trot = float(Game.arg_value("--trot", str(TROT)))
 	army.vigor = [float(Game.arg_value("--our-pow", "1.3")), float(Game.arg_value("--foe-pow", str(FOE_POW[lv] if battle.story == null else STORY_POW)))]
 	crowd.champ_k = float(Game.arg_value("--champ", str(CHAMP_K)))
 	crowd.lone_fear = float(Game.arg_value("--lone-fear", str(LONE_FEAR)))
@@ -1175,7 +1180,7 @@ const CAUSE := {"쓰러짐(한신)": "hero", "한신이 쓰러짐": "hero", "망
 	"군량이 끊김": "food", "양식이 떨어짐": "food", "장수를 잃음": "hero", "큰 바람": "wind", "초의 노래": "song", "노래가 멎음": "song", "팔백 기": "ride",
 	"강물": "water", "불바다": "blaze", "항우의 꾸짖음": "hero", "간파": "wit", "가짜 명령": "wit", "이간": "wit", "유세": "wit", "옥결의 신호": "wit", "헛소문": "wit"}
 const KILLER := {"한신": "hero", "동료": "ally", "쇠뇌": "bow", "쇠뇌병 칼": "bow", "화살 비": "bow", "보병": "foot", "세운 창": "foot",
-	"기병 돌격": "horse", "기병 칼": "horse", "큰 바람": "wind", "항우": "king", "팔백 기": "ride", "강물": "water", "불바다": "blaze", "이간": "wit"}
+	"기병 돌격": "horse", "말발굽": "horse", "기병 칼": "horse", "큰 바람": "wind", "항우": "king", "팔백 기": "ride", "강물": "water", "불바다": "blaze", "이간": "wit"}
 ## food부터는 열전의 싸움에만 있는 까닭이다(글은 그 싸움의 story_<이름>.gd cause_text)
 const CAUSE_SEAL := {"hero": "將", "horse": "騎", "foot": "步", "bow": "弩", "plot": "計", "wit": "謀", "ally": "友", "water": "水", "blaze": "火", "food": "糧", "wind": "風", "song": "歌", "king": "王", "ride": "騎"}
 

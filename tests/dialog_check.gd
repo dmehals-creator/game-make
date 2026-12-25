@@ -29,6 +29,9 @@ func run() -> void:
 	if Game.has_arg("--roster-only"):
 		get_tree().quit(await _roster_scroll(base))
 		return
+	if Game.has_arg("--album-only"):
+		get_tree().quit(await _album())
+		return
 	var cases := KINDS.duplicate()
 	for e in World.read_scenario("hanzhong").get("events", []):
 		cases.append(["event:" + String(e.id)])

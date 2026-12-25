@@ -41,7 +41,7 @@ const CLEAVE := [4, 9]            # 대열이 선 병사는 한 번 휘둘러 �
 const BLAST_OPEN := 0.6          # 흐트러진 부대에서는 이만큼
 const BLAST := 0.22               # 필살기 한가운데서도 대열이 선 병사는 이만큼만 쓰러진다(나머지는 나동그라진다)
 const ATTACK_T := 0.85
-const FEUD_POWER := 3.0          # 저희끼리 등을 찌르는 싸움은 훨씬 아프다(wits.gd)
+const FEUD_POWER := 2.0          # 저희끼리 등을 찌르는 싸움은 훨씬 아프다(wits.gd)
 const RIVER_Z := 22.0
 
 signal soldier_killed(idx: int, team: int, by_hero: bool)
@@ -825,8 +825,12 @@ func _ride(i: int, s: int, p: Vector2, mode: int, delta: float) -> bool:
 
 
 ## 말의 부딪침
-## 힘이 아무리 세도 여기까지만 곱한다: 이보다 세면 성한 보병이 한 번에 하나씩 쓰러져, 돌격 한 번에 부대가 통째로 지워진다(12/25에 잼)
-var ram_top := 2.3
+## 적 기병의 부딪침(war.gd가 넣음): 다시 부딪치기까지의 초 · 곱하는 힘의 끝 · 돌격이 아닐 때(줄을 맞추러 가고 돌아설 때)의 몫.
+## 힘이 1.57을 넘으면 성한 보병이 옆에서 두 번에(그 아래면 세 번에) 쓰러진다 — 막지 못한 우회 한 번에
+## 백 명이 넘게 쓰러져 판이 끝나던 까닭(12/25에 잼)
+var ram_gap := 0.85
+var ram_top := 9.0
+var trot := 1.0
 func _ram(i: int, s: int, p: Vector2, v: Vector2, sp: float) -> void:
 	var dir := v / sp
 	var enemy := 1 - team[i]
@@ -842,12 +846,12 @@ func _ram(i: int, s: int, p: Vector2, v: Vector2, sp: float) -> void:
 				imp[i] = 1.6
 				ally_struck.emit(q, 11.0)
 				return
-	killer = "기병 돌격"
+	killer = "기병 돌격" if sq_mode[s] == M_CHARGE else "말발굽"
 	for j in query(p + dir * 0.9, 1.5, enemy):
 		var sj := squad[j]
 		var side := side_of(sj, -dir) if ranks else 0
 		var braced: bool = ranks and CLASS[kind[j]] == C_INF and sq_brace[sj] == 1 and side == 0 and sq_open[sj] <= 0.0
-		imp[i] = 0.85
+		imp[i] = 0.85 if enemy != HAN else ram_gap
 		if braced:
 			# 세워 둔 창에 부딪친다: 말이 다치고 멈춘다
 			vel[i] = -dir * 2.0
@@ -865,9 +869,11 @@ func _ram(i: int, s: int, p: Vector2, v: Vector2, sp: float) -> void:
 			return
 		var foot: bool = CLASS[kind[j]] != C_CAV
 		_hit_side = side
-		var dmg: float = [0.85, 2.2, 1.5][CLASS[kind[j]]] * clampf(sp / 9.0, 0.5, 1.15) * minf(sq_power[s], ram_top) / sq_guard[sj]
+		var dmg: float = [0.85, 2.2, 1.5][CLASS[kind[j]]] * clampf(sp / 9.0, 0.5, 1.15) * (sq_power[s] if enemy != HAN else minf(sq_power[s], ram_top)) / sq_guard[sj]
 		if side > 0 or sq_open[sj] > 0.0:
 			dmg *= 1.3
+		if enemy == HAN and sq_mode[s] != M_CHARGE:
+			dmg *= trot
 		damage(j, dmg, dir.rotated(randf_range(-0.6, 0.6)), 6.5 if foot else 3.0, randf_range(2.6, 4.6) if foot and randf() < 0.4 else 0.0, false)
 		shake_ranks(sj, 6.0 if side == 0 else 16.0)
 		sq_side[sj] = minf(1.0, sq_side[sj] + 0.12 * side)
@@ -1139,7 +1145,7 @@ func release_thrust(i: int, dir: Vector2) -> void:
 
 ## 맞은 병사가 번쩍이는 세기(한신이 친 것은 0.9). 병사끼리 주고받는 칼까지 환하게 번쩍이면
 ## 싸움터가 흰 종이 인형으로 뒤덮여 내 칼이 어디에 맞았는지 묻힌다.
-const GLOW := {"동료": 0.75, "화살 비": 0.5, "세운 창": 0.4, "기병 돌격": 0.32, "쇠뇌": 0.25}
+const GLOW := {"동료": 0.75, "화살 비": 0.5, "세운 창": 0.4, "기병 돌격": 0.32, "말발굽": 0.3, "쇠뇌": 0.25}
 
 
 ## 병사 하나에게 피해. lift > 0 이면 쓰러질 때 날아간다.
