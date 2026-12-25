@@ -242,8 +242,8 @@ func _puff(horse: bool, sky: String) -> CPUParticles3D:
 	p.initial_velocity_max = 1.7 if horse else 0.9
 	p.damping_min = 0.5
 	p.damping_max = 1.0
-	p.scale_amount_min = 0.7
-	p.scale_amount_max = 1.9 if horse else 1.2
+	p.scale_amount_min = 0.7 if horse else 0.9
+	p.scale_amount_max = 1.9 if horse else 1.6
 	var c := Curve.new()
 	c.add_point(Vector2(0, 0.45))
 	c.add_point(Vector2(1, 1.0))

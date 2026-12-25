@@ -7,12 +7,13 @@
 """
 import json, os, sys, time
 import numpy as np, soundfile as sf, torch
-from common import MODELS, THREADS, syl
+from common import MODELS, THREADS, precise, syl
 
 torch.set_num_threads(THREADS)
 
 
 STEPS = 22
+FULL = precise()          # 반 정밀도를 바로 셈하지 못하는 CPU면 온 정밀도로(기억 공간 10GB쯤)
 LEAD = 4          # 이어 말할 때 앞 녹음의 끝 몇 칸을 함께 풀까(한 칸 0.16초)
 
 
@@ -26,6 +27,7 @@ class Actor:
         mod.MiniCPMModel.setup_cache = lambda s, b, n, d, t: old(s, 1, 8, d, t)
         self.m = VoxCPM2Model.from_local(path, optimize=False, device="cpu")
         mod.MiniCPMModel.setup_cache = old
+        if FULL: self.m.float(); self.m.config.dtype = "float32"
         self.dt = next(self.m.base_lm.parameters()).dtype
         self.refs = {}
 
@@ -114,6 +116,7 @@ class Actor:
             lm = m.fsq_layer(cb.step(e, p, L + n, valid))
             r = cr.step(m.fusion_concat_proj(torch.cat((lm, e), -1)), p, L + n, valid)
             n += 1
+            if n % 25 == 0: print("  …%.0f초째, 남은 줄 %d" % (n * 0.16, len(live)), flush=True)
         res = []
         for f, t in zip(out, tail):
             f = f if t is None else [p for p in t] + f                                  # 앞 녹음의 끝을 붙여 풀어야 이음매가 자연스럽다

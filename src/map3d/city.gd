@@ -484,13 +484,14 @@ func _smoke(pos: Vector3, s: float) -> void:
 	g.set_color(g.get_point_count() - 1, Color(0.86, 0.83, 0.76, 0.0))
 	p.color_ramp = g
 	var q := QuadMesh.new()
-	q.size = Vector2(1.6, 1.6)
+	q.size = Vector2(2.3, 2.3)
 	p.mesh = q
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.vertex_color_use_as_albedo = true
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.billboard_keep_scale = true
 	m.albedo_texture = _puff()
 	m.render_priority = 10
 	p.material_override = m

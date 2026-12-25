@@ -33,11 +33,13 @@ const OPEN_SEC := 7.0
 ## 한신과 동료가 부대에 주는 아픔 [앞, 옆, 뒤]. 대열이 선 부대의 앞은 벽이고, 흐트러지면 무더기로 쓰러진다.
 const CHAMP := [0.34, 0.36, 0.48]
 const CHAMP_OPEN := 1.35
+const LONE_FEAR := 0.5            # 우리 군이 뒤따르지 않는 칼에는 적이 이만큼 덜 무너진다(lone이 1일 때)
 const WALL_BLOCK := 0.6           # 대열이 선 부대의 앞을 약하게 칠 때 막힐 확률
 const CLEAVE := [4, 9]            # 대열이 선 병사는 한 번 휘둘러 이만큼까지만 닿는다 [약, 강]
 const BLAST_OPEN := 0.6          # 흐트러진 부대에서는 이만큼
 const BLAST := 0.22               # 필살기 한가운데서도 대열이 선 병사는 이만큼만 쓰러진다(나머지는 나동그라진다)
 const ATTACK_T := 0.85
+const FEUD_POWER := 3.0          # 저희끼리 등을 찌르는 싸움은 훨씬 아프다(wits.gd)
 const RIVER_Z := 22.0
 
 signal soldier_killed(idx: int, team: int, by_hero: bool)
@@ -54,6 +56,11 @@ var ally_up := PackedByteArray()
 
 var hero = null
 var hero_pos := Vector2(1e6, 1e6)
+## 영웅에게 한꺼번에 덤비는 병사는 몇 명뿐이고, 나머지는 빙 둘러서서 틈을 본다(칼이 오는 때를 알아볼 수 있게).
+var duel_max := 4              # 한꺼번에 칼을 드는 병사 수
+var duel_gap := 0.24           # 한 병사가 칼을 들고 다음 병사가 들기까지
+var strikes := PackedInt32Array()      # 지금 영웅에게 칼을 들고 있는 병사(칼이 닿기 전까지)
+var _duel_cd := 0.0
 var hero_alive := true
 var han_bonus := 1.0
 ## 모두가 한곳을 돌아보며 멈추는 시간(붉은 깃발을 본 순간)
@@ -114,6 +121,8 @@ var sq_brace := PackedByteArray()
 var sq_round := PackedByteArray()
 var sq_unit := PackedInt32Array()
 var sq_quiet := PackedByteArray()     # 1 = 싸움을 피하고 물러나는 중(적을 찾지 않음)
+var sq_feud := PackedInt32Array()      # 이간에 걸려 노리는 같은 편 부대의 번호(-1 = 없음)
+var feuding := 0                       # 지금 벌어진 이간의 수(0이면 셈을 건너뛴다)
 var sq_captain := PackedInt32Array()
 var sq_first := PackedInt32Array()    # 분대 첫 병사 번호(분대원은 이어서 놓인다. 부대장만 떨어져 있을 수 있음)
 var sq_side := PackedFloat32Array()   # 요즘 옆·뒤를 맞은 정도(부대 표시용, 저절로 줄어듦)
@@ -209,6 +218,7 @@ func add_squad(t: int, k: int, center: Vector2, facing: float, cols: int, rows: 
 	sq_round.append(0)
 	sq_unit.append(-1)
 	sq_quiet.append(0)
+	sq_feud.append(-1)
 	sq_captain.append(-1)
 	sq_first.append(count)
 	sq_side.append(0.0)
@@ -406,6 +416,13 @@ func tick(delta: float) -> void:
 	freeze_t = maxf(0.0, freeze_t - delta)
 	_rebuild_hash()
 	_update_squads(delta)
+	_duel_cd = maxf(0.0, _duel_cd - delta)
+	if not strikes.is_empty():
+		var keep := PackedInt32Array()
+		for i in strikes:
+			if state[i] == S_ATTACK and tgt[i] == -2 and st_t[i] < ATTACK_T * 0.62:
+				keep.append(i)
+		strikes = keep
 	for i in count:
 		_update_soldier(i, delta)
 	if quick:
@@ -641,13 +658,15 @@ func _update_soldier(i: int, delta: float) -> void:
 	if retarget[i] <= 0.0:
 		retarget[i] = 0.35 + rnd[i] * 0.3
 		tgt[i] = nearest_enemy(i, engage_r)
-		if ranks and sq_quiet[s] == 1:
+		if feuding > 0 and sq_feud[s] >= 0:
+			tgt[i] = _in_feud(i, sq_feud[s])
+		elif ranks and sq_quiet[s] == 1:
 			tgt[i] = -1
 		elif team[i] == ZHAO and hero_alive:
 			var dh := hero_pos.distance_to(p)
 			if dh < engage_r and (tgt[i] < 0 or dh < pos[tgt[i]].distance_to(p) * 0.8 or rnd[i] < 0.45):
 				tgt[i] = -2
-		if team[i] == ZHAO and tgt[i] != -2 and sq_quiet[s] == 0:
+		if team[i] == ZHAO and tgt[i] != -2 and sq_quiet[s] == 0 and sq_feud[s] < 0:
 			for q in ally_pos.size():
 				if ally_up[q] == 0:
 					continue
@@ -702,11 +721,20 @@ func _update_soldier(i: int, delta: float) -> void:
 		var d := to.length()
 		face[i] = lerp_angle(face[i], yaw_of(to), 1.0 - exp(-8.0 * delta))
 		if d <= reach:
-			if cd[i] <= 0.0:
+			if cd[i] <= 0.0 and t == -2 and (strikes.size() >= duel_max or _duel_cd > 0.0):
+				cd[i] = 0.08 + rnd[i] * 0.22          # 앞의 칼을 기다린다
+			elif cd[i] <= 0.0:
+				if t == -2:
+					strikes.append(i)
+					_duel_cd = duel_gap
 				state[i] = S_ATTACK
 				st_t[i] = 0.0
 				pos[i] = _clamp_field(_separate(i, p, delta), i)
 				return
+			if t == -2 and kd != 4:
+				# 차례를 기다리는 동안: 두어 걸음 물러서 옆걸음으로 돈다
+				var way := Vector2(-to.y, to.x) / maxf(d, 0.1) * (0.7 if rnd[i] < 0.5 else -0.7)
+				want = way - to / maxf(d, 0.1) * clampf((2.45 + rnd[i] * 0.35 - d) * 3.0, -0.4, 1.7)
 		else:
 			want = to / d * speed
 	else:
@@ -726,6 +754,39 @@ func _update_soldier(i: int, delta: float) -> void:
 		state[i] = S_IDLE
 	p = _separate(i, p, delta)
 	pos[i] = _clamp_field(p, i)
+
+
+## 이간: 같은 편 그 부대의 가장 가까운 병사(9m 안)
+func _in_feud(i: int, uid: int) -> int:
+	var best := -1
+	var bd := 81.0
+	var p := pos[i]
+	for j in query(p, 9.0, team[i]):
+		if j == i or sq_unit[squad[j]] != uid or state[j] == S_ROUT:
+			continue
+		var d := pos[j].distance_squared_to(p)
+		if d < bd:
+			bd = d
+			best = j
+	return best
+
+
+## 병사 하나가 편을 바꾼다(항복). 옷 빛깔은 편을 따른다
+func switch_side(i: int, t: int) -> void:
+	team[i] = t
+	tgt[i] = -1
+	retarget[i] = rnd[i] * 0.4
+	lock_t[i] = 0.0
+	strikes_drop(i)
+	if state[i] == S_ATTACK or state[i] == S_HIT:
+		state[i] = S_IDLE
+		st_t[i] = 0.0
+
+
+func strikes_drop(i: int) -> void:
+	var k := strikes.find(i)
+	if k >= 0:
+		strikes.remove_at(k)
 
 
 ## 말 탄 병사: 돌격하는 동안은 저마다 적을 찾지 않고 대열로 내달리며, 부딪친 적을 튕겨 낸다.
@@ -939,8 +1000,11 @@ func _resolve_attack(i: int, t: int, tp: Vector2, has_t: bool) -> void:
 		if side > 0:
 			sq_side[st] = minf(1.0, sq_side[st] + 0.05 * side)
 			shake_ranks(st, 1.2 * side)
+	var brawl := feuding > 0 and team[t] == team[i]
+	if brawl:
+		dmg *= FEUD_POWER
 	if randf() < chance:
-		killer = ["보병", "쇠뇌병 칼", "기병 칼"][CLASS[kind[i]]]
+		killer = "이간" if brawl else ["보병", "쇠뇌병 칼", "기병 칼"][CLASS[kind[i]]]
 		damage(t, dmg, (tp - pos[i]).normalized(), 2.0, 0.0, false)
 	_hit_side = 0
 
@@ -948,6 +1012,10 @@ func _resolve_attack(i: int, t: int, tp: Vector2, has_t: bool) -> void:
 ## 다음 damage가 어느 쪽에서 들어오는가(0 앞 · 1 옆 · 2 뒤): 쓰러질 때 사기가 꺾이는 크기를 정한다
 var _hit_side := 0
 var _steady := false
+## 영웅이 우리 부대와 떨어져 홀로 적진에 있는 정도 0~1(war.gd의 alone)
+var lone := 0.0
+## 대열이 선 부대가 영웅과 동료의 칼을 견디는 만큼(작을수록 단단하다)
+var champ_k := 1.0
 
 
 ## 영웅·동료·쇠뇌처럼 밖에서 주는 피해. 방향과 대열을 따져 곱한 뒤 damage로 넘긴다.
@@ -958,7 +1026,7 @@ func smite(j: int, amount: float, from: Vector2, dir: Vector2, knock: float, lif
 	var side := side_of(s, from)
 	_hit_side = side
 	var closed := sq_open[s] <= 0.0 and sq_mode[s] != M_ROUT
-	var m: float = CHAMP[side] + pierce if closed else CHAMP_OPEN
+	var m: float = CHAMP[side] * champ_k + pierce if closed else CHAMP_OPEN
 	# 대열이 선 앞줄은 가볍게 맞아서는 움찔하지 않는다
 	_steady = closed and side == 0 and pierce < 0.2
 	var dead := damage(j, amount * m / sq_guard[s], dir, knock * (0.35 if _steady else 1.0), lift, by_hero)
@@ -1116,6 +1184,8 @@ func _kill(j: int, dir: Vector2, lift: float, by_hero: bool) -> void:
 		# 벽처럼 선 대열은 한신 혼자 앞에서 몇을 베어도 덜 흔들린다
 		if by_hero and _hit_side == 0 and sq_open[s] <= 0.0:
 			loss *= 0.6
+		if by_hero:
+			loss *= 1.0 - LONE_FEAR * lone
 		lower(s, loss, "쓰러짐(한신)" if by_hero else "쓰러짐")
 		shake_ranks(s, [2.0, 5.0, 8.0][_hit_side] * (0.5 if by_hero else 1.0))
 		if sq_captain[s] == j:

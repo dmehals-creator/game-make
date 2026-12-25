@@ -57,6 +57,7 @@ func _ready() -> void:
 	hero_face.visible = false      # 자리를 잡기 전(시작하자마자 멈춤)에는 숨긴다
 	canvas.add_child(hero_face)
 	foe_face = Portrait.make("", Vector2(84, 84), Portrait.FACE)
+	_swipe_tex()                                # 글 뒤의 붓질은 미리 만들어 둔다(처음 뜰 때 멈칫하지 않게)
 	foe_face.live = true
 	foe_face.frame_col = Game.INK
 	foe_face.frame_w = 2
@@ -171,10 +172,11 @@ func _place_faces() -> void:
 			hero_face.modulate = Color(0.6, 0.58, 0.55)
 	_place_allies(on)
 	var pl: bool = on and battle.war != null and not battle.war.plan_now.is_empty() and battle.phase == "hold"
-	plan_face.visible = pl and Portrait.has_pic(battle.foe_id)
+	var who: String = battle.war.plan_now.get("face", battle.foe_id) if pl else ""
+	plan_face.visible = pl and Portrait.has_pic(who)
 	if plan_face.visible:
-		if plan_face.cid != battle.foe_id:
-			plan_face.set_who(battle.foe_id)
+		if plan_face.cid != who:
+			plan_face.set_who(who)
 		plan_face.position = Vector2(canvas.size.x * 0.5 - PLAN_W * 0.5 + 8.0, _plan_y() + 8.0)
 	var o = battle.officer if battle != null else null
 	foe_face.visible = on and o != null and not o.dead and Portrait.has_pic(foe_face.cid)
@@ -270,6 +272,10 @@ func _draw_allies() -> void:
 		var a = battle.allies[k]
 		var r := _ally_rect(k, n)
 		var full: bool = a.can_skill()
+		var wits = battle.war.wits if a.wise else null
+		var aim: Dictionary = wits.pick(a) if wits != null else {}
+		if wits != null and aim.is_empty():
+			full = false
 		_panel(r)
 		var tx := r.position.x + ALLY_H + 8.0
 		var w := r.size.x - ALLY_H - 20.0
@@ -279,14 +285,64 @@ func _draw_allies() -> void:
 			continue
 		var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.009)
 		var sk := "%s 「%s」" % [Game.button_name("ally_%d" % (k + 1)), a.skill.get("name", "")]
+		if wits != null:
+			# 책사: 지금 쥔 꾀와 그 꾀가 노리는 부대
+			sk = "%s 「%s」" % [Game.button_name("ally_%d" % (k + 1)), wits.title(a, aim.id)] if not aim.is_empty() else ""
+			_fit(Vector2(tx, r.position.y + 47), wits.aim_text(a), 19, Game.INK if full else Color(Game.INK3, 0.85), w)
+			_bar(Rect2(tx, r.position.y + 55, w * 0.34, 9), a.hp / a.max_hp, Game.HAN)
+			_bar(Rect2(tx + w * 0.38, r.position.y + 55, w * 0.62, 9), a.gauge / 100.0, Game.GOLD if not full else Color(0.85, 0.7, 0.2).lerp(Game.HAN, beat))
 		_t(Vector2(tx, r.position.y + 25), sk, 21 if full else 19, Game.HAN if full else Color(Game.INK3, 0.75), Game.font_bold, HORIZONTAL_ALIGNMENT_RIGHT, w)
-		_bar(Rect2(tx, r.position.y + 36, w, 11), a.hp / a.max_hp, Game.HAN)
-		_bar(Rect2(tx, r.position.y + 53, w, 11), a.gauge / 100.0, Game.GOLD if not full else Color(0.85, 0.7, 0.2).lerp(Game.HAN, beat))
+		if wits == null:
+			_bar(Rect2(tx, r.position.y + 36, w, 11), a.hp / a.max_hp, Game.HAN)
+			_bar(Rect2(tx, r.position.y + 53, w, 11), a.gauge / 100.0, Game.GOLD if not full else Color(0.85, 0.7, 0.2).lerp(Game.HAN, beat))
 		if full:
 			canvas.draw_rect(r.grow(2.0 + beat * 2.0), Color(Game.HAN, 0.55 + 0.45 * beat), false, 3.0)
 		var g: float = ally_glow[k] if k < ally_glow.size() else 0.0
 		if g > 0.0:
 			canvas.draw_rect(r.grow(4.0 + (1.0 - g) * 26.0), Color(Game.HAN, g * 0.8), false, 4.0)
+
+
+## 책사가 노리는 부대 위의 도장: 기운이 찬 책사마다 하나씩(이간이면 두 부대를 잇는 줄까지)
+func _draw_wits() -> void:
+	if battle.phase != "hold" or faces.cut != null:
+		return
+	var cam: Camera3D = battle.cam
+	for k in battle.allies.size():
+		var a = battle.allies[k]
+		if not a.wise or not a.can_skill():
+			continue
+		var w: Dictionary = battle.war.wits.pick(a)
+		if w.is_empty():
+			continue
+		var pts: Array[Vector2] = []
+		var at: Array = []
+		if w.get("officer", false):
+			at.append(battle.officer.global_position + Vector3(0, 3.0, 0))
+		for key in ["u", "v"]:
+			if w.has(key):
+				at.append(battle.gpos(w[key].pos, 3.3))
+		for q in at:
+			if cam.is_position_behind(q):
+				continue
+			var p := cam.unproject_position(q) + Vector2(0, -52.0)
+			if p.x > 50.0 and p.x < canvas.size.x - 50.0 and p.y > 100.0 and p.y < canvas.size.y - 220.0:
+				pts.append(p)
+		var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.007)
+		if pts.size() == 2:
+			canvas.draw_dashed_line(pts[0], pts[1], Color(Game.HAN, 0.55 + 0.35 * beat), 3.0, 12.0)
+		var info: Dictionary = battle.war.wits.info(String(w.id))
+		for p in pts:
+			_wit_seal(p, String(info.get("seal", "計")), Game.button_name("ally_%d" % (k + 1)), beat)
+
+
+## 붉은 도장 하나와 부르는 단추
+func _wit_seal(p: Vector2, glyph: String, key: String, beat: float) -> void:
+	var r := Rect2(p - Vector2(20, 20), Vector2(40, 40))
+	canvas.draw_rect(r.grow(3.0 + beat * 2.5), Color(Game.HAN, 0.22 + 0.25 * beat), false, 3.0)
+	canvas.draw_rect(r, Color(Game.HAN, 0.94))
+	canvas.draw_rect(r.grow(-3.0), Color(Game.PAPER, 0.8), false, 1.5)
+	_t(Vector2(r.position.x, r.position.y + 31), glyph, 29, Game.PAPER, Game.font_title, HORIZONTAL_ALIGNMENT_CENTER, 40.0)
+	_t(Vector2(r.position.x - 30, r.position.y - 8), key, 21, Game.HAN, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, 100.0, 6)
 
 
 ## 동료의 머리 위 이름(멀거나 뒤에 있거나, 화면 가장자리·왼쪽 카드에 걸리면 그리지 않는다)
@@ -317,6 +373,67 @@ func _t(pos: Vector2, s: String, size: int, c: Color, f: Font = null, align := H
 			c = Color(Game.PAPER, c.a) if c.s < 0.4 and c.v < 0.6 else Color(c.lightened(0.34), c.a)
 		canvas.draw_string_outline(fo, pos, s, align, w, size, outline, edge)
 	canvas.draw_string(fo, pos, s, align, w, size, c)
+
+
+## 붓글씨 한 줄. 숫자만은 반듯한 글꼴로 쓴다(붓글씨로 쓴 71은 「키」로, 1은 「ㅣ」로 읽힌다)
+func _brush(pos: Vector2, s: String, size: int, c: Color, align := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0, outline := 0) -> void:
+	var parts := []                      # [글, 숫자인가, 너비]
+	for ch in s:
+		var num: bool = ch >= "0" and ch <= "9"
+		if parts.is_empty() or parts[-1][1] != num:
+			parts.append([ch, num, 0.0])
+		else:
+			parts[-1][0] += ch
+	var small := int(size * 0.84)
+	var full := 0.0
+	for p in parts:
+		p[2] = (Game.font_title if p[1] else Game.font_brush).get_string_size(p[0], HORIZONTAL_ALIGNMENT_LEFT, -1, small if p[1] else size).x
+		full += p[2]
+	var x := pos.x
+	if align == HORIZONTAL_ALIGNMENT_CENTER:
+		x += (w - full) * 0.5
+	elif align == HORIZONTAL_ALIGNMENT_RIGHT:
+		x += w - full
+	for p in parts:
+		_t(Vector2(x, pos.y), p[0], small if p[1] else size, c, Game.font_title if p[1] else Game.font_brush, HORIZONTAL_ALIGNMENT_LEFT, -1.0, outline)
+		x += p[2]
+
+
+static var _swipe: ImageTexture
+
+## 옆으로 한 번 그은 붓 자국(투명도만): 왼쪽은 붓을 댄 자리라 뭉툭하고 오른쪽은 말라 갈라진다
+static func _swipe_tex() -> ImageTexture:
+	if _swipe == null:
+		var n := FastNoiseLite.new()
+		n.seed = 11
+		n.frequency = 0.05
+		var im := Image.create(384, 48, false, Image.FORMAT_RGBA8)
+		for y in 48:
+			var v := absf((y - 23.5) / 23.5)
+			var lean := n.get_noise_2d(y * 5.0, 90.0) * 0.05          # 털마다 닿고 떨어지는 자리가 조금씩 다르다
+			for x in 384:
+				var u := x / 383.0
+				var hair := n.get_noise_2d(x * 0.35, y * 7.0)
+				var ends := minf((u + lean) / 0.07, (1.0 - u + lean * 2.0) / 0.20)
+				var a := smoothstep(0.0, 1.0, ends + hair * 0.9) * smoothstep(1.0, 0.74, v + n.get_noise_2d(x * 0.5, 300.0) * 0.22)
+				im.set_pixel(x, y, Color(1, 1, 1, a))
+		_swipe = ImageTexture.create_from_image(im)
+	return _swipe
+
+
+## 병사들 위에 놓이는 글의 바탕: 옅은 종이(밤에는 먹) 붓질이 왼쪽에서 오른쪽으로 그어진다. grow 0 → 1
+func _swash(mid: Vector2, w: float, h: float, a: float, grow: float) -> void:
+	var night: bool = battle != null and battle.weather != null and battle.weather.dark
+	var g := 1.0 - pow(1.0 - clampf(grow, 0.02, 1.0), 3.0)
+	canvas.draw_texture_rect_region(_swipe_tex(), Rect2(mid.x - w * 0.5, mid.y - h * 0.5, w * g, h), Rect2(0, 0, 384.0 * g, 48.0),
+		Color(0.05, 0.055, 0.08, 0.74 * a) if night else Color(Game.PAPER, 0.84 * a))
+
+
+## 좁은 칸의 글: 너비를 넘치면 그만큼 작게 쓴다
+func _fit(pos: Vector2, s: String, size: int, c: Color, room: float, f: Font = null) -> void:
+	var fo: Font = f if f != null else Game.font_bold
+	var need := fo.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	_t(pos, s, size if need <= room else maxi(12, int(size * room / need)), c, fo)
 
 
 func _bar(r: Rect2, v: float, c: Color, back := Color(0.12, 0.11, 0.1, 0.35)) -> void:
@@ -351,6 +468,7 @@ func _draw_hud() -> void:
 	if not cine and battle.show_hud and not _sky():
 		if battle.war != null:
 			_draw_units()
+			_draw_wits()
 			_draw_tide(S)
 			if battle.story != null and battle.phase == "hold":
 				_draw_story(S)
@@ -362,7 +480,9 @@ func _draw_hud() -> void:
 		else:
 			_draw_objective(S)
 			_draw_armies(S)
+		_draw_strikes()
 		_draw_ally_tags()
+		_draw_burst(S)
 		_draw_radar(S)
 		_draw_hero(S)
 		_draw_allies()
@@ -373,15 +493,17 @@ func _draw_hud() -> void:
 	for p in pops:
 		var a: float = clampf(1.2 - p.t, 0.0, 1.0)
 		var y: float = S.y * 0.42 - p.t * 40.0
-		_t(Vector2(0, y), p.text, 64, Color(red.r, red.g, red.b, a) if p.red else Color(ink.r, ink.g, ink.b, a), Game.font_brush, HORIZONTAL_ALIGNMENT_CENTER, S.x, 10)
+		_brush(Vector2(0, y), p.text, 64, Color(red.r, red.g, red.b, a) if p.red else Color(ink.r, ink.g, ink.b, a), HORIZONTAL_ALIGNMENT_CENTER, S.x, 10)
 	# 큰 알림
 	if banners.size() > 0 and faces.cut == null and not _sky():
 		var b: Dictionary = banners[0]
 		var a2 := minf(1.0, minf(b.t / 0.25, (b.life - b.t) / 0.5))
 		var by := S.y * 0.3
 		var col: Color = red if b.red else ink
-		_t(Vector2(0, by), b.title, 120, Color(col.r, col.g, col.b, a2), Game.font_brush, HORIZONTAL_ALIGNMENT_CENTER, S.x, 14)
+		_brush(Vector2(0, by), b.title, 120, Color(col.r, col.g, col.b, a2), HORIZONTAL_ALIGNMENT_CENTER, S.x, 14)
 		if b.sub != "":
+			var sw := Game.font_bold.get_string_size(b.sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x
+			_swash(Vector2(S.x * 0.5 + 8.0, by + 51.0), sw + 210.0, 62.0, a2, b.t / 0.3)
 			_t(Vector2(0, by + 62), b.sub, 32, Color(ink.r, ink.g, ink.b, a2), Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, S.x, 8)
 	# 영화 띠
 	if letterbox > 0.0:
@@ -460,15 +582,15 @@ func _draw_story(S: Vector2) -> void:
 	if not l.is_empty():
 		var r := Rect2(mid - 380.0 - 236.0, 16, 226, 106)
 		_panel(r)
-		_t(r.position + Vector2(14, 32), String(l.title), 23, Game.INK, Game.font_bold)
+		_fit(r.position + Vector2(14, 32), String(l.title), 23, Game.INK, 200.0)
 		_bar(Rect2(r.position + Vector2(14, 44), Vector2(198, 18)), float(l.k), l.col)
-		_t(r.position + Vector2(14, 90), String(l.say), 20, l.get("say_col", Game.INK2), Game.font_bold)
+		_fit(r.position + Vector2(14, 90), String(l.say), 20, l.get("say_col", Game.INK2), 200.0)
 	var q: Dictionary = st.right()
 	if not q.is_empty():
 		var r2 := Rect2(mid + 380.0 + 10.0, 16, 196, 106)
 		_panel(r2)
 		var o := r2.position
-		_t(o + Vector2(14, 32), String(q.title), 23, Game.INK, Game.font_bold)
+		_fit(o + Vector2(14, 32), String(q.title), 23, Game.INK, 170.0)
 		if q.has("pots"):
 			# 양식 같은 것: 하나에 동그라미 하나, 남은 만큼 찬다
 			_t(o + Vector2(66, 32), String(q.value), 23, q.get("value_col", Game.INK2), Game.font_bold)
@@ -483,7 +605,9 @@ func _draw_story(S: Vector2) -> void:
 					canvas.draw_colored_polygon(pts, q.pot_col)
 		else:
 			_t(o + Vector2(0, 74), String(q.value), 38, q.get("value_col", Game.INK), Game.font_title, HORIZONTAL_ALIGNMENT_CENTER, 196.0)
-			_t(o + Vector2(0, 98), String(q.get("say", "")), 18, Game.INK2, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, 196.0)
+			var qs := String(q.get("say", ""))
+			var qw := Game.font_bold.get_string_size(qs, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+			_t(o + Vector2(0, 98), qs, 18 if qw <= 184.0 else maxi(12, int(18.0 * 184.0 / qw)), Game.INK2, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, 196.0)
 	# 싸움터의 표시: 다투는 자리 위에 뜨는 낙관과 거리
 	var cam: Camera3D = battle.cam
 	var used := []
@@ -601,9 +725,10 @@ func _draw_grand(S: Vector2) -> void:
 	if not l.is_empty() and (battle.story == null or battle.story.left().is_empty()):
 		var r := Rect2(S.x * 0.5 - 380.0 - 266.0, 16, 256, 106)
 		_panel(r)
-		_t(r.position + Vector2(14 if not l.has("wind") else 54, 32), String(l.title), 23, Game.INK, Game.font_bold)
+		var tx := 14.0 if not l.has("wind") else 54.0
+		_fit(r.position + Vector2(tx, 32), String(l.title), 23, Game.INK, 244.0 - tx)
 		_bar(Rect2(r.position + Vector2(14, 48), Vector2(228, 16)), float(l.k), l.col)
-		_t(r.position + Vector2(14, 90), String(l.say), 20, l.get("say_col", Game.INK2), Game.font_bold)
+		_fit(r.position + Vector2(14, 90), String(l.say), 20, l.get("say_col", Game.INK2), 230.0)
 		if l.has("wind"):
 			# 바람이 부는 쪽(카메라가 보는 쪽이 위)
 			var w: Vector2 = l.wind
@@ -658,6 +783,57 @@ func _draw_chance(S: Vector2) -> void:
 	_t(Vector2(x + 82, y + 34), c.title, 25, Color("#8a1c12"), Game.font_bold)
 	_t(Vector2(x + 82, y + 61), c.act, 21, Game.INK2, Game.font_bold)
 	canvas.draw_rect(Rect2(x + 14, y + 69, (w - 28.0) * (1.0 - float(c.t) / battle.war.CHANCE_LIFE), 4), Game.HAN)
+
+
+## 떨쳐 내기를 쓸 수 있을 때: 영웅 곁에 누를 단추를 크게
+var _burst_k := 0.0
+func _draw_burst(S: Vector2) -> void:
+	var h = battle.hero
+	var on: bool = h != null and h.can_burst() and battle.phase in ["hold", "signal_ready", "chase"] and faces.cut == null
+	_burst_k = move_toward(_burst_k, 1.0 if on else 0.0, get_process_delta_time() / maxf(Engine.time_scale, 0.0001) * 7.0)
+	if _burst_k <= 0.01:
+		return
+	var cam: Camera3D = battle.cam
+	var at: Vector3 = h.global_position + Vector3(0, 1.1, 0)
+	var p := Vector2(S.x * 0.5, S.y * 0.5) if cam.is_position_behind(at) else cam.unproject_position(at)
+	var how: Array = h.info.get("burst", ["奮", "떨쳐 내기"])
+	var bt := Game.button_name("heavy")
+	var f := Game.font_bold
+	var bw := maxf(54.0, f.get_string_size(bt, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 24).x + 24.0)
+	var w := bw + f.get_string_size(how[1], HORIZONTAL_ALIGNMENT_LEFT, -1.0, 28).x + 44.0
+	var x := clampf(p.x + 92.0, 480.0, S.x - w - 40.0)
+	var y := clampf(p.y - 30.0, S.y * 0.3, S.y * 0.64)
+	var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.014)
+	var gr := (1.0 - _burst_k) * 14.0
+	_panel(Rect2(x - gr, y - gr, w + gr * 2.0, 60.0 + gr * 2.0), _burst_k)
+	canvas.draw_rect(Rect2(x - 3.0 - beat * 3.0, y - 3.0 - beat * 3.0, w + 6.0 + beat * 6.0, 66.0 + beat * 6.0), Color(Game.HAN, _burst_k * (0.5 + 0.5 * beat)), false, 4.0)
+	canvas.draw_rect(Rect2(x + 9.0, y + 9.0, bw, 42.0), Color(Game.HAN.lerp(Color("#d8381f"), beat), _burst_k))
+	_t(Vector2(x + 9.0, y + 39.0), bt, 24, Color(Game.PAPER, _burst_k), f, HORIZONTAL_ALIGNMENT_CENTER, bw)
+	_t(Vector2(x + bw + 24.0, y + 40.0), how[1], 28, Color("#8a1c12", _burst_k), f)
+
+
+## 지금 영웅에게 칼을 든 병사: 머리 위 붉은 붓 자국. 칼이 닿을 때가 가까울수록 굵고 짧아진다(막거나 구를 때를 알 수 있게)
+func _draw_strikes() -> void:
+	var cr = battle.crowd
+	if cr == null or cr.strikes.is_empty():
+		return
+	var cam: Camera3D = battle.cam
+	for i in cr.strikes:
+		var k := clampf(cr.st_t[i] / (cr.ATTACK_T * 0.62), 0.0, 1.0)
+		var at: Vector3 = battle.gpos(cr.pos[i], 2.25)
+		if cam.is_position_behind(at):
+			continue
+		var p := cam.unproject_position(at)
+		if p.x < 20.0 or p.y < 20.0 or p.x > canvas.size.x - 20.0 or p.y > canvas.size.y - 20.0:
+			continue
+		var sc := clampf(9.0 / maxf(2.0, cam.global_position.distance_to(at)), 0.6, 1.5)
+		var c := Color(Game.HAN.lerp(Color("#ff4a2a"), k), 0.55 + 0.45 * k)
+		var ln := (46.0 - 16.0 * k) * sc
+		var th := (6.0 + 8.0 * k) * sc
+		# 종이빛 테두리를 먼저 그어 어두운 병사들 위에서도 또렷하게
+		for q in [[Color(Game.PAPER, c.a * 0.85), th + 5.0 * sc], [c, th]]:
+			canvas.draw_line(p + Vector2(-ln * 0.38, -ln), p, q[0], q[1], true)
+			canvas.draw_line(p + Vector2(ln * 0.38, -ln), p, q[0], q[1], true)
 
 
 ## 새 조작 귀띔(war.gd의 lesson): 위쪽 가운데 종이 쪽지. 누를 단추는 붉은 칸
@@ -808,6 +984,10 @@ func _draw_hero(S: Vector2) -> void:
 			canvas.draw_rect(Rect2(24.0, ay, 366.0 * fk, 36), gc1)
 			# 띠가 반쯤 찼을 때도 읽히게: 먹 글자에 종이빛 테두리
 			_t(Vector2(24.0, ay + 26.0), g.text, 20, Game.INK, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, 366.0, 9)
+	# 투지: 맞고 에워싸일수록 찬다. 다 차면 떨쳐 내기
+	var gx := x + 312.0
+	_t(Vector2(gx, y + 118), "투지", 18, Game.HAN if h.grit >= 1.0 else Game.INK3, Game.font_bold)
+	_bar(Rect2(gx + 42.0, y + 106.0, 98.0, 11.0), h.grit, Color("#a3391f") if h.grit < 1.0 else Color("#a3391f").lerp(Color("#e8632c"), 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.01)))
 	_t(Vector2(x + 18, y + 118), "기세" + ("  · 대기술 「%s」 %s" % [h.info.ult, Game.button_name("ultimate")] if full else ""), 18, Game.INK if full else Game.INK3, Game.font_bold)
 
 
@@ -818,11 +998,11 @@ func _draw_kills(S: Vector2) -> void:
 	var sc := 1.0 + kill_flash * 0.15
 	_panel(Rect2(x + 26, y + 6, 226, 126))
 	_t(Vector2(x + 42, y + 42), "처치", 24, Game.INK2, Game.font_bold)
-	_t(Vector2(x - 40, y + 118), str(h.kills), int(92 * sc), Game.HAN if kill_flash > 0.5 else Game.INK, Game.font_brush, HORIZONTAL_ALIGNMENT_RIGHT, 280.0, 10)
+	_brush(Vector2(x - 40, y + 112), str(h.kills), int(82 * sc), Game.HAN if kill_flash > 0.5 else Game.INK, HORIZONTAL_ALIGNMENT_RIGHT, 276.0, 10)
 	# 이어 베기: 열 명부터. 밑줄이 줄어드는 동안 또 베면 이어진다
 	if battle.streak >= 10:
 		var big := int(44 + streak_flash * 26)
-		_t(Vector2(x - 160, y - 24), "%d 연속" % battle.streak, big, Game.HAN, Game.font_brush, HORIZONTAL_ALIGNMENT_RIGHT, 400.0, 12)
+		_brush(Vector2(x - 160, y - 24), "%d 연속" % battle.streak, big, Game.HAN, HORIZONTAL_ALIGNMENT_RIGHT, 400.0, 12)
 		var bw := 170.0 * clampf(battle.streak_t / battle.STREAK_SEC, 0.0, 1.0)
 		canvas.draw_rect(Rect2(x + 240.0 - bw - 2.0, y - 10, bw + 4.0, 9), Color(0.937, 0.902, 0.824, 0.9))
 		canvas.draw_rect(Rect2(x + 240.0 - bw, y - 8, bw, 5), Game.HAN)

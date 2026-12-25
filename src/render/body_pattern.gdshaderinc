@@ -53,27 +53,29 @@ vec3 lady_marks(vec3 col, vec3 p) {
 	return mix(col, vec3(0.012, 0.010, 0.010), max(max(eye, lash), brow * 0.85) * front);
 }
 
-// 여인의 머리: 가르마를 타 양옆으로 빗어 넘긴 머리선을 점마다 가른다
-vec3 lady_head(vec3 skin, vec3 p) {
+// 여인의 머리: 가르마를 타 양옆으로 빗어 넘긴 머리선을 점마다 가른다. bare면 얼굴을 그리지 않는다(입체 얼굴을 붙임)
+vec3 lady_head(vec3 skin, vec3 p, bool bare) {
 	float ax = abs(p.x);
-	float line = 1.7575 - 16.0 * ax * ax;
+	float line = (bare ? 1.7490 : 1.7575) - 16.0 * ax * ax;
 	float top = smoothstep(line - 0.0025, line + 0.0025, p.y);
 	float back = (1.0 - smoothstep(-0.008, 0.004, p.z)) * smoothstep(1.594, 1.602, p.y + 0.4 * max(0.0, p.z));
-	float side = smoothstep(0.0665, 0.0700, ax) * smoothstep(1.640, 1.652, p.y) * (1.0 - smoothstep(0.036, 0.046, p.z));
+	float side = smoothstep(0.0665, 0.0700, ax) * (1.0 - smoothstep(0.036, 0.046, p.z))
+		* (bare ? smoothstep(1.684, 1.692, p.y + 0.35 * max(0.0, -p.z)) * step(0.050, ax) : smoothstep(1.640, 1.652, p.y));
 	float hair = max(top, max(back, side));
 	// 가르마와 빗질 결
 	float part = (1.0 - smoothstep(0.0010, 0.0024, ax)) * smoothstep(0.0, 0.02, p.z + 0.03);
-	float comb = bp_noise(vec2(atan(p.y - 1.66, p.z + 0.02) * 9.0, ax * 160.0));
-	vec3 black = mix(vec3(0.010, 0.009, 0.010), vec3(0.055, 0.052, 0.058), smoothstep(0.62, 0.90, comb));
+	// 결은 가르마에서 목덜미의 쪽으로 모인다
+	float ray = atan(p.y - 1.640, p.z + 0.135);
+	float comb = bp_noise(vec2(ray * 46.0, ax * 26.0)) * 0.6 + bp_noise(vec2(ray * 120.0, ax * 40.0)) * 0.4;
+	vec3 black = mix(vec3(0.008, 0.007, 0.008), vec3(0.046, 0.043, 0.047), smoothstep(0.35, 0.80, comb));
 	black = mix(black, skin * 0.55, part);
-	return mix(lady_marks(skin, p), black, hair);
+	return mix(bare ? skin : lady_marks(skin, p), black, hair);
 }
 
 // 여인의 윗옷: 인물의 왼쪽 깃이 오른쪽 위로 엇갈려 덮는다(우임). +x가 인물의 왼쪽. 깃 위는 살빛
-vec3 gown_front(vec3 c, vec3 p) {
+vec3 gown_front(vec3 c, vec3 p, vec3 flesh) {
 	vec3 white = vec3(0.74, 0.70, 0.60);
 	vec3 line = vec3(0.03, 0.02, 0.02);
-	vec3 flesh = vec3(0.78, 0.60, 0.46);
 	float front = smoothstep(-0.050, -0.010, p.z);
 	// 목을 두른 깃: 뒤가 높고 앞으로 내려간다
 	float yc = mix(1.548, 1.518, front);
@@ -118,7 +120,22 @@ vec3 head_color(vec3 p, vec3 skin, vec3 top) {
 	return mix(face_marks(skin, p), top, hair);
 }
 
+// 빗질한 머리카락·수염: 아래로 흐르는 가는 결
+vec3 hair_strands(vec3 base, vec3 p) {
+	float a = atan(p.x, p.z + 0.02);
+	float k = bp_noise(vec2(a * 34.0 + p.x * 160.0, p.y * 14.0)) * 0.6 + bp_noise(vec2(a * 80.0 + p.x * 420.0, p.y * 26.0)) * 0.4;
+	return base * mix(0.45, 1.45, smoothstep(0.25, 0.78, k)) + vec3(0.03) * smoothstep(0.80, 0.95, k);
+}
+
 vec3 body_pattern(vec3 base, vec3 p, float pat, float plate_scale) {
+	if (pat > 9.5) {
+		// 털 깃: 짧은 털과 얼룩
+		float spot = smoothstep(0.62, 0.74, bp_noise(p.xy * 62.0 + p.zz * 40.0));
+		return mix(base * mix(0.7, 1.15, bp_hash(floor(p.xy * 420.0) + floor(p.zz * 420.0))), base * 0.16, spot);
+	}
+	if (pat > 8.5) {
+		return hair_strands(base, p);
+	}
 	if (pat > 0.5 && pat < 1.5) {
 		float pw = 0.042 * plate_scale;
 		float ph = 0.048 * plate_scale;
@@ -146,10 +163,13 @@ vec3 body_pattern(vec3 base, vec3 p, float pat, float plate_scale) {
 		return base * (0.7 + 0.45 * smoothstep(0.08, 0.22, s) * (1.0 - smoothstep(0.78, 0.92, s)));
 	}
 	if (pat > 7.5) {
-		return gown_front(cloth_folds(base, p), p);
+		return gown_front(cloth_folds(base, p), p, vec3(0.78, 0.60, 0.46));
 	}
 	if (pat > 3.3 && pat < 3.5) {
-		return lady_head(base, p);
+		return lady_head(base, p, false);
+	}
+	if (pat > 3.55 && pat < 3.7) {
+		return lady_head(base, p, true);
 	}
 	if (pat > 2.5 && pat < 3.5) {
 		vec3 face = face_marks(base, p);

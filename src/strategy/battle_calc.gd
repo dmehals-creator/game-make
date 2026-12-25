@@ -28,6 +28,25 @@ static func lead(c: Dictionary) -> float:
 	return 0.4 * float(c["str"]) + 0.6 * float(c["int"])
 
 
+## 부장으로서의 힘: 칼을 쓰는 사람은 무력, 꾀를 쓰는 사람은 지략(높은 쪽)
+static func might(c: Dictionary) -> float:
+	return maxf(float(c["str"]), float(c["int"]))
+
+
+## "무95" 또는 "지99"
+static func might_text(c: Dictionary) -> String:
+	return "무%d" % int(c["str"]) if int(c["str"]) >= int(c["int"]) else "지%d" % int(c["int"])
+
+
+## 그 편에서 꾀가 가장 밝은 사람: {id, name, wit}. 아무도 없으면 wit 0
+static func sharpest(w: World, side: Dictionary) -> Dictionary:
+	var out := {"id": "", "name": "", "wit": 0.0}
+	for x in [side.get("leader", "")] + Array(side.get("lieuts", [])):
+		if x != "" and w.chars.has(x) and float(w.chars[x]["int"]) > float(out.wit):
+			out = {"id": x, "name": w.cname(x), "wit": float(w.chars[x]["int"])}
+	return out
+
+
 static func _skills(w: World, side: Dictionary) -> Array:
 	var out := []
 	var l: String = side.get("leader", "")
@@ -54,7 +73,7 @@ static func power(w: World, side: Dictionary, troops: float) -> float:
 	var lb := 0.0
 	for x in side.get("lieuts", []):
 		if w.chars.has(x):
-			lb += maxf(0.0, (float(w.chars[x]["str"]) - 50.0) / 400.0)
+			lb += maxf(0.0, (might(w.chars[x]) - 50.0) / 400.0)
 	m += minf(lb, 0.25)
 	var sk := _skills(w, side)
 	var ls := _leader_skill(w, side)
@@ -151,7 +170,7 @@ static func fight(w: World, att: Dictionary, def: Dictionary, rng: RandomNumberG
 		"att_start": int(att.troops), "def_start": int(def.troops)}
 
 
-## 땅을 지키는 편: 그 땅의 병사와 장수(가장 잘 부리는 장수가 대장, 무력 높은 둘이 부장)
+## 땅을 지키는 편: 그 땅의 병사와 장수(가장 잘 부리는 장수가 대장, 무력이나 지략이 높은 둘이 부장)
 static func defender_side(w: World, pid: String, surprise: bool = false) -> Dictionary:
 	var p: Dictionary = w.provs[pid]
 	var cs := w.chars_at(pid, p.owner).filter(func(x): return not Plots.shut(w, x))
@@ -163,7 +182,7 @@ static func defender_side(w: World, pid: String, surprise: bool = false) -> Dict
 			best = v
 			leader = cid
 	var rest := cs.filter(func(x): return x != leader)
-	rest.sort_custom(func(a, b): return w.chars[a]["str"] > w.chars[b]["str"])
+	rest.sort_custom(func(a, b): return might(w.chars[a]) > might(w.chars[b]))
 	return {"faction": p.owner, "troops": int(p.troops), "train": float(p.train), "leader": leader,
 		"lieuts": rest.slice(0, MAX_LIEUTS), "attacking": false, "terrain": p.terrain, "wall": float(p.wall),
 		"surprise": surprise, "forge": Rules.count(p, "forge") > 0, "sung": p.owner != w.player and Plots.sung(w, pid)}
@@ -274,6 +293,7 @@ static func prepare_direct(w: World, a: Dictionary, lv: int = 1) -> Dictionary:
 		kind = "ambush"
 	return {"sung": def.sung, "trapped": a.get("trapped", false), "sky": sky(w, a.to), "kind": kind, "terrain": p.terrain, "prov": a.to, "att_troops": int(a.troops), "def_troops": int(def.troops),
 		"att_train": float(a.train), "def_train": float(def.train), "enemy_leader": def.leader, "enemy_lieuts": def.lieuts,
+		"att_wit": sharpest(w, att), "def_wit": sharpest(w, def),
 		"ground": ground(w, a.to) if kind != "ambush" else "", "foe_grand": foe_grand(w, a.to, def.leader, lv) if kind != "ambush" else "",
 		"ratio": ratio, "odds": odds(w, a)}
 

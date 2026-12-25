@@ -4,7 +4,7 @@
 import glob, json, os, sys, warnings
 warnings.filterwarnings('ignore')
 import librosa, numpy as np, soundfile as sf, torch
-from common import MODELS, THREADS
+from common import MODELS, THREADS, real
 torch.set_num_threads(THREADS)
 d = sys.argv[1].rstrip('/'); want = sys.argv[2].split(',') if len(sys.argv) > 2 else None
 T = {j['id']: j['text'] for j in json.load(open(d + '.json'))}; cf = d + '/accent.json'
@@ -13,14 +13,14 @@ ids = [i for i in T if os.path.exists(f'{d}/{i}.wav') and i not in R and (not wa
 if ids:
     from transformers import WhisperForConditionalGeneration, WhisperProcessor
     pr = WhisperProcessor.from_pretrained(f'{MODELS}/whisper'); tk = pr.tokenizer
-    w = WhisperForConditionalGeneration.from_pretrained(f'{MODELS}/whisper', dtype=torch.bfloat16).eval()
+    w = WhisperForConditionalGeneration.from_pretrained(f'{MODELS}/whisper', dtype=real()).eval()
     pre = tk.convert_tokens_to_ids(['<|startoftranscript|>', '<|ko|>', '<|transcribe|>', '<|notimestamps|>'])
     for i in ids:
         y, sr = sf.read(f'{d}/{i}.wav'); y = (y if y.ndim == 1 else y.mean(1)).astype(np.float32)
         y = librosa.resample(y, orig_sr=sr, target_sr=16000); y = y / max(1e-3, np.abs(y).max()) * 0.6
         t = tk.encode(' ' + T[i], add_special_tokens=False); ids_ = torch.tensor([pre + t])
         with torch.inference_mode():
-            lg = w(input_features=pr(y, sampling_rate=16000, return_tensors='pt').input_features.to(torch.bfloat16), decoder_input_ids=ids_).logits.float().log_softmax(-1)
+            lg = w(input_features=pr(y, sampling_rate=16000, return_tensors='pt').input_features.to(real()), decoder_input_ids=ids_).logits.float().log_softmax(-1)
         p = lg[0, len(pre) - 1:-1].gather(1, torch.tensor(t)[:, None])[:, 0]
         # 말줄임·쉼표·느낌표는 적는 사람 마음이므로 글자가 든 조각만 본다
         k = [n for n, x in enumerate(t) if any('가' <= c <= '힣' or c == '\ufffd' for c in tk.decode([x]))]

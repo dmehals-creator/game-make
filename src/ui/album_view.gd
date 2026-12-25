@@ -201,7 +201,7 @@ func _person_tip(cid: String, on: bool, hid: bool) -> String:
 		return t + (" — 초의 장수. 그 마음을 돌리기는 몹시 어렵다." if c.faction == "chu" else " — 싸워 이겨 사로잡거나, 충성이 낮을 때 마음을 돌리면 함께할 수 있다.")
 	var sk: Dictionary = Companion.info(cid)
 	if sk.has("name"):
-		t += " — 싸움터의 필살기 「%s」" % sk.name
+		t += (" — 싸움터의 으뜸 꾀 「%s」" if not Array(sk.get("book", [])).is_empty() else " — 싸움터의 필살기 「%s」") % sk.name
 	if sk.has("duo"):
 		t += " · 한신과의 협공 「%s」" % sk.duo.name
 	return t + "  [color=#6B645B]누르면 한마디[/color]"

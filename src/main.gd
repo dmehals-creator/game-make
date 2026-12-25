@@ -127,7 +127,8 @@ func _ready() -> void:
 					fake["campaign"] = true
 					fake["cfg"] = sample_setup(camp) if not fake.has("story") else Story.cfg_of(Game.arg_value("--story", ""))
 					fake["allies"] = [{"id": "fankuai", "name": "번쾌", "kills": 169, "skills": 3, "skill": "두주불사", "downs": 0},
-						{"id": "zhangliang", "name": "장량", "kills": 21, "skills": 2, "skill": "운주유악", "downs": 0}]
+						{"id": "zhangliang", "name": "장량", "kills": 0, "skills": 3, "skill": "운주유악", "downs": 0, "wise": true, "undone": 47, "broke": 3,
+							"deeds": "운주유악 1번 · 이간 1번 · 간파 1번"}]
 					var who: String = Heroes.info(String(fake.cfg.get("hero_id", "hanxin"))).name
 					fake["review"] = {"rows": [{"seal": "將", "text": "%s 앞장서 222명을 베었다" % World.i_ga(who), "share": 0.46}, {"seal": "騎", "text": "기병이 옆과 뒤를 3번 찔렀다", "share": 0.21},
 						{"seal": "計", "text": "비책 「거짓 후퇴」에 적이 흔들렸다", "share": 0.12}], "sum": "적의 작전 3번 가운데 2번 막음 · 알아본 틈 5번 가운데 4번 침 · 무너진 부대 우리 1 · 적 7",
@@ -174,7 +175,16 @@ static func sample_setup(kind: String) -> Dictionary:
 		"them_train": 55.0, "wall": 60.0 if kind == "siege" else 45.0, "ratio": float(Game.arg_value("--ratio", "1.0")), "surprise": kind == "ambush", "them_name": "옹", "them_color": "#2b2927",
 		"sung": Game.has_arg("--sung"), "trapped": Game.has_arg("--trapped"), "relics": _test_relics(), "river": Game.has_arg("--bed"),
 		"them_seal": "雍", "them_leader": Game.arg_value("--leader", "조분"), "them_id": _id_of(Game.arg_value("--leader", "조분")), "odds": 0.5, "hero": "한신",
-		"allies": ["fankuai", "zhangliang"]}
+		"them_wit": _wit_of(Game.arg_value("--leader", "조분")), "them_wit_id": _id_of(Game.arg_value("--leader", "조분")), "them_wit_name": Game.arg_value("--leader", "조분"),
+		"allies": Array(Game.arg_value("--allies", "fankuai,zhangliang").split(",", false))}
+
+
+## 이름 → 지략(시험용. --foe-wit 수로 바꿀 수 있다)
+static func _wit_of(name: String) -> float:
+	if Game.arg_value("--foe-wit", "") != "":
+		return float(Game.arg_value("--foe-wit", "0"))
+	var id := _id_of(name)
+	return float(World.new_game("hanzhong", 1).chars[id]["int"]) if id != "" else 0.0
 
 
 ## 이름 → 인물 id(시험용)

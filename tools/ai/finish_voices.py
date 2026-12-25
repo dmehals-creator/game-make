@@ -178,16 +178,22 @@ def finish(fn, dst, who, how, k=1.0, codec=("-c:a", "libvorbis", "-q:a", "4")):
     return len(x) / sr, lufs(x, sr), float(np.abs(x).max())
 
 
-if __name__ == "__main__":
+def one(fn):
+    """녹음 하나를 마무리하고 (알릴 말, 길이)를 돌려준다"""
     from voices_src import V
-    out = os.path.join(ROOT, "assets", "voice"); tot = n = 0
-    for fn in sorted(glob.glob(os.path.join(sys.argv[1], "*__*.wav"))):
-        c, key = os.path.splitext(os.path.basename(fn))[0].split("__", 1)
-        if c not in V or key not in V[c][1]:
-            print("대사에 없는 녹음", c, key); continue
-        m, how, k = shape(c, key, V[c][1][key])
-        s, l, p = finish(fn, os.path.join(out, c, key + ".ogg"), c, how, k)
-        tot += s; n += 1
-        if abs(l - how[0]) > 2.5 or s < 0.5:
-            print("살펴볼 것", c, key, round(s, 2), "초", round(l, 1), "LUFS", round(p, 2))
-    print("목소리", n, "개 ·", round(tot), "초")
+    c, key = os.path.splitext(os.path.basename(fn))[0].split("__", 1)
+    if c not in V or key not in V[c][1]:
+        return f"대사에 없는 녹음 {c} {key}", 0.0
+    m, how, k = shape(c, key, V[c][1][key])
+    s, l, p = finish(fn, os.path.join(ROOT, "assets", "voice", c, key + ".ogg"), c, how, k)
+    return f"살펴볼 것 {c} {key} {s:.2f}초 {l:.1f}LUFS {p:.2f}" if abs(l - how[0]) > 2.5 or s < 0.5 else "", s
+
+
+if __name__ == "__main__":
+    from multiprocessing import Pool
+    with Pool(int(os.environ.get("NT", os.cpu_count()))) as pool:
+        got = pool.map(one, sorted(glob.glob(os.path.join(sys.argv[1], "*__*.wav"))), chunksize=8)
+    for say, _ in got:
+        if say:
+            print(say)
+    print("목소리", sum(s > 0 for _, s in got), "개 ·", round(sum(s for _, s in got)), "초")

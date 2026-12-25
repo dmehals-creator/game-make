@@ -5,6 +5,7 @@ extends Node3D
 ## 오른쪽 팔다리 z- = 바깥으로, 왼쪽 z+ = 바깥으로, y+ = 인물의 왼쪽으로 돌림.
 
 const Mannequin = preload("res://src/render/mannequin.gd")
+const Face3D = preload("res://src/render/face3d.gd")
 const Ribbon = preload("res://src/render/ribbon.gd")
 
 const PALM := Vector3(-0.022, 0.07, 0.0)   # 손목에서 주먹 한가운데까지(손 뼈 기준)
@@ -20,11 +21,13 @@ var sword_base: Node3D
 var left_tip: Node3D = null    # 쌍검의 왼손 칼
 var left_base: Node3D = null
 var ribbons: Array = []
+var flag: MeshInstance3D = null       # 책사의 명령 깃발(천). 자루가 기울어도 바람 쪽으로 날린다
 var body_mats: Array = []
 var body_mat: ShaderMaterial
 var skel: Skeleton3D
 var _cur := {}
 var _flash := 0.0
+var face_mat: ShaderMaterial          # 입체 얼굴(초상)의 재질. 없으면 null
 var _b := {}    # 뼈 이름 → 번호
 var _g0 := {}   # 뼈 번호 → 인형이 차렷 자세(관절 회전 0)일 때의 전역 회전
 var _hips_rest := Vector3.ZERO
@@ -41,7 +44,7 @@ var _want_off := 0.45
 var _want_left := 1.0
 
 
-## look: {"cloth": 색, "armor": 색, "trim": 색, "cape": 색 또는 null, "cap": true/false, "weapon": "sword"|"ji"|"twin"(쌍검)}
+## look: {"cloth": 색, "armor": 색, "trim": 색, "cape": 색 또는 null, "cap": true/false, "weapon": "sword"|"ji"|"twin"(쌍검)|"flag"(명령 깃발, "glyph" = 천에 쓴 글자)}
 func build(look: Dictionary) -> void:
 	var cloth: Color = look.get("cloth", Game.HAN)
 	var armor: Color = look.get("armor", Color(0.1, 0.09, 0.08))
@@ -72,7 +75,9 @@ func build(look: Dictionary) -> void:
 		_cur[jn] = Vector3.ZERO
 	_cur["grip"] = Vector3(-0.22, -0.4, 0.1)
 	_cur["aim"] = Vector3.ZERO
-	two_hand = look.get("weapon", "sword") == "ji"
+	two_hand = look.get("weapon", "sword") in ["ji", "flag"]
+	if look.get("weapon", "") == "flag":
+		_make_flag(String(look.get("glyph", "令")), look.get("flag", Game.HAN))
 	_drive()
 
 
@@ -86,6 +91,7 @@ func _joint(name: String, parent: Node3D, at: Vector3) -> Node3D:
 
 
 func _make_body(cloth: Color, armor: Color, trim: Color, look: Dictionary) -> void:
+	var face_id := String(look.get("face", ""))
 	skel = Mannequin.make_skeleton()
 	add_child(skel)
 	var mi := MeshInstance3D.new()
@@ -96,6 +102,10 @@ func _make_body(cloth: Color, armor: Color, trim: Color, look: Dictionary) -> vo
 		var bl := look.duplicate()
 		bl.merge({"cloth": cloth, "armor": armor, "trim": trim, "tint": 0.0, "armored": true,
 			"head": "crest" if look.get("cap", true) else "bun", "robe": 1.0})
+		if Face3D.has(face_id):
+			bl["face3d"] = true
+			bl["skin"] = Face3D.skin(face_id) * Face3D.TONE
+			bl["chin"] = Face3D.chin(face_id)
 		mi.mesh = Mannequin.body_mesh(bl)
 	mi.skin = Mannequin.skin()
 	skel.add_child(mi)
@@ -103,8 +113,19 @@ func _make_body(cloth: Color, armor: Color, trim: Color, look: Dictionary) -> vo
 	body_mat = ShaderMaterial.new()
 	body_mat.shader = load("res://src/render/body.gdshader")
 	body_mat.set_shader_parameter("team_col", cloth)
+	if look.has("hair"):
+		body_mat.set_shader_parameter("hair_col", look["hair"])
+	if Face3D.has(face_id):
+		body_mat.set_shader_parameter("skin_col", Face3D.skin(face_id) * Face3D.TONE)
+	if look.has("wear"):
+		if look.get("armored", true):
+			body_mat.set_shader_parameter("armor_col", Vector3(armor.srgb_to_linear().r, armor.srgb_to_linear().g, armor.srgb_to_linear().b))
+			body_mat.set_shader_parameter("cord_col", trim)
+		body_mat.set_shader_parameter("collar_col", Color(String(look["wear"].get("collar", "#7d1f25"))))
 	mi.material_override = body_mat
 	var grest: Array = Mannequin.data()["grest"]
+	if Face3D.has(face_id) and not look.has("mesh"):
+		face_mat = Face3D.attach(skel, face_id, grest[Mannequin.bone("DEF-head")])
 	for i in skel.get_bone_count():
 		_b[skel.get_bone_name(i)] = i
 	for bn in _b:
@@ -208,6 +229,15 @@ func _weapon(grip: Node3D, kind: String, trim: Color) -> void:
 		sword_tip = Node3D.new()
 		sword_base.add_child(sword_tip)
 		sword_tip.position = Vector3(0, 0, 2.05)
+	elif kind == "flag":
+		# 명령 깃발: 옻칠한 자루, 청동 창끝, 붉은 술
+		_box(sword_base, Vector3(0, 0, 0.55), Vector3(0.036, 0.036, 3.1), Color("#33241a"))
+		_box(sword_base, Vector3(0, 0, 2.17), Vector3(0.03, 0.075, 0.2), trim.lerp(Game.GOLD, 0.6))
+		_box(sword_base, Vector3(0, 0, 2.05), Vector3(0.085, 0.085, 0.07), Color("#8c1f1a"))
+		_box(sword_base, Vector3(0, 0, -0.98), Vector3(0.05, 0.05, 0.1), trim.lerp(Game.GOLD, 0.6))
+		sword_tip = Node3D.new()
+		sword_base.add_child(sword_tip)
+		sword_tip.position = Vector3(0, 0, 2.2)
 	elif kind == "twin":
 		# 가늘고 가벼운 쌍검: 옥으로 마감한 손잡이와 붉은 술
 		_box(sword_base, Vector3(0, 0, 0.0), Vector3(0.026, 0.030, 0.17), Color(0.13, 0.10, 0.11))
@@ -227,6 +257,57 @@ func _weapon(grip: Node3D, kind: String, trim: Color) -> void:
 		sword_tip = Node3D.new()
 		sword_base.add_child(sword_tip)
 		sword_tip.position = Vector3(0, 0, 1.1)
+
+
+const FLAG_W := 1.02
+const FLAG_H := 0.74
+
+func _make_flag(glyph: String, c: Color) -> void:
+	flag = MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(FLAG_W, FLAG_H)
+	pm.subdivide_width = 14
+	pm.subdivide_depth = 5
+	pm.orientation = PlaneMesh.FACE_Z
+	pm.center_offset = Vector3(FLAG_W * 0.5, 0, 0)
+	flag.mesh = pm
+	var m := ShaderMaterial.new()
+	m.shader = load("res://src/render/wit_flag.gdshader")
+	m.set_shader_parameter("col", c)
+	# 글자는 한 번만 그려 천에 물들인다
+	var vp := SubViewport.new()
+	vp.size = Vector2i(160, 160)
+	vp.transparent_bg = true
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var l := Label.new()
+	l.text = glyph
+	l.size = Vector2(160, 160)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	# 화면 없는 그림 시험(--script)에는 Game이 없으므로 이름으로 찾아본다
+	var g: Node = Engine.get_main_loop().root.get_node_or_null("Game")
+	l.add_theme_font_override("font", g.font_title if g != null else load("res://assets/fonts/NotoSerifKR-VF.ttf"))
+	l.add_theme_font_size_override("font_size", 122)
+	l.add_theme_color_override("font_color", Color.WHITE)
+	vp.add_child(l)
+	add_child(vp)
+	m.set_shader_parameter("glyph", vp.get_texture())
+	flag.material_override = m
+	flag.top_level = true
+	add_child(flag)
+
+
+## 천은 자루에 매인 채 바람(-X 쪽)으로 날리고, 자루가 눕는 만큼 아래로 처진다
+func _flag_tick() -> void:
+	if flag == null or not is_inside_tree() or sword_base == null:
+		return
+	var b := sword_base.global_transform
+	var up := b.basis.z.normalized()
+	var lean := 1.0 - clampf(absf(up.y), 0.0, 1.0)
+	var out := (Vector3(-0.94, 0.02, 0.34) * (1.0 - lean) + Vector3(0, -1, 0) * lean)
+	out = (out - up * out.dot(up)).normalized()
+	var k := b.basis.get_scale().x
+	flag.global_transform = Transform3D(Basis(out, up, out.cross(up)).scaled(Vector3.ONE * k), b * Vector3(0, 0, 1.62))
 
 
 func _make_cape(torso: Node3D, c: Color) -> void:
@@ -304,6 +385,7 @@ func apply(pose: Dictionary, rate: float, delta: float) -> void:
 	hips_y = lerpf(hips_y, hy, k)
 	(j["hips"] as Node3D).position.y = hips_base + hips_y
 	_drive()
+	_flag_tick()
 
 
 ## 관절 자세 → 뼈대: 관절마다 '인형 기준 전역 회전'을 구해 대응하는 뼈의 차렷 회전에 곱한다.
@@ -434,6 +516,8 @@ func set_flash(v: float) -> void:
 	_flash = v
 	if body_mat != null:
 		body_mat.set_shader_parameter("flash", v)
+	if face_mat != null:
+		face_mat.set_shader_parameter("flash", v)
 	for m in body_mats:
 		(m as StandardMaterial3D).emission_energy_multiplier = v * 1.5
 

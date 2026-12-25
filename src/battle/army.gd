@@ -94,6 +94,8 @@ class Unit:
 	var flank_cd := 0.0            # 옆을 친 보병의 흔들기는 한동안에 한 번만
 	var pierce_cd := 0.0           # 송곳진의 첫 부딪침도
 	var pierced := 0.0             # 줄이 뚫린 지 얼마 안 됨
+	var feud: Unit = null          # 이간에 걸려 칼을 겨누는 같은 편 부대(wits.gd)
+	var guest := false             # 항복해 우리 편이 된 부대(무너져도 전세가 덜 기운다)
 
 
 var battle = null
@@ -112,6 +114,7 @@ var haste := [1.0, 1.0]            # 군대마다 걸음의 곱(열전: 바람�
 var flee := [false, false]         # 달아나는 군대: 영웅을 따르는 부대는 맞서지 않고 내달린다(열전 「팽성」). 다른 명령을 받은 부대는 싸운다
 var ward := [1.0, 1.0]             # 군대마다 덜 다치는 곱(열전)
 var brittle := [1.0, 1.0]          # 몇 남지 않으면 무너지는 문턱의 곱(열전: 달아나는 길에는 몇만 남아도 따라온다)
+var drilled := 1.0                 # 군율(숙손통): 우리 부대가 한동안 덜 다치는 곱
 var tide_lo := -100.0              # 전세가 움직이는 폭(열전: 아직 끝날 때가 아니면 좁힌다)
 var tide_hi := 100.0
 ## 편마다 센 것 [우리, 적]: 무너진 부대 · 옆을 친 보병 · 기병 돌격 · 쏜 화살 · 옆과 뒤를 찌른 것 · 망치와 모루
@@ -256,8 +259,12 @@ func _screened(u: Unit) -> bool:
 
 ## 지금 무엇을 하고 있나(부대 카드)
 func state_word(u: Unit) -> String:
+	if u.feud != null:
+		return "저희끼리 싸운다"
 	if u.open > 0.0:
 		return "흐트러졌다!"
+	if u.by == "trick" and u.order == BACK:
+		return "거짓 명령!"
 	if u.frozen > 0.0:
 		return "머뭇거린다"
 	if u.target != null and Battlefield.parted(u.pos, u.target.pos):
@@ -447,12 +454,12 @@ func _break(u: Unit) -> void:
 	if u.broken:
 		return
 	u.broken = true
-	log.broken[u.team] += 1
+	log.broken[u.team] += 0 if u.guest else 1      # 항복해 온 부대는 우리 피해로 세지 않는다
 	for s in u.squads:
 		if crowd.sq_mode[s] != Crowd.M_ROUT and crowd.sq_alive[s] > 0:
 			crowd.sq_morale[s] = -1.0
 	# 적은 거의 다 무너져야 끝나고(친위대까지), 우리는 넷쯤 무너지면 끝난다
-	add_tide((75.0 if u.team == FOE else -104.0) * u.men0 / maxf(1.0, weight[u.team]))
+	add_tide((75.0 if u.team == FOE else -104.0) * (0.3 if u.guest else 1.0) * u.men0 / maxf(1.0, weight[u.team]))
 	# 이어 무너짐: 곁의 부대도 흔들린다
 	for v in units:
 		if v != u and v.team == u.team and not v.broken and v.pos.distance_to(u.pos) < 20.0:
@@ -531,6 +538,11 @@ func _run(u: Unit, delta: float) -> void:
 		crowd.sq_power[s] = pw * _team_power(u) * (1.1 if high else 1.0) * wade[1]
 		crowd.sq_guard[s] = _team_guard(u) * (1.18 if brace else 1.0) * (1.12 if high else 1.0) * wade[2]
 		crowd.sq_speed[s] = _team_speed(u) * wade[0]
+	if u.feud != null and not u.feud.broken:
+		# 이간: 곁의 부대를 적으로 알고 달려든다(우리는 거들떠보지 않는다)
+		u.face = Crowd.yaw_of(u.feud.pos - u.pos)
+		_put(u, u.feud.pos, u.face, Crowd.M_CHARGE, 1.8 * delta)
+		return
 	if u.frozen > 0.0:
 		_put(u, u.pos, u.face, Crowd.M_HOLD, 0.0)
 		return
@@ -574,8 +586,17 @@ func _edge(team: int) -> Array:
 	return edge[f] if f != "" and String(BEATS.get(f, "-")) == formation[1 - team] else NO_EDGE
 
 
+## 군대의 힘을 크게 올려도 말과 쇠뇌는 조금만 세진다: 함께 세지면 부대가 몇 숨 만에 녹아 명령할 틈이 없다(보병의 칼은 다 세진다)
+const STRIKE_BASE := 1.5
+const STRIKE_K := 0.3
+
+func _vigor(u: Unit) -> float:
+	var v: float = vigor[u.team]
+	return v if u.kind == INF or v <= STRIKE_BASE else STRIKE_BASE + (v - STRIKE_BASE) * STRIKE_K
+
+
 func _team_power(u: Unit) -> float:
-	var v: float = vigor[u.team] * (sky("cav") if u.kind == CAV else 1.0) * float(_edge(u.team)[0])
+	var v: float = _vigor(u) * (sky("cav") if u.kind == CAV else 1.0) * float(_edge(u.team)[0])
 	match formation[u.team]:
 		"wedge":
 			return v * (1.18 if u.kind != BOW else 1.0)
@@ -590,7 +611,7 @@ func sky(what: String) -> float:
 
 
 func _team_guard(u: Unit) -> float:
-	return {"wedge": 0.95, "circle": 1.14}.get(formation[u.team], 1.0) * (0.96 if u.kind == BOW else 1.0) * float(_edge(u.team)[1]) * float(ward[u.team])
+	return {"wedge": 0.95, "circle": 1.14}.get(formation[u.team], 1.0) * (0.96 if u.kind == BOW else 1.0) * float(_edge(u.team)[1]) * float(ward[u.team]) * (drilled if u.team == HAN else 1.0)
 
 
 func _team_speed(u: Unit) -> float:
@@ -837,7 +858,7 @@ func _volley_land(a: Dictionary) -> void:
 				pool.append(i)
 	if pool.is_empty():
 		return
-	var p: float = SHOT_HIT * vigor[u.team] * Crowd.VERSUS[1][v.kind] * (1.25 if formation[u.team] == "geese" else 1.0) * (1.2 if a.high else 1.0) * sky("bow")
+	var p: float = SHOT_HIT * _vigor(u) * Crowd.VERSUS[1][v.kind] * (1.25 if formation[u.team] == "geese" else 1.0) * (1.2 if a.high else 1.0) * sky("bow")
 	# 벌려 선 쇠뇌(기러기진)는 웅크린 둥근진을 여러 쪽에서 쏜다: 방패가 다 막지 못하고, 몇 번이면 대열이 흐트러진다
 	var cross: bool = formation[u.team] == "geese" and formation[v.team] == "circle"
 	var shields: bool = v.kind == INF and v.order == HOLD and v.engaged < 0.15
@@ -1166,6 +1187,37 @@ func join_unit(team: int, kind: int, name: String, at: Vector2, face: float, men
 	var u := add_unit(team, kind, name, at, face, men, morale, hp_mul, captain_hp)
 	weight = w
 	return u
+
+
+## 부대가 깃발을 바꾸어 다른 편이 된다(항복 권고). 그 편을 잃은 몫만큼 전세가 기운다
+func turn_coat(u: Unit) -> void:
+	if u.broken:
+		return
+	var was := u.team
+	add_tide((62.0 if was == FOE else -80.0) * u.men / maxf(1.0, weight[was]))
+	u.team = 1 - was
+	u.guest = true
+	u.men0 = u.men
+	u.captain = -1
+	u.feud = null
+	u.frozen = 0.0
+	u.target = null
+	for s in u.squads:
+		if crowd.sq_mode[s] == Crowd.M_ROUT:
+			continue
+		crowd.sq_team[s] = u.team
+		crowd.sq_morale[s] = maxf(62.0, crowd.sq_morale[s])
+		crowd.sq_coh[s] = 80.0
+		crowd.sq_open[s] = 0.0
+		crowd.sq_floor[s] = 0.0
+		for i in _men_of(s):
+			if crowd.alive(i):
+				crowd.switch_side(i, u.team)
+	for v in units:
+		if v.target == u:
+			v.target = null
+	order(u, HOLD, u.pos, null, "auto")
+	u.idle_t = 0.0
 
 
 ## 흩어졌던 병사 men명이 이 부대의 깃발 아래로 돌아온다(뒤에서 걸어 들어와 줄을 선다). 돌려줌: 돌아온 수

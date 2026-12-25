@@ -12,6 +12,7 @@ const MapView = preload("res://src/strategy/map_view.gd")
 const Companion = preload("res://src/battle/companion.gd")
 const RelicArt = preload("res://src/ui/relic_art.gd")
 const Weather = preload("res://src/battle/weather.gd")
+const Wits = preload("res://src/battle/wits.gd")
 
 const TOP_H := 84.0
 const SIDE_W := 520.0
@@ -2025,7 +2026,19 @@ func _ult_line(cid: String) -> String:
 	var u := Companion.info(cid)
 	if u.is_empty():
 		return ""
+	if _is_wise(cid):
+		# 책사: 싸움터에서 때를 골라 쓰는 꾀들
+		var more := []
+		for k in u.book:
+			if k != u.own:
+				more.append(String(Wits.info(k).get("name", "")))
+		return "꾀 [b][color=#B3261E]「%s」[/color][/b]%s — 싸움터에서 때를 골라 쓴다" % [u.get("name", ""), "" if more.is_empty() else " · " + " · ".join(PackedStringArray(more))]
 	return "필살기 [b][color=#B3261E]「%s」[/color][/b] — %s" % [u.get("name", ""), Companion.kind_text(cid)]
+
+
+## 칼 대신 꾀로 싸우는 사람인가
+func _is_wise(cid: String) -> bool:
+	return not (Companion.info(cid).get("book", []) as Array).is_empty()
 
 
 ## 한신과 함께 나가는 동료들의 필살기를 한 줄로: "번쾌 「두주불사」 · 장량 「운주유악」"
@@ -2038,7 +2051,7 @@ func _allies_line(ids: Array) -> String:
 		if cid != "" and cid != hero and not Companion.info(cid).is_empty():
 			out.append("%s [b][color=#B3261E]「%s」[/color][/b]" % [w.cname(cid), Companion.info(cid).get("name", "")])
 	if out.is_empty():
-		return "[color=#6B645B]%s 혼자 싸운다 — 부장을 데려가면 곁에서 필살기를 쓴다.[/color]" % World.i_ga(w.cname(hero))
+		return "[color=#6B645B]%s 혼자 싸운다 — 부장을 데려가면 곁에서 필살기와 꾀를 쓴다.[/color]" % World.i_ga(w.cname(hero))
 	return "직접 싸우면 함께 뛰는 동료  " + " · ".join(PackedStringArray(out))
 
 
@@ -2868,17 +2881,27 @@ func _dlg_attack(from: String, to: String) -> void:
 func _attack_default(from: String) -> Array:
 	var st := {"leader": "", "lieuts": [], "troops": 0}
 	var ready := _ready_chars_at(from)
-	# 가장 잘 부리는 장수를 대장으로, 무력 높은 둘을 부장으로
+	# 가장 잘 부리는 장수를 대장으로. 부장은 칼 쓰는 사람 하나에 꾀 쓰는 사람 하나가 함께면 가장 좋다
 	var leaders := ready.filter(func(x): return w.can_lead(x))
 	leaders.sort_custom(func(a, b): return BattleCalc.lead(w.chars[a]) > BattleCalc.lead(w.chars[b]))
 	if not leaders.is_empty():
 		st.leader = leaders[0]
 	var rest := ready.filter(func(x): return x != st.leader and not w.is_lord(x))
-	rest.sort_custom(func(a, b): return w.chars[a]["str"] > w.chars[b]["str"])
-	st.lieuts = rest.slice(0, 1)
 	var hero := _hero_char()
-	if hero != "" and hero in ready and hero != st.leader and not (hero in st.lieuts):
-		st.lieuts = [hero] + st.lieuts.slice(0, 1)
+	var with_hero: bool = hero != "" and hero in ready
+	if with_hero and hero != st.leader:
+		st.lieuts.append(hero)
+		rest.erase(hero)
+	var arms := rest.filter(func(x): return not _is_wise(x))
+	var minds := rest.filter(func(x): return _is_wise(x))
+	arms.sort_custom(func(a, b): return w.chars[a]["str"] > w.chars[b]["str"])
+	# 살림하는 사람(소하의 군량 · 숙손통의 군율)은 다른 책사가 없을 때만 싸움터로 부른다
+	var sly := func(x: String) -> float: return float(w.chars[x]["int"]) - (12.0 if String(Companion.info(x).get("own", "")) in ["supply", "drill"] else 0.0)
+	minds.sort_custom(func(a, b): return sly.call(a) > sly.call(b))
+	var order := (arms.slice(0, 1) + minds.slice(0, 1)) if not (st.leader != hero and st.leader != "" and not _is_wise(st.leader)) else (minds.slice(0, 1) + arms.slice(0, 1))
+	for x in order:
+		if st.lieuts.size() < (BattleCalc.MAX_LIEUTS if with_hero else 1):
+			st.lieuts.append(x)
 	var food_room := int(float(w.grain()) / Rules.GRAIN_PER_TROOP)
 	var maxt := mini(int(w.provs[from].troops), food_room)
 	st.troops = int(maxt * 0.8 / 500.0) * 500
@@ -2915,7 +2938,7 @@ func _attack_build(from: String, to: String, st: Dictionary, maxt: int) -> void:
 		r.get("name", "") if r.get("name", "") != "" else ROAD_NAMES.get(rk, rk), "" if r.get("name", "") == "" else ""], 28))
 	var ready := _ready_chars_at(from)
 	v.add_child(_lbl("대장", 22, Game.INK3))
-	# 잘 이끄는 사람부터(대장), 힘센 사람부터(부장)
+	# 잘 이끄는 사람부터(대장), 힘이나 꾀가 뛰어난 사람부터(부장)
 	var lf := _chip_area(v, 196.0, "lead")
 	ready.sort_custom(func(a, b): return BattleCalc.lead(w.chars[a]) > BattleCalc.lead(w.chars[b]))
 	for cid in ready:
@@ -2927,13 +2950,13 @@ func _attack_build(from: String, to: String, st: Dictionary, maxt: int) -> void:
 			_attack_build(from, to, st, maxt), why))
 	v.add_child(_lbl("부장 (둘까지)", 22, Game.INK3))
 	var pf := _chip_area(v, 196.0, "lieut")
-	ready.sort_custom(func(a, b): return int(w.chars[a]["str"]) > int(w.chars[b]["str"]))
+	ready.sort_custom(func(a, b): return BattleCalc.might(w.chars[a]) > BattleCalc.might(w.chars[b]))
 	for cid in ready:
 		if cid == st.leader:
 			continue
 		var c: String = cid
 		var on: bool = cid in st.lieuts
-		pf.add_child(_face_chip(cid, "%s 무%d" % [w.cname(cid), int(w.chars[cid]["str"])], on, func() -> void:
+		pf.add_child(_face_chip(cid, "%s %s" % [w.cname(cid), BattleCalc.might_text(w.chars[cid])], on, func() -> void:
 			if c in st.lieuts:
 				st.lieuts.erase(c)
 			elif st.lieuts.size() < BattleCalc.MAX_LIEUTS:
@@ -2979,6 +3002,12 @@ func _attack_build(from: String, to: String, st: Dictionary, maxt: int) -> void:
 		var gain := BattleCalc.chu_gain(to)
 		if gain >= 10:
 			lines.append("[color=#9A6B12]관중 밖의 땅 — 얻으면 초의 경계가 +%d.[/color]" % gain)
+		# 적에게 꾀 밝은 사람이 있으면 미리 알린다: 우리 책사가 있으면 더 잘 알아챈다
+		var brain := BattleCalc.sharpest(w, ds)
+		if float(brain.wit) >= Wits.FOE_WIT and _hero_char() in [st.leader] + Array(st.lieuts):
+			var ours := BattleCalc.sharpest(w, {"leader": st.leader, "lieuts": st.lieuts})
+			lines.append("[color=#9A6B12]%s 거짓 명령과 뜬소문을 부릴 줄 안다(지%d)%s[/color]" % [World.eun(brain.name), int(brain.wit),
+				" — 우리에게는 지%d %s 있다" % [int(ours.wit), World.i_ga(ours.name)] if float(ours.wit) >= float(brain.wit) else " — 책사를 데려가면 알아채기 쉽다"])
 		var al := _allies_line([st.leader] + Array(st.lieuts))
 		if al != "":
 			lines.append(al)
@@ -3207,6 +3236,7 @@ func _scene_setup(a: Dictionary, defending: bool) -> Dictionary:
 	var them_leader: String = a.get("leader", "") if defending else s.enemy_leader
 	var f: Dictionary = w.factions[them_f]
 	var hero := _hero_char()
+	var wit: Dictionary = s.att_wit if defending else s.def_wit
 	# 쇠뇌 특기 장수가 함께 싸우면 한군 쇠뇌 일제사격이 잦아진다
 	var party: Array = []
 	if defending:
@@ -3231,6 +3261,7 @@ func _scene_setup(a: Dictionary, defending: bool) -> Dictionary:
 		"wall": float(p.wall), "surprise": a.get("surprise", false),
 		"them_name": f.name, "them_color": f.color, "them_seal": f.seal,
 		"them_leader": w.cname(them_leader) if them_leader != "" else "", "them_id": them_leader,
+		"them_wit": wit.wit, "them_wit_id": wit.id, "them_wit_name": wit.name,
 		"odds": (1.0 - float(s.odds)) if defending else float(s.odds),
 		"ratio": 1.0 / maxf(float(s.ratio), 0.05) if defending else float(s.ratio),
 		"hero": w.cname(hero) if hero != "" else "한신"}

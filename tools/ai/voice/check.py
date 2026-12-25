@@ -5,7 +5,7 @@ err 받아쓰기와 다른 비율(Whisper) · mos 자연스러움(UTMOS, 5점) �
 import glob, json, os, re, sys, warnings
 warnings.filterwarnings('ignore')
 import librosa, numpy as np, soundfile as sf, torch
-from common import MODELS, THREADS, syl, voices
+from common import MODELS, THREADS, real, syl, voices
 torch.set_num_threads(THREADS)
 ARG = sys.argv[1:]; SOUND_ONLY = '--sound' in ARG; ONLY = None
 if SOUND_ONLY: ARG.remove('--sound')
@@ -72,7 +72,7 @@ if need:
     for f in need: y = load(f); Y[name(f)] = y / max(1e-3, np.abs(y).max()) * 0.6
     from transformers import WhisperForConditionalGeneration, WhisperProcessor
     pr = WhisperProcessor.from_pretrained(f'{MODELS}/whisper')
-    w = WhisperForConditionalGeneration.from_pretrained(f'{MODELS}/whisper', dtype=torch.bfloat16).eval()
+    w = WhisperForConditionalGeneration.from_pretrained(f'{MODELS}/whisper', dtype=real()).eval()
     # 짧은 녹음 여럿을 이어 한꺼번에 받아쓴다. 끝의 말을 통째로 빼먹는 일이 있어 크게 틀린 것은 하나씩 다시 듣는다.
     todo = []; cur = []; L = 0.0
     for i, y in Y.items():
@@ -83,7 +83,7 @@ if need:
         p = todo.pop(0); x = np.concatenate([np.concatenate([y, np.zeros(11200, np.float32)]) for _, y in p])
         inp = pr(x, sampling_rate=16000, return_tensors='pt')
         with torch.inference_mode():
-            o = w.generate(inp.input_features.to(torch.bfloat16), attention_mask=torch.ones(1, 3000, dtype=torch.long), language='ko', task='transcribe', max_new_tokens=400)
+            o = w.generate(inp.input_features.to(real()), attention_mask=torch.ones(1, 3000, dtype=torch.long), language='ko', task='transcribe', max_new_tokens=400)
         hyp = pr.batch_decode(o, skip_special_tokens=True)[0].strip(); a = []; span = []
         for i, _ in p: j = jamo(norm(T[i])); span.append((len(a), len(a) + len(j))); a += j
         e = align(a, jamo(norm(hyp)))

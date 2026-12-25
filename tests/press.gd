@@ -5,7 +5,7 @@ extends SceneTree
 ##   godot --headless --path . --fixed-fps 30 --script tests/press.gd -- --route pad_tale     (다 맞으면 종료 코드 0)
 ##   손으로 눌러 보기: -- --keys "1:pad_a,2:down,3:ok" --sec 5 [--jump map --seed 3 …]        (바뀔 때마다 상태를 적는다)
 ## 적는 법 "초:할 일" — 키 up down left right ok esc space tab, 게임패드 pad_a pad_b pad_x pad_y pad_up … pad_lb pad_rb pad_l3 pad_back pad_start,
-## 막대 ax1=-1(왼쪽 막대를 위로), 마우스 click960x540, >글(그 글의 단추가 잡힐 때까지 pad_down), 확인 ?이름=값(같다) · ?이름~값(들어 있다) — 이름은 _state()의 것
+## 막대 ax1=-1(왼쪽 막대를 위로), 마우스 click960x540 · tap글(그 글이 적힌 단추를 마우스로) · foe(지휘 화면에서 지금 고른 꾀가 통하는 적 부대를 마우스로) · our0(우리 부대를), >글(그 글의 단추가 잡힐 때까지 pad_down), 확인 ?이름=값(같다) · ?이름~값(들어 있다) — 이름은 _state()의 것
 
 const ROUTES := {
 	# 게임패드: 처음 화면 → 열전 → 한신 → 유수 → 앞 이야기를 넘기고 → 작전 회의 → 하늘에서 명령 → 멈춤
@@ -19,11 +19,16 @@ const ROUTES := {
 		+ "8.5:pad_back,9.6:?dlg=true"},
 	# 게임패드: 열전 다섯 싸움을 차례로 — 앞 이야기를 넘기고, 칼을 몇 번 쓰고, 멈춤에서 처음부터 다시, 또 멈춤에서 처음 화면으로
 	"pad_tour": {"tour": ["", "weishui", "julu", "pengcheng", "gaixia"]},
+	# 지휘 화면에서 책사의 꾀 고르기: 키보드(Tab → X → X 다음 꾀 → Enter)와 게임패드(LB → LT+Y → A)
+	"key_wits": {"sec": 9.0, "args": ["--jump", "battle", "--campaign", "field", "--allies", "fankuai,zhangliang", "--phase", "hold", "--gauge", "100"], "keys": "3:tab,3.6:?view=true,3.7:?wit=-,3.8:x,4.1:?wit!-,4.3:esc,4.6:?wit=-,4.7:?view=true,4.8:x,5.1:?wit!-,5.3:ok,5.8:?view=false,6:?wits=1"},
+	"pad_wits": {"sec": 9.0, "args": ["--jump", "battle", "--campaign", "field", "--allies", "chenping,fankuai", "--phase", "hold", "--gauge", "100"], "keys": "3:pad_lb,3.6:?view=true,3.7:ax4=1,3.9:pad_x,4.2:?wit!-,4.4:pad_b,4.5:?wit!-,4.6:ax4=0,4.8:pad_b,5:?wit=-,5.1:?view=true,5.2:ax4=1,5.4:pad_x,5.6:ax4=0,5.8:pad_a,6.2:?view=false,6.4:?wits=1"},
+	# 마우스: Tab → 책사 칸의 꾀 → 적 부대를 누른다. 고를 것이 없는 자리(우리 부대)를 누르면 꾀를 내려놓는다
+	"mouse_wits": {"sec": 9.0, "args": ["--jump", "battle", "--campaign", "field", "--allies", "fankuai,zhangliang", "--phase", "hold", "--gauge", "100"], "keys": "3:tab,3.6:?view=true,3.8:tap가짜 명령,4.1:?wit=forge,4.3:tap이간,4.6:?wit=feud,4.8:our0,5.1:?wit=-,5.2:?unit!-,5.4:tap가짜 명령,5.7:?wit=forge,5.9:foe,6.4:?view=false,6.6:?wits=1"},
 	# 싸움이 끝난 화면: 칼을 쓰던 손이 첫 단추를 눌러 버리지 않고, 조금 뒤에는 단추가 잡힌다
 	"pad_end": {"sec": 3.0, "args": ["--jump", "results", "--campaign", "field", "--lose"], "keys": "0.2:pad_a,0.4:pad_a,0.6:pad_a,0.7:?focus=-,1.6:?focus~작전 회의부터,1.8:pad_right,2.1:?focus~물러난다"},
 }
 const PAD := {"pad_a": 0, "pad_b": 1, "pad_x": 2, "pad_y": 3, "pad_back": 4, "pad_start": 6, "pad_l3": 7, "pad_r3": 8, "pad_lb": 9, "pad_rb": 10, "pad_up": 11, "pad_down": 12, "pad_left": 13, "pad_right": 14}
-const KEYS := {"down": KEY_DOWN, "up": KEY_UP, "left": KEY_LEFT, "right": KEY_RIGHT, "ok": KEY_ENTER, "esc": KEY_ESCAPE, "space": KEY_SPACE, "tab": KEY_TAB}
+const KEYS := {"down": KEY_DOWN, "up": KEY_UP, "left": KEY_LEFT, "right": KEY_RIGHT, "ok": KEY_ENTER, "esc": KEY_ESCAPE, "space": KEY_SPACE, "tab": KEY_TAB, "z": KEY_Z, "x": KEY_X, "c": KEY_C}
 
 var n := 0
 var t := 0.0
@@ -139,6 +144,29 @@ func _tour(tales: Array) -> String:
 	return ",".join(q)
 
 
+## 마우스로 누를 자리
+func _spot(k: String) -> Vector2:
+	if k.begins_with("click"):
+		var p := k.trim_prefix("click").split("x")
+		return Vector2(float(p[0]), float(p[1]))
+	if k.begins_with("tap"):
+		for b in root.find_children("*", "Button", true, false):
+			if b.is_visible_in_tree() and String(b.text).contains(k.trim_prefix("tap")):
+				return b.get_global_rect().get_center()
+		bad += 1
+		print("[%.1f] 단추를 못 찾음 — %s" % [t, k.trim_prefix("tap")])
+		return Vector2(-10, -10)
+	var war = m.current.war
+	if k.begins_with("our"):
+		return war.view.to_screen(war.army.alive_units(0)[int(k.substr(3))].pos, 1.0)
+	for u in war.army.alive_units(1):
+		if not war.wits.on_unit(m.current.allies[war.view.wit_k], war.view.wit_id, u).has("no"):
+			return war.view.to_screen(u.pos, 1.0)
+	bad += 1
+	print("[%.1f] 이 꾀가 통하는 적 부대가 없음 — %s" % [t, war.view.wit_id])
+	return Vector2(-10, -10)
+
+
 ## 지금 어디에 있는가
 func _state() -> Dictionary:
 	var d := {"mode": str(m.get("mode")), "focus": _focus(), "paused": paused}
@@ -155,6 +183,8 @@ func _state() -> Dictionary:
 			d["view"] = bt.war.view.on
 			d["unit"] = bt.war.view.sel.name if bt.war.view.sel != null else "-"
 			d["form"] = bt.war.form
+			d["wit"] = bt.war.view.wit_id if bt.war.view.wit_k >= 0 else "-"
+			d["wits"] = int(bt.war.stats.get("wits", 0))
 			d["orders"] = bt.war.army.alive_units(0).map(func(u): return u.order)
 	return d
 
@@ -199,9 +229,10 @@ func _press(k: String) -> void:
 		a.axis = int(q[0])
 		a.axis_value = float(q[1])
 		Input.parse_input_event(a)
-	elif k.begins_with("click"):
-		var p := k.trim_prefix("click").split("x")
-		var at := Vector2(float(p[0]), float(p[1]))
+	elif k.begins_with("click") or k.begins_with("tap") or k.begins_with("foe") or k.begins_with("our"):
+		var at := _spot(k)
+		if not k.begins_with("click"):
+			at = root.get_final_transform() * at          # 화면 안의 자리 → 창의 자리
 		var mo := InputEventMouseMotion.new()
 		mo.position = at
 		mo.global_position = at

@@ -2,7 +2,7 @@
 
   python takes.py order 나갈.json 본목소리.json 번수 [인물 또는 인물__대사 …] [--not 인물,…] [--skip 고른폴더] [--again 고른폴더]
         (본목소리.json = 인물 → {"wav", "text", "moods": {"e": …, "s": …, "j": …}})
-  python act.py 나갈.json 폴더 16  →  ear.py 폴더 · match.py 폴더 · check.py 폴더 나갈.json --sound
+  python act.py 나갈.json 폴더 16  →  ear.py 폴더 · match.py 폴더 · man.py 폴더 · check.py 폴더 나갈.json --sound
   python takes.py short 본목소리.json 폴더 2      → 폴더/short.json(대사마다 나은 것 둘) → check.py 폴더 나갈.json --only 폴더/short.json(받아쓰기)
   python takes.py choose 고른폴더 본목소리.json 폴더 [폴더 …]     → 고른폴더/<인물>__<대사>.wav, 고른폴더/again.json(다시 녹음할 것)
   python takes.py bind 본목소리.json 고른폴더      → 잘 녹음된 외침·슬픔·웃음 대사를 그 사람의 본보기("moods")로 적는다
@@ -18,6 +18,7 @@ import json, os, shutil, sys
 import numpy as np
 from common import voices
 from fit import A, feel, pitch_off, type_off
+from man import FEM
 from moods import feeling
 
 START = int(os.environ.get("TAKE", "1"))
@@ -92,6 +93,7 @@ def faults(c, m, x, e, k, same):
     if pitch_off(c, m, e["hz"]) > 4: why.append(f"높이 {e['hz']}Hz")
     if e["voi"] < .5: why.append(f"울림 {e['voi']}")
     if feel(m, x) < WANT[m]: why.append(f"감정 {m} {feel(m, x):.1f}")
+    if c not in WOMEN and k.get("fem", -9) > FEM: why.append(f"여자처럼 들림 {k['fem']:+.1f}")
     if c not in WOMEN and type_off(c, x) > 1.6: why.append(f"사람됨 {type_off(c, x):.1f}(나이 {x['나이']})")
     return why
 
@@ -102,6 +104,8 @@ def listen(ref, dirs, heard=True):
     R = refs(ref); best = {}; V = voices().V; vp = voiceprints(R)
     for d in dirs:
         E, K, X = json.load(open(d + "/ear.json")), json.load(open(d + "/check.json")), measure([d])
+        for i, r in (json.load(open(d + "/man.json")) if os.path.exists(d + "/man.json") else {}).items():
+            if i in K: K[i]["fem"] = r["fem"]
         for i, e in E.items():
             if i not in K or i not in X or i.count("__") < 2 or heard and "err" not in K[i]: continue
             c, k, _ = i.split("__")
@@ -110,6 +114,7 @@ def listen(ref, dirs, heard=True):
             same = float(np.array(e["vec"]) @ vp[v]) if v in vp else .7
             # 흠이 있는 녹음은 점수가 높아도 흠 없는 것에 자리를 내준다(크게 질렀지만 딴 사람 같은 것이 뽑히던 일)
             sc = score(c, m, X[i], e, K[i], same) - 1.0 * len(faults(c, m, X[i], e, K[i], same))
+            if c not in WOMEN: sc -= .8 * max(0, K[i].get("fem", -9) + 1.0)      # 남자는 남자답게 들리는 쪽으로
             best.setdefault((c, k), []).append((round(sc, 2), f"{d}/{i}.wav", round(same, 2), K[i], e, X[i], m))
     for r in best.values(): r.sort(key=lambda q: -q[0])
     return best
