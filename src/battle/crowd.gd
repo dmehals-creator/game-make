@@ -33,7 +33,9 @@ const OPEN_SEC := 7.0
 ## 한신과 동료가 부대에 주는 아픔 [앞, 옆, 뒤]. 대열이 선 부대의 앞은 벽이고, 흐트러지면 무더기로 쓰러진다.
 const CHAMP := [0.34, 0.36, 0.48]
 const CHAMP_OPEN := 1.35
-const LONE_FEAR := 0.5            # 우리 군이 뒤따르지 않는 칼에는 적이 이만큼 덜 무너진다(lone이 1일 때)
+var lone_fear := 0.0              # 우리 군이 뒤따르지 않는 칼에는 적이 이만큼 덜 무너진다(lone이 1일 때, war.gd의 LONE_FEAR)
+var lone_edge := 0.0              # 그럴 때 대열이 선 부대는 이만큼 더 버틴다
+var awe := 1.0                    # 영웅의 칼에 하나 쓰러질 때 부대의 사기가 꺾이는 만큼(지도 싸움은 war.gd의 AWE)
 const WALL_BLOCK := 0.6           # 대열이 선 부대의 앞을 약하게 칠 때 막힐 확률
 const CLEAVE := [4, 9]            # 대열이 선 병사는 한 번 휘둘러 이만큼까지만 닿는다 [약, 강]
 const BLAST_OPEN := 0.6          # 흐트러진 부대에서는 이만큼
@@ -823,6 +825,8 @@ func _ride(i: int, s: int, p: Vector2, mode: int, delta: float) -> bool:
 
 
 ## 말의 부딪침
+## 힘이 아무리 세도 여기까지만 곱한다: 이보다 세면 성한 보병이 한 번에 하나씩 쓰러져, 돌격 한 번에 부대가 통째로 지워진다(12/25에 잼)
+var ram_top := 2.3
 func _ram(i: int, s: int, p: Vector2, v: Vector2, sp: float) -> void:
 	var dir := v / sp
 	var enemy := 1 - team[i]
@@ -861,7 +865,7 @@ func _ram(i: int, s: int, p: Vector2, v: Vector2, sp: float) -> void:
 			return
 		var foot: bool = CLASS[kind[j]] != C_CAV
 		_hit_side = side
-		var dmg: float = [0.85, 2.2, 1.5][CLASS[kind[j]]] * clampf(sp / 9.0, 0.5, 1.15) * sq_power[s] / sq_guard[sj]
+		var dmg: float = [0.85, 2.2, 1.5][CLASS[kind[j]]] * clampf(sp / 9.0, 0.5, 1.15) * minf(sq_power[s], ram_top) / sq_guard[sj]
 		if side > 0 or sq_open[sj] > 0.0:
 			dmg *= 1.3
 		damage(j, dmg, dir.rotated(randf_range(-0.6, 0.6)), 6.5 if foot else 3.0, randf_range(2.6, 4.6) if foot and randf() < 0.4 else 0.0, false)
@@ -1026,7 +1030,7 @@ func smite(j: int, amount: float, from: Vector2, dir: Vector2, knock: float, lif
 	var side := side_of(s, from)
 	_hit_side = side
 	var closed := sq_open[s] <= 0.0 and sq_mode[s] != M_ROUT
-	var m: float = CHAMP[side] * champ_k + pierce if closed else CHAMP_OPEN
+	var m: float = CHAMP[side] * champ_k * (1.0 - lone_edge * lone) + pierce if closed else CHAMP_OPEN
 	# 대열이 선 앞줄은 가볍게 맞아서는 움찔하지 않는다
 	_steady = closed and side == 0 and pierce < 0.2
 	var dead := damage(j, amount * m / sq_guard[s], dir, knock * (0.35 if _steady else 1.0), lift, by_hero)
@@ -1185,9 +1189,9 @@ func _kill(j: int, dir: Vector2, lift: float, by_hero: bool) -> void:
 		if by_hero and _hit_side == 0 and sq_open[s] <= 0.0:
 			loss *= 0.6
 		if by_hero:
-			loss *= 1.0 - LONE_FEAR * lone
+			loss *= awe * (1.0 - lone_fear * lone)
 		lower(s, loss, "쓰러짐(한신)" if by_hero else "쓰러짐")
-		shake_ranks(s, [2.0, 5.0, 8.0][_hit_side] * (0.5 if by_hero else 1.0))
+		shake_ranks(s, [2.0, 5.0, 8.0][_hit_side] * (0.5 * awe if by_hero else 1.0))
 		if sq_captain[s] == j:
 			sq_captain[s] = -2
 			captain_fell.emit(s, by_hero)

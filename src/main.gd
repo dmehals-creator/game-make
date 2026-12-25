@@ -130,6 +130,7 @@ func _ready() -> void:
 					fake["review"] = {"rows": [{"seal": "將", "text": "%s 앞장서 222명을 베었다" % World.i_ga(who), "share": 0.46}, {"seal": "騎", "text": "기병이 옆과 뒤를 3번 찔렀다", "share": 0.21},
 						{"seal": "計", "text": "비책 「거짓 후퇴」에 적이 흔들렸다", "share": 0.12}], "sum": "적의 작전 3번 가운데 2번 막음 · 알아본 틈 5번 가운데 4번 침 · 무너진 부대 우리 1 · 적 7",
 						"tip": "동료의 필살기 바로 뒤에 Q — 둘이 함께 치는 협공"}
+					fake["honors"] = {"score": 60, "grade": "을", "at": [70, 45], "rows": [["살린 군사", "62%", 28, 40], ["읽은 수", "3번 가운데 2", 13, 20], ["부린 꾀", "5번", 17, 25], ["빠르기", "2분 28초", 8, 15], ["쓰러짐", "1번", -6, 0]]}
 					if Game.has_arg("--lose"):
 						fake.win = false
 						fake["review"] = {"rows": [{"seal": "騎", "text": "적 기병에게 옆과 뒤를 3번 찔렸다", "share": 0.41}, {"seal": "弩", "text": "적의 쇠뇌에 33명을 잃었다", "share": 0.27},
@@ -138,6 +139,9 @@ func _ready() -> void:
 				if fake.has("story"):
 					var st = Story.make(Game.arg_value("--story", ""))
 					fake["head"] = st.result_head(fake.win)
+					fake["grade_at"] = st.grade_at()
+					fake["score_how"] = st.score_how()
+					fake["prev_tale"] = [286, "을"]
 					fake["end"] = st.result_end(fake.win)
 					st.free()
 				screens.show_results(fake)
@@ -339,7 +343,7 @@ func _back_to_map(auto: bool) -> void:
 	var r: Dictionary = {} if auto else Game.last_result
 	var res := {}
 	if not r.is_empty():
-		res = {"win": r.get("win", false), "ally_left": r.get("ally_left", 0.5), "enemy_left": r.get("enemy_left", 0.5)}
+		res = {"win": r.get("win", false), "ally_left": r.get("ally_left", 0.5), "enemy_left": r.get("enemy_left", 0.5), "grade": r.get("grade", "")}
 	show_map(ctx, res)
 
 
@@ -382,6 +386,11 @@ func _trip_back(result: Dictionary) -> void:
 	var sent := int(a.get("troops", 0))
 	print("[왕복] 싸움 끝: 이김 %s · 아군 남음 %.2f · 적 남음 %.2f · %d초" % [str(result.get("win", false)),
 		float(result.get("ally_left", 0.0)), float(result.get("enemy_left", 0.0)), int(result.get("time", 0))])
+	var hero := ""
+	for cid in [a.get("leader", "")] + Array(a.get("lieuts", [])):
+		if w.chars.has(cid) and w.chars[cid].get("hero", false):
+			hero = cid
+	var merit := int(w.chars[hero].merit) if hero != "" else 0
 	_back_to_map(false)
 	var mine := w.is_mine(to)
 	var left := int(w.provs[to].troops) if mine else -1
@@ -390,6 +399,11 @@ func _trip_back(result: Dictionary) -> void:
 	var ok := mine == bool(result.get("win", false))
 	if mine:
 		ok = ok and absi(left - int(sent * clampf(float(result.get("ally_left", 0.5)), 0.0, 1.0))) <= 1
+	if mine and hero != "":
+		# 이긴 공 6 + 직접 싸운 공 4 + 전공의 공
+		var feat: Dictionary = BattleCalc.FEATS.get(result.get("grade", ""), {})
+		print("[왕복] 전공 「%s」 · %s의 공 %d → %d" % [result.get("grade", ""), w.cname(hero), merit, int(w.chars[hero].merit)])
+		ok = ok and int(w.chars[hero].merit) - merit == 10 + int(feat.get("merit", 0))
 	ok = ok and map_ui != null and is_instance_valid(map_ui)
 	print("[왕복] %s" % ("통과" if ok else "어긋남"))
 	Game.quit(0 if ok else 1)
@@ -440,6 +454,8 @@ func _on_battle_finished(result: Dictionary) -> void:
 		result["campaign"] = true
 		result["story"] = true
 		result["cfg"] = Game.battle_setup
+		if result.get("win", false):
+			result["prev_tale"] = Game.submit_tale(String(Game.battle_setup.get("story", "")), int(result.get("difficulty", 1)), int(result.get("score", 0)), String(result.get("grade", "병")))
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		var tune := String(Game.battle_setup.get("win_music", "victory"))
 		Game.music(tune if result.get("win", false) else "title", -9.5, tune != "victory" and result.get("win", false))

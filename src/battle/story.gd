@@ -197,6 +197,16 @@ func score(base: float) -> float:
 	return base
 
 
+## 갑과 을이 되는 점수(이 점수를 넘으면)
+func grade_at() -> Array:
+	return [Game.GRADE_A, Game.GRADE_B]
+
+
+## 무엇이 점수가 되는가: 결과 화면의 한 줄
+func score_how() -> String:
+	return "처치 · 받아치기 · 살린 군사 · 덜 맞기"
+
+
 ## 장수가 쓰러졌을 때 호위병이 데려가는 곳(INF면 우리 부대 뒤)과 그때의 말
 func carry_to() -> Vector2:
 	return Vector2.INF

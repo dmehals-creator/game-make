@@ -3115,6 +3115,8 @@ func _dlg_battle_report(r: Dictionary) -> void:
 	var en_s := int(r.def_start) if mine_att else int(r.att_start)
 	var en_l := int(r.def_left) if mine_att else int(r.att_left)
 	v.add_child(_lbl("우리 %s → %s   ·   적 %s → %s" % [Rules.fmt(us_s), Rules.fmt(us_l), Rules.fmt(en_s), Rules.fmt(en_l)], 28, Game.INK, Game.font_bold))
+	if good and String(r.get("feat_text", "")) != "":
+		v.add_child(_rich("[b][color=#B3261E]전공 「%s」[/color][/b]  %s" % [r.feat, r.feat_text], 24, 660))
 	if foe != "" and Game.voice_text(foe, foe_key) != "" and good:
 		_quote(v, foe, foe_key, 26, 660)
 		_say_all([[foe, foe_key]], 0.6)

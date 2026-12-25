@@ -31,6 +31,7 @@ var deeds := {}                # 책사 → {꾀: 몇 번}
 var undone := {}               # 책사 → 꾀로 없앤 적의 수(저희끼리 쓰러짐 + 우리 편이 됨)
 var broke := {}                # 책사 → 꾀에 걸린 채(또는 풀린 바로 뒤에) 무너진 적 부대의 수
 var _prey: Array = []          # 꾀에 걸었던 부대 [{u, who, t}]
+var pressed := 0               # 협공으로 흔든, 꾀에 걸린 부대의 수(시험용)
 var feuds: Array = []          # [{u, v, t, who, base}]
 var forged: Array = []         # 거짓 명령에 속은 적 부대 [{u, t, wit}]
 var hushed: Array = []         # 말에 발이 묶인 적 부대 [{u}]
@@ -373,6 +374,7 @@ func take(a) -> Dictionary:
 	var w := pick(a).duplicate()
 	if w.is_empty():
 		return w
+	_press_on = ""
 	if not used.has(a.cid):
 		used[a.cid] = {}
 		deeds[a.cid] = {}
@@ -419,6 +421,45 @@ func land(a, w: Dictionary) -> void:
 			_drill(a)
 		"freeze":
 			battle.ally_plan(a, 11.0 + 5.0 * a.wit)
+	if _press_on == a.cid:
+		_press(a.cid)
+
+
+# ---------- 협공 ----------
+## 책사의 꾀에 영웅의 필살기를 이으면(battle._duo) 꾀에 걸린 부대가 어디에 있든 통째로 흔들린다
+const PRESS_SEC := 5.0          # 꾀에 건 지 이만큼 안
+const PRESS := 26.0             # 꺾이는 사기. 영웅 곁이면 협공 자체로도 흔들리니 반만
+var _press_on := ""             # 깃발이 아직 오르지 않았다(영웅이 먼저였다): 꾀가 이루어지는 순간에
+
+func press(who: String) -> void:
+	for a in battle.allies:
+		if a.cid == who and on(a):
+			Game.learned("duo_wit")
+			if a.state == "skill" and not "go" in a._done:
+				_press_on = who
+			else:
+				_press(who)
+			return
+
+
+func _press(who: String) -> void:
+	_press_on = ""
+	var hit: Array = []
+	for k in _prey:
+		if k.who != who or war.clock - float(k.t) > PRESS_SEC or k.u.broken or k.u.team != 1 or k.u in hit:
+			continue
+		hit.append(k.u)
+	for u in hit:
+		var near: bool = u.pos.distance_to(battle.hero.pos2()) < 21.0
+		army.shock(u, PRESS * (0.5 if near else 1.0), 130.0, "협공")
+		battle.fx.ring(battle.gpos(u.pos, 0.0), 11.0, true, 1.0)
+		battle.fx.ring(battle.gpos(u.pos, 0.0), 7.0, false, 0.8)
+		battle.fx.stain(battle.gpos(u.pos, 0.0), 4.5, true)
+	if hit.is_empty():
+		return
+	pressed += hit.size()
+	battle.hud.mark_unit(hit[0])
+	battle.hud.note("협공 — 꾀에 걸린 적 %s 통째로 흔들린다" % World.i_ga("·".join(PackedStringArray(hit.map(func(u): return u.name)))), true)
 
 
 func _mark(u, r: float, red := true) -> void:

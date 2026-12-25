@@ -402,6 +402,15 @@ func show_battles(who: String) -> void:
 		var sb := _label(b.sub, 40, Game.INK, Game.font_bold)
 		sb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		top.add_child(sb)
+		# 여태 받은 가장 높은 등급
+		var best := Game.best_tale(b.id)
+		if not best.is_empty():
+			var bs := _seal(String(best[0]), 30)
+			bs.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			top.add_child(bs)
+			var dn := _label(Game.DIFFICULTY_NAMES[int(best[1])], 22, Game.HAN, Game.font_bold)
+			dn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			top.add_child(dn)
 		tx.add_child(_label(b.when, 23, Game.INK3, Game.font_body, HORIZONTAL_ALIGNMENT_LEFT))
 		tx.add_child(_label(b.line, 27, Game.INK2, Game.font_body, HORIZONTAL_ALIGNMENT_LEFT, 940.0))
 		_ghost(inner)
@@ -529,7 +538,15 @@ func _campaign_results(r: Dictionary) -> void:
 	var head := ("%s 지켜 냈다" % World.eul(place) if cfg.get("defending", false) else "%s 얻었다" % World.eul(place)) if win else "물러났다"
 	if tale:
 		head = String(r.get("head", ""))
-	v.add_child(_label("승리" if win else "패배", 130, Game.HAN if win else Game.INK, Game.font_brush))
+	var crest := HBoxContainer.new()
+	crest.add_theme_constant_override("separation", 34)
+	crest.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_child(crest)
+	crest.add_child(_label("승리" if win else "패배", 130, Game.HAN if win else Game.INK, Game.font_brush))
+	if win:
+		var gr := _seal(("戰功\n" if not tale else "等級\n") + String(r.get("grade", "병")), 50)
+		gr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		crest.add_child(gr)
 	v.add_child(_label(head, 40, Game.INK, Game.font_bold))
 	var us0 := int(cfg.get("us_troops", 0))
 	var th0 := int(cfg.get("them_troops", 0))
@@ -538,6 +555,10 @@ func _campaign_results(r: Dictionary) -> void:
 	v.add_child(_label("우리 %s → %s   ·   %s군 %s → %s" % [Rules.fmt(us0), Rules.fmt(us1), cfg.get("them_name", "적"), Rules.fmt(th0), Rules.fmt(th1)], 30, Game.INK, Game.font_bold))
 	var secs := int(r.get("time", 0.0))
 	v.add_child(_label("걸린 시간 %d분 %d초 · 처치 %d명(이어 베기 %d) · 받아치기 %d번" % [secs / 60, secs % 60, int(r.get("kills", 0)), int(r.get("streak", 0)), int(r.get("parries", 0))], 26, Game.INK2, Game.font_body))
+	if win and tale:
+		_tale_score(v, r)
+	elif win:
+		_honor_row(v, r.get("honors", {}))
 	_ally_row(v, r)
 	_review(v, r.get("review", {}), win)
 	v.add_child(_label("느낀 점을 알려 주세요: 다시 하고 싶은 정도(0~10), 가장 짜릿했던 순간, 가장 답답했던 순간", 22, Game.HAN, Game.font_body, HORIZONTAL_ALIGNMENT_CENTER, 1000.0))
@@ -570,6 +591,59 @@ func _campaign_results(r: Dictionary) -> void:
 	pick.add_child(back)
 	v.add_child(pick)
 	_focus_later(redo)
+
+
+## 전공: 어떻게 이겼는가 넷(war.gd의 honors) — 이름과 한 일, 얻은 만큼 차는 붓 획
+func _honor_row(v: VBoxContainer, q: Dictionary) -> void:
+	if q.is_empty():
+		return
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 26)
+	v.add_child(h)
+	for i in q.rows.size():
+		var x: Array = q.rows[i]
+		var c := VBoxContainer.new()
+		c.add_theme_constant_override("separation", 0)
+		h.add_child(c)
+		var bad: bool = int(x[2]) < 0
+		c.add_child(_label("%s  %s" % [x[0], x[1]], 22, Game.INK, Game.font_bold, HORIZONTAL_ALIGNMENT_LEFT))
+		var bar := Control.new()
+		bar.custom_minimum_size = Vector2(196, 26)
+		c.add_child(bar)
+		var part: float = clampf(float(x[2]) / maxf(1.0, float(x[3])), 0.0, 1.0) if not bad else 0.0
+		var full: bool = part >= 0.8
+		var txt := ("+%d" % int(x[2])) if not bad else str(int(x[2])).replace("-", "−")
+		bar.draw.connect(func() -> void:
+			var w := 140.0
+			bar.draw_line(Vector2(0, 13), Vector2(w, 13), Color(Game.INK, 0.14), 7.0)
+			if part > 0.0:
+				bar.draw_line(Vector2(0, 13), Vector2(w * part, 13), Game.HAN if full else Game.INK2, 7.0)
+			bar.draw_string(Game.font_bold, Vector2(w + 10.0, 21), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Game.HAN if full or bad else Game.INK2))
+	var next := ""
+	if String(q.grade) != "갑":
+		var up := 0 if String(q.grade) == "을" else 1
+		next = "%d점 · 「%s」까지 %d점" % [int(q.score), ["갑", "을"][up], int(q.at[up]) - int(q.score)]
+	else:
+		next = "%d점 · 크게 이긴 소문이 이웃 성에 퍼진다" % int(q.score)
+	v.add_child(_label(next, 22, Game.HAN, Game.font_bold))
+
+
+## 열전의 점수: 몇 점인지, 다음 등급까지 얼마인지, 무엇이 점수가 되는지
+func _tale_score(v: VBoxContainer, r: Dictionary) -> void:
+	var at: Array = r.get("grade_at", [])
+	if at.size() < 2:
+		return
+	var score := int(r.get("score", 0))
+	var prev: Array = r.get("prev_tale", [])
+	var s := "점수  %d" % score
+	if score <= int(at[0]):
+		var goal: int = int(at[1]) if score <= int(at[1]) else int(at[0])
+		s += "   ·   「%s」까지 %d점" % ["을" if goal == int(at[1]) else "갑", goal - score + 1]
+	if not prev.is_empty():
+		s += "   ·   새 최고 기록! (지난 %d)" % int(prev[0]) if score > int(prev[0]) else "   ·   최고 기록  %d 「%s」" % [int(prev[0]), prev[1]]
+	v.add_child(_label(s, 26, Game.HAN, Game.font_bold))
+	v.add_child(_label(String(r.get("score_how", "")), 20, Game.INK3, Game.font_body))
 
 
 ## 복기: 이 싸움을 가른 것 셋(war.gd의 review). 인장 · 한 일 · 붓 획 막대, 그 아래 셈 한 줄과 다음에 해 볼 것

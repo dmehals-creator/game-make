@@ -1073,6 +1073,10 @@ func on_finished(result: Dictionary) -> void:
 	print("---- 결과 ----")
 	print("승리 %s · 등급 %s · 시간 %d초 · 처치 %d · 받아치기 %d · 받은 피해 %d · 한군 생존 %d · 대기술 %d번" % [
 		str(result.win), result.grade, int(result.time), result.kills, result.parries, result.damage, result.han_alive, _ult_used])
+	if result.has("honors"):
+		print("전공 「%s」 %d점: %s" % [result.honors.grade, int(result.honors.score), " · ".join(PackedStringArray(result.honors.rows.map(func(x): return "%s %s(%d/%d)" % [x[0], x[1], int(x[2]), int(x[3])])))])
+		print("부린 것: 명령 %d · 망치와 모루 %d · 친 틈 %d · 책사의 꾀 %d · 협공 %d(꾀에 걸린 부대 %d) · 비책 %d" % [int(battle.war.stats.orders), int(battle.war.army.log.hammer[0]),
+			int(battle.war.stats.get("taken", 0)), int(battle.war.stats.get("wits", 0)), int(battle.war.stats.duo), battle.war.wits.pressed, int(battle.war.stats.has("plot"))])
 	print("단계 시각: %s · 가장 긴 이어 베기 %d" % [str(_phase_log), int(result.get("streak", 0))])
 	for a in result.get("allies", []):
 		print("동료 %s · 처치 %d · 필살기 「%s」 %d번 · 쓰러짐 %d번 · 맞은 것 %d" % [a.name, a.kills, a.skill, a.skills, a.downs, int(a.hurt)])

@@ -1040,7 +1040,7 @@ func _finish(win: bool) -> void:
 	var score: float = maxf(0.0, with_kills * 0.3 + hero.parries * 8.0 + han_alive * 0.5 - hero.damage_taken * 0.2)
 	if story != null:
 		score = maxf(0.0, story.score(score))
-	var grade := Game.grade_for(score, win)
+	var grade := Game.grade_for(score, win) if story == null else Game.grade_by(score, win, story.grade_at())
 	result = {"win": win, "time": time, "kills": hero.kills, "parries": hero.parries, "damage": int(hero.damage_taken), "streak": best_streak,
 		"han_alive": han_alive, "zhao_killed": crowd.kills[0], "grade": grade, "score": int(score),
 		"volley_kills": volley_kills, "difficulty": int(Game.settings.difficulty)}
@@ -1057,7 +1057,13 @@ func _finish(win: bool) -> void:
 		result["tide"] = war.army.tide
 		result["broken"] = war.army.log.broken
 		result["review"] = war.review(win)
+		if story == null and win:
+			result["honors"] = war.honors()
+			result["grade"] = result.honors.grade
+			result["score"] = result.honors.score
 		if story != null:
+			result["grade_at"] = story.grade_at()
+			result["score_how"] = story.score_how()
 			result["head"] = story.result_head(win)
 			result["end"] = story.result_end(win)
 		if win:
@@ -1818,6 +1824,7 @@ func _duo() -> void:
 		officer.hurt(minf(90.0, maxf(0.0, officer.hp - 1.0)), true)
 	if war != null:
 		war.duo(at, 14.0)
+		war.wits.press(_ally_who)
 	else:
 		for s in crowd.sq_team.size():
 			if crowd.sq_team[s] == Crowd.ZHAO and crowd.sq_anchor[s].distance_to(at) < 18.0:

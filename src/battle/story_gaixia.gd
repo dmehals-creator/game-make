@@ -652,6 +652,14 @@ func score(_base: float) -> float:
 		+ h.kills * 0.25 + h.parries * 5.0 - h.damage_taken * 0.1
 
 
+func grade_at() -> Array:
+	return [370, 290]
+
+
+func score_how() -> String:
+	return "살린 군사 · 놓치지 않은 추격 기병 · 쓰러뜨린 적장 · 처치 · 받아치기 · 덜 맞기"
+
+
 func result_head(win: bool) -> String:
 	if not win:
 		return "항우가 떠나지 못했다" if stage != HOLD else "항우의 뒤를 지키지 못했다"
