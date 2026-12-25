@@ -1199,7 +1199,7 @@ func _update_camera(delta: float) -> void:
 		var sk := smoothstep(0.0, 1.0, war.view.k)
 		cam.global_transform = cam.global_transform.interpolate_with(war.view.sky(), sk)
 		weather.rise(sk)
-		cam.h_offset = lerpf(0.0, -0.25 * war.view._dist if war.view.council else 0.0, sk)          # 왼쪽 회의 판을 뺀 나머지의 가운데로
+		cam.h_offset = lerpf(0.0, -war.view.shift() * war.view._dist, sk)          # 왼쪽 판을 뺀 나머지의 가운데로
 		cam.v_offset = _lift * (1.0 - sk)
 	_kick_tick(real)
 	if Game.shake > 0.02:

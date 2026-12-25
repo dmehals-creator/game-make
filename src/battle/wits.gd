@@ -285,6 +285,88 @@ func _weak(u) -> float:
 	return maxf(w, 0.35) if u.open > 0.0 and u.morale < 62.0 else w
 
 
+# ---------- 지휘 화면에서 골라 쓰기 ----------
+const AT_UNIT := ["forge", "feud", "yield", "talk", "strike"]        # 노릴 적 부대를 고르는 꾀. 나머지는 고를 것이 없다
+
+
+## 이 꾀를 이 부대에 쓸 수 있는가(u가 없으면 가장 알맞은 곳). 쓸 수 있으면 pick과 같은 꼴, 없으면 {"no": 까닭}
+func on_unit(a, id: String, u = null) -> Dictionary:
+	if u == null or not id in AT_UNIT:
+		var w := _weigh(id, a)
+		if not w.is_empty():
+			return w
+		return {"no": {"see": "적이 벌이려는 작전이 없다", "freeze": "둘레에 적이 적다 — 적진 가까이에서 쓴다", "yield": "아직 흔들린 부대가 없다",
+			"feud": "가까이 나란히 선 두 부대가 없다"}.get(id, "가까운 적 부대가 없다")}
+	if u.broken:
+		return {"no": "이미 무너진 부대다"}
+	if caught(u):
+		return {"no": "이미 꾀에 걸려 있다"}
+	if battle.story != null and u in battle.story.posts():
+		return {"no": "제자리를 지키는 부대라 속지 않는다"}
+	var h: Vector2 = battle.hero.pos2()
+	var d: float = u.pos.distance_to(h)
+	var far := {"no": "너무 멀다 — %s 더 다가가야 한다" % World.i_ga(battle.hero.info.name)}
+	if d > (TALK_FAR if id == "talk" else (FAR + FEUD_GAP if id == "feud" else FAR)):
+		return far
+	match id:
+		"forge":
+			if u.kind == Army.CAV:
+				return {"no": "기병은 전령보다 빠르다 — 보병이나 쇠뇌에"}
+			if u.order == Army.BACK:
+				return {"no": "이미 물러나고 있다"}
+			if u.men < 12:
+				return {"no": "남은 병사가 너무 적다"}
+		"feud":
+			if u.kind == Army.CAV:
+				return {"no": "말 위에서는 귀엣말이 닿지 않는다 — 보병이나 쇠뇌에"}
+			var best := {}
+			var out := false          # 짝은 있는데 둘 다 멀다
+			for v in _foes(14):
+				if v == u or v.kind == Army.CAV or v.pos.distance_to(u.pos) > FEUD_GAP or Battlefield.parted(u.pos, v.pos):
+					continue
+				if minf(d, v.pos.distance_to(h)) > FAR:
+					out = true
+					continue
+				var s: float = 1.7 - v.pos.distance_to(u.pos) / FEUD_GAP + v.men / 60.0
+				if best.is_empty() or s > best.score:
+					best = {"id": id, "score": s, "u": u, "v": v}
+			return best if not best.is_empty() else (far if out else {"no": "곁에 의심할 만한 다른 부대가 없다"})
+		"yield":
+			if _weak(u) <= 0.0:
+				return {"no": "아직 싸울 마음이 단단하다 — 더 흔들어야 한다"}
+	return {"id": id, "score": _worth(id, u, d), "u": u}
+
+
+## 쓰면 어떻게 되는가: 지휘 화면의 한마디
+func foretell(a, w: Dictionary) -> String:
+	match String(w.id):
+		"see":
+			return "벌이려던 작전이 깨지고, 나선 부대가 얼어붙는다"
+		"forge":
+			var tail := " — 언덕을 비운다" if army.on_hill(w.u.pos) else (" — 맞붙은 우리 부대에 등을 보인다" if w.u.engaged > 0.15 else " — 그 등을 친다")
+			return "%d초 동안 등을 보이고 물러난다%s" % [int(9.0 + 2.0 * a.wit), tail]
+		"feud":
+			return "%s %d초 동안 서로 싸운다" % [World.wa(w.v.name), int(9.0 + 3.0 * a.wit)]
+		"yield":
+			return "병사 %d명이 우리 편이 된다" % w.u.men
+		"talk":
+			return "%d초 동안 발이 묶인다" % int(7.0 + 3.0 * a.wit)
+		"strike":
+			return "적장 %s 크게 다친다" % World.i_ga(battle.cfg.get("them_leader", "")) if w.get("officer", false) else "부대장을 잃고 흔들린다"
+		"supply":
+			return "영웅의 체력이 차고 새 병사 마흔이 온다"
+		"drill":
+			return "흐트러진 줄이 모두 서고 %d초 동안 덜 다친다" % int(DRILL_SEC)
+		"freeze":
+			return "둘레의 적 %d명이 얼어붙는다" % int(w.get("n", 0))
+	return ""
+
+
+## 고른 꾀를 쥐여 준다(이어서 battle.call_ally가 부른다)
+func grasp(a, w: Dictionary) -> void:
+	now[a.cid] = w
+
+
 # ---------- 꾀 쓰기 ----------
 ## 동료가 필살기 단추에 답했다: 이 순간의 꾀를 굳힌다(battle.call_ally)
 func take(a) -> Dictionary:

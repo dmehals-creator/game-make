@@ -586,8 +586,17 @@ func _edge(team: int) -> Array:
 	return edge[f] if f != "" and String(BEATS.get(f, "-")) == formation[1 - team] else NO_EDGE
 
 
+## 군대의 힘을 크게 올려도 말과 쇠뇌는 조금만 세진다: 함께 세지면 부대가 몇 숨 만에 녹아 명령할 틈이 없다(보병의 칼은 다 세진다)
+const STRIKE_BASE := 1.5
+const STRIKE_K := 0.3
+
+func _vigor(u: Unit) -> float:
+	var v: float = vigor[u.team]
+	return v if u.kind == INF or v <= STRIKE_BASE else STRIKE_BASE + (v - STRIKE_BASE) * STRIKE_K
+
+
 func _team_power(u: Unit) -> float:
-	var v: float = vigor[u.team] * (sky("cav") if u.kind == CAV else 1.0) * float(_edge(u.team)[0])
+	var v: float = _vigor(u) * (sky("cav") if u.kind == CAV else 1.0) * float(_edge(u.team)[0])
 	match formation[u.team]:
 		"wedge":
 			return v * (1.18 if u.kind != BOW else 1.0)
@@ -849,7 +858,7 @@ func _volley_land(a: Dictionary) -> void:
 				pool.append(i)
 	if pool.is_empty():
 		return
-	var p: float = SHOT_HIT * vigor[u.team] * Crowd.VERSUS[1][v.kind] * (1.25 if formation[u.team] == "geese" else 1.0) * (1.2 if a.high else 1.0) * sky("bow")
+	var p: float = SHOT_HIT * _vigor(u) * Crowd.VERSUS[1][v.kind] * (1.25 if formation[u.team] == "geese" else 1.0) * (1.2 if a.high else 1.0) * sky("bow")
 	# 벌려 선 쇠뇌(기러기진)는 웅크린 둥근진을 여러 쪽에서 쏜다: 방패가 다 막지 못하고, 몇 번이면 대열이 흐트러진다
 	var cross: bool = formation[u.team] == "geese" and formation[v.team] == "circle"
 	var shields: bool = v.kind == INF and v.order == HOLD and v.engaged < 0.15

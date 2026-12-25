@@ -1,10 +1,12 @@
 extends CanvasLayer
 ## 하늘에서 내려다보는 지휘 화면(Tab·LB). 여는 동안 싸움은 멈춘다.
 ##  - 부대 고르기: 부대를 누르거나 Q·E. 명령: 적을 누르면 치고, 땅을 누르면 옮긴다(끌어다 놓아도 된다). 1 돌격 · 2 지켜라 · 3 따르라.
+##  - 책사의 꾀: 왼쪽 칸에서 고르거나 Z·X·C(다시 누르면 다음 꾀) → 노릴 적 부대를 누른다(Enter·A는 짚어 준 곳에 그대로).
 ##  - council = 싸우기 전 작전 회의: 왼쪽에서 진형과 비책을 고르면 병사들이 바로 자리를 옮긴다. Enter로 시작.
 
 const Army = preload("res://src/battle/army.gd")
 const GLYPH := Army.GLYPH
+const WBOX := 404.0            # 책사 칸의 너비
 
 var war = null
 var battle = null
@@ -17,6 +19,13 @@ var aim_plot := false          # 비책(불화살)의 과녁을 고르는 중
 var canvas: Control
 var side: PanelContainer       # 작전 회의 판
 var bar: HBoxContainer         # 아래 단추 줄
+var wbox: VBoxContainer        # 왼쪽 책사 칸들
+var wit_k := -1                # 꾀를 고르는 책사(동료 번호)
+var wit_id := ""
+var wit_w := {}                # 지금 짚은 과녁(wits.on_unit의 꼴). {"no": 까닭}이면 못 쓴다
+var _wit_btn := {}             # [동료 번호, 꾀] → 단추
+var _wit_no := ""              # 못 쓰는 까닭을 잠깐 크게
+var _wit_no_t := 0.0
 var cursor := Vector2(960, 540)
 var _center := Vector2(0, -16)
 var _dist := 72.0
@@ -62,6 +71,7 @@ func open(as_council: bool = false) -> void:
 	sel = null
 	hover = null
 	aim_plot = false
+	_drop_wit()
 	_t = 0.0
 	battle.hero.control = false
 	if not Game.has_arg("--autotest"):
@@ -110,7 +120,7 @@ func _fit() -> void:
 	lo = lo.min(h) - Vector2(9, 9)
 	hi = hi.max(h) + Vector2(9, 9)
 	_center = (lo + hi) * 0.5
-	var asp := 1.72 if not council else 1.2
+	var asp := 1.2 if council else (1.72 if _sages().is_empty() else 1.42)
 	_dist = clampf(maxf((hi.x - lo.x) / asp, (hi.y - lo.y) * 0.95) / 1.1 + 6.0, 46.0, 92.0)
 
 
@@ -122,9 +132,15 @@ func sky() -> Transform3D:
 	return tr.looking_at(c, Vector3.UP)
 
 
+## 왼쪽 판(작전 회의 · 책사 칸)을 뺀 나머지의 가운데로 싸움터를 민다(battle.gd의 카메라)
+func shift() -> float:
+	return 0.25 if council else (0.0 if _sages().is_empty() else 0.10)
+
+
 func _process(delta: float) -> void:
 	var real := delta / maxf(Engine.time_scale, 0.0001)
 	_t += real
+	_wit_no_t = maxf(0.0, _wit_no_t - real)
 	k = move_toward(k, 1.0 if on else 0.0, real / 0.42)
 	visible = on or k > 0.0
 	if not visible:
@@ -146,6 +162,10 @@ func _wipe() -> void:
 	if bar != null:
 		bar.queue_free()
 		bar = null
+	if wbox != null:
+		wbox.queue_free()
+		wbox = null
+	_wit_btn.clear()
 	_form_btn.clear()
 	_plot_btn.clear()
 	_grand_btn.clear()
@@ -215,6 +235,128 @@ func _build() -> void:
 	bar.add_child(p)
 	bar.add_child(_btn("%s  싸움으로" % Game.button_name("cmd_view"), close))
 	_place_bar()
+	_build_wits()
+
+
+# ---------- 책사의 꾀 ----------
+## 꾀를 쓰는 동료들의 번호
+func _sages() -> Array:
+	return range(battle.allies.size()).filter(func(i): return war.wits.on(battle.allies[i]))
+
+
+func _build_wits() -> void:
+	var list := _sages()
+	if list.is_empty():
+		return
+	wbox = VBoxContainer.new()
+	wbox.add_theme_constant_override("separation", 12)
+	wbox.custom_minimum_size.x = WBOX
+	add_child(wbox)
+	for i: int in list:
+		var a = battle.allies[i]
+		var can: bool = a.up() and a.can_skill()
+		var p := PanelContainer.new()
+		p.add_theme_stylebox_override("panel", _sb(Color(Game.PAPER, 0.95), Color(Game.INK, 0.9), 2, 12))
+		wbox.add_child(p)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 8)
+		p.add_child(v)
+		var top := HBoxContainer.new()
+		top.add_theme_constant_override("separation", 12)
+		v.add_child(top)
+		top.add_child(Portrait.make(a.cid, Vector2(66, 66), Portrait.FACE))
+		var tv := VBoxContainer.new()
+		tv.add_theme_constant_override("separation", 0)
+		top.add_child(tv)
+		tv.add_child(_lab("%s   지략 %d" % [a.title, int(a.brain)], 25, Game.INK))
+		tv.add_child(_lab("%s — 꾀를 고른다" % Game.button_name("ally_%d" % (i + 1)) if can else ("상처를 싸매는 중" if not a.up() else "숨을 고르는 중 · %d%%" % int(a.gauge)), 20, Game.HAN if can else Game.INK3))
+		var g := GridContainer.new()
+		g.columns = 2
+		g.add_theme_constant_override("h_separation", 8)
+		g.add_theme_constant_override("v_separation", 8)
+		v.add_child(g)
+		for id: String in a.skill.get("book", []):
+			var b := _btn("%s  %s" % [war.wits.info(id).get("seal", ""), war.wits.title(a, id)], func() -> void: _wit_click(i, id), 22)
+			b.custom_minimum_size.x = (WBOX - 34.0) * 0.5 if Array(a.skill.book).size() > 1 else WBOX - 26.0
+			b.disabled = not can or war.wits.on_unit(a, id).has("no")
+			g.add_child(b)
+			_wit_btn[[i, id]] = b
+	_place_wits.call_deferred()
+	_mark_wits()
+
+
+func _place_wits() -> void:
+	if wbox == null or not is_instance_valid(wbox):
+		return
+	wbox.reset_size()
+	wbox.position = Vector2(26.0, canvas.get_viewport_rect().size.y - wbox.size.y - 26.0)
+
+
+func _mark_wits() -> void:
+	for q in _wit_btn:
+		var a = battle.allies[q[0]]
+		_mark(_wit_btn[q], wit_k == q[0] and wit_id == q[1] if wit_k >= 0 else String(war.wits.pick(a).get("id", "")) == q[1] and not _wit_btn[q].disabled)
+
+
+func _drop_wit() -> void:
+	wit_k = -1
+	wit_id = ""
+	wit_w = {}
+	_mark_wits()
+
+
+## 꾀 하나를 손에 든다. 고를 것이 없는 꾀면 짚은 자리도 없다
+func _take_wit(i: int, id: String) -> void:
+	sel = null
+	aim_plot = false
+	wit_k = i
+	wit_id = id
+	wit_w = war.wits.on_unit(battle.allies[i], id)
+	if Game.pad and wit_w.has("u"):
+		cursor = to_screen(wit_w.u.pos, 1.0)
+	_mark_wits()
+	Game.sfx("ui_move", -3.0)
+
+
+## 책사 단추: 한 번 누르면 책사가 권하는 꾀, 다시 누르면 다음 꾀
+func _wit_key(i: int) -> void:
+	if i >= battle.allies.size() or not war.wits.on(battle.allies[i]):
+		return
+	var a = battle.allies[i]
+	var able: Array = Array(a.skill.book).filter(func(x): return _wit_btn.has([i, x]) and not _wit_btn[[i, x]].disabled)
+	if able.is_empty():
+		_refuse("%s 아직 꾀를 쓸 수 없다" % World.eun(a.title))
+		return
+	if wit_k == i:
+		_take_wit(i, able[posmod(able.find(wit_id) + 1, able.size())])
+	else:
+		var best := String(war.wits.pick(a).get("id", ""))
+		_take_wit(i, best if best in able else able[0])
+
+
+func _wit_click(i: int, id: String) -> void:
+	_take_wit(i, id)
+	if not id in war.wits.AT_UNIT:
+		_use_wit(wit_w)
+
+
+func _refuse(why: String) -> void:
+	_wit_no = why
+	_wit_no_t = 2.2
+	Game.sfx("ui_move", -2.0, 0.6)
+
+
+## 꾀를 쓴다: 화면을 닫고 책사가 곧바로 깃발을 든다
+func _use_wit(w: Dictionary) -> void:
+	if w.is_empty() or w.has("no"):
+		_refuse(String(w.get("no", "노릴 적 부대를 고르십시오")))
+		return
+	var i := wit_k
+	war.wits.grasp(battle.allies[i], w)
+	Game.learned("wit_pick")
+	war.stats["picked"] = int(war.stats.get("picked", 0)) + 1
+	close()
+	battle.call_ally(i)
 
 
 func _place_bar() -> void:
@@ -478,7 +620,7 @@ func _pick_hover() -> void:
 
 
 func _over_button(s: Vector2) -> bool:
-	for c in [side, bar]:
+	for c in [side, bar, wbox]:
 		if c != null and is_instance_valid(c) and (c as Control).get_global_rect().has_point(s):
 			return true
 	return false
@@ -496,6 +638,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 		elif ev.button_index == MOUSE_BUTTON_RIGHT and ev.pressed:
 			if aim_plot:
 				aim_plot = false
+			elif wit_k >= 0:
+				_drop_wit()
 			elif sel != null:
 				sel = null
 			elif not council:
@@ -517,6 +661,20 @@ func _unhandled_input(ev: InputEvent) -> void:
 			_step_plot(-1)
 		elif ev.is_action("cmd_hold") and ev is InputEventJoypadButton or (ev is InputEventKey and ev.physical_keycode == KEY_S):
 			_step_plot(1)
+		return
+	if wit_k >= 0 and (ev.is_action("pause") or (ev is InputEventJoypadButton and ev.button_index == JOY_BUTTON_B and not Input.is_action_pressed("command"))):
+		get_viewport().set_input_as_handled()
+		_drop_wit()
+		return
+	# 책사: Z·X·C, 패드는 LT를 누른 채 X·Y·B
+	for i in 3:
+		if ev.is_action("ally_%d" % (i + 1)) or (ev is InputEventJoypadButton and Input.is_action_pressed("command") and ev.button_index == [JOY_BUTTON_X, JOY_BUTTON_Y, JOY_BUTTON_B][i]):
+			get_viewport().set_input_as_handled()
+			_wit_key(i)
+			return
+	if wit_k >= 0 and ev.is_action("ui_ok"):
+		get_viewport().set_input_as_handled()
+		_use_wit(wit_w)
 		return
 	if ev.is_action("cmd_view") or ev.is_action("pause"):
 		get_viewport().set_input_as_handled()
@@ -582,8 +740,17 @@ func _down(s: Vector2) -> void:
 			war.use_plot(t)
 			close()
 		return
+	if wit_k >= 0:
+		var foe_u = _unit_near(s, 1)
+		if not wit_id in war.wits.AT_UNIT:
+			_use_wit(wit_w)
+			return
+		if foe_u != null:
+			_use_wit(war.wits.on_unit(battle.allies[wit_k], wit_id, foe_u))
+			return
 	_press_unit = _unit_near(s, 0)
 	if _press_unit != null:
+		_drop_wit()
 		sel = _press_unit
 		Game.sfx("ui_move", -4.0)
 		return
@@ -624,11 +791,10 @@ func _pad(real: float) -> void:
 
 
 func _pad_click() -> void:
-	if bar != null:
-		for b in bar.get_children():
-			if b is Button and not b.disabled and b.get_global_rect().has_point(cursor):
-				b.pressed.emit()
-				return
+	for b in (bar.get_children() if bar != null else []) + _wit_btn.values():
+		if b is Button and not b.disabled and b.get_global_rect().has_point(cursor):
+			b.pressed.emit()
+			return
 	_down(cursor)
 	_press_unit = null
 
@@ -681,12 +847,23 @@ func _draw_view() -> void:
 	if not council:
 		canvas.draw_rect(Rect2(0, 0, S.x, 104), Color(Game.PAPER, 0.86 * a))
 		var msg := "부대를 골라 적이나 땅을 누르십시오 · 끌어다 놓아도 됩니다"
+		var ink := Game.INK
+		var sub := "기병 > 쇠뇌 > 보병 > 기병   ·   쇠뇌는 보병 뒤에서 쏘아야 산다   ·   맞붙은 적의 옆과 뒤가 약하다   ·   「지켜라」를 받은 보병은 화살을 반만 맞는다"
+		if wit_k >= 0:
+			var sage = battle.allies[wit_k]
+			var next := "%s 다음 꾀" % Game.button_name("ally_%d" % (wit_k + 1)) if Array(sage.skill.book).size() > 1 else ""
+			msg = " · ".join(PackedStringArray(["%s의 꾀 「%s」 — %s" % [sage.title, war.wits.title(sage, wit_id), "노릴 적 부대를 누르십시오" if wit_id in war.wits.AT_UNIT else "고를 것이 없는 꾀입니다"],
+				"%s 이대로 쓴다" % ("A" if Game.pad else "Enter"), next].filter(func(x): return x != "")))
+			sub = String(war.wits.info(wit_id).get("desc", ""))
+		if _wit_no_t > 0.0:
+			msg = _wit_no
+			ink = Game.HAN
 		if aim_plot:
 			msg = "불을 놓을 적 부대를 누르십시오"
 		elif sel != null:
 			msg = "「%s」 — 적을 누르면 치고, 땅을 누르면 그리로 갑니다 · %s 돌격 · %s 지켜라 · %s 따르라" % [sel.name, Game.button_name("cmd_charge"), Game.button_name("cmd_hold"), Game.button_name("cmd_follow")]
-		canvas.draw_string(Game.font_bold, Vector2(0, 46), msg, HORIZONTAL_ALIGNMENT_CENTER, S.x, 28, Color(Game.INK, a))
-		canvas.draw_string(Game.font_bold, Vector2(0, 84), "기병 > 쇠뇌 > 보병 > 기병   ·   쇠뇌는 보병 뒤에서 쏘아야 산다   ·   맞붙은 적의 옆과 뒤가 약하다   ·   「지켜라」를 받은 보병은 화살을 반만 맞는다", HORIZONTAL_ALIGNMENT_CENTER, S.x, 21, Color(Game.INK2, a))
+		canvas.draw_string(Game.font_bold, Vector2(0, 46), msg, HORIZONTAL_ALIGNMENT_CENTER, S.x, 28, Color(ink, a))
+		canvas.draw_string(Game.font_bold, Vector2(0, 84), sub, HORIZONTAL_ALIGNMENT_CENTER, S.x, 21, Color(Game.INK2, a))
 	# 언덕
 	if war.army.hill != Vector2.INF:
 		_ground_ring(war.army.hill, war.army.HILL_R, [Game.ours, Game.INK][war.army.hill_owner] if war.army.hill_owner >= 0 else Game.GOLD, 0.8 * a, 3.0)
@@ -724,6 +901,8 @@ func _draw_view() -> void:
 	for u in war.army.units:
 		if not u.broken:
 			draw_plate(canvas, u, plate_at(u), a, u == sel, u == hover, 1.0)
+	if not council:
+		_draw_wits(a)
 	# 고른 부대에서 손가락 끝까지, 그리고 어찌 될지 한마디
 	if sel != null and not sel.broken and not _over_button(cursor):
 		var foe = hover if hover != null and hover.team == 1 else null
@@ -734,12 +913,66 @@ func _draw_view() -> void:
 			_tag(cursor + Vector2(0, -52), ("○ " if o[1] > 0 else ("× " if o[1] < 0 else "")) + o[0], 25, Game.HAN if o[1] > 0 else (Game.INK if o[1] == 0 else Color("#8a5a10")))
 		elif hover == null and war.army.hill != Vector2.INF and to_ground(cursor).distance_to(war.army.hill) < war.army.HILL_R:
 			_tag(cursor + Vector2(0, -52), "언덕 위: 쇠뇌가 멀리 나가고 전세가 기운다", 23, Game.HAN)
-	elif hover != null and not council:
+	elif hover != null and not council and (wit_k < 0 or hover.team == 0):
 		var kind: String = ["보병 — 기병에 강하고 쇠뇌에 약하다", "쇠뇌 — 보병 뒤에서 쏘면 보병을 이긴다. 홀로 두면 약하다", "기병 — 쇠뇌에 강하고, 세워 둔 창에 약하다"][hover.kind]
 		_tag(cursor + Vector2(0, -46), kind, 22, Game.INK)
 	if Game.pad and not council:
 		canvas.draw_arc(cursor, 17.0, 0, TAU, 32, Game.HAN, 4.0, true)
 		canvas.draw_circle(cursor, 3.5, Game.HAN)
+
+
+## 책사가 짚은 곳의 붉은 도장. 고르는 중이면 쓸 수 있는 적 부대에 금테를 두르고, 짚은 부대에 어찌 될지 적는다
+func _draw_wits(a: float) -> void:
+	var beat := 0.5 + 0.5 * sin(_t * 6.0)
+	if wit_k < 0:
+		for i: int in _sages():
+			var ally = battle.allies[i]
+			var w: Dictionary = war.wits.pick(ally)
+			if ally.can_skill() and w.has("u"):
+				_wit_on(w, Game.button_name("ally_%d" % (i + 1)), 0.85 * a, beat)
+		return
+	var sage = battle.allies[wit_k]
+	if wit_id in war.wits.AT_UNIT:
+		for u in war.army.alive_units(1):
+			var r := Rect2(plate_at(u) - Vector2(62, 22), Vector2(124, 44))
+			if war.wits.on_unit(sage, wit_id, u).has("no"):
+				canvas.draw_rect(r.grow(1.0), Color(0.93, 0.89, 0.80, 0.62 * a))
+			else:
+				canvas.draw_rect(r.grow(5.0 + 2.0 * beat), Color(Game.GOLD, a), false, 4.0)
+		if hover != null and hover.team == 1:
+			wit_w = war.wits.on_unit(sage, wit_id, hover)
+	var at := to_screen(battle.hero.pos2(), 1.0) + Vector2(0, -44)
+	if hover != null and hover.team == 1 and wit_id in war.wits.AT_UNIT:
+		at = plate_at(hover) + Vector2(0, -78)
+	elif wit_w.has("u"):
+		at = plate_at(wit_w.u) + Vector2(0, -78)
+	elif wit_w.get("officer", false) and battle.officer != null:
+		at = to_screen(battle.officer.pos2(), 3.0) + Vector2(0, -40)
+	if at.y < 150.0:
+		at.y += 150.0          # 위의 설명 띠에 걸리면 표 아래에
+	if wit_w.has("no"):
+		_tag(at, "× " + String(wit_w.no), 23, Color(Color("#8a5a10"), a))
+		return
+	_wit_on(wit_w, "", a, beat)
+	_tag(at, "○ " + war.wits.foretell(sage, wit_w), 24, Color(Game.HAN, a))
+
+
+func _wit_on(w: Dictionary, key: String, a: float, beat: float) -> void:
+	var pts: Array[Vector2] = []
+	for q in ["u", "v"]:
+		if w.has(q):
+			pts.append(plate_at(w[q]) + Vector2(0, -46))
+	if pts.size() == 2:
+		canvas.draw_dashed_line(pts[0], pts[1], Color(Game.HAN, (0.6 + 0.35 * beat) * a), 4.0, 13.0)
+	for p in pts:
+		var r := Rect2(p - Vector2(19, 19), Vector2(38, 38))
+		canvas.draw_rect(r.grow(2.0 + beat * 2.5), Color(Game.HAN, (0.25 + 0.25 * beat) * a), false, 3.0)
+		canvas.draw_rect(r, Color(Game.HAN, 0.95 * a))
+		canvas.draw_rect(r.grow(-3.0), Color(Game.PAPER, 0.8 * a), false, 1.5)
+		canvas.draw_string(Game.font_title, r.position + Vector2(0, 29), String(war.wits.info(String(w.id)).get("seal", "計")), HORIZONTAL_ALIGNMENT_CENTER, 38.0, 27, Color(Game.PAPER, a))
+		if key != "":
+			canvas.draw_string_outline(Game.font_bold, r.position + Vector2(-30, -7), key, HORIZONTAL_ALIGNMENT_CENTER, 98.0, 20, 6, Color(Game.PAPER, a))
+			canvas.draw_string(Game.font_bold, r.position + Vector2(-30, -7), key, HORIZONTAL_ALIGNMENT_CENTER, 98.0, 20, Color(Game.HAN, a))
 
 
 ## 글 한 줄을 종이 조각에. 돌려줌: 그 자리

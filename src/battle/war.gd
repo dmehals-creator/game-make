@@ -172,7 +172,8 @@ func spawn() -> void:
 	for i in n_cav:
 		army.add_unit(1, Army.CAV, "기병대" if n_cav == 1 else ["왼쪽 기병대", "오른쪽 기병대"][i], Vector2(0, -40), 0.0, 30, m_em, hp * 1.05, 40.0)
 	waves = []
-	var every: float = [58.0, float(Game.arg_value("--every", "41")), 37.0][lv]
+	# 들판이 아니면 길목이 좁아 적이 한꺼번에 덮치지 못하므로, 뒤의 물결이 조금 일찍 온다
+	var every: float = [58.0, float(Game.arg_value("--every", "41")), 37.0][lv] * (1.0 if Battlefield.layout in ["", "field"] or battle.story != null else 0.85)
 	var side := ""
 	if temper == "spear" and Battlefield.layout in ["", "field", "defend"]:
 		side = "왼쪽" if randf() < 0.5 else "오른쪽"
@@ -576,6 +577,9 @@ func _lesson_tick(delta: float) -> void:
 		if not a.can_skill():
 			continue
 		if a.wise:
+			if Game.knows("wit") and _unsaid("wit_pick"):
+				_teach("wit_pick", ["cmd_view"], "하늘에서 보면 %s의 다른 꾀를 고르고, 노릴 적 부대도 짚을 수 있다" % a.title)
+				return
 			if wits.ready(a) and _unsaid("wit"):
 				_teach("wit", ["ally_%d" % (k + 1)], "%s의 꾀 「%s」 — 붉은 도장이 찍힌 적에게 쓴다. 도장은 싸움터를 따라 바뀐다" % [a.title, wits.title(a, String(wits.pick(a).id))])
 				return

@@ -141,6 +141,7 @@ func _general(h, delta: float) -> void:
 		if battle.story != null:
 			note("  %s · 타고난 것 %.2f" % [battle.story.bot_note(), war.gift.k])
 		if Game.has_arg("--log-units"):
+			note("  영웅 (%d,%d) %s · 체력 %d · 처치 %d · 에워쌈 %d · 투지 %d" % [int(h.pos2().x), int(h.pos2().y), h.state, int(h.hp), int(h.kills), int(h.crowded), int(h.grit)])
 			for team in 2:
 				note("  %s " % ["우리", "적"][team] + " | ".join(a.units.filter(func(u): return u.team == team and not u.broken).map(func(u): return "%s %d 사%d 맞%.1f 명%d (%d,%d)" % [u.name, u.men, int(u.morale), u.engaged, u.order, int(u.pos.x), int(u.pos.y)])))
 		# 한참 아무 일도 없으면 부대마다 어디서 무엇을 하는지 적는다
@@ -932,7 +933,14 @@ func _war_conds() -> Dictionary:
 	var v = battle.war.view
 	if Game.arg_value("--shots-want", "") == "11_view" and battle.phase == "hold" and battle.time > after and not v.on and not _shot_marks.has("11_view"):
 		v.open()
-		v.sel = battle.war.army.alive_units(0)[-1]
+		# --view-wit 동료번호[:꾀] = 책사의 꾀를 고르는 모습
+		var vw := Game.arg_value("--view-wit", "").split(":")
+		if vw[0] == "":
+			v.sel = battle.war.army.alive_units(0)[-1]
+		elif vw.size() > 1:
+			v._take_wit(int(vw[0]), vw[1])
+		else:
+			v._wit_key(int(vw[0]))
 	var now := {
 		"11_view": v.on and not v.council and v.k > 0.99,
 		"12_plan": not battle.war.plan_now.is_empty() and float(battle.war.plan_now.t) > 1.2 and float(battle.war.plan_now.t) < 2.2,
