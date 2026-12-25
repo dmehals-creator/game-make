@@ -104,7 +104,7 @@ func _init_from(id: String, d: Dictionary, seed_value: int) -> void:
 			"pop": float(s.pop), "wall": float(s.wall),
 			"troops": int(s.troops), "train": float(s.train), "support": float(s.support),
 			"slots": int(s.get("slots", 3)), "builds": (s.get("builds", []) as Array).duplicate(), "project": {},
-			"governor": s.get("governor", ""), "taken": 0}
+			"governor": s.get("governor", ""), "taken": 0, "auto": bool(s.get("auto", false))}
 	for r in d.roads:
 		roads.append({"a": r.a, "b": r.b, "kind": r.get("kind", "plain"), "name": r.get("name", ""), "state": "open"})
 	for cid in d.chars:

@@ -85,6 +85,8 @@ static func power(w: World, side: Dictionary, troops: float) -> float:
 		m *= 1.15
 	if "cavalry" in sk and terrain in ["plain", "city"]:
 		m *= 1.10
+	if attacking and "raider" in sk:
+		m *= 1.05
 	if ls == "overlord":
 		m *= 1.30
 	if "bayu" in sk and (side.get("road", "") in ["mountain", "old", "plank"] or terrain == "mountain"):
@@ -264,7 +266,10 @@ static func sky(w: World, to: String) -> String:
 ## 대계(수공·화공)를 벌일 수 있는 땅. 강은 늘 흐르고, 갈대는 가을부터 이른 봄까지만 말라 있다.
 ## 폐구는 실제로 물에 잠겨 떨어진 성이다("물을 끌어 폐구에 대니 폐구가 항복했다" — 『사기』 고조본기)
 const GROUND := {"feiqiu": "river", "jiangzhou": "river", "luoyang": "river", "pingyang": "river",
-	"haozhi": "reeds", "yueyang": "reeds", "xianyang": "reeds", "chengdu": "reeds", "pengcheng": "reeds"}
+	"haozhi": "reeds", "yueyang": "reeds", "xianyang": "reeds", "chengdu": "reeds", "pengcheng": "reeds",
+	# 형양 205: 물은 하수·범수·제수·수수·사수·육수, 갈대는 광무산 아래 강가와 정도·진의 늪가
+	"anyi": "river", "chenggao": "river", "lixia": "river", "suiyang": "river", "xiapi": "river", "wan": "river",
+	"xingyang": "reeds", "dingtao": "reeds", "chen": "reeds"}
 
 static func ground(w: World, to: String) -> String:
 	var g: String = GROUND.get(to, "")
@@ -551,6 +556,8 @@ static func change_owner(w: World, pid: String, fid: String) -> void:
 	p.owner = fid
 	p.taken = w.now()
 	p.project = {}
+	# 새로 얻은 땅은 태수에게 맡긴 채로 시작하는 시나리오가 있다(땅이 많은 형양 — 손이 덜 가게)
+	p.auto = fid == w.player and bool(w.scen.get("auto_new", false))
 	for cid in w.chars:
 		var c: Dictionary = w.chars[cid]
 		if c.status == "captive" and c.at == pid and c.faction == fid:

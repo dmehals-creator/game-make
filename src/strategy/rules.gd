@@ -366,6 +366,74 @@ static func month_builds(w: World) -> void:
 			w.say("%s: %s — %s" % [w.pname(pid), fac(w, kind).get("done", fac(w, kind).get("name", kind)), fac_effect(w, pid, kind)], "build")
 
 
+## 태수에게 맡긴 땅(p.auto)은 돈이 넉넉할 때 태수가 알아서 하나씩 짓는다. 이만큼은 늘 남겨 둔다(상·계략·급한 성벽 몫).
+const AUTO_SPARE := 500
+## 이만큼은 있어야 곡식 걱정이 없다고 본다(몇 달 치)
+const AUTO_GRAIN_MONTHS := 5.0
+
+
+static func is_auto(w: World, pid: String) -> bool:
+	return bool(w.provs[pid].get("auto", false))
+
+
+## 태수가 지금 이 땅에 무엇을 지으려 하는가("" = 지을 것이 없다): 싸움터 옆이면 성벽부터, 곡식이 모자라면 논밭, 돈이 모자라면 시장,
+## 그다음은 태수가 가장 잘 다스리는 것으로. 같은 시설만 늘어놓지는 않는다.
+static func auto_pick(w: World, pid: String) -> String:
+	var p: Dictionary = w.provs[pid]
+	if not p.project.is_empty() or free_slots(p) <= 0:
+		return ""
+	var front := false
+	for q in w.neighbors(pid):
+		if not w.provs[q].offmap and w.provs[q].owner != w.player and (w.at_war(w.player, w.provs[q].owner) or Hegemon.on(w)):
+			front = true
+	if front and count(p, "wall") == 0 and float(p.wall) < 70.0:
+		return "wall"
+	var net := 0.0
+	var gold := 0.0
+	for q in w.provs_of(w.player):
+		net += grain_income(w, q)
+		gold += gold_income(w, q)
+		# 짓고 있는 것까지 셈에 넣는다(여러 태수가 한꺼번에 논밭만 짓지 않게)
+		var pr: Dictionary = w.provs[q].project
+		if pr.get("kind", "") == "farm":
+			net += farm_unit(w, q)
+		elif pr.get("kind", "") == "market":
+			gold += market_unit(w, q)
+	net -= grain_use(w, w.player)
+	var months := 99.0 if net >= 0.0 else float(w.grain()) / -net
+	var score := {
+		"farm": 1.0 * gov_mult(w, pid, "farm") + (1.4 if months < AUTO_GRAIN_MONTHS else (0.5 if net < 0.0 else 0.0)) - 0.35 * count(p, "farm"),
+		"market": 1.05 * gov_mult(w, pid, "market") + (0.7 if gold < 600.0 else 0.25) - 0.35 * count(p, "market"),
+		"barracks": 0.9 * gov_mult(w, pid, "barracks") + (0.35 if front else -0.3) - (0.5 if months < AUTO_GRAIN_MONTHS else 0.0) - 0.5 * count(p, "barracks"),
+		"forge": (0.75 * gov_mult(w, pid, "forge") + 0.1 if front else 0.2) - 1.0 * count(p, "forge"),
+	}
+	var best := ""
+	var bv := -9.0
+	for k in FAC_ORDER:
+		if score.has(k) and not fac(w, k).is_empty() and float(score[k]) > bv:
+			bv = float(score[k])
+			best = k
+	return best
+
+
+## 맡긴 땅의 공사를 시작한다. 한 달에 여러 곳에서 지어도 소식은 한 줄로.
+static func month_auto(w: World) -> void:
+	var done := []
+	var mine := w.provs_of(w.player)
+	# 싸움터 옆부터(성벽이 먼저 서게)
+	mine.sort_custom(func(a, b): return AI.threat(w, a, w.player) > AI.threat(w, b, w.player))
+	for pid in mine:
+		if not is_auto(w, pid):
+			continue
+		var kind := auto_pick(w, pid)
+		if kind == "" or w.gold() - build_cost(w, pid, kind) < AUTO_SPARE:
+			continue
+		if Orders.build(w, pid, kind).get("ok", false):
+			done.append("%s %s" % [w.pname(pid), fac(w, kind).get("name", kind)])
+	if not done.is_empty():
+		w.say("태수들이 알아서 짓기 시작했다: %s." % " · ".join(PackedStringArray(done)), "build")
+
+
 ## 객사가 있으면 떠돌던 인재가 찾아와 묵는다(한 달에 한 명까지)
 static func month_visits(w: World) -> void:
 	var inns := []

@@ -34,6 +34,20 @@ var _stamps: Array = []
 var _note_box := StyleBoxFlat.new()
 var _plate := StyleBoxFlat.new()
 var _t := 0.0
+## 패왕의 군대: 그림이 있는 땅, 길을 따라 움직이는 중이면 그 길과 나아간 만큼
+var _lord_at := ""
+var _lord_line := PackedVector3Array()
+var _lord_k := 1.0
+var _lord_face: Portrait
+## 다음 달에 갈 길(hegemon.gd의 plan). 유격을 고르는 동안에는 가리킨 땅마다 바뀔 길(ghost)
+var _plan := {}
+var ghost := Callable()
+var _ghost := {}
+var _ghost_at := ""
+## 팽월이 친 땅의 불길: [{pid, t0}]
+var _burns: Array = []
+const LORD_WALK := 1.5
+const BURN_LIFE := 3.2
 
 # 3D
 var vp: SubViewport
@@ -326,6 +340,57 @@ func sync() -> void:
 	if w.month != _month:
 		_month = w.month
 		_season_to(w.month)
+	_sync_lord()
+	queue_redraw()
+
+
+## 패왕이 다른 땅으로 갔으면 그 길을 따라 걷게 하고, 다음 걸음을 새로 셈한다
+func _sync_lord() -> void:
+	_ghost_at = ""
+	if w.chu_army.is_empty():
+		_lord_at = ""
+		_plan = {}
+		if _lord_face != null:
+			_lord_face.visible = false
+		return
+	_plan = Hegemon.plan(w) if Hegemon.on(w) else {}
+	var at: String = w.chu_army.at
+	if at == _lord_at or not cities.has(at):
+		return
+	if _lord_at != "" and cities.has(_lord_at):
+		var way := Hegemon.ways(w, _lord_at)
+		if way.has(at):
+			_lord_line = _walk_line([_lord_at] + (way[at].path as Array))
+			_lord_k = 0.0
+	_lord_at = at
+	if _lord_face == null:
+		_lord_face = Portrait.make(w.lord("chu"), Vector2(58, 58), Portrait.FACE)
+		_lord_face.frame_col = Game.PAPER
+		_lord_face.frame_w = 3.0
+		add_child(_lord_face)
+	_lord_face.visible = true
+
+
+## 땅들을 잇는 길 위의 점들(앞 땅의 가운데에서 끝 땅의 가운데까지)
+func _walk_line(pids: Array) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for i in pids.size() - 1:
+		for l in terrain._roads_px:
+			var r: Dictionary = w.roads[l.i]
+			var fwd: bool = r.a == pids[i] and r.b == pids[i + 1]
+			if not fwd and not (r.b == pids[i] and r.a == pids[i + 1]):
+				continue
+			var n: int = l.pts.size()
+			for k in n:
+				var q: Vector2 = l.pts[k if fwd else n - 1 - k]
+				out.append(Vector3(q.x, terrain.height(q.x, q.y) + 0.6, q.y))
+			break
+	return out
+
+
+## 팽월이 치고 간 자리: 잠깐 불길이 인다
+func shake_at(pid: String) -> void:
+	_burns.append({"pid": pid, "t0": _t})
 	queue_redraw()
 
 
@@ -470,6 +535,10 @@ func _process(delta: float) -> void:
 		_notes = _notes.filter(func(n): return _t - float(n.t0) < NOTE_LIFE)
 	if not _stamps.is_empty():
 		_stamps = _stamps.filter(func(s): return _t - float(s.t0) < STAMP_LIFE)
+	if _lord_k < 1.0:
+		_lord_k = minf(1.0, _lord_k + delta / LORD_WALK)
+	if not _burns.is_empty():
+		_burns = _burns.filter(func(b): return _t - float(b.t0) < BURN_LIFE)
 	if moving or not targets.is_empty() or not _notes.is_empty() or not _stamps.is_empty() or not w.chu_army.is_empty() or not w.meets.is_empty() or selected != "":
 		queue_redraw()
 
@@ -750,6 +819,9 @@ func _draw() -> void:
 	if selected != "" and fk <= 0.12:
 		_draw_lots(selected)
 		_draw_city_title(selected)
+	_draw_burns()
+	if fk > 0.2:
+		_draw_lord_way(clampf((fk - 0.2) / 0.3, 0.0, 1.0))
 	_draw_chu_army()
 	_draw_meets()
 	_draw_stamps()
@@ -1107,16 +1179,166 @@ func _draw_meets() -> void:
 		draw_string(f, c + Vector2(-ts.x / 2.0, 8.5), "奇", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Game.PAPER)
 
 
+## 지금 패왕의 군대가 서 있는(걷고 있는) 화면 자리
+func _lord_px() -> Vector2:
+	var at: String = w.chu_army.at
+	if _lord_k < 1.0 and _lord_line.size() > 1:
+		var x := smoothstep(0.0, 1.0, _lord_k) * (_lord_line.size() - 1)
+		var i := mini(int(x), _lord_line.size() - 2)
+		var p := px(_lord_line[i].lerp(_lord_line[i + 1], x - i))
+		return p.lerp(_lord_rest(at), smoothstep(0.82, 1.0, _lord_k))
+	return _lord_rest(at)
+
+
+## 머무는 땅에서는 도시 오른쪽 아래에(이름표를 가리지 않게)
+func _lord_rest(at: String) -> Vector2:
+	var r := _city_px(at)
+	var c := prov_px(at) + Vector2(r.x + 26.0, r.y * 0.35 + 6.0)
+	return Vector2(minf(c.x, size.x - 62.0), minf(c.y, size.y - 66.0))
+
+
+## 패왕의 군대: 초나라 색 고리를 두른 얼굴과 군사 수
 func _draw_chu_army() -> void:
-	if w.chu_army.is_empty():
+	if w.chu_army.is_empty() or not cities.has(w.chu_army.at):
+		return
+	# 다른 도시를 가까이 들여다보는 동안 화면 밖에 있으면 그리지 않는다
+	var here := prov_px(w.chu_army.at)
+	var seen := _lord_k < 1.0 or Rect2(-60, -60, size.x + 120, size.y + 120).has_point(here)
+	if _lord_face != null:
+		_lord_face.visible = seen
+	if not seen:
+		return
+	var c := _lord_px()
+	var col := Color(w.factions["chu"].color)
+	var pulse := 0.5 + 0.5 * sin(_t * 4.0)
+	if _plan.get("act", "") == "attack" and w.is_mine(_plan.to):
+		draw_circle(c, 40.0 + pulse * 5.0, Color(Game.HAN, 0.35))
+	draw_circle(c, 36.0, Color(Game.INK, 0.92))
+	draw_arc(c, 36.0, 0, TAU, 40, col, 4.0, true)
+	if _lord_face != null:
+		_lord_face.position = c - Vector2(29, 29)
+	var f: Font = Game.font_bold
+	var t := "%s %.1f만" % [w.cname(w.lord("chu")), int(w.chu_army.troops) / 10000.0]
+	var ts := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x
+	var r := Rect2(c + Vector2(-ts * 0.5 - 8.0, 34.0), Vector2(ts + 16.0, 27.0))
+	_plate.bg_color = Color(Game.INK, 0.9)
+	_plate.set_border_width_all(0)
+	_plate.set_corner_radius_all(4)
+	_plate.shadow_size = 0
+	draw_style_box(_plate, r)
+	draw_string(f, r.position + Vector2(8, 20.5), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 21, Game.PAPER)
+
+
+## 다음 달 그가 갈 길: 이번에 걷는 만큼은 굵은 붓 화살, 그 너머 마음이 향하는 곳까지는 점. 우리를 치러 오면 붉다.
+func _draw_lord_way(a: float) -> void:
+	if not Hegemon.on(w) or _lord_k < 1.0:
+		return
+	var pl := _plan
+	var peek := false
+	if ghost.is_valid() and hover != "" and hover in targets:
+		if _ghost_at != hover:
+			_ghost_at = hover
+			_ghost = ghost.call(hover)
+		if not _ghost.is_empty():
+			_way(_plan, a * 0.28)
+			pl = _ghost
+			peek = true
+	_way(pl, a)
+	if peek:
+		var c := prov_px(hover) + Vector2(0, _city_px(hover).y + 30.0)
+		var good: bool = pl.get("good", false)
+		var f: Font = Game.font_bold
+		var t := ("○ " if good else "× ") + String(pl.get("note", ""))
+		var ts := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x
+		var r := Rect2(Vector2(clampf(c.x - ts * 0.5 - 14.0, 8.0, size.x - ts - 36.0), minf(c.y, size.y - 52.0)), Vector2(ts + 28.0, 42.0))
+		_plate.bg_color = Color("#2F6F62") if good else Color(Game.INK, 0.92)
+		_plate.set_border_width_all(2)
+		_plate.border_color = Game.PAPER
+		_plate.set_corner_radius_all(5)
+		_plate.shadow_size = 6
+		draw_style_box(_plate, r)
+		draw_string(f, r.position + Vector2(14, 30), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Game.PAPER)
+
+
+func _way(pl: Dictionary, a: float) -> void:
+	if not pl.get("act", "") in ["move", "attack", "home"]:
 		return
 	var at: String = w.chu_army.at
-	if not cities.has(at):
+	var near: Array = [at] + (pl.path as Array)
+	if near.back() != pl.to:
+		near.append(pl.to)
+	var hit: bool = pl.act == "attack" and w.is_mine(pl.to)
+	var col := Game.HAN if hit else (Color("#2F6F62") if pl.act == "home" else Game.INK)
+	# 마음이 향하는 곳까지의 나머지 길
+	if pl.goal != pl.to:
+		var ways := Hegemon.ways(w, pl.to)
+		if ways.has(pl.goal):
+			var far := _walk_line([pl.to] + (ways[pl.goal].path as Array))
+			var step := 0.0
+			for i in range(1, far.size()):
+				var p0 := px(far[i - 1])
+				var p1 := px(far[i])
+				step += p0.distance_to(p1)
+				if step >= 15.0:
+					step = 0.0
+					draw_circle(p1, 4.2, Color(Game.PAPER, 0.8 * a))
+					draw_circle(p1, 3.0, Color(col, 0.85 * a))
+	var line := _walk_line(near)
+	if line.size() < 2:
 		return
-	var c := prov_px(at) + Vector2(_city_px(at).x + 16.0, -30.0)
-	var pulse := 0.5 + 0.5 * sin(_t * 4.0)
-	draw_circle(c, 30 + pulse * 3, Color(Game.INK, 0.9))
-	var f: Font = Game.font_title
-	var ts := f.get_string_size("楚", HORIZONTAL_ALIGNMENT_LEFT, -1, 36)
-	draw_string(f, c + Vector2(-ts.x / 2, 13), "楚", HORIZONTAL_ALIGNMENT_LEFT, -1, 36, Game.PAPER)
-	_ctext(c + Vector2(0, 56), "항우 %.1f만" % (int(w.chu_army.troops) / 10000.0), 22, Game.INK)
+	var pts := PackedVector2Array()
+	for p in line:
+		var q := px(p)
+		if pts.is_empty() or q.distance_to(pts[-1]) > 2.0:
+			pts.append(q)
+	# 도시 둘레에서 시작하고 끝난다
+	pts = _trim(pts, 34.0, 40.0)
+	if pts.size() < 2:
+		return
+	var n := pts.size()
+	for w2 in [15.0, 9.0]:
+		var c2 := Color(Game.PAPER, 0.85 * a) if w2 > 10.0 else Color(col, 0.95 * a)
+		for i in n - 1:
+			# 붓 자국처럼 뒤는 가늘고 앞은 굵게
+			var k := float(i) / float(maxi(1, n - 2))
+			draw_line(pts[i], pts[i + 1], c2, w2 * (0.45 + 0.55 * k), true)
+	var dir := (pts[n - 1] - pts[maxi(0, n - 5)]).normalized()
+	var tip := pts[n - 1] + dir * 20.0
+	var side := dir.orthogonal()
+	for g in [[1.35, Color(Game.PAPER, 0.85 * a)], [1.0, Color(col, a)]]:
+		var s: float = g[0]
+		draw_colored_polygon(PackedVector2Array([tip + dir * 4.0 * (s - 1.0) * 6.0, pts[n - 1] + side * 15.0 * s - dir * 4.0 * s, pts[n - 1] + dir * 3.0, pts[n - 1] - side * 15.0 * s - dir * 4.0 * s]), g[1])
+
+
+## 이어진 선의 앞뒤를 몇 점(화면)만큼 잘라 낸다
+static func _trim(pts: PackedVector2Array, head: float, tail: float) -> PackedVector2Array:
+	for k in 2:
+		var cut := head if k == 0 else tail
+		while pts.size() > 2 and cut > 0.0:
+			var d := pts[0].distance_to(pts[1])
+			if d > cut:
+				pts[0] = pts[0].lerp(pts[1], cut / d)
+				break
+			cut -= d
+			pts.remove_at(0)
+		pts.reverse()
+	return pts
+
+
+## 불탄 양식 창고: 도시 위로 솟는 불길과 연기(잠깐)
+func _draw_burns() -> void:
+	for b in _burns:
+		if not cities.has(b.pid):
+			continue
+		var age: float = _t - float(b.t0)
+		var a := clampf(age / 0.25, 0.0, 1.0) * clampf((BURN_LIFE - age) / 1.2, 0.0, 1.0)
+		var c := prov_px(b.pid)
+		var r := _city_px(b.pid)
+		for i in 9:
+			var h := fposmod(age * (0.55 + 0.07 * i) + i * 0.37, 1.0)
+			var x := c.x + r.x * (0.75 * sin(i * 2.4) * (1.0 - 0.3 * h))
+			var y := c.y + r.y * 0.35 * cos(i * 1.7) - h * (38.0 + 7.0 * (i % 3))
+			var sz := (12.0 + 5.0 * (i % 4)) * (1.0 - 0.45 * h)
+			draw_circle(Vector2(x, y), sz * 1.5, Color(0.16, 0.13, 0.11, 0.22 * a * h))
+			draw_circle(Vector2(x, y), sz, Color(0.86, 0.33, 0.12, 0.75 * a * (1.0 - h)))
+			draw_circle(Vector2(x, y + 3.0), sz * 0.5, Color(1.0, 0.78, 0.36, 0.9 * a * (1.0 - h)))

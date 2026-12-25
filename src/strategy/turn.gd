@@ -65,6 +65,7 @@ static func finish_month(w: World) -> void:
 	Rules.month_economy(w)
 	Rules.month_rear(w)
 	Rules.month_builds(w)
+	Rules.month_auto(w)
 	Rules.month_visits(w)
 	_loyalty(w)
 	_betrayals(w)
@@ -88,6 +89,13 @@ static func next_month(w: World) -> void:
 ## 종류: betray(조심) · build · harvest · back · scheme · meet(기연) · lord(패왕의 다음 걸음) · chu · soon(머지않아)
 static func ahead(w: World) -> Array:
 	var out := []
+	# 패왕의 걸음이 늘 맨 앞에
+	if Hegemon.on(w) and w.alive(Hegemon.CHU):
+		var pl := Hegemon.plan(w)
+		var line := Hegemon.line(w, pl)
+		if pl.act == "attack":
+			line += " — 버틸 가망 %d%%" % roundi(Hegemon.hold_odds(w, pl.to) * 100.0)
+		out.append(["lord", line, pl.to])
 	for cid in w.chars_of(w.player):
 		if betray_chance(w.chars[cid]) > 0.0 and not w.is_lord(cid):
 			out.append(["betray", "%s 떠날지 모른다(충성 %d)" % [World.i_ga(w.cname(cid)), int(w.chars[cid].loyalty)], cid])
@@ -106,13 +114,7 @@ static func ahead(w: World) -> Array:
 	for m in w.meets:
 		if Encounters.left(w, m) == 1:
 			out.append(["meet", "%s의 기연 「%s」 — 이번 달까지" % [w.pname(m.at), Encounters.meet(m.id).get("title", "")], m.at])
-	if Hegemon.on(w) and w.alive(Hegemon.CHU):
-		var pl := Hegemon.plan(w)
-		var line := Hegemon.line(w, pl)
-		if pl.act == "attack":
-			line += " — 버틸 가망 %d%%" % roundi(Hegemon.hold_odds(w, pl.to) * 100.0)
-		out.append(["lord", line, pl.to])
-	elif w.now() >= World.key(-205, 1) and w.alive("chu"):
+	if not Hegemon.on(w) and w.now() >= World.key(-205, 1) and w.alive("chu"):
 		for t in [60, 85]:
 			if w.chu < t and w.chu + 2 >= t:
 				out.append(["chu", "초의 경계가 %d에 이른다" % t, ""])
