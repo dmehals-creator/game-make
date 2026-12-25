@@ -134,7 +134,7 @@ func sample_result(tale: String, camp: String, lose: bool) -> Dictionary:
 		{"id": "zhangliang", "name": "장량", "kills": 0, "skills": 3, "skill": "운주유악", "downs": 0, "wise": true, "undone": 47, "broke": 3,
 			"deeds": "운주유악 1번 · 이간 1번 · 간파 1번"}]
 	var who: String = Heroes.info(String(r.cfg.get("hero_id", "hanxin"))).name
-	r["honors"] = {"score": 60, "grade": "을", "at": [70, 45], "rows": [["살린 군사", "62%", 28, 40], ["읽은 수", "3번 가운데 2", 13, 20], ["부린 꾀", "5번", 17, 25], ["빠르기", "2분 28초", 8, 15], ["쓰러짐", "1번", -6, 0]]}
+	r["honors"] = {"score": 60, "grade": "을", "at": [70, 45], "rows": [["살린 군사", "62%", 25, 35], ["읽은 수", "3번 가운데 2", 13, 20], ["부린 꾀", "5번", 20, 30], ["빠르기", "2분 28초", 8, 15], ["쓰러짐", "1번", -6, 0]]}
 	if lose:
 		r["review"] = {"rows": [{"seal": "騎", "text": "적 기병에게 옆과 뒤를 3번 찔렸다", "share": 0.41}, {"seal": "弩", "text": "적의 쇠뇌에 33명을 잃었다", "share": 0.27},
 			{"seal": "將", "text": "%s 2번 쓰러졌다" % World.i_ga(who), "share": 0.18}], "sum": "적의 작전 4번 가운데 1번 막음 · 알아본 틈 6번 가운데 1번 침 · 무너진 부대 우리 4 · 적 2",

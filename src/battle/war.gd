@@ -559,7 +559,28 @@ func _chance_tick(delta: float) -> void:
 	_chance_arrow = battle.fx.path_arrow([a, (a + b) * 0.5 + out * minf(12.0, a.distance_to(b) * 0.3), b], Color(Game.HAN, 0.85), 4.5, battle.ground_y, CHANCE_LIFE)
 
 
+## 대열이 선 적의 앞만 두드리고 있는가: 4초마다 영웅의 칼이 어디에 닿았는지 본다. 옆과 뒤를 베어 보면 안 것으로 친다
+var _wall_t := 0.0
+var _wall_was := {}
+var walled := false
+
+func _wall_tick(delta: float) -> void:
+	_wall_t += delta
+	if _wall_t < 4.0:
+		return
+	_wall_t = 0.0
+	var n := {}
+	for k in ["w_front", "k_front", "w_side", "w_back", "w_open"]:
+		n[k] = int(battle.hit_stats.get(k, 0)) - int(_wall_was.get(k, 0))
+		_wall_was[k] = int(battle.hit_stats.get(k, 0))
+	var soft: int = n.w_side + n.w_back + n.w_open
+	walled = n.w_front >= 12 and soft * 3 < n.w_front and n.k_front * 5 < n.w_front
+	if n.w_side + n.w_back >= 10 and int(_lesson_said.get("wall", 0)) > 0:
+		Game.learned("wall")
+
+
 func _lesson_tick(delta: float) -> void:
+	_wall_tick(delta)
 	if not lesson.is_empty():
 		lesson.t += delta
 		var done: bool = Game.knows(lesson.id) or (lesson.id == "chance" and chance.is_empty() and lesson.t > 3.0)
@@ -585,6 +606,10 @@ func _lesson_tick(delta: float) -> void:
 		return
 	if not chance.is_empty() and _unsaid("chance", 2):
 		_teach("chance", ["chance"], "적의 빈틈이 보인다 — 누르면 알맞은 부대가 바로 그곳을 친다")
+		return
+	if walled and _unsaid("wall"):
+		walled = false
+		_teach("wall", [], "대열이 선 적의 앞은 벽이다 — 옆이나 뒤로 돌아가 베면 크게 무너진다")
 		return
 	for k in battle.allies.size():
 		var a = battle.allies[k]
@@ -1250,7 +1275,7 @@ const FEAT_B := 45
 func honors() -> Dictionary:
 	var rows := []
 	var alive := clampf(float(crowd.alive_count(Crowd.HAN)) / maxf(1.0, float(han0)), 0.0, 1.0)
-	rows.append(["살린 군사", "%d%%" % roundi(alive * 100.0), clampf((alive - 0.2) / 0.6, 0.0, 1.0) * 40.0, 40])
+	rows.append(["살린 군사", "%d%%" % roundi(alive * 100.0), clampf((alive - 0.2) / 0.6, 0.0, 1.0) * 35.0, 35])
 	# 적이 벌인 작전과 꾀 가운데 막거나 바로잡은 것
 	var asked := int(stats.plans) + int(stats.get("foe_wits", 0))
 	var read := int(stats.countered) + int(stats.get("guarded", 0)) + int(stats.get("righted", 0))
@@ -1268,7 +1293,7 @@ func honors() -> Dictionary:
 	for h in hits:
 		n += h[0]
 		deft += mini(h[0], h[2]) * h[1]
-	rows.append(["부린 꾀", "%d번" % n, 25.0 * clampf(deft / 13.0, 0.0, 1.0), 25])
+	rows.append(["부린 꾀", "%d번" % n, 30.0 * clampf(deft / 13.0, 0.0, 1.0), 30])
 	var sec: float = battle.time
 	rows.append(["빠르기", "%d분 %d초" % [int(sec) / 60, int(sec) % 60], 15.0 * clampf((240.0 - sec) / 120.0, 0.0, 1.0), 15])
 	var fallen := int(stats.get("fallen", 0))

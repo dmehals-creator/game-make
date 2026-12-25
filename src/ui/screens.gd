@@ -545,8 +545,9 @@ func _fit_panel(pc: Control) -> void:
 	for i in 2:
 		await get_tree().process_frame
 	if is_instance_valid(pc) and pc.size.y > RESULT_MOST:
-		pc.pivot_offset = pc.size * 0.5
-		pc.scale = Vector2.ONE * (RESULT_MOST / pc.size.y)
+		var cc: Control = pc.get_parent()      # 창을 바로 줄이면 가운데 맞추는 칸이 되돌려 놓는다
+		cc.pivot_offset = cc.size * 0.5
+		cc.scale = Vector2.ONE * (RESULT_MOST / pc.size.y)
 
 
 ## 초상 아래에 원전의 한 줄

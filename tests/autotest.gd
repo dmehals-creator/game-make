@@ -15,6 +15,7 @@ var t := 0.0
 var _press_cd := 0.0
 var _plan: Array = []
 var _last_phase := ""
+var _last_lesson := ""
 var _phase_log := {}
 var _shots_dir := ""
 var _seen_ev := {}
@@ -88,6 +89,10 @@ func _physics_process(delta: float) -> void:
 		_last_phase = battle.phase
 		_phase_log[_last_phase] = t
 		note("단계 → %s · 처치 %d · 체력 %d · 한군 %d · 조군 %d" % [_last_phase, h.kills, int(h.hp), battle.crowd.alive_count(0), battle.crowd.alive_count(1)])
+	if battle.war != null and String(battle.war.lesson.get("id", "")) != _last_lesson:
+		_last_lesson = String(battle.war.lesson.get("id", ""))
+		if _last_lesson != "":
+			note("귀띔 「%s」 %s" % [_last_lesson, battle.war.lesson.text])
 	_shots()
 	var press := []
 	var hold := []

@@ -3499,7 +3499,7 @@ func demo(kind: String, pid: String) -> void:
 		"report":
 			_dlg_battle_report({"win": true, "att_faction": w.player, "def_faction": "yong", "to": "chencang", "att_start": 18000, "att_left": 14200,
 				"def_start": 12000, "def_left": 3100, "att_leader": "hanxin", "def_leader": "zhangping", "captured": ["zhangping"], "killed": ["neishibao"], "fled": ["zhaoben"],
-				"feat": "갑", "feat_text": "함께 싸운 장수의 공 +12 · 사로잡은 장수가 마음을 연다(등용 +15%) · 이웃 성의 적 장수 3명이 흔들린다(충성 −6)"})
+				"feat": "갑", "feat_text": "함께 싸운 장수의 공 +3 · 사로잡은 장수가 마음을 연다(등용 +15%) · 이웃 성의 적 장수 3명이 흔들린다(충성 −6)"})
 		"endmonth", "visit":
 			# 실제로 '달을 넘긴다'를 누른 것처럼(쪽지 → 소식 순서 확인용). visit은 먼저 땅마다 시설 하나씩 짓기 시작한다
 			if kind == "visit":
