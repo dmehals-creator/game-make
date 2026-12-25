@@ -653,7 +653,7 @@ func score(_base: float) -> float:
 
 
 func grade_at() -> Array:
-	return [370, 290]
+	return [410, 330]
 
 
 func score_how() -> String:

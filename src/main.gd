@@ -147,9 +147,11 @@ func sample_result(tale: String, camp: String, lose: bool) -> Dictionary:
 		var st = Story.make(tale)
 		r["story"] = true
 		r["head"] = st.result_head(r.win)
-		r["grade_at"] = st.grade_at()
+		var at: Array = st.grade_at()
+		r["grade_at"] = at
+		r["score"] = (int(at[0]) + int(at[1])) / 2
 		r["score_how"] = st.score_how()
-		r["prev_tale"] = [286, "을"]
+		r["prev_tale"] = [int(r.score) - 14, "을"]
 		r["end"] = st.result_end(r.win)
 		st.free()
 	return r

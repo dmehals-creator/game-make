@@ -34,6 +34,7 @@
 - Forward+ 화면 사진: `apt-get install -y mesa-vulkan-drivers`(소프트웨어 Vulkan, llvmpipe) 뒤 `xvfb-run -a -s "-screen 0 960x540x24" godot --path . --resolution 960x540 ...` — 12/16 그림자·SSAO·볼류메트릭 안개까지 그려지는 것을 확인. 느리니 `--fixed-fps 10`, 낮은 해상도, 장면 바로 가기 옵션을 씀. 실제 fps는 여기서 잴 수 없음.
 - 12/22 얼굴·목소리를 만들 때 AI 모델을 받으려고 huggingface.co와 그 내려받기 주소를 허용 목록에 넣음(운영자 승인). 모델은 저장소에 넣지 않음(만드는 법은 `tools/ai/README.md`).
 - 섞인 소리를 재려면 `xvfb-run ... godot --path . --fixed-fps 6 --write-movie 폴더/o.png -- --autotest --no3d ...` → `폴더/o.wav`(그림 파일은 지움). 12/22에 이 방법으로 소리 깨짐을 찾아 고침.
+- 뒤에서 여러 일을 함께 돌릴 때(12/25): `nice`는 `setsid`로 띄운 묶음끼리는 듣지 않음(리눅스 autogroup). 급한 일(녹음)에는 `echo -5 > /proc/<pid>/autogroup`, 시험에는 `echo 15 > …` — 이렇게 하니 녹음이 두 배로 빨라짐.
 - 소리 장치가 없어 ALSA 오류가 찍히는 것은 무시(`tools/bot_summary.py`도 이 줄은 빼고 셈).
 - 12/16 확인: Actions의 GITHUB_TOKEN(`contents: write`)으로 태그와 Releases를 만들 수 있음(빌드 3 → `m2-build-3`, 이 세션에서 직접은 막힘). 빌드 한 번 약 3분(봇 3판은 동시에). 같은 갈래에 새로 푸시하면 돌던 빌드는 취소됨. 내보내기 틀은 공식 .tpz에서 범위 요청으로 필요한 파일만 받음(약 10초).
 

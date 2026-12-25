@@ -493,7 +493,7 @@ func on_lose() -> Array:
 
 
 func grade_at() -> Array:
-	return [215, 130]
+	return [360, 270]
 
 
 func score_how() -> String:
