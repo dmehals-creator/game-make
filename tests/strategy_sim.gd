@@ -20,6 +20,9 @@ var meet_log: Dictionary = {}
 var meet_empty := 0
 var spy_log: Dictionary = {}
 var scheme_log: Dictionary = {}
+var lord_log: Dictionary = {}      # 패왕이 한 일: 걸음·싸움·쉼·유격에 돌아섬
+var event_log: Dictionary = {}     # 사건마다 몇 판에서 일어났는가(--events)
+var show_events := false
 
 
 func _init() -> void:
@@ -36,6 +39,8 @@ func _init() -> void:
 				save_test = true
 			"--econ":
 				econ = true
+			"--events":
+				show_events = true
 			"--saves":
 				saves = a[i + 1]
 			"--scenario":
@@ -43,7 +48,7 @@ func _init() -> void:
 			"--keep":
 				keep = int(a[i + 1])
 	# 규칙 파일 하나라도 읽히지 않으면 그 규칙 없이 판이 흘러가 '위반 0'으로 끝나 버린다(12/24에 실제로 있었던 일)
-	for f in ["world", "rules", "battle_calc", "orders", "plots", "encounters", "events", "ai", "turn"]:
+	for f in ["world", "rules", "battle_calc", "orders", "plots", "encounters", "events", "ai", "turn", "hegemon"]:
 		var code: GDScript = load("res://src/strategy/%s.gd" % f)
 		if code == null or not code.can_instantiate():
 			print("%s.gd를 읽지 못함 — 규칙 파일에서는 Game(자동 적재)을 부르지 말고 값을 넘겨받을 것" % f)
@@ -113,8 +118,13 @@ func _play(seed_value: int, w: World = null) -> Dictionary:
 		for a in ahead:
 			if a[0] == "build":
 				works[a[2]] = [w.provs[a[2]].project.kind, Rules.count(w.provs[a[2]], w.provs[a[2]].project.kind), int(w.provs[a[2]].slots)]
+		var step := Hegemon.plan(w) if Hegemon.on(w) else {}
+		if econ and not step.is_empty():
+			print("  %s 지침 %d(밑 %d) 본군 %s @%s · %s · 끌림 %s" % [w.date_text(), Hegemon.tired(w), int(Hegemon.floor_of(w)), Rules.fmt(int(w.chu_army.troops)), w.chu_army.at,
+				Hegemon.line(w, step), " ".join(PackedStringArray(step.list.slice(0, 3).map(func(x): return "%s %d" % [x.to, int(x.n)])))])
 		Turn.next_month(w)
 		_check_ahead(w, seed_value, ahead, works)
+		_check_lord(w, seed_value, step)
 		_invariants(w, seed_value)
 		if econ:
 			var fb := 0
@@ -136,6 +146,20 @@ func _play(seed_value: int, w: World = null) -> Dictionary:
 		"provs": mine.size(), "troops": w.troops_of(w.player), "gold": w.gold(), "chu": w.chu, "max_chu": max_chu,
 		"invaded": invaded, "betrayals": int(w.stats.betrayals), "won": int(w.stats.won), "lost": int(w.stats.lost),
 		"recruited": int(w.stats.recruited), "lost_provs": int(w.stats.lost_provs), "flags": w.flags.keys().filter(func(k): return not String(k).begins_with("_"))}
+	for e in w.fired:
+		event_log[e] = int(event_log.get(e, 0)) + 1
+	if show_events:
+		var t0 := World.key(int(w.scen.start[0]), int(w.scen.start[1]))
+		var tk := []
+		for pid in w.provs:
+			if w.is_mine(pid) and String(w.scen.provinces[pid].owner) != w.player:
+				tk.append("%s %d" % [pid, int(w.provs[pid].taken) - t0])
+		print("     얻은 땅(몇 달째): ", ", ".join(PackedStringArray(tk)))
+	if Hegemon.on(w):
+		row["tired"] = Hegemon.tired(w)
+		row["hearts"] = Hegemon.hearts(w).size()
+		print("     지침 %d · 제후 %s · 유격 %d번 · 본군 %s · 목표 %s" % [Hegemon.tired(w), str(Hegemon.hearts(w)), w.chu_army.raids.size(), Rules.fmt(int(w.chu_army.troops)),
+			"".join(PackedStringArray(Hegemon.goals(w).map(func(x): return "O" if x.ok else "X")))])
 	print("[%s %2d] %-8s %s (%d달) 땅 %d 병사 %s 돈 %d 경계 %d(최고 %d)%s 배신 %d 이김 %d 짐 %d 잃은 땅 %d 등용 %d" % [bot, seed_value, row.ended, row.date, months,
 		row.provs, Rules.fmt(row.troops), row.gold, row.chu, max_chu, " 항우침공" if invaded else "", row.betrayals, row.won, row.lost, row.lost_provs, row.recruited])
 	return row
@@ -216,6 +240,14 @@ func _think(w: World, rng: RandomNumberGenerator, history: bool) -> void:
 
 
 func _one_order(w: World, rng: RandomNumberGenerator, history: bool) -> bool:
+	if Hegemon.on(w):
+		if _against_lord(w):
+			return true
+		var r := _xingyang_order(w)
+		if r != "":
+			if verbose:
+				print("    · ", r)
+			return true
 	# 1) 명수잔도: 계책이 서면 바로
 	if Orders.can_scheme(w, "plank", _best(w, "int"), "") == "":
 		Orders.scheme(w, "plank", _best(w, "int"), "")
@@ -240,7 +272,7 @@ func _one_order(w: World, rng: RandomNumberGenerator, history: bool) -> bool:
 				Orders.recruit(w, who, t)
 				return true
 	# 5) 숨은 인재가 있을 만한 곳 뒤지기(강주·함양)
-	for pid in ["jiangzhou", "xianyang", "chengdu"]:
+	for pid in (["jiangzhou", "xianyang", "chengdu"] if scenario == "hanzhong" else w.provs_of(w.player)):
 		if w.is_mine(pid) and _has_hidden(w, pid):
 			var who := _searcher(w)
 			if who != "":
@@ -305,6 +337,177 @@ func _one_order(w: World, rng: RandomNumberGenerator, history: bool) -> bool:
 	return false
 
 
+## 형양: 버티면서 북쪽을 거둔다(생각하는 사람이 할 법한 순서)
+const NORTH := ["anyi", "jingxing", "handan", "lixia", "linzi"]
+const CORE := {"xingyang": 26000, "chenggao": 8000, "luoyang": 5000}
+
+func _xingyang_order(w: World) -> String:
+	# 1) 다음 달 패왕이 치는데 버티기 어려우면: 이웃의 군사를 모으고, 징병하고, 깃발을 늘어놓는다
+	var pl := Hegemon.plan(w)
+	var hot: String = pl.goal if w.is_mine(pl.goal) else ""
+	if hot != "" and Hegemon.hold_odds(w, hot) < 0.75:
+		for q in w.neighbors(hot):
+			if w.is_mine(q) and int(w.provs[q].troops) - int(CORE.get(q, 2000)) > 3000 and q != w.chars["hanxin"].at:
+				var r := Orders.move(w, q, hot, [], int(w.provs[q].troops) - int(CORE.get(q, 2000)))
+				if r.ok:
+					return "%s에서 %s로 군사를 보냄" % [w.pname(q), w.pname(hot)]
+		if w.gold() > 300 and w.grain() > 30000 and Orders.can_draft(w, hot) == "":
+			Orders.draft(w, hot)
+			return "%s 징병" % w.pname(hot)
+		var who := _best_free(w, "int")
+		if who != "" and Orders.can_scheme(w, "bluff", who, hot) == "":
+			Orders.scheme(w, "bluff", who, hot)
+			return "%s 허장성세" % w.pname(hot)
+	# 2) 북벌: 한신이 다음 땅으로
+	if w.active("hanxin") and w.chars["hanxin"].faction == w.player and not w.chars["hanxin"].acted:
+		var next := ""
+		for q in NORTH:
+			if not w.is_mine(q):
+				next = q
+				break
+		if next != "" and (next != "lixia" or w.now() >= World.key(-204, 9)):
+			var at: String = w.chars["hanxin"].at
+			var keep := int(CORE.get(at, 2000))
+			var send := int(w.provs[at].troops) - keep
+			var with: Array = w.chars_at(at, w.player).filter(func(x): return x != "hanxin" and not w.chars[x].acted and not w.is_lord(x) and w.provs[at].governor != x)
+			with.sort_custom(func(a, b): return BattleCalc.might(w.chars[a]) > BattleCalc.might(w.chars[b]))
+			if next in w.neighbors(at):
+				if send >= 3000 and w.grain() > int(send * Rules.GRAIN_PER_TROOP):
+					var a := Orders.make_attack(w, at, next, "hanxin", with.slice(0, 2), send)
+					if BattleCalc.odds(w, a) >= 0.62:
+						var r := Orders.attack(w, at, next, "hanxin", with.slice(0, 2), send)
+						return "한신이 %s를 침: %s" % [w.pname(next), r.msg]
+				if w.gold() > 250 and Orders.can_draft(w, at) == "":
+					Orders.draft(w, at)
+					return "%s 징병" % w.pname(at)
+				for q in w.neighbors(at):
+					if w.is_mine(q) and int(w.provs[q].troops) - int(CORE.get(q, 2000)) > 3000:
+						var r := Orders.move(w, q, at, [], int(w.provs[q].troops) - int(CORE.get(q, 2000)))
+						if r.ok:
+							return "%s의 군사를 한신에게" % w.pname(q)
+			else:
+				var step := _toward(w, at, next)
+				if step != "":
+					var r := Orders.move(w, at, step, ["hanxin"] + with.slice(0, 3), maxi(0, send))
+					if r.ok:
+						return "한신이 %s로" % w.pname(step)
+	# 3) 잃은 중원의 성을 되찾는다(패왕이 거기 없을 때)
+	for q in ["luoyang", "chenggao", "xingyang"]:
+		if w.is_mine(q) or Hegemon.here(w, q):
+			continue
+		var atk := _attack_to(w, q)
+		if not atk.is_empty():
+			Orders.attack(w, atk.from, atk.to, atk.leader, atk.lieuts, atk.troops)
+			return "%s 되찾으러" % w.pname(q)
+	# 4) 패왕이 지치기 전에는 초나라 땅을 건드리지 않는다. 뒤쪽 군사를 형양으로 모은다
+	if Hegemon.tired(w) < 55:
+		for ab in [["luoyang", "chenggao"], ["chenggao", "xingyang"]]:
+			if w.is_mine(ab[0]) and w.is_mine(ab[1]) and int(w.provs[ab[0]].troops) - int(CORE[ab[0]]) > 6000 and w.chars["hanxin"].at != ab[0]:
+				var r := Orders.move(w, ab[0], ab[1], [], int(w.provs[ab[0]].troops) - int(CORE[ab[0]]))
+				if r.ok:
+					return "%s의 군사를 앞으로" % w.pname(ab[0])
+		for t in Orders.recruitable(w):
+			if w.chars[t].status == "free":
+				var who := _best_free(w, "cha")
+				if who != "":
+					Orders.recruit(w, who, t)
+					return "%s 등용" % w.cname(t)
+		if w.gold() > 500 and w.grain() > 40000 and w.is_mine("xingyang") and Orders.can_draft(w, "xingyang") == "":
+			Orders.draft(w, "xingyang")
+			return "형양 징병"
+		w.orders_left = 0
+		return "기다림"
+	return ""
+
+
+## 그 땅으로 가는 우리 땅 길의 첫걸음
+func _toward(w: World, from: String, to: String) -> String:
+	var prev := {from: ""}
+	var q := [from]
+	while not q.is_empty():
+		var cur: String = q.pop_front()
+		if to in w.neighbors(cur):
+			while prev[cur] != "" and prev[cur] != from:
+				cur = prev[cur]
+			return cur if cur != from else ""
+		for n in w.neighbors(cur):
+			if w.is_mine(n) and not prev.has(n):
+				prev[n] = cur
+				q.append(n)
+	return ""
+
+
+func _attack_to(w: World, to: String) -> Dictionary:
+	for from in w.neighbors(to):
+		if not w.is_mine(from):
+			continue
+		var cs: Array = w.chars_at(from, w.player).filter(func(x): return not w.chars[x].acted and not w.is_lord(x))
+		cs.sort_custom(func(a, b): return BattleCalc.lead(w.chars[a]) > BattleCalc.lead(w.chars[b]))
+		var send := int(w.provs[from].troops) - int(CORE.get(from, 2000))
+		if cs.is_empty() or send < 3000:
+			continue
+		var a := Orders.make_attack(w, from, to, cs[0], cs.slice(1, 3), send)
+		if BattleCalc.odds(w, a) >= 0.65:
+			return a
+	return {}
+
+
+## 형양: 패왕을 다루는 일. 할 일을 쓴 것이 있으면 true
+func _against_lord(w: World) -> bool:
+	# 제후에게 땅을 약속한다(공짜)
+	for cid in Hegemon.cfg(w).get("lords", []):
+		if cid == "yingbu" and w.now() < World.key(-203, 7) and Hegemon.tired(w) < 65:
+			continue      # 떠나보내기 아까운 앞장이다. 때가 될 때까지 곁에 둔다
+		if Hegemon.can_promise(w, cid) == "":
+			Hegemon.promise(w, cid)
+	# 때가 되면 해하로
+	if Hegemon.can_finale(w) == "":
+		var dl: Array = w.scen.deadline
+		var left := World.key(int(dl[0]), int(dl[1])) - w.now()
+		if Hegemon.finale_odds(w) >= (0.75 if left > 6 else (0.5 if left > 2 else 0.0)):
+			_log_lord("해하")
+			Hegemon.go_finale(w)
+			return true
+	# 패왕이 우리 땅을 노리면 뒤를 쳐서 돌려세운다: 팽월(공짜) → 거짓 봉화
+	var pl := Hegemon.plan(w)
+	if pl.act in ["attack", "move"] and w.is_mine(pl.goal):
+		var best := ""
+		for pid in Hegemon.cfg(w).get("raid", {}):
+			if Hegemon.can_raid(w, pid) == "" and Hegemon.preview_raid(w, pid).turns:
+				best = pid
+		if best != "":
+			_log_lord("유격")
+			Hegemon.raid(w, best)
+			return false
+		if w.gold() > 350:
+			var who := _best_free(w, "int")
+			for pid in Hegemon.cfg(w).get("raid", {}):
+				if who != "" and Orders.can_scheme(w, "beacon", who, pid) == "" and Hegemon.preview_lie(w, pid).turns and Orders.scheme_chance(w, "beacon", who, pid) >= 0.4:
+					_log_scheme("beacon", Orders.scheme(w, "beacon", who, pid))
+					return true
+	return false
+
+
+func _log_lord(what: String) -> void:
+	lord_log[what] = int(lord_log.get(what, 0)) + 1
+
+
+## '패왕의 다음 걸음'이 그대로 일어났는가(주사위가 없으니 늘 같아야 한다)
+func _check_lord(w: World, seed_value: int, step: Dictionary) -> void:
+	if step.is_empty() or w.ended != "" or not Hegemon.on(w):
+		return
+	var h := w.chu_army
+	_log_lord("%s" % step.act)
+	if String(h.did) != String(step.act):
+		_err(seed_value, "패왕의 걸음이 다름: 보여 준 것 %s(%s) · 한 것 %s" % [step.act, step.to, h.did])
+	elif step.act == "attack" and (String(h.last.get("to", "")) != String(step.to) or int(h.last.get("t", 0)) != w.now() - 1):
+		_err(seed_value, "패왕이 %s 치지 않았다" % step.to)
+	elif step.act in ["move", "home"] and String(h.at) != String(step.to):
+		_err(seed_value, "패왕이 %s 아니라 %s에 있다" % [step.to, h.at])
+	if float(h.tired) < Hegemon.floor_of(w) - 0.01 and step.act != "":
+		_err(seed_value, "지침이 밑지침보다 낮다 %.1f < %.1f" % [float(h.tired), Hegemon.floor_of(w)])
+
+
 ## 기연: 고르기마다 가장 알맞은 사람을 보고, 가장 잘될 것을 고른다(아무 봇은 아무거나)
 func _meets(w: World, rng: RandomNumberGenerator) -> void:
 	for m in w.meets.duplicate():
@@ -366,6 +569,8 @@ func _builds(w: World) -> void:
 
 func _want_build(w: World, pid: String) -> String:
 	var p: Dictionary = w.provs[pid]
+	if Hegemon.on(w) and pid in ["xingyang", "chenggao"] and Rules.count(p, "wall") == 0:
+		return "wall"
 	if _is_front(w, pid):
 		if Rules.count(p, "barracks") == 0:
 			return "barracks"
@@ -445,10 +650,12 @@ func _searcher(w: World) -> String:
 	return best
 
 
-func _garrison(w: World, pid: String) -> int:
+func _garrison(w: World, pid: String, going: String = "") -> int:
 	var t := 2000.0
 	for q in w.neighbors(pid):
 		var o: String = w.provs[q].owner
+		if q == going and scenario != "hanzhong":
+			continue      # 치러 가는 그 땅에서는 쳐들어올 사람이 없다
 		if o != w.player and w.at_war(w.player, o):
 			t = maxf(t, float(w.provs[q].troops) * 0.6)
 	if w.provs[pid].capital:
@@ -476,7 +683,7 @@ func _best_attack(w: World, need: float, history: bool) -> Dictionary:
 			if w.is_mine(q) or w.provs[q].offmap:
 				continue
 			var o: String = w.provs[q].owner
-			if history and not w.at_war(w.player, o):
+			if history and not w.at_war(w.player, o) and not (scenario == "xingyang" and q in ["lixia", "linzi"] and w.now() >= World.key(-204, 10)):
 				continue
 			# 기다리면 좋아지는 싸움은 미룬다: 진창은 명수잔도가 먹힌 뒤, 물을 막는 중인 성은 둑을 터뜨린 뒤
 			if history and q == "chencang" and not w.flags.has("plank_ruse") and w.flags.has("plan_chencang") and w.now() < World.key(-206, 10):
@@ -487,7 +694,7 @@ func _best_attack(w: World, need: float, history: bool) -> Dictionary:
 					flooding = true
 			if flooding:
 				continue
-			var send := int(p.troops) - _garrison(w, pid)
+			var send := int(p.troops) - _garrison(w, pid, q)
 			if send < 3000:
 				continue
 			if w.grain() < int(send * Rules.GRAIN_PER_TROOP):
@@ -577,6 +784,15 @@ func _random(w: World, rng: RandomNumberGenerator) -> void:
 		var cs := w.chars_at(pid, w.player)
 		if not cs.is_empty() and rng.randf() < 0.3:
 			Orders.set_governor(w, pid, cs[rng.randi_range(0, cs.size() - 1)])
+	if Hegemon.on(w):
+		if rng.randf() < 0.4:
+			var rs: Array = w.provs.keys()
+			Hegemon.raid(w, rs[rng.randi_range(0, rs.size() - 1)])
+		if rng.randf() < 0.2:
+			var ls: Array = w.chars.keys()
+			Hegemon.promise(w, ls[rng.randi_range(0, ls.size() - 1)])
+		if rng.randf() < 0.3:
+			Hegemon.go_finale(w)
 	var tries := 0
 	while w.orders_left > 0 and tries < 30:
 		tries += 1
@@ -737,6 +953,13 @@ func _summary(rows: Array) -> void:
 	print("     기연 %s · 빈손 %d" % [str(meet_log), meet_empty])
 	print("     첩자 %s" % str(spy_log))
 	print("     계략 %s" % str(scheme_log))
+	if not lord_log.is_empty():
+		print("     패왕 %s" % str(lord_log))
+	if show_events:
+		var es: Array = []
+		for e in World.new_game(scenario, 1).scen.events:
+			es.append("%s %d" % [e.id, int(event_log.get(e.id, 0))])
+		print("     사건 ", " · ".join(PackedStringArray(es)))
 	print("     '다음 달' 줄: 달마다 평균 %.1f가지" % (float(ahead_n) / maxf(1.0, ahead_months)))
 	print("==== %s 봇 %d판: %s · 이긴 판 평균 %.1f달(가장 빠름 %s, 가장 늦음 %s) · 항우 침공 %d판 · 배신 %d번 · 규칙 위반 %d" % [bot, n, str(tally), avg,
 		str(months_win[0]) if not months_win.is_empty() else "-", str(months_win[-1]) if not months_win.is_empty() else "-", inv, bet, errors])

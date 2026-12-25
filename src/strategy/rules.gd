@@ -137,7 +137,7 @@ static func fac_effect(w: World, pid: String, kind: String) -> String:
 # ---------- 한 달 들어오는 것 ----------
 static func gold_income(w: World, pid: String) -> int:
 	var p: Dictionary = w.provs[pid]
-	return int(float(p.pop) * BASE_GOLD * support_factor(p) + count(p, "market") * market_unit(w, pid)) + int(p.get("well", 0))
+	return int((float(p.pop) * BASE_GOLD * support_factor(p) + count(p, "market") * market_unit(w, pid)) * Hegemon.tax(w, pid)) + int(p.get("well", 0))
 
 
 static func grain_income(w: World, pid: String, harvest: bool = false) -> int:
@@ -146,7 +146,7 @@ static func grain_income(w: World, pid: String, harvest: bool = false) -> int:
 	var g := float(p.pop) * BASE_GRAIN * support_factor(p) + farms
 	if harvest:
 		g += farms * HARVEST_X
-	return int(g)
+	return int(g * Hegemon.tax(w, pid))
 
 
 static func troop_income(w: World, pid: String) -> int:
@@ -254,7 +254,7 @@ static func trade_left(w: World) -> int:
 ## 플레이어 땅에서 바뀐 것은 w.report에 남겨 지도 위 숫자와 '이번 달 소식'에 쓴다.
 static func month_economy(w: World) -> void:
 	var harvest := w.month == HARVEST_MONTH
-	var rep := {"gold": {}, "grain": {}, "troops": {}, "harvest": harvest, "done": [], "visits": [], "use": 0, "starve": false,
+	var rep := {"gold": {}, "grain": {}, "troops": {}, "harvest": harvest, "done": [], "visits": [], "use": 0, "starve": false, "rear": [],
 		"date": w.now()}
 	for fid in w.factions:
 		var f: Dictionary = w.factions[fid]
@@ -315,6 +315,26 @@ static func month_economy(w: World) -> void:
 		if float(p.support) > 50.0:
 			p.pop = minf(float(p.pop) * 1.004, float(p.pop) + 0.2)
 	w.report = rep
+
+
+## 뒤에서 대는 것(시나리오 자료의 "rear"): 관중의 소하가 달마다 군사와 곡식을 보낸다.
+## "소하는 관중을 지키며 … 배로 곡식을 날라 군사를 먹였고, 한왕이 여러 번 군사를 잃고 달아나도 늘 관중의 병졸을 일으켜 빈 곳을 채웠다"(『사기』 소상국세가)
+static func month_rear(w: World) -> void:
+	for r in w.scen.get("rear", []):
+		if not Events.cond_ok(w, r.get("cond", {})):
+			continue
+		var pid: String = r.get("to", "")
+		if pid != "" and not w.is_mine(pid):
+			continue
+		var n := int(r.get("troops", 0))
+		if n > 0:
+			var p: Dictionary = w.provs[pid]
+			var t0 := int(p.troops)
+			p.train = (t0 * float(p.train) + n * float(r.get("train", 35))) / float(t0 + n)
+			p.troops = t0 + n
+		w.factions[w.player].grain = w.grain() + int(r.get("grain", 0))
+		if w.report.has("rear"):
+			w.report.rear.append([r.get("by", ""), pid, n, int(r.get("grain", 0)), r.get("text", "")])
 
 
 ## 공사: 한 달씩 줄고, 끝나면 칸에 선다

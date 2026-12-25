@@ -43,7 +43,9 @@ static func defend(w: World, i: int = 0, result: Dictionary = {}) -> Dictionary:
 		# 직접 싸운 결과는 지킨 쪽(우리) 기준 → 치는 쪽 기준으로 바꿔 넣는다
 		r = BattleCalc.apply_direct(w, a, {"win": not bool(result.get("win", false)),
 			"ally_left": result.get("enemy_left", 0.5), "enemy_left": result.get("ally_left", 0.5), "grade": result.get("grade", "")})
-	if a.get("chu_army", false) and not w.chu_army.is_empty():
+	if a.get("chu_army", false) and Hegemon.on(w):
+		Hegemon.after_battle(w, a, r)
+	elif a.get("chu_army", false) and not w.chu_army.is_empty():
 		if r.win:
 			var keep := int(int(r.att_left) * 0.2)
 			w.provs[a.to].troops = keep
@@ -61,11 +63,14 @@ static func finish_month(w: World) -> void:
 	if w.ended != "":
 		return
 	Rules.month_economy(w)
+	Rules.month_rear(w)
 	Rules.month_builds(w)
 	Rules.month_visits(w)
 	_loyalty(w)
 	_betrayals(w)
 	_timers(w)
+	if Hegemon.on(w) and w.alive(Hegemon.CHU):
+		Hegemon.month(w)
 	Plots.month(w)
 	_advance(w)
 	Encounters.month(w)
@@ -80,7 +85,7 @@ static func next_month(w: World) -> void:
 
 # ---------- 다음 달 ----------
 ## 이번 달을 넘기면 일어날 일 가운데 미리 알 수 있는 것: [[종류, 글, 자리], ...]. 지도 아래 '다음 달' 줄에 쓴다.
-## 종류: betray(조심) · build · harvest · back · scheme · meet(기연) · chu · soon(머지않아)
+## 종류: betray(조심) · build · harvest · back · scheme · meet(기연) · lord(패왕의 다음 걸음) · chu · soon(머지않아)
 static func ahead(w: World) -> Array:
 	var out := []
 	for cid in w.chars_of(w.player):
@@ -101,7 +106,13 @@ static func ahead(w: World) -> Array:
 	for m in w.meets:
 		if Encounters.left(w, m) == 1:
 			out.append(["meet", "%s의 기연 「%s」 — 이번 달까지" % [w.pname(m.at), Encounters.meet(m.id).get("title", "")], m.at])
-	if w.now() >= World.key(-205, 1) and w.alive("chu"):
+	if Hegemon.on(w) and w.alive(Hegemon.CHU):
+		var pl := Hegemon.plan(w)
+		var line := Hegemon.line(w, pl)
+		if pl.act == "attack":
+			line += " — 버틸 가망 %d%%" % roundi(Hegemon.hold_odds(w, pl.to) * 100.0)
+		out.append(["lord", line, pl.to])
+	elif w.now() >= World.key(-205, 1) and w.alive("chu"):
 		for t in [60, 85]:
 			if w.chu < t and w.chu + 2 >= t:
 				out.append(["chu", "초의 경계가 %d에 이른다" % t, ""])
@@ -204,7 +215,7 @@ static func _betray(w: World, cid: String) -> void:
 			w.provs[pid].governor = ""
 		if w.alive("chu"):
 			c.faction = "chu"
-			c.at = "pengcheng"
+			c.at = Events.capital(w, "chu")
 			c.loyalty = 60
 			w.say("배신! %s 몰래 달아나 초로 갔다." % World.i_ga(c.name), "betray")
 		else:
@@ -256,7 +267,7 @@ static func _timers(w: World) -> void:
 				_flood(w, s.target)
 			"bait":
 				w.say("%s 골짜기에 숨겼던 군사를 거두었다. 적이 미끼를 물지 않았다." % w.pname(s.target), "")
-	if w.now() >= World.key(-205, 1):
+	if w.now() >= World.key(-205, 1) and not Hegemon.on(w):
 		w.chu = mini(100, w.chu + 2)
 
 

@@ -21,6 +21,7 @@ static func find(w: World, eid: String) -> Dictionary:
 ## 조건이 맞는 사건을 모두 일으킨다. 날이 바뀔 때와 명령·싸움이 끝날 때마다 부른다.
 static func check(w: World) -> void:
 	w.fix_governors()
+	Hegemon.settle(w)
 	if w.ended != "":
 		return
 	if not w.active(w.lord(w.player)):
@@ -159,6 +160,41 @@ static func cond_ok(w: World, c: Dictionary, eid: String = "") -> bool:
 			return false
 	if c.has("chu_army") and bool(c.chu_army) != (not w.chu_army.is_empty()):
 		return false
+	# --- 형양에서 쓰는 것(hegemon.gd): 지침, 패왕이 있는 곳·칠 곳, 앞 사건 뒤로 흐른 달
+	for eid2 in c.get("after", {}):
+		if not w.fired.has(eid2) or w.now() < int(w.fired[eid2]) + int(c.after[eid2]):
+			return false
+	if c.has("any_flags") and not (c.any_flags as Array).any(func(f): return w.flags.has(f)):
+		return false
+	for pid in c.get("owner", {}):
+		if w.owner(pid) != c.owner[pid]:
+			return false
+	for cid in c.get("char_at", {}):
+		if not w.active(cid) or not w.chars[cid].at in ([c.char_at[cid]] if c.char_at[cid] is String else c.char_at[cid]):
+			return false
+	if c.has("tired_gte") and Hegemon.tired(w) < int(c.tired_gte):
+		return false
+	if c.has("tired_lt") and Hegemon.tired(w) >= int(c.tired_lt):
+		return false
+	if c.has("hearts_gte") and Hegemon.hearts(w).size() < int(c.hearts_gte):
+		return false
+	if c.get("ready", false) and not Hegemon.ready(w):
+		return false
+	if c.has("lord_at") and (not Hegemon.on(w) or not w.chu_army.at in c.lord_at):
+		return false
+	if c.has("lord_not_at") and (not Hegemon.on(w) or w.chu_army.at in c.lord_not_at):
+		return false
+	if c.has("raided") and (not Hegemon.on(w) or not String(w.chu_army.get("raided", "")) in c.raided):
+		return false
+	if c.has("lord_strikes"):
+		# 패왕이 다음 달에 그 땅을 친다(hold = 버틸 가망이 이보다 낮을 때만)
+		if not Hegemon.on(w):
+			return false
+		var pl := Hegemon.plan(w)
+		if pl.act != "attack" or not pl.to in c.lord_strikes:
+			return false
+		if c.has("hold_lt") and Hegemon.hold_odds(w, pl.to) >= float(c.hold_lt):
+			return false
 	if c.has("chance"):
 		# 확률 사건은 한 달에 한 번만 굴린다
 		var tk := "_try_" + eid
@@ -173,6 +209,9 @@ static func cond_ok(w: World, c: Dictionary, eid: String = "") -> bool:
 static func goal_met(w: World) -> bool:
 	for pid in w.scen.get("goal", {}).get("owns", []):
 		if not w.is_mine(pid):
+			return false
+	for f in w.scen.get("goal", {}).get("flags", []):
+		if not w.flags.has(f):
 			return false
 	return true
 
@@ -226,6 +265,15 @@ static func apply_effects(w: World, effects: Array) -> void:
 				c.away = w.now() + int(ef.months)
 			if ef.status in ["hidden", "free"]:
 				c.faction = ""
+		elif ef.has("char_enter"):
+			enter(w, ef)
+		elif ef.has("promise"):
+			Hegemon.give(w, ef.promise)
+		elif ef.has("open"):
+			# 몇 달 동안 그 땅을 치면 기습이 된다(orders.gd의 make_attack)
+			w.flags["open_" + String(ef.open)] = w.now() + int(ef.get("months", 2))
+		elif ef.has("shift"):
+			shift(w, ef.shift)
 		elif ef.has("loyalty"):
 			# "all" = 우리 장수 모두(주군 빼고)
 			for cid in (w.chars_of(w.player) if String(ef.loyalty) == "all" else [ef.loyalty]):
@@ -244,7 +292,9 @@ static func apply_effects(w: World, effects: Array) -> void:
 			var p: Dictionary = w.provs[ef.prov]
 			if ef.has("of") and p.owner != ef.of:
 				continue  # 그사이 임자가 바뀐 땅에는 걸리지 않는다
-			if ef.key == "troops":
+			if ef.has("mul"):
+				p[ef.key] = maxi(500, int(int(p[ef.key]) * float(ef.mul))) if ef.key == "troops" else clampf(float(p[ef.key]) * float(ef.mul), 0.0, 100.0)
+			elif ef.key == "troops":
 				p.troops = maxi(500, int(p.troops) + int(ef.delta))
 			else:
 				p[ef.key] = clampf(float(p[ef.key]) + float(ef.delta), 0.0, 100.0)
@@ -267,10 +317,94 @@ static func apply_effects(w: World, effects: Array) -> void:
 			w.chu_army = {}
 		elif ef.has("end"):
 			end_game(w, ef.end)
+		elif ef.has("tired"):
+			if Hegemon.on(w):
+				w.chu_army.tired = clampf(maxf(float(w.chu_army.tired) + float(ef.tired), Hegemon.floor_of(w)), 0.0, 100.0)
+		elif ef.has("pull"):
+			if Hegemon.on(w):
+				w.chu_army.pulls.append({"to": ef.pull, "n": float(ef.n), "left": int(ef.get("months", 2)), "why": ef.get("why", ""), "kind": ef.get("kind", "lure")})
+		elif ef.has("hegemon"):
+			if Hegemon.on(w):
+				var h := w.chu_army
+				h.max = maxi(8000, int(h.max) + int(ef.hegemon.get("max", 0)))
+				h.troops = clampi(int(h.troops) + int(ef.hegemon.get("troops", 0)), 1000, int(h.max))
+				if ef.hegemon.has("stay"):
+					h.stay = maxi(int(h.stay), int(ef.hegemon.stay))
+					h["stay_why"] = ef.hegemon.get("why", "군사를 추스른다")
+				if ef.hegemon.has("leave"):
+					h.chars.erase(ef.hegemon.leave)
+		elif ef.has("war"):
+			w.declare_war(ef.war[0], ef.war[1])
+		elif ef.has("peace"):
+			w.factions[ef.peace[0]].war.erase(ef.peace[1])
+			w.factions[ef.peace[1]].war.erase(ef.peace[0])
+		elif ef.has("char_move"):
+			# 살아서 그 편에 있는 사람만 옮긴다(to가 "home"이면 그 세력의 도읍)
+			var c: Dictionary = w.chars[ef.char_move]
+			var to: String = capital(w, c.faction) if ef.to == "home" else ef.to
+			if c.status == "active" and w.owner(to) == c.faction:
+				c.at = to
+		elif ef.has("strike"):
+			strike(w, ef.strike)
 		elif ef.has("spy"):
 			Plots.spy_choice(w, ef.spy)
 		elif ef.has("log"):
 			w.say(ef.log, "event")
+
+
+## 때가 되어 나타나는 사람(지도 밖에 있던 사람이 어느 세력에 든다): {char_enter, faction, at, governor?, loyalty?, troops?}
+static func enter(w: World, ef: Dictionary) -> void:
+	var c: Dictionary = w.chars[ef.char_enter]
+	if c.status in ["dead", "captive"] or not w.alive(ef.faction):
+		return
+	var at: String = ef.get("at", "home")
+	if at == "home" or not w.provs.has(at) or w.owner(at) != ef.faction:
+		at = capital(w, ef.faction)
+	if at == "":
+		return
+	c.faction = ef.faction
+	c.orig = ef.faction if c.orig == "" else c.orig
+	c.status = "active"
+	c.at = at
+	c.captor = ""
+	c.loyalty = int(ef.get("loyalty", 80))
+	w.provs[at].troops = int(w.provs[at].troops) + int(ef.get("troops", 0))
+	if ef.get("governor", false):
+		w.provs[at].governor = ef.char_enter
+	if ef.get("lord", false):
+		w.factions[ef.faction].lord = ef.char_enter
+
+
+## 군사를 한 땅에서 다른 땅으로: {from: 땅 또는 "@장수"(그가 있는 땅), to, n: 많아야 이만큼, part: 그 땅 병사의 이만큼까지}
+static func shift(w: World, d: Dictionary) -> void:
+	var from: String = d.from
+	if from.begins_with("@"):
+		var cid := from.substr(1)
+		from = w.chars[cid].at if w.active(cid) and w.chars[cid].faction == w.player else ""
+	var to: String = d.to if w.is_mine(d.to) else capital(w, w.player)
+	if from == "" or not w.provs.has(from) or not w.is_mine(from) or to == "" or to == from:
+		return
+	var pf: Dictionary = w.provs[from]
+	var pt: Dictionary = w.provs[to]
+	var n := mini(int(d.n), int(int(pf.troops) * float(d.get("part", 0.5))))
+	if n <= 0:
+		return
+	var t0 := int(pt.troops)
+	pt.train = (t0 * float(pt.train) + n * float(pf.train)) / float(t0 + n)
+	pt.troops = t0 + n
+	pf.troops = int(pf.troops) - n
+	w.say("%s의 군사 %s명이 %s 갔다." % [w.pname(from), Rules.fmt(n), World.ro(w.pname(to))], "")
+
+
+## 사건으로 정해진 침공: 이번 달을 넘길 때 우리 땅을 친다. {faction, to, troops, train, leader, lieuts, road, story?}
+static func strike(w: World, d: Dictionary) -> void:
+	if not w.is_mine(d.to) or not w.alive(d.faction):
+		return
+	var ls: Array = ([d.get("leader", "")] + Array(d.get("lieuts", []))).filter(func(x): return x != "" and w.active(x) and w.chars[x].faction == d.faction)
+	w.declare_war(d.faction, w.player)
+	w.incoming.append({"faction": d.faction, "from": "", "to": d.to, "troops": int(d.troops), "train": float(d.get("train", 60)),
+		"leader": ls[0] if not ls.is_empty() else "", "lieuts": ls.slice(1, 1 + BattleCalc.MAX_LIEUTS), "road": d.get("road", "plain"),
+		"surprise": false, "trapped": Plots.baited(w, d.to), "story": d.get("story", "")})
 
 
 ## 장수 한 사람이 우리 편에 든다(도읍에 온다)

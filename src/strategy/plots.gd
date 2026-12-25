@@ -85,9 +85,11 @@ static func chance(w: World, kind: String, c: Dictionary, target: String) -> flo
 			var g: String = w.provs[target].governor
 			var gs := float(w.chars[g]["str"]) if w.chars.has(g) else 45.0
 			var p := 0.42 + (float(c["str"]) - gs) / 150.0
-			p += 0.2 if c.skill == "cavalry" else 0.0
+			p += 0.2 if c.skill == "cavalry" else (0.3 if c.skill == "raider" else 0.0)
 			p += AGENT_BONUS if spy else 0.0
 			return clampf(p, 0.05, 0.95)
+		"beacon":
+			return Hegemon.lie_chance(w, c)
 		"song":
 			var p := 0.42 + (float(c.cha) - 60.0) / 110.0
 			p += 0.25 if w.flags.has("song_master") else 0.0
@@ -135,6 +137,8 @@ static func can(w: World, kind: String, target: String) -> String:
 				if w.at_war(w.player, w.owner(q)) and not w.provs[q].offmap:
 					return ""
 			return "싸우는 적과 닿은 땅만"
+		"beacon":
+			return Hegemon.can_lie(w, target)
 		"north":
 			if not w.alive("chu"):
 				return "초가 무너졌다"
@@ -159,7 +163,9 @@ static func succeed(w: World, kind: String, cid: String, target: String, name: S
 				w.provs[pid].governor = BattleCalc.best_governor(w, pid, fid)
 			w.say("계략 「%s」 — %s %s 의심해 군사를 거두었다. %d달 동안 싸움에 나서지 못한다. (충성 −%d → %d)" % [name,
 				World.i_ga(w.cname(lord)) if lord != "" else "주군이", World.eul(t.name), months, d, int(t.loyalty)], "good")
-			if target == "fanzeng":
+			if target == "fanzeng" and Hegemon.on(w):
+				w.say("범증의 말이 항왕에게 닿지 않는다. 그동안 패왕은 팽월의 유격과 거짓 봉화에 더 쉽게 돌아선다.", "good")
+			elif target == "fanzeng":
 				w.chu = clampi(w.chu - 12, 0, 100)
 				w.say("범증이 성을 내며 팽성의 문을 닫아걸었다. 초의 눈이 흐려진다. (초의 경계 −12)", "good")
 		"supply":
@@ -180,6 +186,8 @@ static func succeed(w: World, kind: String, cid: String, target: String, name: S
 		"bait":
 			w.schemes.append({"kind": "bait", "target": target, "left": 3, "by": cid})
 			w.say("계략 「%s」 — %s 깃발을 내리고 골짜기에 군사를 숨겼다. 석 달 동안 적이 들어오기를 기다린다." % [name, w.pname(target) + "의"], "good")
+		"beacon":
+			Hegemon.lie(w, target, name)
 		"north":
 			var d := w.rand_i(10, 16)
 			w.flags["_north"] = w.now()
@@ -197,6 +205,8 @@ static func fail(w: World, kind: String, cid: String, target: String) -> void:
 				var n := mini(300, int(w.provs[at].troops))
 				w.provs[at].troops = int(w.provs[at].troops) - n
 				w.say("%s 함정에 빠져 기병 %s명을 잃고 돌아왔다." % [World.i_ga(w.cname(cid)), Rules.fmt(n)], "lose")
+		"beacon":
+			w.flags["_lie_worn"] = w.now()
 		"north":
 			w.flags["_north"] = w.now()
 			w.chu = clampi(w.chu + 3, 0, 100)

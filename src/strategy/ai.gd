@@ -11,6 +11,9 @@ const AI_KEEP_GOLD := 250
 
 
 static func run_all(w: World) -> void:
+	# 패왕이 가장 먼저 움직인다: 화면에 보여 준 '다음 걸음'이 그대로 일어나도록(hegemon.gd)
+	if Hegemon.on(w):
+		Hegemon.act(w)
 	for fid in w.factions.keys():
 		if fid == w.player or not w.alive(fid):
 			continue
@@ -127,7 +130,7 @@ static func _bluffed(w: World, pid: String) -> bool:
 
 ## 이길 만한 곳 하나를 친다(한 달에 한 번). 우리 땅을 치면 w.incoming에 쌓는다.
 static func _attack(w: World, fid: String, need: float) -> void:
-	if Plots.fooled(w, fid):
+	if Plots.fooled(w, fid) or (fid == Hegemon.CHU and Hegemon.quiet(w)):
 		return
 	var best := {}
 	var bscore := 0.0
@@ -135,7 +138,9 @@ static func _attack(w: World, fid: String, need: float) -> void:
 		var p: Dictionary = w.provs[pid]
 		if int(p.troops) < 4000 or p.offmap or Plots.cut_off(w, pid):
 			continue
-		var cs := w.chars_at(pid, fid).filter(func(x): return not Plots.shut(w, x))
+		# 항우와 그 곁의 장수는 본군만 이끈다(성을 지키던 군사를 데리고 나서지 않는다)
+		var own: Array = w.chu_army.chars if Hegemon.on(w) and fid == Hegemon.CHU else []
+		var cs := w.chars_at(pid, fid).filter(func(x): return not Plots.shut(w, x) and not x in own)
 		cs.sort_custom(func(a, b): return BattleCalc.lead(w.chars[a]) > BattleCalc.lead(w.chars[b]))
 		var leader: String = cs[0] if not cs.is_empty() else ""
 		var lieuts := cs.slice(1, 1 + BattleCalc.MAX_LIEUTS)
@@ -201,7 +206,7 @@ static func _chu(w: World) -> void:
 			var d := w.rand_i(3, 8)
 			w.chars[t].loyalty = maxi(0, int(w.chars[t].loyalty) - d)
 			w.say("초의 첩자가 %s 곁을 맴돈다는 소문이 돈다." % w.cname(t), "warn")
-	if w.chu_army.is_empty():
+	if w.chu_army.is_empty() or Hegemon.on(w):
 		return
 	var army: Dictionary = w.chu_army
 	army.months = int(army.months) + 1

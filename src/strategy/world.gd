@@ -29,7 +29,7 @@ var fired: Dictionary = {}
 var queue: Array = []
 ## 적이 우리 땅을 치러 온 싸움(달을 넘길 때 생김, 직접 싸우거나 맡김)
 var incoming: Array = []
-## 항우가 이끄는 초군: {} 또는 {at, troops, train, chars, months}
+## 항우가 이끄는 초군: {} 또는 {at, troops, train, chars, months}. 형양 시나리오는 처음부터 있고 상태가 더 많다(hegemon.gd)
 var chu_army: Dictionary = {}
 ## 시간이 걸리는 계략·효과: [{kind, target, left, by}]
 var schemes: Array = []
@@ -118,6 +118,7 @@ func _init_from(id: String, d: Dictionary, seed_value: int) -> void:
 			"title": s.get("title", ""), "loyalty": int(s.get("loyalty", 100 if lord else 80)),
 			"merit": 0, "idle": 0, "away": 0, "captor": "", "acted": false, "hero": s.get("hero", false),
 			"lead_after": s.get("lead_after", ""), "from": (s.get("from", []) as Array).duplicate()}
+	Hegemon.start(self)
 
 
 # ---------- 저장 ----------

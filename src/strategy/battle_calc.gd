@@ -105,7 +105,7 @@ static func power(w: World, side: Dictionary, troops: float) -> float:
 		m *= float(ROAD_ATTACK.get(side.get("road", ""), 1.0))
 	if side.get("trapped", false):
 		m *= Plots.TRAP_POWER
-	return p * m
+	return p * m * float(side.get("vigor", 1.0))       # 지친 군대(hegemon.gd의 지침)
 
 
 static func morale0(w: World, side: Dictionary) -> float:
@@ -183,16 +183,30 @@ static func defender_side(w: World, pid: String, surprise: bool = false) -> Dict
 			leader = cid
 	var rest := cs.filter(func(x): return x != leader)
 	rest.sort_custom(func(a, b): return might(w.chars[a]) > might(w.chars[b]))
-	return {"faction": p.owner, "troops": int(p.troops), "train": float(p.train), "leader": leader,
+	var side := {"faction": p.owner, "troops": int(p.troops), "train": float(p.train), "leader": leader,
 		"lieuts": rest.slice(0, MAX_LIEUTS), "attacking": false, "terrain": p.terrain, "wall": float(p.wall),
 		"surprise": surprise, "forge": Rules.count(p, "forge") > 0, "sung": p.owner != w.player and Plots.sung(w, pid)}
+	if Hegemon.here(w, pid):
+		# 항우의 본군이 머무는 성: 지키던 군사에 본군이 더해지고, 패왕이 몸소 이끈다
+		var k := Hegemon.share(w, pid)
+		side.troops = int(p.troops) + int(w.chu_army.troops)
+		side.train = float(p.train) * (1.0 - k) + float(w.chu_army.train) * k
+		side.vigor = 1.0 - k * (1.0 - Hegemon.vigor(w))
+		var lord := w.lord(p.owner)
+		if lord in cs:
+			side.leader = lord
+			var others := cs.filter(func(x): return x != lord)
+			others.sort_custom(func(a, b): return might(w.chars[a]) > might(w.chars[b]))
+			side.lieuts = others.slice(0, MAX_LIEUTS)
+	return side
 
 
 static func attacker_side(w: World, a: Dictionary) -> Dictionary:
 	var p: Dictionary = w.provs[a.to]
 	return {"faction": a.faction, "troops": int(a.troops), "train": float(a.train), "leader": a.get("leader", ""),
 		"lieuts": a.get("lieuts", []), "attacking": true, "terrain": p.terrain, "road": a.get("road", ""),
-		"surprise": a.get("surprise", false), "forge": a.get("forge", false), "trapped": a.get("trapped", false)}
+		"surprise": a.get("surprise", false), "forge": a.get("forge", false), "trapped": a.get("trapped", false),
+		"vigor": a.get("vigor", 1.0)}
 
 
 ## 미리 굴려 본 이길 가능성(0~1). 게임의 주사위는 건드리지 않는다.
@@ -385,16 +399,23 @@ static func apply(w: World, a: Dictionary, r: Dictionary, def: Dictionary) -> vo
 	r["fled"] = []
 	r["killed"] = []
 	var leader_name := w.cname(a.get("leader", "")) if a.get("leader", "") != "" else w.fname(afid) + "군"
+	# 항우의 본군이 머무는 성을 쳤다면, 남은 군사를 성을 지키던 몫과 본군의 몫으로 나눈다
+	var core := Hegemon.share(w, pid) if dfid == Hegemon.CHU else 0.0
 	if r.win:
 		# 지던 쪽: 남은 병사는 가까운 자기 땅으로 물러나고, 장수는 달아나거나 잡힌다
 		var back := retreat_target(w, pid, dfid)
 		if back != "":
-			w.provs[back].troops = int(w.provs[back].troops) + int(r.def_left)
+			w.provs[back].troops = int(w.provs[back].troops) + int(int(r.def_left) * (1.0 - core))
 		var rescue := "rescue" in _skills(w, def)
+		var with_him: Array = w.chu_army.chars if core > 0.0 else []
 		for cid in w.chars_at(pid, dfid):
 			var c: Dictionary = w.chars[cid]
 			var esc := 0.5 + float(c["str"]) / 400.0 + (0.2 if rescue else 0.0)
-			if back != "" and w.roll(esc):
+			if cid in with_him:
+				r.fled.append(cid)                 # 패왕과 그 곁의 장수는 사로잡히지 않는다(아래 driven_off)
+			elif Hegemon.on(w) and dfid == w.player and w.is_lord(cid) and _carry_lord(w, cid, pid, back):
+				r.fled.append(cid)
+			elif back != "" and w.roll(esc):
 				c.at = back
 				r.fled.append(cid)
 			elif w.roll(0.08) and not w.is_lord(cid):
@@ -408,6 +429,9 @@ static func apply(w: World, a: Dictionary, r: Dictionary, def: Dictionary) -> vo
 				r.captured.append(cid)
 		# 이긴 쪽이 땅을 차지
 		change_owner(w, pid, afid)
+		if core > 0.0:
+			Hegemon.driven_off(w, pid, int(int(r.def_left) * core))
+			w.say("%s 싸움에서 밀려 %s 물러났다! (지침이 크게 오른다)" % [World.i_ga(w.cname(w.lord(dfid))), World.ro(w.pname(w.chu_army.at))], "win")
 		p.troops = int(r.att_left)
 		p.train = float(a.train)
 		p.wall = maxf(0.0, float(p.wall) - (5.0 if a.get("surprise", false) else 10.0))
@@ -428,7 +452,8 @@ static func apply(w: World, a: Dictionary, r: Dictionary, def: Dictionary) -> vo
 				w.stats["surprise"] = int(w.stats.get("surprise", 0)) + 1
 			if dfid == "yong":
 				w.flags["yong_beaten"] = true
-			w.chu = clampi(w.chu + chu_gain(pid), 0, 100)
+			if not Hegemon.on(w):
+				w.chu = clampi(w.chu + chu_gain(pid), 0, 100)
 			w.say("%s %s 빼앗았다! (우리 잃음 %s · 적 잃음 %s)" % [World.i_ga(leader_name), World.eul(w.pname(pid)), Rules.fmt(r.att_loss), Rules.fmt(r.def_loss)], "win")
 			for cid in party:
 				_merit(w, cid, 6)
@@ -447,7 +472,10 @@ static func apply(w: World, a: Dictionary, r: Dictionary, def: Dictionary) -> vo
 		var home: String = a.get("from", "")
 		if home != "" and w.provs.has(home) and w.provs[home].owner == afid:
 			w.provs[home].troops = int(w.provs[home].troops) + int(r.att_left)
-		p.troops = int(r.def_left)
+		p.troops = int(int(r.def_left) * (1.0 - core))
+		if core > 0.0:
+			w.chu_army.troops = int(int(r.def_left) * core)
+			w.chu_army.tired = minf(100.0, float(w.chu_army.tired) + Hegemon.TIRED_WIN)
 		if r.routed == "att":
 			var rescue := "rescue" in _skills(w, a)
 			for cid in party:
@@ -472,6 +500,49 @@ static func apply(w: World, a: Dictionary, r: Dictionary, def: Dictionary) -> vo
 			w.say("%s군이 %s 쳤으나 막아 냈다. (우리 잃음 %s · 적 잃음 %s)" % [w.fname(afid), World.eul(w.pname(pid)), Rules.fmt(r.def_loss), Rules.fmt(r.att_loss)], "win")
 			for cid in w.chars_at(pid, w.player):
 				_merit(w, cid, 4)
+
+
+## 성이 떨어질 때 우리 임금은 하후영의 수레로 빠져나온다("한왕은 등공과 둘이서 수레를 타고 성고의 옥문을 나왔다" — 『사기』 항우본기).
+## 이웃에 우리 땅이 없으면 가장 가까운 우리 땅까지 간다. 갈 땅이 하나도 없을 때만 사로잡힌다.
+static func _carry_lord(w: World, cid: String, pid: String, back: String) -> bool:
+	var to := ""
+	var far := 999
+	for n in w.neighbors(pid):
+		if w.is_mine(n):
+			var d := _steps(w, n, Events.capital(w, w.player))
+			if d < far:
+				far = d
+				to = n
+	if to == "":
+		var seen := {pid: true}
+		var q := [pid]
+		while not q.is_empty() and to == "":
+			for n in w.neighbors(q.pop_front()):
+				if not seen.has(n):
+					seen[n] = true
+					q.append(n)
+					if to == "" and w.is_mine(n) and n != pid:
+						to = n
+	if to == "":
+		return false
+	w.chars[cid].at = to
+	w.say("%s 수레를 몰아 %s 빠져나왔다." % [World.i_ga(w.cname(cid)), World.ro(w.pname(to))], "warn")
+	return true
+
+
+## 두 땅 사이가 몇 걸음인가(주인은 따지지 않는다)
+static func _steps(w: World, a: String, b: String) -> int:
+	var seen := {a: 0}
+	var q := [a]
+	while not q.is_empty():
+		var cur: String = q.pop_front()
+		if cur == b:
+			return seen[cur]
+		for n in w.neighbors(cur):
+			if not seen.has(n):
+				seen[n] = int(seen[cur]) + 1
+				q.append(n)
+	return 99
 
 
 ## 땅 주인이 바뀔 때: 그 땅에 잡혀 있던 새 주인 편 장수는 풀려난다
@@ -560,8 +631,8 @@ static func check_faction(w: World, fid: String) -> void:
 	if not w.factions.has(fid):
 		return
 	var f: Dictionary = w.factions[fid]
-	if not f.alive:
-		return
+	if not f.alive or (fid == Hegemon.CHU and Hegemon.on(w) and w.provs_of(fid).is_empty()):
+		return      # 패왕은 땅을 다 잃어도 군사를 이끌고 해하에 선다(hegemon.gd의 landless)
 	if w.provs_of(fid).is_empty():
 		f.alive = false
 		for cid in w.chars_of(fid):

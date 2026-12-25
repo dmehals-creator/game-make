@@ -154,6 +154,8 @@ static func make_attack(w: World, from: String, to: String, leader: String, lieu
 	var r := w.road(from, to)
 	# 기습은 장한이 속아서 진창의 군사를 폐구로 옮긴 뒤에만(명수잔도 → 다음 달)
 	var surprise: bool = to == "chencang" and r.get("kind", "") == "old" and w.flags.has("plank_ruse") and w.flags.has("ruse_moved")
+	# 사건으로 열린 틈(안읍의 나무통, 정형의 배수진, 역하의 풀어진 방비 …)
+	surprise = surprise or int(w.flags.get("open_" + to, Plots.NEVER)) >= w.now()
 	return {"faction": w.player, "from": from, "to": to, "troops": troops, "train": float(w.provs[from].train),
 		"leader": leader, "lieuts": lieuts.slice(0, BattleCalc.MAX_LIEUTS), "road": r.get("kind", ""), "surprise": surprise,
 		"forge": Rules.count(w.provs[from], "forge") > 0}
@@ -514,7 +516,8 @@ static func scheme_stat(kind: String) -> String:
 
 ## 그 계략에 도움이 되는 특기
 static func scheme_skill(kind: String, sk: String) -> bool:
-	return sk in {"discord": ["divine", "discord"], "lure": ["persuade"], "counter": ["divine", "discord"], "rumor": ["divine"], "supply": ["cavalry"],
+	return sk in {"discord": ["divine", "discord"], "lure": ["persuade"], "counter": ["divine", "discord"], "rumor": ["divine"], "supply": ["cavalry", "raider"],
+		"beacon": ["divine", "persuade"],
 		"north": ["divine", "persuade"], "plank": ["divine"], "flood": ["divine"]}.get(kind, [])
 
 
@@ -528,7 +531,7 @@ static func scheme_chance(w: World, kind: String, cid: String, target: String) -
 	if kind in ["discord", "rumor"] and w.flags.has("qin_ghosts") and Plots.faction_of_target(w, target) == "yong":
 		bonus += 0.1
 	match kind:
-		"counter", "supply", "song", "bait", "north":
+		"counter", "supply", "song", "bait", "north", "beacon":
 			return Plots.chance(w, kind, c, target)
 		"discord":
 			var t: Dictionary = w.chars[target]
@@ -556,6 +559,8 @@ static func scheme_chance(w: World, kind: String, cid: String, target: String) -
 
 ## 그 계략을 지금 쓸 수 있는가(대상 확인 포함)
 static func can_scheme(w: World, kind: String, cid: String, target: String) -> String:
+	if not w.scen.get("schemes", {}).has(kind):
+		return "이 시나리오에는 없는 계략"
 	if w.orders_left <= 0:
 		return "이번 달 할 일을 다 썼다"
 	var e := _ready_char(w, cid)
@@ -564,7 +569,7 @@ static func can_scheme(w: World, kind: String, cid: String, target: String) -> S
 	if w.gold() < scheme_cost(w, kind, target):
 		return "돈이 모자란다(%d금)" % scheme_cost(w, kind, target)
 	match kind:
-		"counter", "supply", "song", "bait", "north":
+		"counter", "supply", "song", "bait", "north", "beacon":
 			return Plots.can(w, kind, target)
 		"discord", "lure":
 			if not w.active(target) or w.chars[target].faction == w.player or w.chars[target].faction == "":
@@ -600,7 +605,7 @@ static func can_scheme(w: World, kind: String, cid: String, target: String) -> S
 			if w.flags.has("flooded_" + target):
 				return "이미 한 번 물에 잠겼다"
 			if not _near_by_land(w, target):
-				return "그 성 곁의 들판(호치·함양 같은 곳)을 먼저 얻어야 한다"
+				return "그 성 곁의 들판%s을 먼저 얻어야 한다" % ("(호치·함양 같은 곳)" if target == "feiqiu" else "")
 			for s in w.schemes:
 				if s.kind == "flood" and s.target == target:
 					return "이미 둑을 쌓는 중"
@@ -643,7 +648,7 @@ static func scheme(w: World, kind: String, cid: String, target: String = "") -> 
 		return {"ok": true, "msg": "실패", "success": false}
 	w.stats.schemes_ok += 1
 	match kind:
-		"counter", "supply", "song", "bait", "north":
+		"counter", "supply", "song", "bait", "north", "beacon":
 			Plots.succeed(w, kind, cid, target, name)
 		"discord":
 			var t: Dictionary = w.chars[target]
