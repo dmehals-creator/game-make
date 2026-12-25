@@ -85,7 +85,8 @@ func _ready() -> void:
 					var c: Dictionary = Game.world.chars[cid]
 					if c.get("hero", false) and c.faction == Game.world.player:
 						c.merit = mt
-			var why: String = map_ui.trip_finale() if Game.has_arg("--finale") else map_ui.trip_direct()
+			var sp := Game.arg_value("--special", "")
+			var why: String = map_ui.trip_special(sp) if sp != "" else (map_ui.trip_finale() if Game.has_arg("--finale") else map_ui.trip_direct())
 			if why != "":
 				print("[왕복] 실패: " + why)
 				Game.quit(1)
@@ -112,6 +113,10 @@ func _ready() -> void:
 				screens.show_album()
 			"map":
 				start_campaign(false)
+			"special":
+				# 이름난 싸움 사진: --jump special --special 이름 [--phase …]
+				start_campaign(false)
+				map_ui.trip_special(Game.arg_value("--special", ""))
 			"prologue":
 				show_prologue(func() -> void: start_campaign(false), int(Game.arg_value("--beat", "0")))
 			"results":
@@ -391,6 +396,9 @@ func _trip_back(result: Dictionary) -> void:
 	if _battle_ctx.get("kind", "") == "finale":
 		_trip_finale(result)
 		return
+	if _battle_ctx.get("kind", "") == "defend":
+		_trip_defend(result)
+		return
 	var a: Dictionary = _battle_ctx.get("attack", {})
 	var to: String = a.get("to", "")
 	var w: World = Game.world
@@ -415,6 +423,21 @@ func _trip_back(result: Dictionary) -> void:
 		print("[왕복] 전공 「%s」 · %s의 공 %d → %d" % [result.get("grade", ""), w.cname(hero), merit, int(w.chars[hero].merit)])
 		ok = ok and int(w.chars[hero].merit) - merit == 10 + int(feat.get("merit", 0))
 	ok = ok and map_ui != null and is_instance_valid(map_ui)
+	print("[왕복] %s" % ("통과" if ok else "어긋남"))
+	Game.quit(0 if ok else 1)
+
+
+## 왕복 시험(지키는 이름난 싸움): 이겼으면 우리 땅, 졌으면 빼앗긴 땅
+func _trip_defend(result: Dictionary) -> void:
+	var w: World = Game.world
+	var to: String = w.incoming[int(_battle_ctx.get("i", 0))].to
+	var win := bool(result.get("win", false))
+	print("[왕복] 싸움 끝: 이김 %s · 아군 남음 %.2f · 적 남음 %.2f · %d초 · 등급 %s" % [str(win), float(result.get("ally_left", 0.0)), float(result.get("enemy_left", 0.0)), int(result.get("time", 0)), result.get("grade", "")])
+	_back_to_map(false)
+	for i in 10:
+		await get_tree().process_frame
+	var ok: bool = w.is_mine(to) == win and map_ui != null
+	print("[왕복] 지도로 돌아옴: %s 주인 %s · 병사 %d" % [w.pname(to), w.fname(w.provs[to].owner), int(w.provs[to].troops)])
 	print("[왕복] %s" % ("통과" if ok else "어긋남"))
 	Game.quit(0 if ok else 1)
 

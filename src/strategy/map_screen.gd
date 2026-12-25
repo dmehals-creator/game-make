@@ -8,6 +8,7 @@ signal to_title
 signal restart
 signal to_album            # 판이 끝난 창의 「기록첩」
 
+const Story = preload("res://src/battle/story.gd")
 const MapView = preload("res://src/strategy/map_view.gd")
 const Companion = preload("res://src/battle/companion.gd")
 const RelicArt = preload("res://src/ui/relic_art.gd")
@@ -3096,12 +3097,19 @@ func _attack_build(from: String, to: String, st: Dictionary, maxt: int) -> void:
 			var ours := BattleCalc.sharpest(w, {"leader": st.leader, "lieuts": st.lieuts})
 			lines.append("[color=#9A6B12]%s 거짓 명령과 뜬소문을 부릴 줄 안다(지%d)%s[/color]" % [World.eun(brain.name), int(brain.wit),
 				" — 우리에게는 지%d %s 있다" % [int(ours.wit), World.i_ga(ours.name)] if float(ours.wit) >= float(brain.wit) else " — 책사를 데려가면 알아채기 쉽다"])
+		var air: String = BattleCalc.sky(w, to)
+		for hid in _heroes_in([st.leader] + Array(st.lieuts)):
+			var sp := Special.find(w, a, false, hid)
+			air = sp.get("sky", air)
+			if sp.get("note", "") != "":
+				lines.append("[color=#B3261E][b]%s 직접 싸우면[/b] — %s[/color]" % [World.i_ga(w.cname(hid)), sp.note])
+				break
 		var al := _allies_line([st.leader] + Array(st.lieuts))
 		if al != "":
 			lines.append(al)
-		var sky := Weather.line(BattleCalc.sky(w, to))
+		var sky := Weather.line(air)
 		if sky != "":
-			lines.append("[color=#6B645B]이달 하늘 — %s[/color]" % sky)
+			lines.append("[color=#6B645B]%s — %s[/color]" % ["이달 하늘" if air != "night" else "직접 싸우면", sky])
 		var land := BattleCalc.ground_line(w, to)
 		if land != "" and not a.surprise:
 			lines.append("[color=#23435C]%s[/color]" % land)
@@ -3130,7 +3138,7 @@ func _attack_build(from: String, to: String, st: Dictionary, maxt: int) -> void:
 		h.add_child(_btn("직접 싸운다 (%s)" % _hero_names(), _close_dialog, 300, "대장을 정해야 한다" if not can else _no_hero_why()))
 	for hid in going:
 		var hh: String = hid
-		h.add_child(_btn("직접 싸운다 (%s)" % w.cname(hid), func() -> void:
+		h.add_child(_btn(_direct_name(Orders.make_attack(w, from, to, st.leader, st.lieuts, int(st.troops)), false, hh), func() -> void:
 			var res := Orders.attack(w, from, to, st.leader, st.lieuts, int(st.troops), "direct")
 			if not res.get("ok", false):
 				_do(res)
@@ -3139,6 +3147,11 @@ func _attack_build(from: String, to: String, st: Dictionary, maxt: int) -> void:
 			direct_battle.emit(_scene_setup(res.attack, false, hh), {"kind": "attack", "attack": res.attack}), 300, "" if can else "대장을 정해야 한다"))
 	h.add_child(_btn("그만둔다", _close_dialog, 200))
 	_focus_first(h)
+
+
+## 「직접 싸운다 (한신)」 — 이름난 싸움이면 그 이름으로
+func _direct_name(a: Dictionary, defending: bool, hid: String) -> String:
+	return "%s (%s)" % [Special.find(w, a, defending, hid).get("button", "직접 싸운다"), w.cname(hid)]
 
 
 ## "한신", "한신·유방"
@@ -3283,6 +3296,12 @@ func _dlg_defend(i: int) -> void:
 	var land := BattleCalc.ground_line(w, to)
 	if land != "":
 		v.add_child(_lbl(land, 24, Color("#23435c"), null, 920))
+	var there := _heroes_all().filter(func(x): return Special.can_reach(w, a, x))
+	for hid in there:
+		var sp := Special.find(w, a, true, hid)
+		if sp.get("note", "") != "":
+			v.add_child(_rich("[color=#B3261E][b]%s 직접 싸우면[/b] — %s[/color]" % [World.i_ga(w.cname(hid)), sp.note], 24, 920))
+			break
 	v.add_child(_rich("맡기면 지켜 낼 가능성 [b][color=%s]약 %s[/color][/b]" % [col, _pct(o)], 30, 920))
 	var h := _hbox(v, 14)
 	var go_auto := func() -> void:
@@ -3294,13 +3313,15 @@ func _dlg_defend(i: int) -> void:
 		else:
 			_dlg_battle_report(r)
 	h.add_child(_btn("맡긴다", go_auto, 220))
-	var there := _heroes_all().filter(func(x): return w.chars[x].at == to)
 	if there.is_empty():
 		h.add_child(_btn("직접 싸운다 (%s)" % _hero_names(), _close_dialog, 320, "직접 싸울 영웅이 없다" if _heroes_all().is_empty() else "%s %s에 있어야 직접 싸울 수 있다" % [World.i_ga(_hero_names()), w.pname(to)]))
 	for hid in there:
 		var hh: String = hid
-		h.add_child(_btn("직접 싸운다 (%s)" % w.cname(hid), func() -> void:
+		h.add_child(_btn(_direct_name(a, true, hid), func() -> void:
 			view.targets = []
+			if w.chars[hh].at != to:
+				w.say("%s %s 군사를 몰아 달려왔다." % [World.i_ga(w.cname(hh)), World.ro(w.pname(to))], "world")
+				w.chars[hh].at = to              # 이름난 싸움은 이웃 땅에서도 달려와 맡는다
 			var s := _scene_setup(w.incoming[i], true, hh)
 			_close_dialog()
 			direct_battle.emit(s, {"kind": "defend", "i": i}), 320))
@@ -3363,7 +3384,7 @@ func _scene_setup(a: Dictionary, defending: bool, hero: String = "") -> Dictiona
 		var rs := Encounters.relics_of(w, cid)
 		if not rs.is_empty():
 			relics["hero" if cid == hero else cid] = rs.duplicate()
-	return {"place": p.name, "allies": allies, "relics": relics, "sung": s.sung and not defending, "trapped": s.trapped, "sky": s.sky, "river": s.ground == "river", "reeds": s.ground == "reeds", "foe_grand": "" if defending else s.foe_grand, "prov": a.to, "kind": s.kind, "terrain": p.terrain, "defending": defending, "crossbow": xbow,
+	var cfg := {"place": p.name, "allies": allies, "relics": relics, "sung": s.sung and not defending, "trapped": s.trapped, "sky": s.sky, "river": s.ground == "river", "reeds": s.ground == "reeds", "foe_grand": "" if defending else s.foe_grand, "prov": a.to, "kind": s.kind, "terrain": p.terrain, "defending": defending, "crossbow": xbow,
 		"us_troops": int(p.troops) if defending else int(a.troops), "them_troops": int(a.troops) if defending else int(s.def_troops),
 		"us_train": float(p.train) if defending else float(a.train), "them_train": float(a.train) if defending else float(s.def_train),
 		"wall": float(p.wall), "surprise": a.get("surprise", false),
@@ -3373,6 +3394,9 @@ func _scene_setup(a: Dictionary, defending: bool, hero: String = "") -> Dictiona
 		"odds": (1.0 - float(s.odds)) if defending else float(s.odds),
 		"ratio": 1.0 / maxf(float(s.ratio), 0.05) if defending else float(s.ratio),
 		"hero_id": hero if Heroes.TABLE.has(hero) else "hanxin", "hero": w.cname(hero) if hero != "" else "한신", "vigor": float(a.get("vigor", 1.0))}
+	var sp := Special.find(w, a, defending, hero)
+	var tale := String(sp.get("battle", ""))
+	return Special.dress(sp, cfg, Story.cfg_of(tale) if Story.CFG.has(tale) else {}, "기원전 %d년 %d월" % [-w.year, w.month])
 
 
 # ---------- 시험·사진 ----------
@@ -3414,6 +3438,63 @@ func trip_finale() -> String:
 	print("[왕복] 해하로: %s · 승산 %d%%" % [w.cname(hid), roundi(Hegemon.finale_odds(w, 20) * 100.0)])
 	heg._go_finale("direct", hid)
 	return ""
+
+
+## 시험(--trip --special 이름): 이름난 싸움 하나를 할 수 있는 판을 만들어 바로 싸우러 간다
+func trip_special(id: String) -> String:
+	_auto_events()
+	var q := _set_special(id)
+	if q.is_empty():
+		return "그런 싸움이 없다: " + id
+	if q.defending:
+		print("[왕복] %s에서 지키는 이름난 싸움 「%s」 · 승산 %d%%" % [w.pname(q.to), id, roundi((1.0 - BattleCalc.odds(w, w.incoming[0])) * 100.0)])
+		direct_battle.emit(_scene_setup(w.incoming[0], true, q.hero), {"kind": "defend", "i": 0})
+		return ""
+	var res := Orders.attack(w, q.from, q.to, q.hero, q.with, 20000, "direct")
+	if not res.get("ok", false):
+		return str(res.get("msg", "칠 수 없다"))
+	print("[왕복] %s → %s 이름난 싸움 「%s」 · 승산 %d%%" % [w.pname(q.from), w.pname(q.to), id, roundi(BattleCalc.odds(w, res.attack) * 100.0)])
+	direct_battle.emit(_scene_setup(res.attack, false, q.hero), {"kind": "attack", "attack": res.attack})
+	return ""
+
+
+## 시험: 이름난 싸움을 할 수 있는 판. 돌려줌 {defending, hero, from, to, with}
+func _set_special(id: String) -> Dictionary:
+	var s := {}
+	for x in w.scen.get("special", []):
+		if x.id == id:
+			s = x
+	if s.is_empty():
+		return {}
+	var hid: String = s.get("hero", ["hanxin"])[0]
+	var to: String = s.to
+	var with := ["caoshen", "guanying"]
+	if s.has("flag"):
+		w.flags[s.flag] = true
+	if s.side == "defend":
+		BattleCalc.change_owner(w, to, w.player)
+		w.provs[to].troops = 22000
+		w.provs[to].train = 70
+		for cid in [hid] + with:
+			w.chars[cid].at = to
+		w.incoming = [{"faction": "chu", "from": "", "to": to, "leader": s.get("leader", ""), "lieuts": [], "troops": 24000, "train": 68, "road": "ford", "surprise": false, "trapped": false, "story": ""}]
+		return {"defending": true, "hero": hid, "from": "", "to": to, "with": with}
+	var from := ""
+	for q in w.neighbors(to):
+		if from == "" or w.is_mine(q):
+			from = q
+	if not w.is_mine(from):
+		BattleCalc.change_owner(w, from, w.player)
+	if s.has("foe") and w.owner(to) != s.foe:
+		BattleCalc.change_owner(w, to, s.foe)
+		w.provs[to].troops = 14000
+	w.provs[from].troops = 26000
+	w.provs[from].train = 66
+	for cid in [hid] + with:
+		w.chars[cid].at = from
+		w.chars[cid].acted = false
+	w.flags["open_" + to] = w.now() + 2
+	return {"defending": false, "hero": hid, "from": from, "to": to, "with": with}
 
 
 ## 고를 사건만 역사대로 고른다(알림 사건은 소식 한 장에 남겨 둔다)
@@ -3547,6 +3628,15 @@ func demo(kind: String, pid: String) -> void:
 	var cap := Events.capital(w, w.player)
 	var at := sel if sel != "" and w.is_mine(sel) else cap
 	var foe := _demo_foe()
+	if kind == "special":
+		# 이름난 싸움의 창(--special 이름)
+		var q := _set_special(Game.arg_value("--special", "anyi"))
+		refresh()
+		if q.defending:
+			_dlg_defend(0)
+		else:
+			_attack_build(q.from, q.to, {"leader": q.hero, "lieuts": q.with, "troops": 20000}, 20000)
+		return
 	if kind.begins_with("event:"):
 		var eid := kind.substr(6)
 		if eid == "spy_caught":

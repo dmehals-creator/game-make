@@ -104,7 +104,7 @@ func cards() -> Array:
 	var rear := "왼쪽 날개는 공장군, 오른쪽 날개는 비장군. 한왕은 그 뒤에 있다" if _hero_is_hanxin() else "왼쪽 날개는 공장군, 오른쪽 날개는 비장군. 두 날개는 때를 기다린다"
 	if not who.is_empty():
 		rear += " — %s도 왔다" % " · ".join(who)
-	return [["해하 — 기원전 202년 12월", "항우의 군사 %s명이 벼랑 아래에 섰다. 한과 제후의 군사 %s명이 마주 섰다" % [Rules.fmt(foe), Rules.fmt(us)], 4.4],
+	return [["해하 — " + when("기원전 202년 12월"), "항우의 군사 %s명이 벼랑 아래에 섰다. 한과 제후의 군사 %s명이 마주 섰다" % [Rules.fmt(foe), Rules.fmt(us)], 4.4],
 		[mid, rear, 4.4],
 		["먼저 맞붙고, 못 이기는 척 물러난다", "쫓아 들어온 초군을 두 날개가 덮는다", 5.0]]
 

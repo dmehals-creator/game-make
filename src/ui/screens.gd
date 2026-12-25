@@ -576,18 +576,23 @@ func _campaign_results(r: Dictionary) -> void:
 	var cfg: Dictionary = r.get("cfg", {})
 	var own: String = cfg.get("hero_id", "hanxin")
 	var tale: bool = r.get("story", false)
-	var v := _result_side(pc, ("b_win_" + String(cfg.story) if tale else "b_win") if win else "b_lose", own)
+	# 이름난 싸움(지도 안에서 하는 열전의 싸움과 정형)은 그 싸움의 말로 맺는다
+	var named: String = "jx" if cfg.get("classic", false) else String(cfg.get("story", ""))
+	var say := "b_win_" + named if named != "" and Game.voice_text(own, "b_win_" + named) != "" else "b_win"
+	var v := _result_side(pc, say if win else "b_lose", own)
 	var place: String = cfg.get("place", "")
 	var head := ("%s 지켜 냈다" % World.eul(place) if cfg.get("defending", false) else "%s 얻었다" % World.eul(place)) if win else "물러났다"
-	if tale:
-		head = String(r.get("head", ""))
+	if String(r.get("head", "")) != "":
+		head = String(r.head)
+	elif cfg.get("classic", false):
+		head = "강을 등지고 조를 깨뜨렸다" if win else "강가의 진이 무너졌다"
 	var crest := HBoxContainer.new()
 	crest.add_theme_constant_override("separation", 34)
 	crest.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_child(crest)
 	crest.add_child(_label("승리" if win else "패배", 112, Game.HAN if win else Game.INK, Game.font_brush))
 	if win:
-		var gr := _seal(("戰功\n" if not tale else "等級\n") + String(r.get("grade", "병")), 43)
+		var gr := _seal(("戰功\n" if not tale and named == "" else "等級\n") + String(r.get("grade", "병")), 43)
 		gr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		crest.add_child(gr)
 	v.add_child(_label(head, 40, Game.INK, Game.font_bold))
@@ -598,7 +603,7 @@ func _campaign_results(r: Dictionary) -> void:
 	v.add_child(_label("우리 %s → %s   ·   %s군 %s → %s" % [Rules.fmt(us0), Rules.fmt(us1), cfg.get("them_name", "적"), Rules.fmt(th0), Rules.fmt(th1)], 30, Game.INK, Game.font_bold))
 	var secs := int(r.get("time", 0.0))
 	v.add_child(_label("걸린 시간 %d분 %d초 · 처치 %d명(이어 베기 %d) · 받아치기 %d번" % [secs / 60, secs % 60, int(r.get("kills", 0)), int(r.get("streak", 0)), int(r.get("parries", 0))], 26, Game.INK2, Game.font_body))
-	if win and tale:
+	if win and r.has("grade_at"):
 		_tale_score(v, r)
 	elif win:
 		_honor_row(v, r.get("honors", {}))
@@ -618,6 +623,10 @@ func _campaign_results(r: Dictionary) -> void:
 		v.add_child(row)
 		_focus_later(again)
 		return
+	if win and named == "jx":
+		_side_quote("「오늘 조를 깨뜨리고 모여서 먹자.」 장수들은 아무도 믿지 않았다. — 『사기』 「회음후열전」")
+	elif String(r.get("end", "")) != "":
+		_side_quote(String(r.end))
 	var back := _button("지도로 돌아간다" if win else "이대로 물러난다", func() -> void: to_map.emit(false), 400)
 	if win:
 		v.add_child(back)
@@ -629,7 +638,7 @@ func _campaign_results(r: Dictionary) -> void:
 	var pick := HBoxContainer.new()
 	pick.alignment = BoxContainer.ALIGNMENT_CENTER
 	pick.add_theme_constant_override("separation", 18)
-	var redo := _button("작전 회의부터 다시", func() -> void: retry.emit(), 400)
+	var redo := _button("작전 회의부터 다시" if not cfg.get("classic", false) else "처음부터 다시", func() -> void: retry.emit(), 400)
 	pick.add_child(redo)
 	pick.add_child(back)
 	v.add_child(pick)

@@ -63,6 +63,11 @@ func lv() -> int:
 	return clampi(int(Game.settings.difficulty), 0, 2)
 
 
+## 앞 이야기에 적는 때: 천하 지도에서 들어온 싸움이면 지도의 해와 달
+func when(fixed: String) -> String:
+	return String(battle.cfg.get("when", fixed)) if battle != null else fixed
+
+
 # ---------- 싸움마다 다르게 적는 것 ----------
 ## 전장 모양(battlefield.gd의 layout)과 다투는 언덕
 func layout() -> String:

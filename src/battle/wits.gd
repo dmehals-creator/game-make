@@ -120,6 +120,8 @@ func aim_text(a) -> String:
 	match String(w.id):
 		"see":
 			return "적의 작전을 꿰뚫었다"
+		"cut":
+			return "뒤에 올 적 — %s" % String(w.name)
 		"feud":
 			return "%s ↔ %s" % [w.u.name, w.v.name]
 		"strike":
@@ -225,6 +227,14 @@ func _weigh(id: String, a) -> Dictionary:
 				if not u.broken:
 					return {"id": id, "score": 3.0, "u": u}
 			return {}
+		"cut":
+			# 아직 먼지도 일지 않은 뒷물결이 있어야 한다. 곧 올수록, 많이 올수록 급하다
+			if war.waves.is_empty() or war.waves[0].warned or war.waves[0].has("cut"):
+				return {}
+			var men := 0
+			for q in war.waves[0].units:
+				men += int(q[2])
+			return {"id": id, "score": 1.1 + men / 110.0 + clampf((40.0 - float(war.waves[0].t)) / 40.0, 0.0, 0.8), "name": war.waves[0].name}
 		"forge":
 			return _top(id, _foes(12).filter(func(u): return u.kind != Army.CAV and u.order != Army.BACK), h, FAR)
 		"feud":
@@ -351,6 +361,8 @@ func foretell(a, w: Dictionary) -> String:
 	match String(w.id):
 		"see":
 			return "벌이려던 작전이 깨지고, 나선 부대가 얼어붙는다"
+		"cut":
+			return "적의 %s %d초 늦게, 줄어든 채 온다" % [World.i_ga(String(w.name)), int(CUT_SEC * a.wit)]
 		"forge":
 			var tail := " — 언덕을 비운다" if army.on_hill(w.u.pos) else (" — 맞붙은 우리 부대에 등을 보인다" if w.u.engaged > 0.15 else " — 그 등을 친다")
 			return "%d초 동안 등을 보이고 물러난다%s" % [int(9.0 + 2.0 * a.wit), tail]
@@ -416,6 +428,8 @@ func land(a, w: Dictionary) -> void:
 	match String(w.id):
 		"see":
 			_see(a)
+		"cut":
+			_cut(a)
 		"forge":
 			_forge(a, w.u)
 		"feud":
@@ -487,6 +501,34 @@ func _see(a) -> void:
 	battle.hero.momentum = minf(100.0, battle.hero.momentum + 20.0)
 	battle.hud.stamp_feat("看破", "적의 작전을 꿰뚫었다")
 	Game.sfx("gong", -4.0, 1.2)
+
+
+## 샛길 끊기: 이좌거가 진여에게 바쳤으나 쓰이지 않은 꾀 — "기병 삼만을 빌려 주시면 샛길로 가서 그 짐수레를 끊겠습니다"
+const CUT_SEC := 17.0
+const CUT_MEN := 0.78
+const CUT_MORALE := 16.0
+func _cut(a) -> void:
+	if war.waves.is_empty() or war.waves[0].has("cut"):
+		battle.hud.pop("뒤에 올 적이 없다", false)
+		a.gauge = 60.0
+		return
+	var v: Dictionary = war.waves[0]
+	v["cut"] = true
+	v.t += CUT_SEC * a.wit
+	for q in v.units:
+		var keep := int(round(float(q[2]) * CUT_MEN))
+		undone[a.cid] = int(undone.get(a.cid, 0)) + int(q[2]) - keep      # 끝내 오지 못한 적도 이 사람의 공
+		q[2] = keep
+		q[3] = float(q[3]) - CUT_MORALE * a.wit
+	for k in 2:
+		var at: Vector2 = war._wave_spot(v, k)
+		battle.fx.dust(battle.gpos(at.lerp(Vector2.ZERO, 0.12), 0.0), 9.0, 30, 3.0)
+	army.add_tide(5.0)
+	for u in army.alive_units(1):
+		army.shock(u, 3.5 * a.wit, 6.0, "끊긴 뒷길")
+	battle.hud.stamp_feat("絶", "샛길을 끊었다 — 적의 %s 늦어진다" % World.i_ga(String(v.name)))
+	Game.sfx("roar", -13.0, 0.8)
+	Game.sfx("gong", -6.0, 0.9)
 
 
 func _forge(a, u) -> void:

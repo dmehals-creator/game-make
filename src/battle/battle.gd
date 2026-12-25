@@ -152,7 +152,7 @@ var _said: Dictionary = {}
 func _ready() -> void:
 	Game.reset_time()
 	cfg = Game.battle_setup
-	campaign = not cfg.is_empty()
+	campaign = not cfg.is_empty() and not cfg.get("classic", false)      # classic = 강을 등진 정형의 싸움(지도에서 들어올 수도 있다)
 	our_name = String(cfg.get("us_name", "한"))
 	our_seal = String(cfg.get("us_seal", "漢"))
 	Game.ours = our_color()
@@ -224,7 +224,7 @@ func _ready() -> void:
 	hero.position = Vector3(0, 0, 8.0)
 	hero.yaw = PI
 	hero.died.connect(_on_hero_died)
-	if campaign:
+	if not cfg.is_empty():
 		_apply_perks()
 	crowd.hero = hero
 	_spawn_allies()
@@ -678,6 +678,46 @@ func fake_banners(m: float) -> void:
 	Game.sfx("roar", -3.0, 0.8)
 
 
+## 이름난 싸움의 앞 장면(cfg.cards). 다 끝나면 false를 돌려주고 여느 앞 장면으로 넘어간다
+const CARD_SEC := 3.5
+var _card := -1
+func _intro_cards() -> bool:
+	var cards: Array = cfg.get("cards", [])
+	if cards.is_empty() or _card >= cards.size():
+		return false
+	if phase_t > 0.5 and skip_pressed():
+		phase_t = maxf(phase_t, (_card + 1) * CARD_SEC)
+	var k := int(phase_t / CARD_SEC)
+	if k >= cards.size():
+		_card = cards.size()
+		phase_t = 0.0
+		_cine_snap = true
+		hud.banners.clear()
+		hud.banner(String(cfg.get("place", "")) + " 싸움", _campaign_intro_sub(), true, 3.0)
+		return true
+	if k != _card:
+		_card = k
+		_cine_snap = true
+		hud.banners.clear()
+		hud.banner(String(cards[k][0]), String(cards[k][1]), k == cards.size() - 1, CARD_SEC - 0.4)
+		Game.sfx("drum" if k == cards.size() - 1 else "drum_2", -7.0, 0.8 + k * 0.15)
+	var u := phase_t / CARD_SEC - k
+	var z := -34.0
+	if war != null and not war.army.alive_units(1).is_empty():
+		z = war.army.alive_units(1)[0].pos.y
+	if cfg.get("half", false) and k == cards.size() - 1:
+		# 강을 따라 물속의 군사를 스친다
+		cine_pos = Vector3(-30.0 + u * 8.0, 4.2, z + 13.0)
+		cine_look = Vector3(2.0 + u * 5.0, 0.6, z)
+	elif k % 2 == 0:
+		cine_pos = Vector3(16.0 - u * 6.0, 6.5 - u * 1.2, z - 17.0)      # 적의 등 뒤에서
+		cine_look = Vector3(-3.0, 1.0, z + 4.0)
+	else:
+		cine_pos = Vector3(-9.0 + u * 5.0, 2.7 + u * 0.8, 20.0 - u * 3.0)      # 우리 줄 사이로
+		cine_look = Vector3(3.0, 1.0, z + 6.0)
+	return true
+
+
 func _campaign_intro_sub() -> String:
 	var lead := String(cfg.get("them_leader", ""))
 	var who := "%s군 %s명" % [enemy_name, Rules.fmt(int(cfg.get("them_troops", 0)))]
@@ -803,6 +843,8 @@ func _set_phase(p: String) -> void:
 			hud.letterbox_target = 1.0
 			if story != null:
 				pass                # 앞 이야기 자막은 story.gd가 차례로 띄운다
+			elif campaign and not Array(cfg.get("cards", [])).is_empty():
+				_card = -1                # 앞 장면은 _intro_cards가 차례로 띄운다
 			elif campaign:
 				hud.banner(String(cfg.get("place", "")) + " 싸움", _campaign_intro_sub(), true, 3.0)
 			else:
@@ -891,6 +933,8 @@ func _phase_tick(delta: float) -> void:
 				phase_t = story.next_card(phase_t)          # 한 장면씩 넘긴다
 			if phase_t > story.intro_len():
 				_set_phase("council")
+		"intro" when campaign and _intro_cards():
+			pass
 		"intro":
 			cine_pos = Vector3(-10.0 + phase_t * 2.5, 12.0 - phase_t * 1.6, 30.0 - phase_t * 3.0)
 			cine_look = Vector3(4.0, 1.0, -20.0 + phase_t * 6.0)
@@ -1114,6 +1158,11 @@ func _finish(win: bool) -> void:
 		else:
 			result["ally_left"] = clampf(us_frac * 0.6 + 0.1, 0.1, 0.7)
 			result["enemy_left"] = clampf(0.5 + en_frac * 0.5, 0.3, 1.0)
+	elif not cfg.is_empty():
+		# 지도에서 들어온 정형: 강가의 선봉이 남은 만큼. 이기면 조의 대군은 흩어진다
+		var kept := float(han_alive) / 220.0
+		result["ally_left"] = clampf(0.55 + kept * 0.4, 0.55, 0.95) if win else clampf(0.2 + kept * 0.3, 0.2, 0.5)
+		result["enemy_left"] = 0.0 if win else 0.8
 	var tw := create_tween()
 	tw.tween_interval((3.6 if story == null else story.win_sec()) if win else 2.6)
 	_end_tw = tw
@@ -2100,7 +2149,7 @@ func _hero_kill(n: int = 1) -> void:
 
 # ---------- 함께 나온 동료와 필살기 ----------
 func _spawn_allies() -> void:
-	var ids: Array = Array(cfg.get("allies", [])) if campaign else ["zhanger"]
+	var ids: Array = Array(cfg.get("allies", [])) if not cfg.is_empty() else ["zhanger"]
 	if Game.arg_value("--allies", "") != "":
 		ids = Array(Game.arg_value("--allies", "").split(",", false))
 	for id in ids:

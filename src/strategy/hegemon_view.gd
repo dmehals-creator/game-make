@@ -518,5 +518,5 @@ func finale_setup(f: Dictionary, hid: String) -> Dictionary:
 		"allies": party.filter(func(x): return x != "" and x != hid), "guests": f.guests.map(func(x): return x[0]), "sung": bool(f.def.sung), "trapped": false,
 		"them_name": chu.name, "them_color": chu.color, "them_seal": chu.seal, "them_leader": wd.cname(f.def.leader), "them_id": f.def.leader,
 		"them_wit": wit.wit, "them_wit_id": wit.id, "them_wit_name": wit.name, "vigor": Hegemon.vigor(wd), "fanzeng": Hegemon.advised(wd),
-		"ratio": pd / maxf(1.0, pa), "odds": Hegemon.finale_odds(wd, 20), "campaign": true}, true)
+		"ratio": pd / maxf(1.0, pa), "odds": Hegemon.finale_odds(wd, 20), "campaign": true, "when": "기원전 %d년 %d월" % [-wd.year, wd.month]}, true)
 	return s

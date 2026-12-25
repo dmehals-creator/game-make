@@ -277,8 +277,26 @@ func _place_foes() -> void:
 		army.place(bow[i], Vector2(-spots.bow[i].x, z - spots.bow[i].y), 0.0)
 	for i in cav.size():
 		army.place(cav[i], Vector2(-spots.cav[i].x, z - spots.cav[i].y), 0.0)
+	_off_guard(inf, bow, cav)
 	if battle.story != null:
 		battle.story.arrange(inf, bow, cav, z)
+
+
+## 이름난 싸움의 첫 모습: backs = 적이 다른 곳을 보고 있다(그 초 동안 등을 보인다) · half = 앞줄이 강을 반쯤 건너는 중
+func _off_guard(inf: Array, bow: Array, cav: Array) -> void:
+	var t := float(battle.cfg.get("backs", 0.0))
+	if t > 0.0:
+		for u in inf + bow + cav:
+			army.place(u, u.pos + Vector2(0, 7.0), PI)
+			u.frozen = t
+	if battle.cfg.get("half", false) and Battlefield.bed_on:
+		for i in inf.size():
+			if i < 3:
+				var x: float = [0.0, -19.0, 19.0][i]
+				army.place(inf[i], Vector2(x, Battlefield.bed_z(x) + 0.5), 0.0)
+				inf[i].frozen = 3.0
+				for s in inf[i].squads:
+					crowd.sq_open[s] = 11.0          # 물속에서는 줄을 세우지 못한다
 
 
 ## 진형마다 부대가 설 자리(앞 = +y, 가운데 (0,0)). 돌려줌 {inf, bow, cav: [Vector2…]}
@@ -1199,7 +1217,7 @@ func duo(at: Vector2, r: float) -> int:
 
 # ---------- 복기: 무엇이 이 싸움을 갈랐나(결과 화면) ----------
 ## 사기를 꺾은 까닭 → 갈래. 여기 없는 것(흐트러짐 · 곁으로 번짐)은 다른 까닭이 부른 것이라 셈에서 뺀다.
-const CAUSE := {"두 날개": "plot", "막힌 길": "plot", "쓰러짐(한신)": "hero", "한신이 쓰러짐": "hero", "망치와 모루": "horse", "우회 돌격": "horse", "말에 치임": "horse",
+const CAUSE := {"등 뒤의 유격": "ally", "끊긴 뒷길": "wit", "두 날개": "plot", "막힌 길": "plot", "쓰러짐(한신)": "hero", "한신이 쓰러짐": "hero", "망치와 모루": "horse", "우회 돌격": "horse", "말에 치임": "horse",
 	"옆을 친 보병": "foot", "송곳에 뚫림": "foot", "창에 걸림": "foot", "화살 비": "bow", "비책": "plot", "진형": "plot", "유인": "plot", "매복": "plot",
 	"고향 노래": "plot", "적의 덫": "plot", "동료가 벰": "ally", "동료 화살": "ally", "동료 계책": "wit", "협공": "ally",
 	"군량이 끊김": "food", "양식이 떨어짐": "food", "장수를 잃음": "hero", "큰 바람": "wind", "초의 노래": "song", "노래가 멎음": "song", "팔백 기": "ride",

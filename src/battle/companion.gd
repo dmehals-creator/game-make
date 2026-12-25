@@ -17,12 +17,12 @@ const FILL := 3.1          # 기운이 차는 빠르기(초당). 약 20~28초마
 const TAUNT_SEC := 7.0
 
 ## 책사가 드는 깃발의 글자(성씨)
-const GLYPH := {"zhangliang": "張", "xiaohe": "蕭", "liyiji": "酈", "chenping": "陳", "lujia": "陸", "shusuntong": "叔", "fanzeng": "范"}
+const GLYPH := {"suihe": "隨", "kuaitong": "蒯", "lizuoche": "李", "zhangliang": "張", "xiaohe": "蕭", "liyiji": "酈", "chenping": "陳", "lujia": "陸", "shusuntong": "叔", "fanzeng": "范"}
 const SHOO_R := 3.2        # 책사는 이보다 다가온 적을 자루로 떨친다
 const SHOO_SEC := 0.62
 
-const SCHOLAR := ["zhangliang", "xiaohe", "liyiji", "chenping", "lujia", "shusuntong", "fanzeng"]
-const SPEAR := ["guanying", "fengjing", "libi", "luojia", "zhanghan", "zhonglimei", "xiahouying", "jibu"]
+const SCHOLAR := ["zhangliang", "xiaohe", "liyiji", "chenping", "lujia", "shusuntong", "fanzeng", "suihe", "kuaitong", "lizuoche"]
+const SPEAR := ["yingbu", "tianheng", "guanying", "fengjing", "libi", "luojia", "zhanghan", "zhonglimei", "xiahouying", "jibu"]
 ## 한군은 모두 붉은 옷이라, 망토 빛으로 누구인지 알아보게 한다
 const CAPES := [Color(0.20, 0.29, 0.40), Color(0.55, 0.40, 0.13), Color(0.24, 0.35, 0.25)]
 
@@ -496,9 +496,10 @@ func _skill_tick(delta: float, o: Dictionary) -> void:
 		"charge":
 			var side := Vector2(-_dir.y, _dir.x) * (1.7 if slot % 2 == 1 else -1.7)
 			if _at("horn", 0.0):
+				_rear = bool(skill.get("rear", false)) and _behind()
 				battle.ally_charge(self, _dir)
 			if t < 0.24:
-				o.p = _from.lerp(battle.hero.pos2() + side, t / 0.24)
+				o.p = _from.lerp(battle.hero.pos2() + side, t / 0.24) if not _rear else _from
 				o.pose = raise
 			elif t < 1.45:
 				_vel = _dir * 15.0
@@ -559,6 +560,35 @@ func _skill_tick(delta: float, o: Dictionary) -> void:
 				battle.ally_slam(self, 5.0, 14.0 * power, 9.0, 5.0, false)
 			if t >= 1.6:
 				_end_skill()
+
+
+## 팽월: 사라졌다가 적의 등 뒤에서 일어나 우리 쪽으로 꿰뚫고 나온다. 돌아갈 만한 적 부대가 없으면 false
+var _rear := false
+func _behind() -> bool:
+	if battle.war == null or battle.phase != "hold":
+		return false
+	var h: Vector2 = battle.hero.pos2()
+	var best = null
+	for u in battle.war.army.alive_units(1):
+		if u.pos.distance_to(h) < 46.0 and (best == null or _ripe(u, h) > _ripe(best, h)):
+			best = u
+	if best == null:
+		return false
+	var back: Vector2 = (best.pos - h).normalized()
+	_dir = -back
+	_from = battle.clamp_hero(best.pos + back * 9.0, best.pos)
+	place(_from, atan2(_dir.x, _dir.y))
+	battle.fx.dust(battle.gpos(_from, 0.0), 3.4, 34, 1.8)
+	battle.fx.ring(battle.gpos(_from, 0.0), 6.0, true, 0.6)
+	battle.war.army.shock(best, 10.0 * power, 80.0, "등 뒤의 유격")
+	best.frozen = maxf(best.frozen, 1.6)
+	battle.hud.pop("%s %s의 등 뒤에서 나타났다" % [World.i_ga(title), "적 " + best.name], true)
+	return true
+
+
+## 등 뒤로 돌기 좋은 부대: 우리와 맞붙어 뒤를 볼 겨를이 없는 부대, 그다음은 가까운 부대
+func _ripe(u, h: Vector2) -> float:
+	return (30.0 if u.engaged > 0.15 else 0.0) - u.pos.distance_to(h) + (8.0 if u.kind == 1 else 0.0)
 
 
 func _leap(o: Dictionary, k: float, h: float) -> void:
