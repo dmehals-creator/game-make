@@ -35,6 +35,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: 시험판 이름이 모두 같은지
+        run: |
+          # 처음 화면 · 안내 글 · Releases 글이 위의 STAGE와 다르면 멈춘다(12/25에 처음 화면이 옛 이름으로 나간 일)
+          for f in src/core/game.gd .github/README_PLAYTEST.txt .github/release_notes.md; do
+            if ! grep -qF "$STAGE" "$f" || ! grep -qF "$STAGE_TITLE" "$f"; then
+              echo "::error::$f 에 시험판 이름 '$STAGE · $STAGE_TITLE'이 없습니다"; exit 1
+            fi
+          done
+
       - name: Godot 받기
         run: |
           mkdir -p "$HOME/godot"

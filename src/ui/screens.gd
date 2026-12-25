@@ -219,7 +219,7 @@ func show_title() -> void:
 		lrow.add_child(_button("기록첩", show_album, 194))
 	lrow.add_child(_button("끝내기", func() -> void: quit_game.emit(), 193 if book else 295))
 	box.add_child(lrow)
-	var foot := _label("시험판 M3-4 · 싸움에 전략, 무게 있는 목소리 · 지도는 마우스·키보드·패드, 싸움은 키보드·마우스와 패드", 23, Game.INK2, Game.font_bold, HORIZONTAL_ALIGNMENT_LEFT)
+	var foot := _label("시험판 %s · %s · 지도는 마우스·키보드·패드, 싸움은 키보드·마우스와 패드" % [Game.STAGE, Game.STAGE_TITLE], 23, Game.INK2, Game.font_bold, HORIZONTAL_ALIGNMENT_LEFT)
 	foot.add_theme_constant_override("outline_size", 12)
 	foot.add_theme_color_override("font_outline_color", Color(Game.PAPER, 0.85))
 	foot.position = Vector2(150, 1010)
