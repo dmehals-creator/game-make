@@ -215,6 +215,8 @@ static func apply_effects(w: World, effects: Array) -> void:
 			faction_join(w, ef.faction_join, int(ef.get("loyalty", 50)))
 		elif ef.has("char_status"):
 			var c: Dictionary = w.chars[ef.char_status]
+			if ef.status == "dead" and c.status == "dead":
+				continue
 			c.status = ef.status
 			if ef.has("at"):
 				c.at = ef.at
@@ -225,16 +227,27 @@ static func apply_effects(w: World, effects: Array) -> void:
 			if ef.status in ["hidden", "free"]:
 				c.faction = ""
 		elif ef.has("loyalty"):
-			var c: Dictionary = w.chars[ef.loyalty]
-			c.loyalty = clampi(int(c.loyalty) + int(ef.get("delta", 0)), 0, 100)
+			# "all" = 우리 장수 모두(주군 빼고)
+			for cid in (w.chars_of(w.player) if String(ef.loyalty) == "all" else [ef.loyalty]):
+				if not w.chars.has(cid) or (String(ef.loyalty) == "all" and w.is_lord(cid)):
+					continue
+				var c: Dictionary = w.chars[cid]
+				c.loyalty = clampi(int(c.loyalty) + int(ef.get("delta", 0)), 0, 100)
 		elif ef.has("title"):
 			w.chars[ef.title[0]].title = ef.title[1]
 		elif ef.has("orders_bonus"):
 			w.orders_bonus += int(ef.orders_bonus)
 			w.orders_left += int(ef.orders_bonus)
+		elif ef.has("orders_now"):
+			w.orders_left = maxi(0, w.orders_left + int(ef.orders_now))  # 이번 달만
 		elif ef.has("prov"):
 			var p: Dictionary = w.provs[ef.prov]
-			p[ef.key] = clampf(float(p[ef.key]) + float(ef.delta), 0.0, 100.0)
+			if ef.has("of") and p.owner != ef.of:
+				continue  # 그사이 임자가 바뀐 땅에는 걸리지 않는다
+			if ef.key == "troops":
+				p.troops = maxi(500, int(p.troops) + int(ef.delta))
+			else:
+				p[ef.key] = clampf(float(p[ef.key]) + float(ef.delta), 0.0, 100.0)
 		elif ef.has("prov_all_mul"):
 			for pid in w.provs_of(w.player):
 				var p: Dictionary = w.provs[pid]

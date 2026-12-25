@@ -1650,7 +1650,1469 @@
    "intro": "진(秦) 장군 풍무택의 아들. 서위의 기병을 이끈다."
   }
  },
- "events": [],
+ "events": [
+  {
+   "id": "intro",
+   "cond": {
+    "on": [
+     -205,
+     5
+    ]
+   },
+   "order": 0,
+   "title": "형양에 서다",
+   "notice": true,
+   "text": "쉰여섯만으로 팽성에 들어갔던 유방은 항우의 삼만에게 하루아침에 무너졌다. 달아난 군사를 거두어 멈춘 곳이 형양 — 강가의 큰 창고 오창을 등에 진 성이다.\n\n여기가 뚫리면 관중까지 막을 것이 없다. 항우는 바로 옆 땅에 있고, 한에 붙었던 제후들은 하나둘 등을 돌린다.\n\n이번 시나리오의 목표: 항우의 도읍 팽성을 빼앗아라. 형양을 잃으면 진다."
+  },
+  {
+   "id": "xy_gather",
+   "cond": {
+    "on": [
+     -205,
+     5
+    ]
+   },
+   "order": 1,
+   "speaker": "xiaohe",
+   "title": "늙은이와 어린이까지",
+   "cast": [
+    [
+     "xiaohe",
+     "xy_gather"
+    ]
+   ],
+   "text": "소하가 관중에서 사람을 모아 보냈다. 군적에 오르지 않은 늙은이와 어린 사내까지 섞여 있다.\n\n이들을 세우면 형양은 숨을 돌린다. 그러나 밭을 갈 손이 비고, 그 집들은 임금을 오래 기억할 것이다.",
+   "choices": [
+    {
+     "label": "모두 형양에 세운다",
+     "hint": "형양 병사 +8,000 · 우리 땅 전체 민심 −6",
+     "history": true,
+     "effects": [
+      {
+       "prov": "xingyang",
+       "key": "troops",
+       "delta": 8000,
+       "of": "han"
+      },
+      {
+       "prov_all": "support",
+       "delta": -6
+      },
+      {
+       "flag": "xy_all_called"
+      }
+     ]
+    },
+    {
+     "label": "젊은이만 남기고 돌려보낸다",
+     "hint": "형양 병사 +3,000 · 우리 땅 전체 민심 +4",
+     "effects": [
+      {
+       "prov": "xingyang",
+       "key": "troops",
+       "delta": 3000,
+       "of": "han"
+      },
+      {
+       "prov_all": "support",
+       "delta": 4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "xy_jingsuo",
+   "cond": {
+    "on": [
+     -205,
+     6
+    ]
+   },
+   "order": 0,
+   "speaker": "guanying",
+   "title": "경과 삭 사이",
+   "notice": true,
+   "cast": [
+    [
+     "guanying",
+     "xy_jingsuo"
+    ]
+   ],
+   "text": "항우의 기병이 형양 남쪽, 경(京)과 삭(索) 사이까지 달려왔다. 한은 처음으로 제 기병대를 따로 꾸려 스물 남짓한 관영에게 맡겼다.\n\n한나라 기병이 초나라 기병을 처음으로 이겼다. 초는 이날부터 형양의 서쪽으로 한 걸음도 나아가지 못했다.",
+   "effects": [
+    {
+     "loyalty": "guanying",
+     "delta": 6
+    },
+    {
+     "prov": "xingyang",
+     "key": "train",
+     "delta": 6,
+     "of": "han"
+    },
+    {
+     "title": [
+      "guanying",
+      "중대부"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "xy_weibao",
+   "cond": {
+    "on": [
+     -205,
+     7
+    ],
+    "faction_alive": [
+     "wei"
+    ]
+   },
+   "order": 0,
+   "speaker": "liyiji",
+   "title": "어머니가 편찮다는 임금",
+   "cast": [
+    [
+     "liyiji",
+     "xy_weibao"
+    ]
+   ],
+   "text": "위왕 위표가 어머니의 병을 돌보겠다며 돌아가더니, 강을 건너자마자 나루를 끊고 초와 손을 잡았다. 우리의 옆구리가 비었다.\n\n역이기가 혀를 차며 나선다. \"그 사람, 말로 돌아올 사람은 아닙니다만.\"",
+   "choices": [
+    {
+     "label": "역이기를 보내 달랜다",
+     "hint": "역이기가 두 달 자리를 비움 · 원전에서는 듣지 않았다",
+     "history": true,
+     "effects": [
+      {
+       "char_status": "liyiji",
+       "status": "away",
+       "months": 2
+      },
+      {
+       "flag": "xy_wei_talk"
+      },
+      {
+       "log": "위표가 고개를 저었다. \"한왕은 사람을 종 부리듯 욕한다. 다시는 보고 싶지 않소.\""
+      }
+     ]
+    },
+    {
+     "label": "곧바로 한신에게 군사를 준다",
+     "hint": "낙양 병사 +6,000 · 훈련 +5 · 형양 병사 −4,000",
+     "effects": [
+      {
+       "prov": "luoyang",
+       "key": "troops",
+       "delta": 6000,
+       "of": "han"
+      },
+      {
+       "prov": "luoyang",
+       "key": "train",
+       "delta": 5,
+       "of": "han"
+      },
+      {
+       "prov": "xingyang",
+       "key": "troops",
+       "delta": -4000,
+       "of": "han"
+      },
+      {
+       "flag": "xy_wei_war"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "xy_liyiji_back",
+   "cond": {
+    "char_status": {
+     "liyiji": "away"
+    },
+    "away_done": "liyiji"
+   },
+   "order": 0,
+   "speaker": "liyiji",
+   "title": "빈손으로 돌아온 혀",
+   "notice": true,
+   "text": "역이기가 강을 건너 돌아왔다. 위표는 끝내 고개를 젓지 않았다 — 가로저었다는 말이다.\n\n그래도 빈손은 아니었다. \"위의 대장이 누구더냐 물었더니 백직이라 합디다. 젖내 나는 아이올시다. 한신을 당하지 못합니다.\"",
+   "effects": [
+    {
+     "char_join": "liyiji",
+     "loyalty": 85
+    },
+    {
+     "prov": "luoyang",
+     "key": "train",
+     "delta": 5,
+     "of": "han"
+    },
+    {
+     "flag": "xy_wei_refused"
+    }
+   ],
+   "cast": [
+    [
+     "liyiji",
+     "xy_liyiji_back"
+    ]
+   ]
+  },
+  {
+   "id": "xy_barrels",
+   "cond": {
+    "from": [
+     -205,
+     8
+    ],
+    "no_flags": [
+     "xy_barrels_done"
+    ],
+    "not_owns": [
+     "anyi"
+    ],
+    "char_active": [
+     "hanxin"
+    ],
+    "faction_alive": [
+     "wei"
+    ]
+   },
+   "order": 1,
+   "speaker": "hanxin",
+   "title": "나무통으로 강을 건너다",
+   "cast": [
+    [
+     "hanxin",
+     "xy_barrels"
+    ]
+   ],
+   "text": "위표는 나루 건너에 군사를 모아 두고 강만 바라본다. 한신이 나무통을 가득 실어 오게 하더니 웃는다.\n\n\"배를 늘어놓고 북을 치십시오. 저들이 그 배를 세는 동안, 저는 위쪽에서 통을 엮어 건너겠습니다.\"",
+   "choices": [
+    {
+     "label": "배는 여기서, 군사는 하양에서",
+     "hint": "안읍 성벽 −25 · 병사 −20% 몫(3,000) — 이번 달 치면 크게 유리",
+     "history": true,
+     "effects": [
+      {
+       "flag": "xy_barrels_done"
+      },
+      {
+       "prov": "anyi",
+       "key": "wall",
+       "delta": -25,
+       "of": "wei"
+      },
+      {
+       "prov": "anyi",
+       "key": "troops",
+       "delta": -3000,
+       "of": "wei"
+      },
+      {
+       "gold": -100
+      }
+     ]
+    },
+    {
+     "label": "정면으로 건넌다",
+     "hint": "돈이 들지 않음 · 한신의 충성 −4",
+     "effects": [
+      {
+       "flag": "xy_barrels_done"
+      },
+      {
+       "loyalty": "hanxin",
+       "delta": -4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "xy_yongdao",
+   "cond": {
+    "on": [
+     -205,
+     11
+    ]
+   },
+   "order": 0,
+   "speaker": "xiahouying",
+   "title": "강으로 난 담길",
+   "cast": [
+    [
+     "xiahouying",
+     "xy_yongdao"
+    ]
+   ],
+   "text": "형양에서 강가까지, 양쪽에 담을 쌓은 길을 냈다. 오창의 곡식이 그 길로 들어온다. 사람들은 이것을 용도(甬道)라 부른다.\n\n항우도 그 길을 안다. 달마다 한 번씩은 담이 무너질 것이다.",
+   "choices": [
+    {
+     "label": "담길을 두텁게 지킨다",
+     "hint": "형양 병사 −3,000 · 뒷날 「끊긴 담길」이 가벼워짐",
+     "history": true,
+     "effects": [
+      {
+       "prov": "xingyang",
+       "key": "troops",
+       "delta": -3000,
+       "of": "han"
+      },
+      {
+       "grain": 8000
+      },
+      {
+       "flag": "xy_road_guard"
+      }
+     ]
+    },
+    {
+     "label": "실을 수 있을 때 실어 들인다",
+     "hint": "곡식 +20,000 · 뒷날 「끊긴 담길」이 무거워짐",
+     "effects": [
+      {
+       "grain": 20000
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "xy_suihe",
+   "cond": {
+    "on": [
+     -205,
+     12
+    ]
+   },
+   "order": 0,
+   "speaker": "zhangliang",
+   "title": "구강왕을 흔드는 사신",
+   "cast": [
+    [
+     "zhangliang",
+     "xy_suihe"
+    ]
+   ],
+   "text": "항우의 으뜸 장수였던 구강왕 영포가 요즘 부름에 응하지 않는다. 장량이 말한다. \"초의 남쪽이 흔들리면 항우는 몇 달을 거기서 씁니다. 형양에는 그 몇 달이 목숨입니다.\"\n\n손님을 맡는 벼슬아치 수하가 스무 사람만 데리고 가겠다고 나섰다.",
+   "choices": [
+    {
+     "label": "수하를 보낸다",
+     "hint": "돈 −300 · 초의 경계 −15 · 하비와 진의 병사가 줄어듦 · 뒤에 영포의 소식",
+     "history": true,
+     "effects": [
+      {
+       "gold": -300
+      },
+      {
+       "chu": -15
+      },
+      {
+       "prov": "xiapi",
+       "key": "troops",
+       "delta": -6000,
+       "of": "chu"
+      },
+      {
+       "prov": "chen",
+       "key": "troops",
+       "delta": -4000,
+       "of": "chu"
+      },
+      {
+       "flag": "xy_yingbu"
+      }
+     ]
+    },
+    {
+     "label": "형양 하나에 힘을 모은다",
+     "hint": "형양 성벽 +12",
+     "effects": [
+      {
+       "prov": "xingyang",
+       "key": "wall",
+       "delta": 12,
+       "of": "han"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "xy_yingbu_comes",
+   "cond": {
+    "on": [
+     -204,
+     3
+    ],
+    "flags": [
+     "xy_yingbu"
+    ]
+   },
+   "order": 0,
+   "speaker": "liubang",
+   "title": "발을 씻으며 맞은 손님",
+   "notice": true,
+   "cast": [
+    [
+     "liubang",
+     "xy_yingbu_comes"
+    ]
+   ],
+   "text": "용저에게 진 영포가 샛길로 형양에 닿았다. 유방은 평상에 걸터앉아 발을 씻으며 그를 맞았다. 영포는 죽고 싶을 만큼 부끄러웠다.\n\n그러나 숙소에 들어가 보니 휘장도 음식도 시종도 유방의 것과 똑같았다. 영포는 뜻밖이라 크게 기뻐했다. 구강에서 흩어졌던 옛 군사 수천이 그를 찾아왔다.",
+   "effects": [
+    {
+     "prov": "xingyang",
+     "key": "troops",
+     "delta": 5000,
+     "of": "han"
+    },
+    {
+     "chu": -8
+    },
+    {
+     "flag": "xy_yingbu_here"
+    }
+   ]
+  },
+  {
+   "id": "xy_chopsticks",
+   "cond": {
+    "on": [
+     -204,
+     4
+    ],
+    "char_active": [
+     "zhangliang"
+    ]
+   },
+   "order": 0,
+   "speaker": "zhangliang",
+   "title": "젓가락으로 센 여덟 가지",
+   "cast": [
+    [
+     "zhangliang",
+     "xy_chopsticks"
+    ]
+   ],
+   "text": "역이기가 옛 여섯 나라 임금의 뒤를 세우자고 했다. 인장만 새겨 주면 제후들이 다투어 한을 받들 것이라 한다. 유방은 좋다며 인장을 새기게 했다.\n\n밥을 먹던 유방에게 장량이 들어와 젓가락을 빌린다. \"그러면 일은 끝난 것입니다.\" 안 되는 까닭 여덟을 젓가락으로 하나씩 짚는다. 땅을 바라고 따라온 이들이 저마다 제 임금에게 돌아가면, 누구와 천하를 얻겠습니까.",
+   "choices": [
+    {
+     "label": "밥을 뱉고, 인장을 녹인다",
+     "hint": "우리 장수 모두의 충성 +4 · 역이기 충성 −5",
+     "history": true,
+     "effects": [
+      {
+       "loyalty": "all",
+       "delta": 4
+      },
+      {
+       "loyalty": "liyiji",
+       "delta": -5
+      },
+      {
+       "flag": "xy_seal_melted"
+      }
+     ]
+    },
+    {
+     "label": "그대로 인장을 내린다",
+     "hint": "초의 경계 −20 · 제가 두 해 동안 우리를 치지 않음 · 장수 모두의 충성 −8",
+     "effects": [
+      {
+       "chu": -20
+      },
+      {
+       "loyalty": "all",
+       "delta": -8
+      },
+      {
+       "loyalty": "liyiji",
+       "delta": 8
+      },
+      {
+       "flag": "xy_seals_given"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "xy_gold",
+   "cond": {
+    "on": [
+     -204,
+     4
+    ],
+    "char_active": [
+     "chenping"
+    ]
+   },
+   "order": 1,
+   "speaker": "chenping",
+   "title": "장부를 묻지 않는 황금",
+   "cast": [
+    [
+     "chenping",
+     "xy_gold"
+    ]
+   ],
+   "text": "진평이 말한다. \"항왕의 곧은 신하는 범증과 종리매 같은 몇뿐입니다. 황금 수만 근만 내어 주시면 그 사이를 벌려 놓겠습니다. 항왕은 의심이 많아 헐뜯는 말을 믿을 것입니다.\"\n\n원전의 유방은 황금 사만 근을 내주고, 어디에 썼는지 한 번도 묻지 않았다.",
+   "choices": [
+    {
+     "label": "다 맡기고, 묻지 않는다",
+     "hint": "돈 −1,200 · 다음 달 범증이 초를 떠남 · 진평 충성 +10",
+     "history": true,
+     "effects": [
+      {
+       "gold": -1200
+      },
+      {
+       "loyalty": "chenping",
+       "delta": 10
+      },
+      {
+       "flag": "xy_gold_all"
+      }
+     ]
+    },
+    {
+     "label": "반만 주고 장부를 쓰게 한다",
+     "hint": "돈 −500 · 범증과 종리매의 충성 −15 · 진평 충성 −3",
+     "effects": [
+      {
+       "gold": -500
+      },
+      {
+       "loyalty": "fanzeng",
+       "delta": -15
+      },
+      {
+       "loyalty": "zhonglimei",
+       "delta": -15
+      },
+      {
+       "loyalty": "chenping",
+       "delta": -3
+      }
+     ]
+    },
+    {
+     "label": "그런 수는 쓰지 않는다",
+     "hint": "돈을 아낌 · 진평 충성 −8",
+     "effects": [
+      {
+       "loyalty": "chenping",
+       "delta": -8
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "xy_fanzeng_leaves",
+   "cond": {
+    "on": [
+     -204,
+     5
+    ],
+    "flags": [
+     "xy_gold_all"
+    ],
+    "char_active": [
+     "fanzeng"
+    ],
+    "char_faction": {
+     "fanzeng": "chu"
+    }
+   },
+   "order": 0,
+   "speaker": "fanzeng",
+   "title": "아부의 상 위에 놓인 나물",
+   "notice": true,
+   "cast": [
+    [
+     "fanzeng",
+     "xy_fanzeng_leaves"
+    ]
+   ],
+   "text": "초의 사신이 오자 큰 상을 차려 내오다가, 놀란 척하며 치웠다. \"아부의 사신인 줄 알았더니, 항왕의 사신이었구려.\" 그리고 거친 상을 다시 내왔다.\n\n이야기는 그날 밤 항우의 귀에 들어갔다. 범증이 크게 노해 말했다. \"천하의 일은 이미 정해졌으니, 왕께서 스스로 하십시오. 이 몸은 돌아가 흙이 되겠습니다.\" 팽성에 닿기 전, 등에 난 종기가 그를 쓰러뜨렸다.",
+   "effects": [
+    {
+     "char_status": "fanzeng",
+     "status": "dead"
+    },
+    {
+     "chu": -10
+    },
+    {
+     "prov": "pengcheng",
+     "key": "train",
+     "delta": -10,
+     "of": "chu"
+    }
+   ]
+  },
+  {
+   "id": "xy_road_cut",
+   "cond": {
+    "on": [
+     -204,
+     5
+    ],
+    "no_flags": [
+     "xy_road_guard"
+    ],
+    "owns": [
+     "xingyang"
+    ]
+   },
+   "order": 1,
+   "speaker": "xiahouying",
+   "title": "끊긴 담길",
+   "notice": true,
+   "text": "초의 기병이 밤마다 담길을 허문다. 오창의 곡식이 형양에 닿지 못한다. 성안의 솥이 하루 한 번만 끓는다.",
+   "effects": [
+    {
+     "grain": -18000
+    },
+    {
+     "prov": "xingyang",
+     "key": "troops",
+     "delta": -4000,
+     "of": "han"
+    },
+    {
+     "prov": "xingyang",
+     "key": "support",
+     "delta": -8,
+     "of": "han"
+    }
+   ],
+   "cast": [
+    [
+     "xiahouying",
+     "xy_road_cut"
+    ]
+   ]
+  },
+  {
+   "id": "xy_road_held",
+   "cond": {
+    "on": [
+     -204,
+     5
+    ],
+    "flags": [
+     "xy_road_guard"
+    ],
+    "owns": [
+     "xingyang"
+    ]
+   },
+   "order": 1,
+   "speaker": "xiahouying",
+   "title": "무너졌다 쌓은 담길",
+   "notice": true,
+   "text": "초의 기병이 밤마다 담길을 허물고, 지키던 군사가 낮마다 다시 쌓는다. 수레가 줄었지만 끊기지는 않았다.",
+   "effects": [
+    {
+     "grain": -5000
+    },
+    {
+     "prov": "xingyang",
+     "key": "train",
+     "delta": 4,
+     "of": "han"
+    }
+   ],
+   "cast": [
+    [
+     "xiahouying",
+     "xy_road_held"
+    ]
+   ]
+  },
+  {
+   "id": "xy_jixin",
+   "cond": {
+    "on": [
+     -204,
+     5
+    ],
+    "char_active": [
+     "jixin"
+    ],
+    "owns": [
+     "xingyang"
+    ]
+   },
+   "order": 2,
+   "speaker": "jixin",
+   "title": "임금의 수레를 빌려 주십시오",
+   "cast": [
+    [
+     "jixin",
+     "xy_jixin"
+    ]
+   ],
+   "text": "형양이 여러 겹으로 에워싸였다. 유방과 얼굴이 닮은 장수 기신이 조용히 말한다.\n\n\"일이 급합니다. 신이 임금의 수레를 타고 동문으로 나가 항복한다 하겠습니다. 초의 군사가 모두 동쪽으로 몰릴 때, 서문으로 나가십시오.\"",
+   "choices": [
+    {
+     "label": "울며 보낸다",
+     "hint": "기신을 잃음 · 형양을 에워싼 초의 군사가 물러남(수양·외황 병사 −6,000) · 장수 모두의 충성 +5",
+     "history": true,
+     "effects": [
+      {
+       "char_status": "jixin",
+       "status": "dead"
+      },
+      {
+       "prov": "waihuang",
+       "key": "troops",
+       "delta": -6000,
+       "of": "chu"
+      },
+      {
+       "prov": "suiyang",
+       "key": "troops",
+       "delta": -6000,
+       "of": "chu"
+      },
+      {
+       "loyalty": "all",
+       "delta": 5
+      },
+      {
+       "flag": "xy_jixin_burned"
+      }
+     ]
+    },
+    {
+     "label": "그대를 태울 수는 없다",
+     "hint": "기신이 남음 · 형양 병사 −5,000 · 성벽 −10 — 더 어려운 싸움",
+     "effects": [
+      {
+       "prov": "xingyang",
+       "key": "troops",
+       "delta": -5000,
+       "of": "han"
+      },
+      {
+       "prov": "xingyang",
+       "key": "wall",
+       "delta": -10,
+       "of": "han"
+      },
+      {
+       "loyalty": "jixin",
+       "delta": 5
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "xy_yuansheng",
+   "cond": {
+    "on": [
+     -204,
+     6
+    ]
+   },
+   "order": 0,
+   "speaker": "zhangliang",
+   "title": "남쪽으로 나가 서십시오",
+   "cast": [
+    [
+     "zhangliang",
+     "xy_yuansheng"
+    ]
+   ],
+   "text": "원씨 성을 가진 선비가 찾아왔다. \"형양에서만 겨룬 것이 여러 해, 한은 늘 괴로웠습니다. 임금께서 무관으로 나가 완에 서시면 항우는 반드시 남쪽으로 따라옵니다. 그동안 형양과 성고는 쉬고, 한신은 북쪽을 거두고, 팽월은 뒤를 칩니다.\"\n\n싸우지 않고 끌고 다니는 싸움. 항우가 가장 못하는 것이다.",
+   "choices": [
+    {
+     "label": "완으로 나가 담을 높인다",
+     "hint": "완 병사 +7,000 · 성벽 +15 · 외황·정도 병사 −4,000(항우가 남쪽으로 쫓아옴)",
+     "history": true,
+     "effects": [
+      {
+       "prov": "wan",
+       "key": "troops",
+       "delta": 7000,
+       "of": "han"
+      },
+      {
+       "prov": "wan",
+       "key": "wall",
+       "delta": 15,
+       "of": "han"
+      },
+      {
+       "prov": "waihuang",
+       "key": "troops",
+       "delta": -4000,
+       "of": "chu"
+      },
+      {
+       "prov": "dingtao",
+       "key": "troops",
+       "delta": -4000,
+       "of": "chu"
+      },
+      {
+       "flag": "xy_wan"
+      }
+     ]
+    },
+    {
+     "label": "형양을 떠나지 않는다",
+     "hint": "형양 병사 +4,000 · 훈련 +6",
+     "effects": [
+      {
+       "prov": "xingyang",
+       "key": "troops",
+       "delta": 4000,
+       "of": "han"
+      },
+      {
+       "prov": "xingyang",
+       "key": "train",
+       "delta": 6,
+       "of": "han"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "xy_xiuwu",
+   "cond": {
+    "on": [
+     -204,
+     7
+    ],
+    "char_active": [
+     "hanxin"
+    ]
+   },
+   "order": 0,
+   "speaker": "xiahouying",
+   "title": "새벽의 수무",
+   "cast": [
+    [
+     "xiahouying",
+     "xy_xiuwu"
+    ]
+   ],
+   "text": "유방이 하후영 한 사람만 데리고 강을 건넜다. 새벽에 한의 사자라 속이고 한신의 진영으로 말을 달려 들어간다. 한신은 아직 자고 있다. 머리맡에 대장의 인부(印符)가 놓여 있다.",
+   "choices": [
+    {
+     "label": "인부를 거두고 장수들을 다시 세운다",
+     "hint": "형양 병사 +12,000 · 한신의 충성 −14",
+     "history": true,
+     "effects": [
+      {
+       "prov": "xingyang",
+       "key": "troops",
+       "delta": 12000,
+       "of": "han"
+      },
+      {
+       "loyalty": "hanxin",
+       "delta": -14
+      },
+      {
+       "flag": "xy_xiuwu_seized"
+      }
+     ]
+    },
+    {
+     "label": "깨워서, 청한다",
+     "hint": "형양 병사 +6,000 · 한신의 충성 +6",
+     "effects": [
+      {
+       "prov": "xingyang",
+       "key": "troops",
+       "delta": 6000,
+       "of": "han"
+      },
+      {
+       "loyalty": "hanxin",
+       "delta": 6
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "xy_qi_talk",
+   "cond": {
+    "on": [
+     -204,
+     9
+    ],
+    "faction_alive": [
+     "qi"
+    ],
+    "char_active": [
+     "liyiji"
+    ]
+   },
+   "order": 0,
+   "speaker": "liyiji",
+   "title": "일흔 성을 얻은 세 치 혀",
+   "cast": [
+    [
+     "liyiji",
+     "xy_qi_talk"
+    ]
+   ],
+   "text": "역이기가 제로 가서 이레 밤을 새워 이야기했다. 제왕 전광이 고개를 끄덕이고 역하의 군사를 거두어 술잔을 들었다. 일흔 남짓한 성이 싸우지 않고 한의 편이 되었다.\n\n그런데 한신의 군사는 이미 평원 나루에 와 있다. 변사 괴통이 한신에게 속삭인다. \"멈추라는 조서가 있었습니까? 한 선비의 혀가 장군의 몇 해보다 낫다는 말입니까.\"",
+   "choices": [
+    {
+     "label": "사람을 보내 한신을 멈춘다",
+     "hint": "제가 한에 붙음(충성 45) · 한신의 충성 −8",
+     "effects": [
+      {
+       "faction_join": "qi",
+       "loyalty": 45
+      },
+      {
+       "loyalty": "hanxin",
+       "delta": -8
+      },
+      {
+       "flag": "xy_qi_peace"
+      }
+     ]
+    },
+    {
+     "label": "아무 말도 하지 않는다",
+     "hint": "역이기를 잃음 · 역하의 방비가 풀림(병사 −50% 몫, 성벽 −20) — 이번 달 치면 크게 유리",
+     "history": true,
+     "effects": [
+      {
+       "char_status": "liyiji",
+       "status": "dead"
+      },
+      {
+       "prov": "lixia",
+       "key": "troops",
+       "delta": -9000,
+       "of": "qi"
+      },
+      {
+       "prov": "lixia",
+       "key": "wall",
+       "delta": -20,
+       "of": "qi"
+      },
+      {
+       "prov": "linzi",
+       "key": "troops",
+       "delta": -5000,
+       "of": "qi"
+      },
+      {
+       "flag": "xy_qi_war"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "xy_sishui",
+   "cond": {
+    "on": [
+     -203,
+     10
+    ],
+    "owns": [
+     "xingyang"
+    ]
+   },
+   "order": 0,
+   "speaker": "fankuai",
+   "title": "엿새 동안의 욕설",
+   "cast": [
+    [
+     "fankuai",
+     "xy_sishui"
+    ]
+   ],
+   "text": "항우가 뒤를 막으러 동쪽으로 떠나며 조구에게 일렀다. \"성고를 지키기만 하라. 싸움을 걸어도 나가지 마라. 보름이면 돌아온다.\"\n\n성문이 열리지 않는다. 번쾌가 소매를 걷는다. \"욕이라면 저잣거리에서 배운 것이 있습니다.\"",
+   "choices": [
+    {
+     "label": "엿새 동안 욕을 퍼붓는다",
+     "hint": "조구가 사수를 건너다 반쯤에서 무너짐 — 외황 병사 −9,000 · 돈 +800",
+     "history": true,
+     "effects": [
+      {
+       "prov": "waihuang",
+       "key": "troops",
+       "delta": -9000,
+       "of": "chu"
+      },
+      {
+       "gold": 800
+      },
+      {
+       "flag": "xy_sishui_won"
+      }
+     ]
+    },
+    {
+     "label": "말없이 에워싸고 기다린다",
+     "hint": "외황 병사 −3,000 · 우리 병사의 훈련 +4",
+     "effects": [
+      {
+       "prov": "waihuang",
+       "key": "troops",
+       "delta": -3000,
+       "of": "chu"
+      },
+      {
+       "prov_all": "train",
+       "delta": 4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "xy_fake_king",
+   "cond": {
+    "on": [
+     -203,
+     12
+    ],
+    "owns": [
+     "linzi"
+    ],
+    "char_active": [
+     "hanxin",
+     "zhangliang"
+    ]
+   },
+   "order": 0,
+   "speaker": "zhangliang",
+   "title": "발을 밟힌 임금",
+   "cast": [
+    [
+     "zhangliang",
+     "xy_fake_king"
+    ]
+   ],
+   "text": "한신의 편지가 왔다. \"제는 속임수가 많고 자주 뒤집히는 나라라, 임시 왕을 세워 누르지 않으면 안정되기 어렵습니다. 신을 임시 왕으로 삼아 주십시오.\"\n\n유방이 크게 욕하려는 순간, 장량과 진평이 상 밑으로 그의 발을 밟았다. 유방은 곧 깨닫고 고쳐 욕했다. \"대장부가 제후를 평정했으면 진짜 왕을 할 것이지, 임시가 다 무엇이냐!\"",
+   "choices": [
+    {
+     "label": "진짜 제왕으로 세운다",
+     "hint": "한신의 충성 +25 · 조참·관영의 충성 −3",
+     "history": true,
+     "effects": [
+      {
+       "loyalty": "hanxin",
+       "delta": 25
+      },
+      {
+       "title": [
+        "hanxin",
+        "제왕"
+       ]
+      },
+      {
+       "loyalty": "caoshen",
+       "delta": -3
+      },
+      {
+       "loyalty": "guanying",
+       "delta": -3
+      },
+      {
+       "flag": "xy_king_qi"
+      }
+     ]
+    },
+    {
+     "label": "끝까지 욕한다",
+     "hint": "한신의 충성 −25 · 다른 장수들의 충성 +2",
+     "effects": [
+      {
+       "loyalty": "all",
+       "delta": 2
+      },
+      {
+       "loyalty": "hanxin",
+       "delta": -27
+      },
+      {
+       "flag": "xy_king_refused"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "xy_guangwu",
+   "cond": {
+    "on": [
+     -203,
+     11
+    ]
+   },
+   "order": 1,
+   "speaker": "xiangyu",
+   "title": "골짜기 너머의 도마",
+   "cast": [
+    [
+     "xiangyu",
+     "xy_guangwu"
+    ]
+   ],
+   "text": "광무산 골짜기를 사이에 두고 두 진영이 마주 섰다. 항우가 높은 도마를 차려 유방의 아버지를 올려놓았다. \"어서 내려오지 않으면 태공을 삶겠다!\"\n\n온 진영이 유방의 입을 본다.",
+   "choices": [
+    {
+     "label": "\"삶거든 나에게도 국 한 그릇 나눠 다오.\"",
+     "hint": "항백이 말려 태공은 무사 · 우리 땅 전체 민심 −4 · 군의 훈련 +4(흔들리지 않음)",
+     "history": true,
+     "effects": [
+      {
+       "prov_all": "support",
+       "delta": -4
+      },
+      {
+       "prov_all": "train",
+       "delta": 4
+      },
+      {
+       "flag": "xy_soup"
+      }
+     ]
+    },
+    {
+     "label": "곡식을 보내고 시간을 번다",
+     "hint": "곡식 −15,000 · 우리 땅 전체 민심 +4",
+     "effects": [
+      {
+       "grain": -15000
+      },
+      {
+       "prov_all": "support",
+       "delta": 4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "xy_arrow",
+   "cond": {
+    "on": [
+     -203,
+     11
+    ]
+   },
+   "order": 2,
+   "speaker": "zhangliang",
+   "title": "발가락을 맞았다",
+   "cast": [
+    [
+     "liubang",
+     "xy_arrow"
+    ]
+   ],
+   "text": "유방이 골짜기 너머로 항우의 죄 열 가지를 세자, 숨겨 둔 쇠뇌가 그의 가슴을 맞혔다. 유방은 몸을 굽혀 발을 만지며 소리쳤다. \"저 오랑캐가 내 발가락을 맞혔구나!\"\n\n상처가 깊어 누운 그를 장량이 억지로 일으킨다. \"일어나 진영을 도십시오. 초가 알면 그날로 밀려옵니다.\"",
+   "choices": [
+    {
+     "label": "이를 악물고 진영을 돈다",
+     "hint": "형양·성고의 훈련 +8 · 장수 모두의 충성 +4",
+     "history": true,
+     "effects": [
+      {
+       "prov": "xingyang",
+       "key": "train",
+       "delta": 8,
+       "of": "han"
+      },
+      {
+       "prov": "chenggao",
+       "key": "train",
+       "delta": 8,
+       "of": "han"
+      },
+      {
+       "loyalty": "all",
+       "delta": 4
+      }
+     ]
+    },
+    {
+     "label": "성고에 들어가 눕는다",
+     "hint": "이번 달 할 일 −1 · 성고 성벽 +8",
+     "effects": [
+      {
+       "orders_now": -1
+      },
+      {
+       "prov": "chenggao",
+       "key": "wall",
+       "delta": 8,
+       "of": "han"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "xy_kuaitong",
+   "cond": {
+    "on": [
+     -202,
+     2
+    ],
+    "char_active": [
+     "hanxin"
+    ],
+    "flags": [
+     "xy_king_refused"
+    ]
+   },
+   "order": 0,
+   "speaker": "hanxin",
+   "title": "셋으로 나눈 천하",
+   "cast": [
+    [
+     "hanxin",
+     "xy_kuaitong"
+    ]
+   ],
+   "text": "괴통이 한신의 관상을 보았다. \"얼굴은 제후를 넘지 못하고 그나마 위태로우나, 등은 귀하기가 말로 다 할 수 없습니다.\" 등(背) — 등을 돌리라는 말이다.\n\n원전의 한신은 차마 한을 저버리지 못했다. 그러나 우리가 그에게 준 것은 욕설뿐이었다.",
+   "choices": [
+    {
+     "label": "지금이라도 제왕의 인장을 보낸다",
+     "hint": "돈 −800 · 한신의 충성 +20",
+     "effects": [
+      {
+       "gold": -800
+      },
+      {
+       "loyalty": "hanxin",
+       "delta": 20
+      },
+      {
+       "title": [
+        "hanxin",
+        "제왕"
+       ]
+      }
+     ]
+    },
+    {
+     "label": "갈 테면 가라고 한다",
+     "hint": "한신이 떠남 — 천하는 셋이 된다",
+     "effects": [
+      {
+       "char_status": "hanxin",
+       "status": "hidden",
+       "at": "linzi",
+       "loyalty": 20
+      },
+      {
+       "flag": "xy_three_kingdoms"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "xy_honggou",
+   "cond": {
+    "on": [
+     -202,
+     9
+    ]
+   },
+   "order": 0,
+   "speaker": "zhangliang",
+   "title": "도랑 하나로 나눈 천하",
+   "cast": [
+    [
+     "zhangliang",
+     "xy_honggou"
+    ]
+   ],
+   "text": "홍구를 경계로 서쪽은 한, 동쪽은 초로 삼기로 했다. 태공과 여후가 돌아왔다. 온 군대가 만세를 불렀다. 항우는 약속을 믿고 동쪽으로 떠났다.\n\n장량과 진평이 말한다. \"초는 지치고 양식이 떨어졌습니다. 하늘이 초를 버린 때입니다. 지금 치지 않으면 범을 길러 스스로 근심을 남기는 것입니다.\"",
+   "choices": [
+    {
+     "label": "맹세를 어기고 뒤를 쫓는다",
+     "hint": "초 땅 전체가 방비를 풀고 있음(팽성·진·수양 병사 −5,000) · 우리 땅 민심 −5",
+     "history": true,
+     "effects": [
+      {
+       "prov": "pengcheng",
+       "key": "troops",
+       "delta": -5000,
+       "of": "chu"
+      },
+      {
+       "prov": "chen",
+       "key": "troops",
+       "delta": -5000,
+       "of": "chu"
+      },
+      {
+       "prov": "suiyang",
+       "key": "troops",
+       "delta": -5000,
+       "of": "chu"
+      },
+      {
+       "prov_all": "support",
+       "delta": -5
+      },
+      {
+       "flag": "xy_chase"
+      }
+     ]
+    },
+    {
+     "label": "맹세를 지킨다",
+     "hint": "우리 땅 민심 +12 · 초가 석 달 동안 쳐들어오지 않음 — 기한 안에 이기기 어려워짐",
+     "effects": [
+      {
+       "prov_all": "support",
+       "delta": 12
+      },
+      {
+       "chu": -40
+      },
+      {
+       "flag": "xy_oath"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "xy_guling",
+   "cond": {
+    "on": [
+     -202,
+     10
+    ],
+    "flags": [
+     "xy_chase"
+    ]
+   },
+   "order": 0,
+   "speaker": "zhangliang",
+   "title": "오지 않는 제후들",
+   "cast": [
+    [
+     "zhangliang",
+     "xy_guling"
+    ]
+   ],
+   "text": "고릉까지 쫓아갔으나, 만나기로 한 한신과 팽월이 오지 않는다. 항우가 되돌아서 우리를 크게 깨뜨렸다. 유방이 담 안에서 묻는다. \"제후들이 약속을 따르지 않으니 어찌하오?\"\n\n장량이 답한다. \"초가 곧 무너질 텐데 두 사람에게는 나누어 받은 땅이 없습니다. 천하를 함께 나누시면 오늘이라도 올 것입니다.\"",
+   "choices": [
+    {
+     "label": "땅을 그어 나누어 준다",
+     "hint": "형양 병사 +15,000 · 한신의 충성 +15 · 돈 −500",
+     "history": true,
+     "effects": [
+      {
+       "prov": "xingyang",
+       "key": "troops",
+       "delta": 15000,
+       "of": "han"
+      },
+      {
+       "loyalty": "hanxin",
+       "delta": 15
+      },
+      {
+       "gold": -500
+      },
+      {
+       "flag": "xy_shared"
+      }
+     ]
+    },
+    {
+     "label": "우리 힘만으로 간다",
+     "hint": "형양 병사 −5,000 · 다른 장수들의 충성 +3",
+     "effects": [
+      {
+       "prov": "xingyang",
+       "key": "troops",
+       "delta": -5000,
+       "of": "han"
+      },
+      {
+       "loyalty": "all",
+       "delta": 3
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "victory",
+   "cond": {
+    "goal": true
+   },
+   "speaker": "hanxin",
+   "title": "초를 꺾다",
+   "cast": [
+    [
+     "hanxin",
+     "ev_victory"
+    ]
+   ],
+   "notice": true,
+   "text": "팽성의 성문 위에 한의 붉은 깃발이 올랐다. 삼 년 전 쉰여섯만으로 들어갔다가 하루 만에 쫓겨난 그 문이다.\n\n이번에는, 아무도 술잔을 먼저 들지 않았다.",
+   "effects": [
+    {
+     "end": "victory"
+    }
+   ]
+  },
+  {
+   "id": "defeat_xingyang",
+   "cond": {
+    "lose": true
+   },
+   "title": "형양이 떨어지다",
+   "notice": true,
+   "text": "담길이 끊기고 성문이 부서졌다. 형양이 떨어지자 성고가, 성고가 떨어지자 낙양이 흔들린다. 관중으로 가는 문이 열렸다.",
+   "effects": [
+    {
+     "end": "defeat"
+    }
+   ]
+  },
+  {
+   "id": "deadline",
+   "cond": {
+    "after_deadline": true
+   },
+   "title": "때를 놓치다",
+   "notice": true,
+   "text": "천하는 둘로 나뉜 채 굳어 갔다. 형양의 늙은 군사들은 어느 쪽 깃발 아래서 죽을지도 모르는 채 겨울을 맞는다.",
+   "effects": [
+    {
+     "end": "timeout"
+    }
+   ]
+  }
+ ],
  "skills": {
   "lord": {
    "name": "용인",
