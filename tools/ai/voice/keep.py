@@ -8,6 +8,8 @@ DST = os.path.join(HERE, "..", "voice_refs")
 
 
 def save(wav, name):
+    if os.path.abspath(wav) == os.path.abspath(os.path.join(DST, name)):
+        return name  # 이미 남겨 둔 것(지금의 refs.json을 앞에 줄 때) — 다시 누르지 않는다
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", wav, "-ac", "1", "-ar", "48000", "-c:a", "libvorbis", "-q:a", "3", os.path.join(DST, name)], check=True)
     return name
 

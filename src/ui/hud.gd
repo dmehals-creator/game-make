@@ -349,7 +349,9 @@ func _draw_wits() -> void:
 				continue
 			var p := cam.unproject_position(q) + Vector2(0, -52.0)
 			if p.x > 50.0 and p.x < canvas.size.x - 50.0 and p.y > 100.0 and p.y < canvas.size.y - 220.0:
-				pts.append(p)
+				p = _beside(p, 30.0, 34.0)
+				if p != Vector2.INF:
+					pts.append(p)
 		var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.007)
 		if pts.size() == 2:
 			canvas.draw_dashed_line(pts[0], pts[1], Color(Game.HAN, 0.55 + 0.35 * beat), 3.0, 12.0)
@@ -550,6 +552,7 @@ func _draw_objective(S: Vector2) -> void:
 
 # ---------- 부대 싸움 ----------
 var _marks_at := []            # 싸움터의 표시가 화면에서 놓인 자리(부대 표가 비킨다)
+var _list_y := 20.0             # 왼쪽 위 부대 칸의 아래 끝(이름표가 비킨다)
 const PLAN_W := 640.0
 const PLAN_Y := 132.0
 
@@ -687,9 +690,12 @@ func _draw_units() -> void:
 		var p := cam.unproject_position(at)
 		if p.x < 40.0 or p.x > canvas.size.x - 40.0 or p.y < 140.0 or p.y > canvas.size.y - 180.0:
 			continue
+		var sc := clampf(26.0 / d, 0.5, 0.82)
+		p = _beside(p, 62.0 * sc + 4.0, 22.0 * sc)
+		if p == Vector2.INF:
+			continue
 		if _marks_at.any(func(w): return absf(w.x - p.x) < 118.0 and absf(w.y + 14.0 - p.y) < 62.0):
 			continue                 # 싸움터의 표시(살길·아이…)와 겹치면 표시를 살린다
-		var sc := clampf(26.0 / d, 0.5, 0.82)
 		View.draw_plate(canvas, u, p, clampf(1.25 - d / 90.0, 0.35, 0.95), false, false, sc)
 		if u == marked and mark_t > 0.0:
 			var by := p.y - 34.0 - 8.0 * absf(sin(mark_t * 6.0))
@@ -709,6 +715,17 @@ func _draw_units() -> void:
 		if not u.broken:
 			_bar(Rect2(74, y + 29, 204, 10), float(u.men) / maxf(1.0, u.men0), Game.ours)
 		y += 50.0
+	_list_y = y
+
+
+## 왼쪽 위의 부대 칸과 오른쪽 위의 둥근 지도에 가려지지 않게 옆으로 비킨 자리(half·tall 표의 반 폭과 반 높이). 그 뒤에 푹 들어가 있으면 Vector2.INF
+func _beside(p: Vector2, half: float, tall: float) -> Vector2:
+	if p.y - tall < _list_y and p.x - half < 290.0:
+		return Vector2(290.0 + half, p.y) if p.x > 220.0 else Vector2.INF
+	var rx := canvas.size.x - 30.0 - RADAR_R * 2.0
+	if p.y - tall < 30.0 + RADAR_R * 2.0 and p.x + half > rx:
+		return Vector2(rx - half, p.y) if p.x < rx + 50.0 else Vector2.INF
+	return p
 
 
 ## 적장의 체력 칸이 떠 있는가
