@@ -5,6 +5,7 @@
   "player": "han",
   "start": [-206, 4],
   "deadline": [-204, 6],
+  "guide": true,
   "orders_per_month": 3,
   "chu_alert": 30,
   "goal": {"owns": ["feiqiu", "yueyang", "gaonu"]},

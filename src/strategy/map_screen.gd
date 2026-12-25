@@ -501,7 +501,7 @@ var _guide_at := -1
 func _guide_step() -> int:
 	var st: Array = w.scen.get("start", [-206, 4])
 	var past := w.now() - World.key(int(st[0]), int(st[1]))
-	if past > 1 or w.ended != "" or not w.chars.has("xiaohe") or w.chars["xiaohe"].get("faction", "") != w.player:
+	if not w.scen.get("guide", false) or past > 1 or w.ended != "" or not w.chars.has("xiaohe") or w.chars["xiaohe"].get("faction", "") != w.player:
 		return -1
 	var g := int(w.flags.get("guide", 0))
 	if past == 1:
