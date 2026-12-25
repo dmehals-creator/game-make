@@ -1,6 +1,6 @@
 # game-make — 초한지 액션 시뮬레이션 RPG 인수인계
 
-기준일 2026-12-24(M3-4 만드는 중 — 싸움에 전략, 대계(수공·화공), 무게 있는 목소리, 기연과 계략, 네 영웅의 열전). Claude Code가 이 저장소에서 일을 시작할 때마다 읽습니다.
+기준일 2026-12-25(M3-4 시험판 올림 — 싸움에 전략, 대계(수공·화공), 무게 있는 목소리, 기연과 계략, 네 영웅의 열전. 운영자 평가를 기다림). Claude Code가 이 저장소에서 일을 시작할 때마다 읽습니다.
 
 ## 1. 무엇인가
 - 초한지(기원전 209~202년)를 배경으로 한 액션 시뮬레이션 RPG. 언젠가 스팀 출시. 가제 **배수진 (BACK TO THE RIVER)**.
@@ -75,6 +75,7 @@
 - 부대 싸움 난이도: `-- --autotest --bot plan|hint|solo|idle --campaign field|siege|ambush|defend --seed N [--fast] [--difficulty 0|1|2]`(plan = 몇 초마다 명령하는 봇, hint = 한신만 싸우다 화면이 짚어 주는 틈(E)만 침, solo = 명령 없이 한신만 싸움, `--fast`는 그림 없이 셈만, 한 판 약 40초). 맞수(`--ratio 1`)·보통에서 plan이 거의 이기고 solo는 자주 지는 것이 목표. 부대 싸움 볼거리 사진: `--shots 폴더 --shots-want 11_view|12_plan|13_hammer|14_duo|15_rescue|16_alone`(먼저 `--no3d`로 돌리면 "볼거리:" 줄에 때가 찍힘 → `--shots-after 초`를 주고 다시). 살펴볼 때 `--foe-hp`·`--foe-pow`·`--our-pow`·`--every`·`--form`. 부대 한 쌍만 붙이기: `--script tests/army_sim.gd -- --case hammer|cav_bow|…`.
 - 대계: `-- --autotest --bot plan --campaign field --bed --grand flood`(우리 수공), `--reeds --grand blaze`(화공), `--foe-grand flood|blaze --bot rush`(적의 덫에 걸리기, `--deaf`는 낌새를 못 들은 척). 물과 불만 보기: `tests/visual/flood_view.gd`·`blaze_view.gd`. 봇 한 판에서 여러 때를 한꺼번에 찍기 `--shots-list "g0.9,g3.2,a2,t45" --shots 폴더`(g = 대계가 터진 뒤 초, a = 볼거리가 끝난 뒤 초, t = 싸움 시각, v = 이긴 뒤 초). 부대마다의 수와 자리는 `--log-units`.
 - 열전: `-- --autotest --bot plan|solo --story julu|pengcheng|gaixia|weishui --seed N --fast`(한 판 1~2분), 사진 `-- --jump battle --story gaixia --phase hold [--story-at hush|hold|초] --shot 경로 --shot-frames 20,60,90`(쉼표로 여러 장, 찍기 직전까지는 입체 그림을 꺼 빨리 감), 결과 화면 `--jump results --story julu [--lose]`, 우리 힘 `--us-vigor N`. 싸움 한창때 사진: `--autotest --campaign field --no3d --shots 폴더 --shots-want 21_later --shots-after 초`.
+- 알갱이 효과(먼지·불티·꽃잎)를 새로 만들면: 재질에 `billboard_keep_scale = true`를 꼭 켜고(끄면 태어나지 않은 알갱이가 새까만 조각으로 보임) `xvfb-run … --fixed-fps 30 --script tests/visual/puff_view.gd -- --out 폴더`(약 30초, 새까만 점이 있으면 종료 코드 1).
 - 창 시험은 셋으로 나눠 한꺼번에: `--dialogs --part 1/3`(명부만 `--roster-only`). 입 모양 그림: `--script tests/visual/mouth_view.gd -- --out 폴더 [--who id,id]`, 보물 그림 `tests/visual/relic_view.gd`, 병종은 `crowd_view.gd -- --kinds 3,4 [--lod]`.
 - 화면 사진: `apt-get install -y mesa-vulkan-drivers xvfb` 뒤 `xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --resolution 1280x720 --fixed-fps 10 -- --autotest --seed 2 --shots 폴더`(한 판 15~20분), 한 장면만은 `-- --jump title --shot 경로`.
 - 내보내기: `python3 tools/fetch_templates.py 4.7.2` 뒤 `godot --headless --path . --export-release "Windows Desktop" build/windows/BackToTheRiver.exe`(Linux는 "Linux").
