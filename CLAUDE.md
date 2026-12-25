@@ -88,7 +88,7 @@
 - 화면 사진: `apt-get install -y mesa-vulkan-drivers xvfb` 뒤 `xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --resolution 1280x720 --fixed-fps 10 -- --autotest --seed 2 --shots 폴더`(한 판 15~20분), 한 장면만은 `-- --jump title --shot 경로`.
 - 내보내기: `python3 tools/fetch_templates.py 4.7.2` 뒤 `godot --headless --path . --export-release "Windows Desktop" build/windows/BackToTheRiver.exe`(Linux는 "Linux").
 - 내보낸 Windows 실행 파일 확인(12/23): `apt-get install -y --no-install-recommends wine64 wine` 뒤 `tools/win_check.sh 실행파일.exe 결과폴더`(약 1분) — Wine으로 서장 끝까지·지도↔싸움 왕복·처음 화면 사진. Releases에 올린 뒤 그 묶음을 받아 풀어 돌려 볼 것. 진짜 Windows는 아니라 화면 속도와 게임패드는 알 수 없음.
-- Releases: main에 푸시하면 Actions(`빌드와 시험`)가 봇 시험과 내보내기를 하고, 커밋 메시지에 `[release]`가 있으면 Releases에 올림. 문서만 바꾼 푸시는 빌드하지 않음. 만드는 중이라 시험이 아직 통과하지 못하는 것을 올릴 때는 맨 위 커밋 메시지에 `[skip ci]`. 시험판 이름은 워크플로의 `STAGE`·`STAGE_TITLE`(묶음 파일 이름·태그·제목), 안내 글은 `.github/release_notes.md`·`.github/README_PLAYTEST.txt`.
+- Releases: main에 푸시하면 Actions(`빌드와 시험`)가 봇 시험과 내보내기를 하고, 커밋 메시지에 `[release]`가 있으면 Releases에 올림. 문서만 바꾼 푸시는 빌드하지 않음 — `[release]`를 붙였어도 건너뜀(12/25에 있었던 일). 그럴 때는 직접 돌림: `gh api -X POST 'repos/{owner}/{repo}/actions/workflows/build.yml/dispatches' -f ref=main -F 'inputs[release]=true'`(저장소 폴더 안에서). 만드는 중이라 시험이 아직 통과하지 못하는 것을 올릴 때는 맨 위 커밋 메시지에 `[skip ci]`. 시험판 이름은 워크플로의 `STAGE`·`STAGE_TITLE`(묶음 파일 이름·태그·제목), 안내 글은 `.github/release_notes.md`·`.github/README_PLAYTEST.txt`.
 
 ## 7. 지난 시도
 - 고대 한국풍 판타지 「한돌」(2026-11, 브라우저 시험판 3개 + Godot 실시간판): `archive/handol-prototype` 갈래. 실패 원인 다섯 가지는 DEV_PROMPT 1절. 거기서 다시 쓰는 것은 봇 자동 시험 방식과 글꼴을 넣는 방식뿐.
