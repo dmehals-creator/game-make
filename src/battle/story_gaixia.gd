@@ -669,7 +669,7 @@ func result_head(win: bool) -> String:
 func result_end(win: bool) -> String:
 	if not win:
 		return ""
-	return "“힘은 산을 뽑고 기개는 세상을 덮건만 때가 이롭지 않으니 추(騅)가 나아가지 않는구나.” 노래를 몇 번 되풀이하니 미인이 화답하였다. — 『사기』 「항우본기」\n우희가 그 뒤 어찌 되었는지 『사기』는 적지 않았다."
+	return "“힘은 산을 뽑고 기개는 세상을 덮건만 때가 이롭지 않으니 추(騅)가 나아가지 않는구나.” 노래를 몇 번 되풀이하니 미인이 화답하였다. — 『사기』 「항우본기」\n그 뒤 우희의 일은 옛 책에 적혀 있지 않다."
 
 
 func start_key() -> String:

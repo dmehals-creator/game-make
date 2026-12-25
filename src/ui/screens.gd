@@ -18,9 +18,9 @@ const AlbumView = preload("res://src/ui/album_view.gd")
 
 const HEROES := [
 	{"id": "hanxin", "hanja": "韓信", "name": "한신", "line": "가랑이 밑에서 국사무쌍으로", "stage": "정형 · 유수", "open": true},
-	{"id": "xiangyu", "hanja": "項羽", "name": "항우", "line": "산을 뽑는 힘, 세상을 덮는 기개", "stage": "거록 · 파부침주", "open": true},
-	{"id": "liubang", "hanja": "劉邦", "name": "유방", "line": "건달에서 황제로, 사람을 얻은 왕", "stage": "팽성 · 큰 바람", "open": true},
-	{"id": "yuji", "hanja": "虞姬", "name": "우희", "line": "패왕 곁을 지킨 검무 (가상 각색)", "stage": "해하의 밤 · 사면초가", "open": true},
+	{"id": "xiangyu", "hanja": "項羽", "name": "항우", "line": "산을 뽑는 힘, 세상을 덮는 기개", "stage": "거록 · 파부침주", "open": true, "tale": "julu"},
+	{"id": "liubang", "hanja": "劉邦", "name": "유방", "line": "건달에서 황제로, 사람을 얻은 왕", "stage": "팽성 · 큰 바람", "open": true, "tale": "pengcheng"},
+	{"id": "yuji", "hanja": "虞姬", "name": "우희", "line": "패왕 곁을 지킨 검무 (가상 각색)", "stage": "해하의 밤 · 사면초가", "open": true, "tale": "gaixia"},
 ]
 ## 싸움이 여럿인 영웅은 카드를 고른 뒤 싸움을 고른다(하나뿐이면 바로 싸움으로). id = story.gd의 이름, 빈 것은 정형 전투
 const BATTLES := {
@@ -38,6 +38,8 @@ var theme_ui: Theme
 var _chosen := "hanxin"
 var in_settings := false       # 처음 화면의 「설정」이 열려 있는가(Esc로 돌아가기)
 var in_battles := false        # 영웅을 고른 뒤 싸움을 고르는 장인가
+var _side: VBoxContainer       # 결과 창 왼쪽(초상 칸)
+const RESULT_MOST := 1056.0    # 결과 창의 가장 큰 세로 길이(화면은 1080)
 
 
 func _ready() -> void:
@@ -129,7 +131,7 @@ func _seal(text: String, size: int) -> PanelContainer:
 	var s := StyleBoxFlat.new()
 	s.bg_color = Game.HAN
 	s.set_corner_radius_all(6)
-	s.set_content_margin_all(10)
+	s.set_content_margin_all(minf(10.0, size * 0.28))
 	p.add_theme_stylebox_override("panel", s)
 	var l := _label(text, size, Game.PAPER, Game.font_title)
 	p.add_child(l)
@@ -302,9 +304,26 @@ func show_select() -> void:
 		var ln := _label(h.line, 24, Game.INK2 if h.open else Game.INK4, Game.font_body, HORIZONTAL_ALIGNMENT_CENTER, 360.0)
 		ln.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		inner.add_child(ln)
-		var st := _label((("두 싸움 · " if BATTLES.has(h.id) else "첫 싸움 · ") + h.stage) if h.open else "두루마리가 아직 열리지 않았다", 22, Game.INK3, Game.font_body)
-		st.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		inner.add_child(st)
+		# 싸움 이름 곁에 여태 받은 가장 높은 등급
+		var sr := HBoxContainer.new()
+		sr.alignment = BoxContainer.ALIGNMENT_CENTER
+		sr.add_theme_constant_override("separation", 7)
+		inner.add_child(sr)
+		var bits := [["두루마리가 아직 열리지 않았다", null]]
+		if h.open and BATTLES.has(h.id):
+			bits = [["두 싸움 ·", null]]
+			for i in BATTLES[h.id].size():
+				bits.append([("· " if i > 0 else "") + BATTLES[h.id][i].name, BATTLES[h.id][i].id])
+		elif h.open:
+			bits = [["첫 싸움 · " + h.stage, h.tale]]
+		for b in bits:
+			sr.add_child(_label(b[0], 22, Game.INK3, Game.font_body))
+			var got := Game.best_tale(b[1]) if b[1] != null else []
+			if not got.is_empty():
+				var gs := _seal(String(got[0]), 21)
+				gs.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				sr.add_child(gs)
+		_ghost(sr)
 		var hid: String = h.id
 		card.pressed.connect(func() -> void:
 			Game.sfx("ui_ok", -4.0)
@@ -430,9 +449,11 @@ func show_battles(who: String) -> void:
 
 ## 싸움 끝에 뜨는 화면: 칼을 휘두르던 손이 첫 단추를 눌러 버리지 않게 조금 뒤에 단추를 잡는다
 func _focus_later(b: Button) -> void:
+	var w: WeakRef = weakref(b)     # 그사이 창이 닫혀 단추가 사라져도 되게
 	get_tree().create_timer(0.9).timeout.connect(func() -> void:
-		if is_instance_valid(b) and b.is_inside_tree() and get_viewport().gui_get_focus_owner() == null:
-			b.grab_focus())
+		var x: Button = w.get_ref()
+		if x != null and x.is_inside_tree() and get_viewport().gui_get_focus_owner() == null:
+			x.grab_focus())
 
 
 ## 카드 안의 그림과 글은 마우스를 받지 않는다(카드 단추가 받게)
@@ -478,7 +499,7 @@ func show_results(r: Dictionary) -> void:
 	_ally_row(v, r)
 	_score_lines(v, r)
 	if r.get("win", false):
-		v.add_child(_label("「오늘 조를 깨뜨리고 모여서 먹자.」 장수들은 아무도 믿지 않았다. — 『사기』 「회음후열전」", 24, Game.INK3, Game.font_body, HORIZONTAL_ALIGNMENT_CENTER, 1000.0))
+		_side_quote("「오늘 조를 깨뜨리고 모여서 먹자.」 장수들은 아무도 믿지 않았다. — 『사기』 「회음후열전」")
 	v.add_child(_label("느낀 점을 알려 주세요: 다시 하고 싶은 정도(0~10), 가장 짜릿했던 순간, 가장 답답했던 순간", 22, Game.HAN, Game.font_body, HORIZONTAL_ALIGNMENT_CENTER, 1000.0))
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -499,6 +520,7 @@ func _result_side(pc: PanelContainer, key: String, who: String = "hanxin") -> VB
 	var lv := VBoxContainer.new()
 	lv.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_child(lv)
+	_side = lv
 	var p := Portrait.make(who, Vector2(330, 429), Portrait.BUST, HEROES.filter(func(h): return h.id == who)[0].hanja)
 	p.on_paper = true
 	p.live = true
@@ -510,11 +532,29 @@ func _result_side(pc: PanelContainer, key: String, who: String = "hanxin") -> VB
 	if q != "":
 		lv.add_child(_label("“%s”" % q, 25, Game.HAN, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, 330.0))
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 14)
+	v.add_theme_constant_override("separation", 10)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_child(v)
+	_fit_panel(pc)
 	return v
+
+
+## 결과 창이 화면보다 길어지면 그만큼 줄여 담는다(글이 길어도 단추가 화면 밖으로 나가지 않게)
+func _fit_panel(pc: Control) -> void:
+	for i in 2:
+		await get_tree().process_frame
+	if is_instance_valid(pc) and pc.size.y > RESULT_MOST:
+		pc.pivot_offset = pc.size * 0.5
+		pc.scale = Vector2.ONE * (RESULT_MOST / pc.size.y)
+
+
+## 초상 아래에 원전의 한 줄
+func _side_quote(text: String) -> void:
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0, 16)
+	_side.add_child(gap)
+	_side.add_child(_label(text, 20, Game.INK3, Game.font_body, HORIZONTAL_ALIGNMENT_CENTER, 330.0))
 
 
 ## 지도에서 들어온 싸움의 결과: 남은 병사를 지도에 넣고 돌아간다
@@ -542,9 +582,9 @@ func _campaign_results(r: Dictionary) -> void:
 	crest.add_theme_constant_override("separation", 34)
 	crest.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_child(crest)
-	crest.add_child(_label("승리" if win else "패배", 130, Game.HAN if win else Game.INK, Game.font_brush))
+	crest.add_child(_label("승리" if win else "패배", 112, Game.HAN if win else Game.INK, Game.font_brush))
 	if win:
-		var gr := _seal(("戰功\n" if not tale else "等級\n") + String(r.get("grade", "병")), 50)
+		var gr := _seal(("戰功\n" if not tale else "等級\n") + String(r.get("grade", "병")), 43)
 		gr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		crest.add_child(gr)
 	v.add_child(_label(head, 40, Game.INK, Game.font_bold))
@@ -564,7 +604,7 @@ func _campaign_results(r: Dictionary) -> void:
 	v.add_child(_label("느낀 점을 알려 주세요: 다시 하고 싶은 정도(0~10), 가장 짜릿했던 순간, 가장 답답했던 순간", 22, Game.HAN, Game.font_body, HORIZONTAL_ALIGNMENT_CENTER, 1000.0))
 	if tale:
 		if String(r.get("end", "")) != "":
-			v.add_child(_label(String(r.end), 24, Game.INK3, Game.font_body, HORIZONTAL_ALIGNMENT_CENTER, 1000.0))
+			_side_quote(String(r.end))
 		var row := HBoxContainer.new()
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
 		row.add_theme_constant_override("separation", 18)

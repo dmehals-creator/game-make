@@ -388,6 +388,8 @@ func best_tale(id: String) -> Array:
 	var best := []
 	for d in 3:
 		var r: Array = tales.get("%s/%d" % [id, d], [])
+		if id == "" and int(best_scores[d]) > 0:
+			r = [best_scores[d], grade_for(float(best_scores[d]), true)]      # 정형 전투는 점수만 따로 남긴다
 		if not r.is_empty() and (best.is_empty() or "갑을병".find(r[1]) <= "갑을병".find(best[0])):
 			best = [r[1], d]
 	return best
