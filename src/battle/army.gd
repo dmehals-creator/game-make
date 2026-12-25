@@ -96,6 +96,7 @@ class Unit:
 	var pierced := 0.0             # 줄이 뚫린 지 얼마 안 됨
 	var feud: Unit = null          # 이간에 걸려 칼을 겨누는 같은 편 부대(wits.gd)
 	var guest := false             # 항복해 우리 편이 된 부대(무너져도 전세가 덜 기운다)
+	var tied := false              # 때를 기다리는 부대(열전 「해하」의 두 날개): 장수의 명령을 듣지 않는다
 
 
 var battle = null
@@ -259,6 +260,8 @@ func _screened(u: Unit) -> bool:
 
 ## 지금 무엇을 하고 있나(부대 카드)
 func state_word(u: Unit) -> String:
+	if u.tied:
+		return "때를 기다린다"
 	if u.feud != null:
 		return "저희끼리 싸운다"
 	if u.open > 0.0:
@@ -295,7 +298,7 @@ func state_word(u: Unit) -> String:
 
 # ---------- 명령 ----------
 func order(u: Unit, what: int, at: Vector2 = Vector2.INF, target: Unit = null, by: String = "player", via: Array = []) -> void:
-	if u == null or u.broken:
+	if u == null or u.broken or (u.tied and by == "player"):
 		return
 	u.order = what
 	u.by = by

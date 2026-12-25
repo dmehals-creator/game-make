@@ -3403,6 +3403,19 @@ func trip_direct() -> String:
 					return ""
 		Turn.next_month(w)
 	return "열여덟 달 동안 칠 곳이 없었다"
+## 시험(--trip --finale [--hero id]): 결전을 청할 수 있는 판을 만들어 해하로 바로 간다
+func trip_finale() -> String:
+	_auto_events()
+	_demo_rich()
+	var hid := Game.arg_value("--hero", _hero_char())
+	var no := Hegemon.can_finale(w)
+	if no != "":
+		return no
+	print("[왕복] 해하로: %s · 승산 %d%%" % [w.cname(hid), roundi(Hegemon.finale_odds(w, 20) * 100.0)])
+	heg._go_finale("direct", hid)
+	return ""
+
+
 ## 고를 사건만 역사대로 고른다(알림 사건은 소식 한 장에 남겨 둔다)
 func _auto_choices() -> void:
 	var guard := 0

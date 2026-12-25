@@ -27,6 +27,12 @@ const CFG := {
 		"us_name": "한", "us_seal": "漢", "us_troops": 40000, "us_train": 78.0, "them_name": "초", "them_seal": "楚", "them_color": "#2f6f62",
 		"them_troops": 200000, "them_train": 78.0, "them_leader": "용저", "them_id": "longju", "ratio": 1.5, "wall": 0.0, "surprise": false,
 		"allies": ["caoshen", "guanying"], "sky": "night", "odds": 0.4},
+	# 천하 지도 「형양」의 마지막 싸움이기도 하다(그때는 hegemon_view.gd의 finale_setup이 두 군대와 제후를 바꿔 넣는다).
+	# guests = 군사를 이끌고 온 제후, vigor = 초군에 남은 기운(1 = 멀쩡하다)
+	"hanxia": {"story": "hanxia", "hero_id": "hanxin", "hero": "한신", "place": "해하", "prov": "", "kind": "field", "terrain": "plain", "defending": false,
+		"us_name": "한", "us_seal": "漢", "us_troops": 300000, "us_train": 76.0, "them_name": "초", "them_seal": "楚", "them_color": "#2f6f62",
+		"them_troops": 100000, "them_train": 86.0, "them_leader": "항우", "them_id": "xiangyu", "ratio": 1.2, "wall": 0.0, "surprise": false,
+		"allies": ["caoshen", "guanying"], "guests": ["pengyue", "yingbu"], "vigor": 0.7, "sky": "clear", "odds": 0.5},
 }
 
 const CARD_SEC := 3.4          # 앞 이야기 한 장면
@@ -135,6 +141,11 @@ func arrange_ours(_ours: Array) -> void:
 
 func tick(delta: float) -> void:
 	t += delta
+
+
+## 만 명을 당하는 적장이 군중을 헤치고 나아가는 때(에워싸여도 걸음이 느려지지 않는다)
+func unstoppable() -> bool:
+	return false
 
 
 ## 제자리를 지키는 적 부대(적장의 작전에 끌려 나가지 않는다)
@@ -308,6 +319,11 @@ func bot_goal() -> Dictionary:
 ## 시험 기록 한 줄
 func bot_note() -> String:
 	return ""
+
+
+## 사진 시험(--shots-list)에서 쓰는 이 싸움만의 때: 한 글자 → 그 일이 있은 지 몇 초(없으면 -1)
+func shot_times() -> Dictionary:
+	return {}
 
 
 # ---------- 함께 쓰는 것 ----------

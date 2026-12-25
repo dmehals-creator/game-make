@@ -85,7 +85,7 @@ func _ready() -> void:
 					var c: Dictionary = Game.world.chars[cid]
 					if c.get("hero", false) and c.faction == Game.world.player:
 						c.merit = mt
-			var why: String = map_ui.trip_direct()
+			var why: String = map_ui.trip_finale() if Game.has_arg("--finale") else map_ui.trip_direct()
 			if why != "":
 				print("[왕복] 실패: " + why)
 				Game.quit(1)
@@ -388,16 +388,18 @@ func start_battle() -> void:
 
 ## 왕복 시험: 싸움 결과를 지도에 넣고, 땅 주인·병사 수가 결과와 맞는지 본다
 func _trip_back(result: Dictionary) -> void:
+	if _battle_ctx.get("kind", "") == "finale":
+		_trip_finale(result)
+		return
 	var a: Dictionary = _battle_ctx.get("attack", {})
 	var to: String = a.get("to", "")
 	var w: World = Game.world
 	var sent := int(a.get("troops", 0))
 	print("[왕복] 싸움 끝: 이김 %s · 아군 남음 %.2f · 적 남음 %.2f · %d초" % [str(result.get("win", false)),
 		float(result.get("ally_left", 0.0)), float(result.get("enemy_left", 0.0)), int(result.get("time", 0))])
-	var hero := ""
-	for cid in [a.get("leader", "")] + Array(a.get("lieuts", [])):
-		if w.chars.has(cid) and w.chars[cid].get("hero", false):
-			hero = cid
+	var hero := String(Game.battle_setup.get("hero_id", ""))
+	if not w.chars.has(hero) or not (hero == a.get("leader", "") or hero in Array(a.get("lieuts", []))):
+		hero = ""
 	var merit := int(w.chars[hero].merit) if hero != "" else 0
 	_back_to_map(false)
 	var mine := w.is_mine(to)
@@ -413,6 +415,30 @@ func _trip_back(result: Dictionary) -> void:
 		print("[왕복] 전공 「%s」 · %s의 공 %d → %d" % [result.get("grade", ""), w.cname(hero), merit, int(w.chars[hero].merit)])
 		ok = ok and int(w.chars[hero].merit) - merit == 10 + int(feat.get("merit", 0))
 	ok = ok and map_ui != null and is_instance_valid(map_ui)
+	print("[왕복] %s" % ("통과" if ok else "어긋남"))
+	Game.quit(0 if ok else 1)
+
+
+## 왕복 시험(해하): 이겼으면 판이 끝나고, 졌으면 우리 땅의 병사가 줄고 패왕이 남는다
+func _trip_finale(result: Dictionary) -> void:
+	var f: Dictionary = _battle_ctx.finale
+	var w: World = Game.world
+	var win := bool(result.get("win", false))
+	var before := {}
+	for x in f.from:
+		before[x[0]] = int(w.provs[x[0]].troops)
+	print("[왕복] 해하 끝: %s 이김 %s · 아군 남음 %.2f · 적 남음 %.2f · %d초 · 등급 %s" % [String(Game.battle_setup.get("hero", "")), str(win),
+		float(result.get("ally_left", 0.0)), float(result.get("enemy_left", 0.0)), int(result.get("time", 0)), result.get("grade", "")])
+	_back_to_map(false)
+	for i in 30:
+		await get_tree().process_frame
+	var ok := map_ui != null and is_instance_valid(map_ui)
+	ok = ok and bool(w.flags.get("gaixia_won", false)) == win and bool(w.flags.get("gaixia_failed", false)) == not win
+	ok = ok and (w.ended == "victory") == win
+	for x in f.from:
+		var lost: int = before[x[0]] - int(w.provs[x[0]].troops)
+		ok = ok and lost >= 0 and lost <= int(x[1]) + 1
+	print("[왕복] 지도로 돌아옴: 끝 「%s」 · 패왕의 군사 %d · 연대기: %s" % [w.ended, int(w.chu_army.get("troops", 0)), str(w.chronicle.back().get("text", "")) if not w.chronicle.is_empty() else ""])
 	print("[왕복] %s" % ("통과" if ok else "어긋남"))
 	Game.quit(0 if ok else 1)
 

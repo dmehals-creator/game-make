@@ -735,6 +735,8 @@ static func finish_finale(w: World, f: Dictionary, result: Dictionary) -> Dictio
 	if result.get("win", false):
 		w.flags["gaixia_won"] = true
 		w.stats.won += 1
+		if String(result.get("grade", "")) != "":
+			w.stats["direct"] = int(w.stats.get("direct", 0)) + 1
 		w.say("해하에서 초를 꺾었다. 여덟 해의 싸움이 끝났다.", "win")
 	else:
 		var h := w.chu_army

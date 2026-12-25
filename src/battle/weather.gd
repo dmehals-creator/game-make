@@ -181,6 +181,13 @@ func dawn(at: Vector3) -> void:
 	f.sun_disc.position = at
 
 
+## 해가 지고 밤이 된다(열전 「해하」의 끝). 화면이 먹으로 덮인 사이에 부른다
+func nightfall() -> void:
+	choose("night")
+	setup(battle)
+	rise(0.0)
+
+
 ## 하루가 흐르는 빛(열전의 싸움): k = 0 아침 → 1 해 질 녘
 var _hour := -1.0
 

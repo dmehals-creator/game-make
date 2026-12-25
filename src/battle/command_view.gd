@@ -459,8 +459,8 @@ func _build_council() -> void:
 		g.add_child(b)
 		_plot_btn[p] = b
 	# 대계: 비책 대신 하나를 고른다. 강이나 마른 갈대밭이 있는 땅에서만 보이고, 날씨 때문에 못 하면 까닭을 적어 둔다
-	for p in war.grand.ORDER:
-		if not war.grand.has_land(p):
+	for p in (war.grand.ORDER if fixed == "" else [fixed]):
+		if fixed == "" and not war.grand.has_land(p):
 			continue
 		var id: String = p
 		var no: String = war.grand.why_not(p)

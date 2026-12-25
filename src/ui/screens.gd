@@ -17,7 +17,7 @@ signal to_map(auto: bool)
 const AlbumView = preload("res://src/ui/album_view.gd")
 
 const HEROES := [
-	{"id": "hanxin", "hanja": "韓信", "name": "한신", "line": "가랑이 밑에서 국사무쌍으로", "stage": "정형 · 유수", "open": true},
+	{"id": "hanxin", "hanja": "韓信", "name": "한신", "line": "가랑이 밑에서 국사무쌍으로", "stage": "정형 · 유수 · 해하", "open": true},
 	{"id": "xiangyu", "hanja": "項羽", "name": "항우", "line": "산을 뽑는 힘, 세상을 덮는 기개", "stage": "거록 · 파부침주", "open": true, "tale": "julu"},
 	{"id": "liubang", "hanja": "劉邦", "name": "유방", "line": "건달에서 황제로, 사람을 얻은 왕", "stage": "팽성 · 큰 바람", "open": true, "tale": "pengcheng"},
 	{"id": "yuji", "hanja": "虞姬", "name": "우희", "line": "패왕 곁을 지킨 검무 (가상 각색)", "stage": "해하의 밤 · 사면초가", "open": true, "tale": "gaixia"},
@@ -29,6 +29,8 @@ const BATTLES := {
 			"line": "강을 등지고 서서 버틴다.\n적의 성이 비는 때를 기다려, 붉은 깃발 이천을 바꿔 단다."},
 		{"id": "weishui", "name": "유수", "hanja": "濰水", "sub": "모래주머니 만 개", "when": "기원전 203년 11월 · 초의 맹장 용저", "seal": "水攻",
 			"line": "밤새 상류를 막아 두고, 못 이기는 척 달아나 적을 강바닥으로 부른다.\n때가 되면 둑을 터뜨린다."},
+		{"id": "hanxia", "name": "해하", "hanja": "垓下", "sub": "두 날개", "when": "기원전 202년 12월 · 서초패왕 항우", "seal": "兩翼",
+			"line": "벨 수 없는 사람을 이기는 법. 먼저 맞붙어 져 주며 자루 속으로 불러들이고,\n양옆의 날개를 놓아 덮는다."},
 	],
 }
 const LEGENDS := ["을지문덕", "이순신", "계백", "척준경", "관우", "제갈량", "여포", "사마의", "백기", "곽거병", "악비", "조운", "미나모토노 요시쓰네", "다케다 신겐", "우에스기 겐신", "오다 노부나가", "한니발"]

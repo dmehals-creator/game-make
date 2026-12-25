@@ -483,13 +483,8 @@ func _apply_perks() -> void:
 	if cfg.get("crossbow", false):
 		perk_volley *= 0.8
 		names.append("쇠뇌 부장 — 일제사격이 잦다")
-	var merit := -1
-	for cid in w.chars:
-		var c: Dictionary = w.chars[cid]
-		if c.get("hero", false) and c.faction == w.player:
-			merit = int(c.merit)
-	if merit < 0:
-		merit = 0
+	# 이 싸움을 이끄는 사람의 공(한신과 유방이 함께 있는 판에서는 저마다 따로 쌓는다)
+	var merit := int(w.chars[hero_id].merit) if w.chars.has(hero_id) else 0
 	for p in BattleCalc.hero_perks(merit):
 		match String(p[1]):
 			"hp", "hp2":
@@ -749,6 +744,44 @@ func _assault() -> void:
 
 func rebuild_flags() -> void:
 	_rebuild_flags()
+
+
+## 볼거리에서 a와 b 사이(폭 half의 두 배)에 선 군사를 옆으로 비켜 세운다: 렌즈와 사람 사이를 지나가지 않게
+func part(a: Vector2, b: Vector2, half: float) -> void:
+	var dir := (b - a).normalized()
+	var right := Vector2(-dir.y, dir.x)
+	var len := a.distance_to(b)
+	for i in crowd.query((a + b) * 0.5, len * 0.5 + half, -1):
+		var d: Vector2 = crowd.pos[i] - a
+		var along: float = d.dot(dir)
+		var off: float = d.dot(right)
+		if along > -half * 0.4 and along < len + half * 0.5 and absf(off) < half:
+			crowd.pos[i] += right * ((half if off >= 0.0 else -half) - off)
+
+
+## 볼거리에서 땅 위의 점 p를 dist만큼 떨어져 비출 때, 깃대·병사·말이 가리지 않는 쪽(단위 벡터). face는 되도록 고를 쪽(그 사람이 보는 쪽)
+func clear_side(p: Vector2, dist: float, face: Vector2) -> Vector2:
+	var best := face
+	var bs := 1e9
+	for k in 24:
+		var d := face.rotated((k - 11.5) * TAU / 24.0)
+		var cam_at := p + d * dist
+		var c := absf(angle_difference(face.angle(), d.angle())) * 0.9
+		for i in crowd.query(p + d * dist * 0.55, dist * 0.62 + 0.8, -1):
+			var q := Geometry2D.get_closest_point_to_segment(crowd.pos[i], p + d * 0.9, cam_at)
+			if q.distance_to(crowd.pos[i]) < 0.75:
+				c += 1.2
+		if crowd.flag_poles != null:
+			var mm: MultiMesh = crowd.flag_poles.multimesh
+			for s in mm.instance_count:
+				var o := mm.get_instance_transform(s).origin
+				var f := Vector2(o.x, o.z)
+				if Geometry2D.get_closest_point_to_segment(f, p, cam_at + d * 0.6).distance_to(f) < 0.9:
+					c += 4.0
+		if c < bs:
+			bs = c
+			best = d
+	return best
 
 
 func _rebuild_flags() -> void:
@@ -1285,7 +1318,7 @@ func clamp_hero(p: Vector2, prev: Vector2 = Vector2(0, 10)) -> Vector2:
 
 ## 장수의 걸음: 우리 병사에게 붙들리면 느려진다(열전의 맞설 수 없는 장수를 부대로 막는 길)
 func officer_pace(o) -> float:
-	if o.might <= 1.0 or crowd.query(o.pos2(), 4.2, Crowd.HAN).size() < 6:
+	if o.might <= 1.0 or (story != null and story.unstoppable()) or crowd.query(o.pos2(), 4.2, Crowd.HAN).size() < 6:
 		return 1.0
 	return 0.3
 

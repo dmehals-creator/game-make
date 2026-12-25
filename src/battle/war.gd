@@ -473,7 +473,7 @@ func _lead_tick(delta: float) -> void:
 	if _lead_cd > 0.0:
 		return
 	_lead_cd = 1.0
-	if army.alive_units(0).any(func(u): return army.waiting(u)):
+	if army.alive_units(0).any(func(u): return army.waiting(u) and not u.tied):
 		tip("idle", "명령이 없으면 부대가 머뭇거린다 — 1 돌격 · 2 지켜라 · 3 따르라 · Tab 지휘")
 	var h: Vector2 = battle.hero.pos2()
 	for u in army.alive_units(0):
@@ -502,7 +502,7 @@ func _chance_tick(delta: float) -> void:
 	var best := {}
 	var bs := 0.0
 	for u in army.alive_units(0):
-		if u.kind == Army.BOW or u.men < 12 or u.engaged > 0.12 or u.frozen > 0.0 or u.order in [Army.ATTACK, Army.CHARGE] and u.order_t < 14.0:
+		if u.kind == Army.BOW or u.tied or u.men < 12 or u.engaged > 0.12 or u.frozen > 0.0 or u.order in [Army.ATTACK, Army.CHARGE] and u.order_t < 14.0:
 			continue
 		var cav: bool = u.kind == Army.CAV
 		for v in army.alive_units(1):
@@ -634,7 +634,7 @@ func _lesson_tick(delta: float) -> void:
 			return
 	if clock > 5.0 and _unsaid("view"):
 		_teach("view", ["cmd_view"], "싸움을 멈추고 하늘에서 본다 — 부대를 고르고 적을 누르면 그리로 친다")
-	elif grand.id != "" and not grand.foe and grand.stage == grand.FILL and clock > 9.0 and _unsaid("grand"):
+	elif grand.id in grand.ORDER and not grand.foe and grand.stage == grand.FILL and clock > 9.0 and _unsaid("grand"):
 		_teach("grand", ["stratagem"], "대계 「%s」 — 먼저 적을 %s 꾀고, 몰렸을 때 한 번 더 눌러 %s" % ([grand.PLANS[grand.id].name] + (["강바닥으로", "둑을 튼다"] if grand.id == "flood" else ["갈대밭으로", "불을 놓는다"])))
 	elif clock > 40.0 and not grand.takes_key() and plot_ready() and _unsaid("plot"):
 		_teach("plot", ["stratagem"], "작전 회의에서 고른 비책 「%s」 — 적이 몰려들 때 한 번 쓴다" % PLOTS[plot].name)
@@ -1199,7 +1199,7 @@ func duo(at: Vector2, r: float) -> int:
 
 # ---------- 복기: 무엇이 이 싸움을 갈랐나(결과 화면) ----------
 ## 사기를 꺾은 까닭 → 갈래. 여기 없는 것(흐트러짐 · 곁으로 번짐)은 다른 까닭이 부른 것이라 셈에서 뺀다.
-const CAUSE := {"쓰러짐(한신)": "hero", "한신이 쓰러짐": "hero", "망치와 모루": "horse", "우회 돌격": "horse", "말에 치임": "horse",
+const CAUSE := {"두 날개": "plot", "막힌 길": "plot", "쓰러짐(한신)": "hero", "한신이 쓰러짐": "hero", "망치와 모루": "horse", "우회 돌격": "horse", "말에 치임": "horse",
 	"옆을 친 보병": "foot", "송곳에 뚫림": "foot", "창에 걸림": "foot", "화살 비": "bow", "비책": "plot", "진형": "plot", "유인": "plot", "매복": "plot",
 	"고향 노래": "plot", "적의 덫": "plot", "동료가 벰": "ally", "동료 화살": "ally", "동료 계책": "wit", "협공": "ally",
 	"군량이 끊김": "food", "양식이 떨어짐": "food", "장수를 잃음": "hero", "큰 바람": "wind", "초의 노래": "song", "노래가 멎음": "song", "팔백 기": "ride",
@@ -1380,7 +1380,7 @@ func _next_tip(win: bool, rows: Array) -> String:
 			"plot":
 				return "적의 작전은 5초 앞서 붉은 화살표로 보인다 — 그 길을 막는다"
 		return "맞붙은 적의 옆이나 뒤를 기병으로 치면 대열이 단번에 무너진다"
-	if grand.id != "" and not grand.foe and not stats.has("grand"):
+	if grand.id in grand.ORDER and not grand.foe and not stats.has("grand"):
 		return ("상류에 막아 둔 물을 쓰지 않았다 — 적이 강바닥에 몰렸을 때 %s" if grand.id == "flood" else "불을 놓지 않았다 — 적이 갈대밭에 들고 바람이 적에게 불 때 %s") % Game.button_name("stratagem")
 	if not stats.has("plot") and (grand.id == "" or grand.foe):
 		return "쓰지 않은 비책이 있다 — 「%s」, 적이 몰려들 때 %s" % [PLOTS[plot].name, Game.button_name("stratagem")] if plot != "" else ""

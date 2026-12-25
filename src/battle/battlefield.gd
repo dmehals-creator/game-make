@@ -47,7 +47,9 @@ const Pengcheng = preload("res://src/battle/pengcheng_field.gd")
 ## 열전의 전장: 그 싸움에만 있는 것을 짓는 파일(build(field) · light(fx))
 const Gaixia = preload("res://src/battle/gaixia_field.gd")
 const Weishui = preload("res://src/battle/weishui_field.gd")
-const SPECIAL := {"julu": Julu, "pengcheng": Pengcheng, "gaixia": Gaixia, "weishui": Weishui}
+const Hanxia = preload("res://src/battle/hanxia_field.gd")
+const SPECIAL := {"julu": Julu, "pengcheng": Pengcheng, "gaixia": Gaixia, "weishui": Weishui, "hanxia": Hanxia}
+const DRY := ["ambush", "hanxia"]      # 등 뒤에 강이 없는 전장
 var extra: Node3D = null
 
 var zhao_flags: MultiMeshInstance3D
@@ -65,7 +67,7 @@ func _ready() -> void:
 	blocks = []
 	_build_environment()
 	_build_ground()
-	if layout != "ambush" and not bed_on:
+	if not layout in DRY and not bed_on:
 		_build_river()
 	_build_mountains()
 	if has_camp():
@@ -182,9 +184,9 @@ func ground_material() -> ShaderMaterial:
 			_ground_mat.set_shader_parameter("bed_half", BED_HALF)
 		# 강·진영이 없는 전장(공성·지키기·산길)에는 그 자리의 흙자국도 없앤다
 		var far := Vector2(9999.0, 9999.0)
-		_ground_mat.set_shader_parameter("river_z", 9999.0 if layout == "ambush" or bed_on else RIVER_Z)
+		_ground_mat.set_shader_parameter("river_z", 9999.0 if layout in DRY or bed_on else RIVER_Z)
 		_ground_mat.set_shader_parameter("zhao_camp", Vector2(ZHAO_CAMP.x, ZHAO_CAMP.z) if has_camp() else far)
-		_ground_mat.set_shader_parameter("han_camp", far if layout == "ambush" else Vector2(HAN_CAMP.x, HAN_CAMP.z))
+		_ground_mat.set_shader_parameter("han_camp", far if layout in DRY else Vector2(HAN_CAMP.x, HAN_CAMP.z))
 		var dir := "res://assets/textures/ground/"
 		for pair in [["dry", "withered_grass"], ["grass", "grass_ground"], ["dirt", "dry_mud_field_001"], ["mud", "brown_mud_02"]]:
 			_ground_mat.set_shader_parameter("t_" + pair[0], load(dir + pair[1] + "_diff_1k.jpg"))
@@ -1093,7 +1095,7 @@ func _build_grass() -> void:
 		var lush := smoothstep(-0.30, 0.42, patch.get_noise_2d(p.x, p.z) + randf_range(-0.10, 0.10))
 		if randf() > 0.10 + 0.90 * lush * lush:
 			continue
-		if absf(p.z - RIVER_Z) < 8.2 and not bed_on or in_bed(Vector2(p.x, p.z), 0.97) or in_reeds(Vector2(p.x, p.z)):
+		if absf(p.z - RIVER_Z) < 8.2 and not bed_on and not layout in DRY or in_bed(Vector2(p.x, p.z), 0.97) or in_reeds(Vector2(p.x, p.z)):
 			continue
 		if Vector2(p.x - ZHAO_CAMP.x, p.z - ZHAO_CAMP.z).length() < RING_R + 1.0 or on_road(p):
 			continue

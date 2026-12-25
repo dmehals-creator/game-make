@@ -150,6 +150,7 @@ var kind_members: Array = []
 var flag_cloth: MultiMeshInstance3D
 ## 적 깃발 색(지도에서 들어온 싸움은 그 세력 색)
 var zhao_flag_col := Color("#F4F1E8")
+var sq_flag := {}                      # 깃발 빛이 다른 분대(제후의 군사): 분대 → 색
 ## 무너진 조군이 달아나는 곳(공성: 성문). INF면 북서쪽 전장 밖으로.
 var rout_goal := Vector2.INF
 var flag_poles: MultiMeshInstance3D
@@ -305,7 +306,7 @@ func make_flags() -> void:
 	cloth.mesh = pm
 	cloth.instance_count = n
 	for s in n:
-		cloth.set_instance_color(s, Game.ours if sq_team[s] == HAN else zhao_flag_col)
+		cloth.set_instance_color(s, sq_flag.get(s, Game.ours if sq_team[s] == HAN else zhao_flag_col))
 		cloth.set_instance_custom_data(s, Color(randf(), randf_range(-0.3, 0.3), 0, 0))
 	flag_poles = MultiMeshInstance3D.new()
 	flag_poles.multimesh = poles

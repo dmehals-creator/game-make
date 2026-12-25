@@ -14,6 +14,8 @@ const Blaze = preload("res://src/battle/blaze.gd")
 const PLANS := {
 	"flood": {"name": "수공", "hanja": "水攻", "do": "상류를 막아 두었다가, 적이 강바닥에 몰렸을 때 둑을 튼다", "risk": "우군이 상류에 가 있다"},
 	"blaze": {"name": "화공", "hanja": "火攻", "do": "갈대밭으로 꾀어 들인 뒤, 바람을 보아 불을 놓는다", "risk": "바람이 돌면 우리가 탄다"},
+	# 열전 「해하」에만(story_hanxia.gd가 부린다). 고르는 대계(ORDER)에는 없다
+	"wings": {"name": "두 날개", "hanja": "兩翼", "do": "가운데가 물러나며 항우를 불러들이고, 양옆의 날개를 놓아 덮는다", "risk": "오래 물러날수록 가운데가 닳는다"},
 }
 const ORDER := ["flood", "blaze"]
 
@@ -175,7 +177,7 @@ func begin() -> void:
 	if id == "":
 		return
 	stage = FILL
-	if id == "blaze":
+	if id != "flood":
 		return
 	# 우군은 밤새 상류로 갔다
 	for u in army.alive_units(0):
@@ -932,6 +934,8 @@ func call_out() -> Dictionary:
 
 ## 전세 띠 왼쪽 칸 {title, k(0~1), col, say, say_col, wind}
 func panel() -> Dictionary:
+	if id == "wings":
+		return {}                     # 싸움이 제 칸을 따로 그린다(story_hanxia.gd의 left)
 	if foe and stage == FILL:
 		var k := clampf(float(in_us) / SNARE, 0.0, 1.0)
 		var red := in_us >= SNARE * 0.6

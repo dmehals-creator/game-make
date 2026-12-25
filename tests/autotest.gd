@@ -222,7 +222,7 @@ func _general(h, delta: float) -> void:
 	if _cmd_cd > 0.0:
 		return
 	_cmd_cd = float(Game.arg_value("--cmd-sec", "6"))      # 사람은 몇 초에 한 번쯤 명령한다
-	var ours: Array = a.alive_units(0)
+	var ours: Array = a.alive_units(0).filter(func(u): return not u.tied)
 	var foes: Array = a.alive_units(1)
 	if ours.is_empty() or foes.is_empty():
 		return
@@ -494,8 +494,10 @@ func _tale_key(delta: float) -> void:
 		_key_t = 0.0
 		return
 	_key_t += delta
+	if st.has_method("bot_hold") and st.bot_hold():
+		return               # 사람처럼 때를 고른다
 	var need := int(Game.arg_value("--grand-men", "110"))
-	if g.lured and g.in_foe < need and g.in_foe > int(st.peak * 0.85) and g.over < 40.0:
+	if g.id in g.ORDER and g.lured and g.in_foe < need and g.in_foe > int(st.peak * 0.85) and g.over < 40.0:
 		return               # 아직 더 들어온다
 	if _key_t > 1.1:
 		_key_t = 0.0
@@ -1028,9 +1030,10 @@ func _listed() -> void:
 	var since := {}
 	for k in logs:
 		since[k] = battle.time - float(logs[k][_nth[k]].t) if logs[k].size() > int(_nth[k]) else -1.0
-	var now: float = {"w": since.w, "x": since.x, "b": since.b, "f": since.f, "s": since.s, "p": since.p, "g": burst, "a": battle.time - _shown_t if _shown_t >= 0.0 else -1.0, "t": battle.time, "c": battle.time - battle._ally_at if battle._ally_at > 0.0 else -1.0, "v": battle.phase_t if battle.phase == "victory" else -1.0}[q[0]]
+	var story_t: Dictionary = battle.story.shot_times() if battle.story != null else {}
+	var now: float = float(story_t.get(q[0], -1.0)) if story_t.has(q[0]) else {"w": since.w, "x": since.x, "b": since.b, "f": since.f, "s": since.s, "p": since.p, "g": burst, "a": battle.time - _shown_t if _shown_t >= 0.0 else -1.0, "t": battle.time, "c": battle.time - battle._ally_at if battle._ally_at > 0.0 else -1.0, "v": battle.phase_t if battle.phase == "victory" else -1.0}[q[0]]
 	# 때가 가까워질 때까지는 그리지 않는다(처음 몇 장은 버려지므로 조금 앞서 켠다)
-	var soon: bool = now >= at - (0.5 if q[0] == "g" else 0.8) or (q[0] == "g" and now >= 0.0 and at < 1.0)
+	var soon: bool = now >= at - (0.5 if q[0] == "g" else 0.3) and (now >= 0.0 or not story_t.has(q[0])) or (q[0] == "g" and now >= 0.0 and at < 1.0)
 	RenderingServer.render_loop_enabled = soon
 	get_viewport().disable_3d = not soon
 	if now < at:
