@@ -578,6 +578,14 @@ func score(_base: float) -> float:
 		+ h.kills * 0.2 + h.parries * 5.0 - h.damage_taken * 0.12
 
 
+func grade_at() -> Array:
+	return [315, 265]
+
+
+func score_how() -> String:
+	return "물에 휩쓸린 적 · 살린 군사 · 물이 빠지기 전에 벤 용저 · 처치 · 받아치기 · 덜 맞기"
+
+
 func result_head(win: bool) -> String:
 	return "용저를 깨뜨렸다" if win else "용저를 이기지 못했다"
 

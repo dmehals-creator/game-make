@@ -335,6 +335,11 @@ func load_settings() -> void:
 				settings[k] = v
 		for i in 3:
 			best_scores[i] = maxi(0, int(cf.get_value("records", "best_%d" % i, 0)))
+		var ts = cf.get_value("records", "tales", {})
+		if ts is Dictionary:
+			for k in ts:
+				if ts[k] is Array and ts[k].size() == 2:
+					tales[String(k)] = [int(ts[k][0]), String(ts[k][1])]
 	settings.difficulty = clampi(int(arg_value("--difficulty", str(settings.difficulty))), 0, 2)
 	settings.volume = clampf(float(settings.volume), 0.0, 1.0)
 	settings.voice = clampf(float(settings.voice), 0.0, 1.0)
@@ -351,17 +356,43 @@ func save_settings() -> void:
 		cf.set_value("settings", k, settings[k])
 	for i in 3:
 		cf.set_value("records", "best_%d" % i, best_scores[i])
+	cf.set_value("records", "tales", tales)
 	cf.save(SETTINGS_PATH)
 
 
 func grade_for(score: float, win: bool) -> String:
+	return grade_by(score, win, [GRADE_A, GRADE_B])
+
+
+func grade_by(score: float, win: bool, at: Array) -> String:
 	if not win:
 		return "정"
-	if score > GRADE_A:
-		return "갑"
-	if score > GRADE_B:
-		return "을"
-	return "병"
+	return "갑" if score > at[0] else ("을" if score > at[1] else "병")
+
+
+## 열전 싸움마다 난이도마다의 최고 점수와 등급: {"julu/1": [점수, 등급]}. 새 기록이면 저장한다. 지난 기록([점수, 등급], 없으면 빈 배열)을 돌려준다.
+var tales := {}
+
+func submit_tale(id: String, difficulty: int, score: int, grade: String) -> Array:
+	var k := "%s/%d" % [id, clampi(difficulty, 0, 2)]
+	var prev: Array = tales.get(k, [])
+	if prev.is_empty() or score > int(prev[0]):
+		tales[k] = [score, grade]
+		if args.is_empty():
+			save_settings()
+	return prev
+
+
+## 그 싸움에서 여태 받은 가장 높은 등급과 그 난이도: [등급, 난이도]. 없으면 빈 배열
+func best_tale(id: String) -> Array:
+	var best := []
+	for d in 3:
+		var r: Array = tales.get("%s/%d" % [id, d], [])
+		if id == "" and int(best_scores[d]) > 0:
+			r = [best_scores[d], grade_for(float(best_scores[d]), true)]      # 정형 전투는 점수만 따로 남긴다
+		if not r.is_empty() and (best.is_empty() or "갑을병".find(r[1]) <= "갑을병".find(best[0])):
+			best = [r[1], d]
+	return best
 
 
 ## 이긴 판의 점수를 그 난이도의 최고 기록과 견주고, 넘으면 저장한다. 지난 최고 점수(없으면 0)를 돌려준다.

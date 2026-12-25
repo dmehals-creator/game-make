@@ -492,6 +492,14 @@ func on_lose() -> Array:
 	return ["에워싸여 쓰러졌다", "바람은 끝내 불지 않았다"] if stage == RING else ["따라잡혔다", "항우의 극이 닿았다"]
 
 
+func grade_at() -> Array:
+	return [360, 270]
+
+
+func score_how() -> String:
+	return "함께 빠져나간 군사 · 태워 간 아이들 · 말로 돌려세운 추격 · 받아치기 · 덜 맞기"
+
+
 func result_head(win: bool) -> String:
 	if not win:
 		return "수수 가에서 쓰러졌다"

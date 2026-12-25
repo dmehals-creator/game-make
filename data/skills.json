@@ -1,11 +1,11 @@
 {
   "_종류": {
-    "break": {"name": "적진 휩쓸기", "desc": "적 한가운데로 뛰어들어 둘레를 휩쓴다"},
-    "charge": {"name": "돌격", "desc": "병사들과 함께 앞을 뚫고 달린다"},
-    "arrow": {"name": "화살 비", "desc": "한신 앞에 넓은 화살 비를 두 번 내린다"},
-    "plan": {"name": "계책", "desc": "둘레의 적이 얼어붙고 싸울 마음을 잃는다"},
-    "rally": {"name": "북돋우기", "desc": "영웅의 체력을 채우고 새 병사를 부른다"},
-    "decoy": {"name": "유인", "desc": "적의 눈을 자기에게 돌린다"}
+    "break": {"name": "적진 휩쓸기", "desc": "적 한가운데로 뛰어들어 둘레를 휩쓴다", "duo": "함께 내리찍은 힘이 땅을 가르며 적진을 뚫는다"},
+    "charge": {"name": "돌격", "desc": "병사들과 함께 앞을 뚫고 달린다", "duo": "말 떼가 두 사람의 곁을 스쳐 적진을 꿰뚫는다"},
+    "arrow": {"name": "화살 비", "desc": "한신 앞에 넓은 화살 비를 두 번 내린다", "duo": "머리 위로 화살이 세 겹, 갈수록 멀리 쏟아진다"},
+    "plan": {"name": "계책", "desc": "둘레의 적이 얼어붙고 싸울 마음을 잃는다", "duo": "꾀에 걸린 부대가 어디에 있든 통째로 휘청인다"},
+    "rally": {"name": "북돋우기", "desc": "영웅의 체력을 채우고 새 병사를 부른다", "duo": "북소리 세 번에 온 부대가 힘을 내어 민다"},
+    "decoy": {"name": "유인", "desc": "적의 눈을 자기에게 돌린다", "duo": "둘레의 적이 모두 동료를 돌아보느라 등을 보인다"}
   },
   "liubang": {"type": "plan", "name": "약법삼장", "hanja": "約法三章", "duo": {"name": "해의추식", "hanja": "解衣推食", "mean": "옷을 벗어 주고 밥을 밀어 준 사이"}},
   "xiaohe": {"type": "rally", "name": "끊이지 않는 군량", "hanja": "不絶糧道", "duo": {"name": "월하추신", "hanja": "月下追信", "mean": "달밤에 쫓아가 붙잡은 벗"}, "own": "supply", "book": ["supply"]},
@@ -16,7 +16,7 @@
   "zhoubo": {"type": "arrow", "name": "강궁", "hanja": "引彊", "duo": {"name": "중후소문", "hanja": "重厚少文", "mean": "말은 적고 무게는 무겁다"}},
   "guanying": {"type": "charge", "name": "질풍기병", "hanja": "疾風騎兵", "duo": {"name": "병가제구", "hanja": "竝駕齊驅", "mean": "나란히 말을 달린다"}},
   "lishang": {"type": "charge", "name": "사천의 무리", "hanja": "四千之衆", "duo": {"name": "사천동심", "hanja": "四千同心", "mean": "사천 명이 한마음"}},
-  "liyiji": {"type": "plan", "name": "고양주도", "hanja": "高陽酒徒", "own": "talk", "book": ["yield", "talk"]},
+  "liyiji": {"type": "plan", "name": "고양주도", "hanja": "高陽酒徒", "own": "talk", "book": ["yield", "talk"], "duo": {"name": "칠십여성", "hanja": "七十餘城", "mean": "세 치 혀로 일흔 성을 얻다"}},
   "luwan": {"type": "charge", "name": "한날에 난 벗", "hanja": "同日同里"},
   "jixin": {"type": "decoy", "name": "왕의 수레", "hanja": "黃屋左纛"},
   "zhanghan": {"type": "charge", "name": "여산의 무리", "hanja": "驪山徒"},
@@ -30,7 +30,7 @@
   "baizhi": {"type": "break", "name": "구상유취", "hanja": "口尙乳臭"},
   "fengjing": {"type": "charge", "name": "옆구리 찌르기", "hanja": "側擊"},
   "xiangyu": {"type": "break", "name": "역발산기개세", "hanja": "力拔山氣蓋世"},
-  "fanzeng": {"type": "plan", "name": "항장무검", "hanja": "項莊舞劍", "own": "strike", "book": ["see", "strike", "feud"]},
+  "fanzeng": {"type": "plan", "name": "항장무검", "hanja": "項莊舞劍", "own": "strike", "book": ["see", "strike", "feud"], "duo": {"name": "급격물실", "hanja": "急擊勿失", "mean": "급히 쳐서 때를 놓치지 마라"}},
   "longju": {"type": "break", "name": "일기당천", "hanja": "一騎當千"},
   "zhonglimei": {"type": "break", "name": "옛 벗", "hanja": "故人", "duo": {"name": "고우동진", "hanja": "故友同陣", "mean": "옛 벗이 한 진에 서다"}},
   "jibu": {"type": "charge", "name": "계포일낙", "hanja": "季布一諾"},
@@ -40,9 +40,9 @@
   "libi": {"type": "charge", "name": "중천기사", "hanja": "重泉騎士"},
   "luojia": {"type": "charge", "name": "중천기사", "hanja": "重泉騎士"},
   "shentujia": {"type": "arrow", "name": "궐장노", "hanja": "蹶張弩"},
-  "lujia": {"type": "plan", "name": "세 치 혀", "hanja": "三寸之舌", "own": "yield", "book": ["yield", "talk"]},
+  "lujia": {"type": "plan", "name": "세 치 혀", "hanja": "三寸之舌", "own": "yield", "book": ["yield", "talk"], "duo": {"name": "문무병용", "hanja": "文武竝用", "mean": "글과 칼을 함께 쓰다"}},
   "wangling": {"type": "charge", "name": "패현의 형님", "hanja": "沛縣豪"},
-  "shusuntong": {"type": "rally", "name": "조정의 예", "hanja": "朝儀", "own": "drill", "book": ["drill"]},
+  "shusuntong": {"type": "rally", "name": "조정의 예", "hanja": "朝儀", "own": "drill", "book": ["drill"], "duo": {"name": "참장건기", "hanja": "斬將搴旗", "mean": "적장을 베고 깃발을 뽑다"}},
   "zhanger": {"type": "charge", "name": "문경지교", "hanja": "刎頸之交", "duo": {"name": "정형동진", "hanja": "井陘同陣", "mean": "정형에서 한 진에 서다"}},
   "_꾀": {
     "see": {"name": "간파", "hanja": "看破", "seal": "看", "desc": "적이 벌이려는 작전을 꿰뚫어 그 자리에 세운다"},

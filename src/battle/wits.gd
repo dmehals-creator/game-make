@@ -31,6 +31,7 @@ var deeds := {}                # 책사 → {꾀: 몇 번}
 var undone := {}               # 책사 → 꾀로 없앤 적의 수(저희끼리 쓰러짐 + 우리 편이 됨)
 var broke := {}                # 책사 → 꾀에 걸린 채(또는 풀린 바로 뒤에) 무너진 적 부대의 수
 var _prey: Array = []          # 꾀에 걸었던 부대 [{u, who, t}]
+var pressed := 0               # 협공으로 흔든, 꾀에 걸린 부대의 수(시험용)
 var feuds: Array = []          # [{u, v, t, who, base}]
 var forged: Array = []         # 거짓 명령에 속은 적 부대 [{u, t, wit}]
 var hushed: Array = []         # 말에 발이 묶인 적 부대 [{u}]
@@ -151,9 +152,9 @@ func _on_broken(u) -> void:
 	_prey = _prey.filter(func(x): return x.u != u)
 
 
-## 이 부대가 이미 꾀에 걸려 있나
+## 이 부대가 이미 꾀에 걸려 있나(깃발이 오르기 직전인 것도: 두 책사가 같은 부대에 겹쳐 쓰지 않게)
 func caught(u) -> bool:
-	return u.feud != null or u.frozen > 0.0 or forged.any(func(f): return f.u == u)
+	return u.feud != null or u.frozen > 0.0 or forged.any(func(f): return f.u == u) or _prey.any(func(k): return k.u == u and war.clock - float(k.t) < 1.6)
 
 
 # ---------- 알맞은 꾀 고르기 ----------
@@ -179,7 +180,10 @@ func _best(a) -> Dictionary:
 		var last := float(used.get(a.cid, {}).get(id, -999.0))
 		if war.clock - last < AGAIN_SEC:
 			s.score -= AGAIN
-		s.score -= _taken(a, s)
+		var off := _taken(a, s)
+		if off > 5.0:
+			continue
+		s.score -= off
 		if best.is_empty() or s.score > best.score:
 			best = s
 	return best
@@ -188,6 +192,11 @@ func _best(a) -> Dictionary:
 ## 책사가 둘이면 서로 다른 꾀를 쥔다: 앞사람이 쥔 것과 같은 꾀나 같은 부대는 덜 고른다
 func _taken(a, s: Dictionary) -> float:
 	var off := 0.0
+	# 간파는 한 사람이면 넉넉하다: 기운이 찬 사람이, 둘 다 같으면 앞사람이 맡는다
+	if s.id == "see":
+		var who: Array = battle.allies.filter(func(b): return on(b) and b.up() and "see" in b.skill.get("book", []))
+		var full: Array = who.filter(func(b): return b.can_skill())
+		return 0.0 if (full if not full.is_empty() else who)[0] == a else 9.0
 	for b in battle.allies:
 		if b == a:
 			break
@@ -210,7 +219,7 @@ func _weigh(id: String, a) -> Dictionary:
 	match id:
 		"see":
 			var p: Dictionary = war.mind.plan
-			if p.is_empty() or (p.go and float(p.t) > Mind.WARN + 4.0) or p.has("sprung"):
+			if p.is_empty() or (p.go and float(p.t) > Mind.WARN + 4.0) or p.has("sprung") or war.clock - float(p.get("seen", -99.0)) < 2.5:
 				return {}
 			for u in p.units:
 				if not u.broken:
@@ -373,10 +382,14 @@ func take(a) -> Dictionary:
 	var w := pick(a).duplicate()
 	if w.is_empty():
 		return w
+	if _press_on == a.cid:
+		_press_on = ""
 	if not used.has(a.cid):
 		used[a.cid] = {}
 		deeds[a.cid] = {}
 	used[a.cid][w.id] = war.clock
+	if w.id == "see" and not war.mind.plan.is_empty():
+		war.mind.plan["seen"] = war.clock
 	for k in ["u", "v"]:
 		if w.has(k):
 			_prey.append({"u": w[k], "who": a.cid, "t": war.clock})
@@ -419,6 +432,44 @@ func land(a, w: Dictionary) -> void:
 			_drill(a)
 		"freeze":
 			battle.ally_plan(a, 11.0 + 5.0 * a.wit)
+	if _press_on == a.cid:
+		_press(a.cid)
+
+
+# ---------- 협공 ----------
+## 책사의 꾀에 영웅의 필살기를 이으면(battle._duo) 꾀에 걸린 부대가 어디에 있든 통째로 흔들린다
+const PRESS_SEC := 5.0          # 꾀에 건 지 이만큼 안
+const PRESS := 26.0             # 꺾이는 사기. 영웅 곁이면 협공 자체로도 흔들리니 반만
+var _press_on := ""             # 깃발이 아직 오르지 않았다(영웅이 먼저였다): 꾀가 이루어지는 순간에
+
+func press(who: String) -> void:
+	for a in battle.allies:
+		if a.cid == who and on(a):
+			Game.learned("duo_wit")
+			if a.state == "skill" and not "go" in a._done:
+				_press_on = who
+			else:
+				_press(who)
+			return
+
+
+func _press(who: String) -> void:
+	_press_on = ""
+	var hit: Array = []
+	for k in _prey:
+		if k.who != who or war.clock - float(k.t) > PRESS_SEC or k.u.broken or k.u.team != 1 or k.u in hit:
+			continue
+		hit.append(k.u)
+	for u in hit:
+		battle.pair.tug(u, PRESS * (0.5 if u.pos.distance_to(battle.hero.pos2()) < 21.0 else 1.0))
+	if hit.is_empty():
+		# 부대를 노리는 꾀가 아니었으면(적장 찌르기 · 발 묶기) 가까운 적 하나
+		for u in battle.pair.near_foes(1):
+			battle.pair.tug(u, PRESS * 0.5)
+		return
+	pressed += hit.size()
+	battle.hud.mark_unit(hit[0])
+	battle.hud.note("협공 — 꾀에 걸린 적 %s 통째로 흔들린다" % World.i_ga("·".join(PackedStringArray(hit.map(func(u): return u.name)))), true)
 
 
 func _mark(u, r: float, red := true) -> void:

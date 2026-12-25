@@ -312,6 +312,7 @@ func _take_wit(i: int, id: String) -> void:
 	wit_k = i
 	wit_id = id
 	wit_w = war.wits.on_unit(battle.allies[i], id)
+	_spot = 0
 	if Game.pad and wit_w.has("u"):
 		cursor = to_screen(wit_w.u.pos, 1.0)
 	_mark_wits()
@@ -941,20 +942,56 @@ func _draw_wits(a: float) -> void:
 				canvas.draw_rect(r.grow(5.0 + 2.0 * beat), Color(Game.GOLD, a), false, 4.0)
 		if hover != null and hover.team == 1:
 			wit_w = war.wits.on_unit(sage, wit_id, hover)
+	var no := wit_w.has("no")
+	var tell: String = ("× " + String(wit_w.no)) if no else "○ " + war.wits.foretell(sage, wit_w)
+	var size := 23 if no else 24
 	var at := to_screen(battle.hero.pos2(), 1.0) + Vector2(0, -44)
 	if hover != null and hover.team == 1 and wit_id in war.wits.AT_UNIT:
-		at = plate_at(hover) + Vector2(0, -78)
+		at = _clear_spot(plate_at(hover), tell, size)
 	elif wit_w.has("u"):
-		at = plate_at(wit_w.u) + Vector2(0, -78)
+		at = _clear_spot(plate_at(wit_w.u), tell, size)
 	elif wit_w.get("officer", false) and battle.officer != null:
 		at = to_screen(battle.officer.pos2(), 3.0) + Vector2(0, -40)
-	if at.y < 150.0:
-		at.y += 150.0          # 위의 설명 띠에 걸리면 표 아래에
-	if wit_w.has("no"):
-		_tag(at, "× " + String(wit_w.no), 23, Color(Color("#8a5a10"), a))
-		return
-	_wit_on(wit_w, "", a, beat)
-	_tag(at, "○ " + war.wits.foretell(sage, wit_w), 24, Color(Game.HAN, a))
+		if at.y < 150.0:
+			at.y += 150.0          # 위의 설명 띠에 걸리면 아래에
+	if not no:
+		_wit_on(wit_w, "", a, beat)
+	_tag(at, tell, size, Color(Color("#8a5a10") if no else Game.HAN, a))
+
+
+## 쪽지를 놓을 자리: 이름표 c 둘레에서 다른 부대의 이름표 · 도장 · 위의 설명 띠 · 책사 칸을 가리지 않는 가장 가까운 곳.
+## 부대가 움직여도 이리저리 튀지 않게 한 번 고른 쪽을 먼저 본다
+var _spot := 0
+
+func _clear_spot(c: Vector2, text: String, size: int) -> Vector2:
+	var w := Game.font_bold.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + 24.0
+	var full: Array[Rect2] = [Rect2(0, 0, canvas.size.x, 112), Rect2(0, canvas.size.y - 96, canvas.size.x, 96)]
+	for u in war.army.units:
+		if not u.broken:
+			full.append(Rect2(plate_at(u) - Vector2(66, 26), Vector2(132, 52)))
+	for q in ["u", "v"]:
+		if wit_w.has(q):
+			full.append(Rect2(plate_at(wit_w[q]) + Vector2(-24, -70), Vector2(48, 48)))
+	if wbox != null and is_instance_valid(wbox):
+		full.append(Rect2(wbox.position, wbox.size))
+	var ways: Array[Vector2] = [Vector2(0, 62), Vector2(0, -80), Vector2(0, 104), Vector2(w * 0.5 + 84.0, 8), Vector2(-w * 0.5 - 84.0, 8), Vector2(0, -122), Vector2(0, 146), Vector2(0, 188)]
+	var best := _spot
+	var least := INF
+	for i in [_spot] + range(ways.size()):
+		var p := c + ways[i]
+		p.x = clampf(p.x, w * 0.5 + 14.0, canvas.size.x - w * 0.5 - 14.0)
+		var r := Rect2(p.x - w * 0.5, p.y - size, w, size + 14.0).grow(3.0)
+		var hid := 0.0
+		for f in full:
+			hid += r.intersection(f).get_area()
+		if hid < least:
+			least = hid
+			best = i
+		if hid <= 0.0:
+			break
+	_spot = best
+	var at := c + ways[best]
+	return Vector2(clampf(at.x, w * 0.5 + 14.0, canvas.size.x - w * 0.5 - 14.0), at.y)
 
 
 func _wit_on(w: Dictionary, key: String, a: float, beat: float) -> void:

@@ -29,6 +29,12 @@ func run() -> void:
 	if Game.has_arg("--roster-only"):
 		get_tree().quit(await _roster_scroll(base))
 		return
+	if Game.has_arg("--album-only"):
+		get_tree().quit(await _album())
+		return
+	if Game.has_arg("--results-only"):
+		get_tree().quit(await _results())
+		return
 	var cases := KINDS.duplicate()
 	for e in World.read_scenario("hanzhong").get("events", []):
 		cases.append(["event:" + String(e.id)])
@@ -66,6 +72,7 @@ func run() -> void:
 	if k == 0:
 		bad += await _roster_scroll(base)
 		bad += await _album()
+		bad += await _results()
 	var vs := get_viewport().get_visible_rect().size
 	if vs != Vector2(1920, 1080):
 		bad += 1
@@ -88,6 +95,25 @@ func _album() -> int:
 		if pc.size.x > 1904.0 or pc.size.y > 1064.0:
 			bad += 1
 			print("[창] 화면을 넘침: 기록첩")
+	return bad
+
+
+## 싸움이 끝난 뒤의 창: 정형 · 지도 싸움 · 열전 넷을 이긴 판과 진 판으로 열어 단추까지 화면 안에 드는가
+## (screens.gd가 넘치면 스스로 줄이지만, 글씨가 작아지므로 줄이기 전의 크기로 잰다)
+func _results() -> int:
+	var bad := 0
+	var said := []
+	for c in [["", ""], ["", "field"], ["", "defend"], ["julu", ""], ["pengcheng", ""], ["gaixia", ""], ["weishui", ""]]:
+		for lose in [false, true]:
+			main.screens.show_results(main.sample_result(c[0], c[1], lose))
+			for i in 6:
+				await get_tree().process_frame
+			var pc: Control = main.screens.root.find_children("*", "PanelContainer", true, false)[0]
+			said.append("%s%s %d" % [c[0] if c[0] != "" else (c[1] if c[1] != "" else "정형"), " 짐" if lose else "", pc.size.y])
+			if pc.size.x > 1904.0 or pc.size.y > main.screens.RESULT_MOST:
+				bad += 1
+				print("[창] 화면을 넘침: 싸움 결과 — %s" % said[-1])
+	print("[창] 싸움 결과의 세로 길이: " + " · ".join(PackedStringArray(said)))
 	return bad
 
 

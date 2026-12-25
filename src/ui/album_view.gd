@@ -237,13 +237,13 @@ func _duos(p: Control) -> void:
 	var ids := Companion.table().keys().filter(func(x): return Companion.info(x).has("duo"))
 	var got := ids.filter(func(x): return Album.has("duos", x))
 	_head(p, "협공", got.size(), ids.size(), "동료의 필살기 바로 뒤에 한신의 필살기")
-	var fl := _flow(p, 8)
+	var fl := _flow(p, 6)
 	for id in ids:
 		var on: bool = id in got
 		var d: Dictionary = Companion.info(id).duo
 		var nm: String = w.chars[id].name if w.chars.has(id) else id
-		_chip(fl, d.name if on else nm + " ？", 133, on, ("[b]%s[/b] %s — %s (%s)" % [d.name, d.hanja, d.mean, nm]) if on
-			else "[b]%s[/b] — 함께 나가 %s 필살기를 쓴 바로 뒤에 %s: 고사에서 온 이름의 협공." % [nm, World.i_ga(nm), Game.button_name("ultimate")])
+		_chip(fl, d.name if on else nm + " ？", 99, on, ("[b]%s[/b] %s — %s (%s) · %s" % [d.name, d.hanja, d.mean, nm, Companion.duo_text(id)]) if on
+			else "[b]%s[/b] — 함께 나가 %s 필살기를 쓴 바로 뒤에 %s: 고사에서 온 이름의 협공." % [nm, World.i_ga(nm), Game.button_name("ultimate")], 17)
 
 
 # ---------- 오른쪽 ----------

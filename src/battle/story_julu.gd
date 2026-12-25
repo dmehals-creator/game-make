@@ -328,6 +328,14 @@ func score(_base: float) -> float:
 		+ h.kills * 0.3 + h.parries * 5.0 - h.damage_taken * 0.1
 
 
+func grade_at() -> Array:
+	return [350, 270]
+
+
+func score_how() -> String:
+	return "살린 군사 · 남은 양식 · 쓰러뜨린 적장 · 처치 · 받아치기 · 덜 맞기"
+
+
 func result_head(win: bool) -> String:
 	return "거록을 구했다" if win else "강을 등지고 쓰러졌다"
 

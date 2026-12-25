@@ -13,6 +13,7 @@ const UPSET := 1.25            # 적의 힘이 우리의 몇 배부터 '더 강�
 const NAMES := [
 	{"id": "pofu", "name": "파부침주", "hanja": "破釜沈舟", "mean": "솥을 깨고 배를 가라앉히다", "how": "우리보다 강한 적과 직접 싸워 두 번 이긴다"},
 	{"id": "guoshi", "name": "국사무쌍", "hanja": "國士無雙", "mean": "나라에 둘도 없는 인재", "how": "직접 싸워 네 번 이긴다"},
+	{"id": "zhibi", "name": "지피지기", "hanja": "知彼知己", "mean": "적을 알고 나를 알다", "how": "직접 싸워 전공 「갑」을 세 번 세운다"},
 	{"id": "yuefa", "name": "약법삼장", "hanja": "約法三章", "mean": "법은 세 가지뿐, 백성이 먼저 기뻐하다", "how": "온 땅의 민심을 두루 높여 관중을 얻는다"},
 	{"id": "tuotu", "name": "동여탈토", "hanja": "動如脫兎", "mean": "달아나는 토끼처럼 빠르다", "how": "아홉 달 안에 관중을 얻는다"},
 	{"id": "guidao", "name": "병자궤도", "hanja": "兵者詭道", "mean": "싸움이란 속이는 길이다", "how": "계략을 열네 번 넘게 통하게 한다"},
@@ -155,6 +156,7 @@ static func names_of(w: World) -> Array:
 	var ok := {
 		"pofu": int(st.get("upset", 0)) >= 2,
 		"guoshi": int(st.get("direct", 0)) >= 4,
+		"zhibi": int(st.get("feats", 0)) >= 3,
 		"yuefa": sup / maxf(1.0, ps.size()) >= 60.0,
 		"tuotu": months_of(w) <= 9,
 		"guidao": int(st.schemes_ok) >= 14,

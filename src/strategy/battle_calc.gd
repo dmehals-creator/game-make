@@ -322,7 +322,46 @@ static func apply_direct(w: World, a: Dictionary, result: Dictionary) -> Diction
 				_merit(w, cid, 4)
 			elif cid != "" and w.chars.has(cid):
 				_merit(w, cid, 2)        # 한신 곁에서 함께 싸운 동료
+	if bool(r.win) == ours:
+		_feat(w, a, def if not ours else a, String(result.get("grade", "")), r)
 	return r
+
+
+## 전공(직접 싸워 이긴 싸움의 등급 — war.gd의 honors): 잘 부려 이길수록 공이 더 쌓이고, 사로잡은 장수가 마음을 열고,
+## 크게 이긴 소문에 이웃 성의 적 장수들이 흔들린다. 병이면 아무것도 더하지 않는다(이긴 것으로 이미 얻은 것이 있다).
+const FEATS := {"갑": {"merit": 3, "awe": 0.15, "shake": 6}, "을": {"merit": 1, "awe": 0.07, "shake": 0}}
+
+static func _feat(w: World, a: Dictionary, us: Dictionary, grade: String, r: Dictionary) -> void:
+	r["feat"] = grade
+	if grade == "갑":
+		w.stats["feats"] = int(w.stats.get("feats", 0)) + 1
+	if not FEATS.has(grade):
+		return
+	var f: Dictionary = FEATS[grade]
+	var said := []
+	for cid in [us.get("leader", "")] + Array(us.get("lieuts", [])):
+		if cid != "" and w.chars.has(cid) and w.chars[cid].faction == w.player:
+			_merit(w, cid, int(f.merit))
+	said.append("함께 싸운 장수의 공 +%d" % int(f.merit))
+	var caught := 0
+	for cid in r.get("captured", []):
+		if w.chars[cid].captor == w.player:
+			w.chars[cid]["awed"] = float(f.awe)
+			caught += 1
+	if caught > 0:
+		said.append("사로잡은 장수가 마음을 연다(등용 +%d%%)" % roundi(float(f.awe) * 100.0))
+	var foe: String = r.def_faction if String(a.get("faction", "")) == w.player else r.att_faction
+	var shaken := 0
+	if int(f.shake) > 0:
+		for q in w.neighbors(a.to):
+			for cid in w.chars_at(q, foe):
+				if not w.is_lord(cid) and not World.steadfast(w.chars[cid]):
+					w.chars[cid].loyalty = maxi(0, int(w.chars[cid].loyalty) - int(f.shake))
+					shaken += 1
+	if shaken > 0:
+		said.append("이웃 성의 적 장수 %d명이 흔들린다(충성 −%d)" % [shaken, int(f.shake)])
+	r["feat_text"] = " · ".join(PackedStringArray(said))
+	w.say("전공 「%s」 — %s." % [grade, r.feat_text], "win")
 
 
 ## 싸움 결과를 세상에 넣는다
@@ -364,6 +403,7 @@ static func apply(w: World, a: Dictionary, r: Dictionary, def: Dictionary) -> vo
 			else:
 				c.status = "captive"
 				c.captor = afid
+				c.erase("awed")
 				c.at = pid
 				r.captured.append(cid)
 		# 이긴 쪽이 땅을 차지
@@ -415,6 +455,7 @@ static func apply(w: World, a: Dictionary, r: Dictionary, def: Dictionary) -> vo
 					var c: Dictionary = w.chars[cid]
 					c.status = "captive"
 					c.captor = dfid
+					c.erase("awed")
 					c.at = pid
 					r.captured.append(cid)
 			if dfid != w.player:

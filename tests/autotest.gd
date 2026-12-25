@@ -15,6 +15,7 @@ var t := 0.0
 var _press_cd := 0.0
 var _plan: Array = []
 var _last_phase := ""
+var _last_lesson := ""
 var _phase_log := {}
 var _shots_dir := ""
 var _seen_ev := {}
@@ -88,6 +89,10 @@ func _physics_process(delta: float) -> void:
 		_last_phase = battle.phase
 		_phase_log[_last_phase] = t
 		note("단계 → %s · 처치 %d · 체력 %d · 한군 %d · 조군 %d" % [_last_phase, h.kills, int(h.hp), battle.crowd.alive_count(0), battle.crowd.alive_count(1)])
+	if battle.war != null and String(battle.war.lesson.get("id", "")) != _last_lesson:
+		_last_lesson = String(battle.war.lesson.get("id", ""))
+		if _last_lesson != "":
+			note("귀띔 「%s」 %s" % [_last_lesson, battle.war.lesson.text])
 	_shots()
 	var press := []
 	var hold := []
@@ -190,6 +195,13 @@ func _general(h, delta: float) -> void:
 	if wn != _wit_n:
 		_wit_n = wn
 		note("꾀: %s" % " / ".join(battle.allies.filter(func(x): return x.wise).map(func(x): return "%s %s(없앤 적 %d)" % [x.title, war.wits.deeds_text(x), int(war.wits.undone.get(x.cid, 0))])))
+	if Game.has_arg("--link") and battle._ally_at > _link_at:      # 협공 보기: 동료를 부를 때마다 기세를 채워 필살기를 잇게 한다
+		_link_at = battle._ally_at
+		battle.hero.momentum = 100.0
+	var dn: int = int(battle.hit_stats.get("duo", 0)) + war.wits.pressed * 100
+	if dn != _duo_was:
+		_duo_was = dn
+		note("협공 %d번 %s · 쓰러뜨림 %d · 꾀에 걸린 부대 %d · 적 부대 사기 %s" % [dn % 100, str(battle.pair.seen), battle.pair.felled, war.wits.pressed, " ".join(war.army.alive_units(1).map(func(u): return "%s %d" % [u.name, u.morale]))])
 	for k in war.wits.tricked:
 		if not k.has("noted"):
 			k["noted"] = true
@@ -593,6 +605,10 @@ func _fight(h, delta: float) -> Array:
 	var hold := []
 	var p: Vector2 = h.pos2()
 	var target = null
+	if Game.has_arg("--link") and h.momentum >= 100.0 and _press_cd <= 0.0 and battle.time - battle._ally_at < 2.2:
+		_press_cd = 0.3
+		_ult_used += 1
+		return [Vector2.ZERO, ["ultimate"], []]
 	# 쇠뇌 예고 원 안이면 밖으로 빠져나간다
 	for v in battle.volleys:
 		var vp: Vector2 = v["pos"]
@@ -772,8 +788,10 @@ func _fight(h, delta: float) -> Array:
 	var move := Vector2.ZERO
 	if dist > 2.3:
 		move = _to_input(to.normalized(), h.cam_yaw)
-	if dist < 3.2 and _press_cd <= 0.0 and hold.is_empty():
-		if h.momentum >= 100.0 and battle.crowd.query(p, 8.0, 1).size() >= 6:
+	# 동료의 필살기나 책사의 꾀 바로 뒤라면 가까이에 적이 없어도 이어 쓴다(협공)
+	var link: bool = battle.war != null and h.momentum >= 100.0 and battle.time - battle._ally_at < 2.2 and battle.time - battle._ally_at > 0.5
+	if (dist < 3.2 or link) and _press_cd <= 0.0 and hold.is_empty():
+		if h.momentum >= 100.0 and (link or battle.crowd.query(p, 8.0, 1).size() >= 6):
 			press.append("ultimate")
 			_ult_used += 1
 			_press_cd = 0.6
@@ -810,6 +828,8 @@ func _fight(h, delta: float) -> Array:
 var _ms := {"t": 0.0, "lock": 0.0, "hits": 0, "chain": 0.0, "worst": 0.0, "hp": 0.0, "kills": 0, "cuts": 0, "near": 0.0, "dmg0": -1.0, "k0": 0, "n0": 0, "burst": 0, "was": ""}
 var _ms_i := 0
 var _wit_n := 0
+var _duo_was := 0
+var _link_at := 0.0
 var _wit_wait := {}
 var _ms_hold := 0.0
 func _mash(h, delta: float) -> Array:
@@ -974,12 +994,12 @@ func _war_conds() -> Dictionary:
 
 ## w = 우리 책사의 꾀가 이루어진 뒤 몇 초(앞의 사진보다 작은 수를 주면 그다음 꾀를 기다린다), x = 적의 꾀가 걸어 온 뒤 몇 초
 ## b = 「떨쳐 내기」를 쓸 수 있게 된 뒤 몇 초(다음 것은 앞의 수보다 작게), f = 떨쳐 낸 뒤 몇 초, s = 둘 넘는 병사가 영웅에게 칼을 든 뒤 몇 초
-## --shots-list g0.9,g3.2,a2,t45: 차례로 여러 장. g = 대계(우리 것이든 적의 덫이든)가 터진 뒤 몇 초, a = 볼거리가 끝난 뒤 몇 초, t = 싸움이 시작된 뒤 몇 초, v = 이긴 뒤 몇 초
+## --shots-list g0.9,g3.2,a2,t45: 차례로 여러 장. g = 대계(우리 것이든 적의 덫이든)가 터진 뒤 몇 초, a = 볼거리가 끝난 뒤 몇 초, t = 싸움이 시작된 뒤 몇 초, v = 이긴 뒤 몇 초, p = 협공이 불린 뒤 몇 초, c = 동료를 부른 뒤 몇 초
 var _list_n := 0
 var _list_busy := false
 var _shown_t := -1.0
-var _nth := {"w": 0, "x": 0, "b": 0, "f": 0, "s": 0}
-var _prev := {"w": -1.0, "x": -1.0, "b": -1.0, "f": -1.0, "s": -1.0}
+var _nth := {"w": 0, "x": 0, "b": 0, "f": 0, "s": 0, "p": 0}
+var _prev := {"w": -1.0, "x": -1.0, "b": -1.0, "f": -1.0, "s": -1.0, "p": -1.0}
 var _bursts := {"b": [], "f": [], "s": []}
 var _was_b := {"b": false, "f": false, "s": false}
 func _listed() -> void:
@@ -1004,11 +1024,11 @@ func _listed() -> void:
 		if is_b[k] and not _was_b[k]:
 			_bursts[k].append({"t": battle.time, "near": hr.crowded})
 		_was_b[k] = is_b[k]
-	var logs := {"w": battle.war.wits.log, "x": battle.war.wits.foe_log, "b": _bursts.b, "f": _bursts.f, "s": _bursts.s}
+	var logs := {"w": battle.war.wits.log, "x": battle.war.wits.foe_log, "b": _bursts.b, "f": _bursts.f, "s": _bursts.s, "p": battle.pair.log}
 	var since := {}
 	for k in logs:
 		since[k] = battle.time - float(logs[k][_nth[k]].t) if logs[k].size() > int(_nth[k]) else -1.0
-	var now: float = {"w": since.w, "x": since.x, "b": since.b, "f": since.f, "s": since.s, "g": burst, "a": battle.time - _shown_t if _shown_t >= 0.0 else -1.0, "t": battle.time, "v": battle.phase_t if battle.phase == "victory" else -1.0}[q[0]]
+	var now: float = {"w": since.w, "x": since.x, "b": since.b, "f": since.f, "s": since.s, "p": since.p, "g": burst, "a": battle.time - _shown_t if _shown_t >= 0.0 else -1.0, "t": battle.time, "c": battle.time - battle._ally_at if battle._ally_at > 0.0 else -1.0, "v": battle.phase_t if battle.phase == "victory" else -1.0}[q[0]]
 	# 때가 가까워질 때까지는 그리지 않는다(처음 몇 장은 버려지므로 조금 앞서 켠다)
 	var soon: bool = now >= at - (0.5 if q[0] == "g" else 0.8) or (q[0] == "g" and now >= 0.0 and at < 1.0)
 	RenderingServer.render_loop_enabled = soon
@@ -1073,6 +1093,10 @@ func on_finished(result: Dictionary) -> void:
 	print("---- 결과 ----")
 	print("승리 %s · 등급 %s · 시간 %d초 · 처치 %d · 받아치기 %d · 받은 피해 %d · 한군 생존 %d · 대기술 %d번" % [
 		str(result.win), result.grade, int(result.time), result.kills, result.parries, result.damage, result.han_alive, _ult_used])
+	if result.has("honors"):
+		print("전공 「%s」 %d점: %s" % [result.honors.grade, int(result.honors.score), " · ".join(PackedStringArray(result.honors.rows.map(func(x): return "%s %s(%d/%d)" % [x[0], x[1], int(x[2]), int(x[3])])))])
+		print("부린 것: 명령 %d · 망치와 모루 %d · 친 틈 %d · 책사의 꾀 %d · 협공 %d(꾀에 걸린 부대 %d · 쓰러뜨림 %d) · 비책 %d" % [int(battle.war.stats.orders), int(battle.war.army.log.hammer[0]),
+			int(battle.war.stats.get("taken", 0)), int(battle.war.stats.get("wits", 0)), int(battle.war.stats.duo), battle.war.wits.pressed, battle.pair.felled, int(battle.war.stats.has("plot"))])
 	print("단계 시각: %s · 가장 긴 이어 베기 %d" % [str(_phase_log), int(result.get("streak", 0))])
 	for a in result.get("allies", []):
 		print("동료 %s · 처치 %d · 필살기 「%s」 %d번 · 쓰러짐 %d번 · 맞은 것 %d" % [a.name, a.kills, a.skill, a.skills, a.downs, int(a.hurt)])

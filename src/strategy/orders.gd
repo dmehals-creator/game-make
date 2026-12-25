@@ -344,6 +344,7 @@ static func recruit_chance(w: World, cid: String, target: String) -> float:
 	if t.orig != "" and t.orig != w.player and int(t.gi) >= 90:
 		p -= 0.5
 	if t.status == "captive":
+		p += float(t.get("awed", 0.0))      # 크게 져서 잡힌 장수는 이긴 쪽을 다시 본다(battle_calc.gd의 FEATS)
 		p -= maxf(0.0, float(t.gi) - 50.0) / 100.0
 		if w.factions.has(t.orig) and w.factions[t.orig].lord == target:
 			p -= 0.5

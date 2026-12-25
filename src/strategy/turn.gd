@@ -42,7 +42,7 @@ static func defend(w: World, i: int = 0, result: Dictionary = {}) -> Dictionary:
 	else:
 		# 직접 싸운 결과는 지킨 쪽(우리) 기준 → 치는 쪽 기준으로 바꿔 넣는다
 		r = BattleCalc.apply_direct(w, a, {"win": not bool(result.get("win", false)),
-			"ally_left": result.get("enemy_left", 0.5), "enemy_left": result.get("ally_left", 0.5)})
+			"ally_left": result.get("enemy_left", 0.5), "enemy_left": result.get("ally_left", 0.5), "grade": result.get("grade", "")})
 	if a.get("chu_army", false) and not w.chu_army.is_empty():
 		if r.win:
 			var keep := int(int(r.att_left) * 0.2)
