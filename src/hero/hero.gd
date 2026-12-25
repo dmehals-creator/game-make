@@ -46,6 +46,27 @@ var bot = null
 
 const SPEED := 6.6
 
+## 에워싸여도 맞기만 하지 않게(12/25 운영자: "적에게 둘러싸이니 계속 맞기만 하고 반격이 쉽지 않음").
+## 병사의 잔 칼질은 버팀(poise)을 깎을 뿐 몸을 굳히지 않는다. 버팀이 다하면 한 번 휘청이고, 그 뒤 얼마 동안은 다시 휘청이지 않는다.
+## 맞을수록, 에워싸일수록 투지(grit)가 차고, 다 차면 강공격 한 번으로 둘레를 떨쳐 낸다(burst) — 휘청이는 중에도 된다.
+const POISE := 4.0             # 잔 칼질을 몇 번까지 버티나
+const GRAZE := 0.2             # 잔 칼질이 이어서 아프게 닿는 가장 짧은 사이(초)
+const STURDY := 1.6            # 휘청인 뒤 다시 휘청이지 않는 시간
+const FURY_SEC := 3.6          # 떨쳐 낸 뒤 되받아치는 기세가 이어지는 시간
+const RIPOSTE_CD := 1.3        # 병사의 칼을 되받아친 뒤 다음 되받아치기까지
+const RING := 3.6              # 이 안의 적을 둘레로 센다
+var poise := POISE
+var poise_cd := 0.0
+var sturdy_t := 0.0
+var graze_t := 0.0
+var grit := 1.0
+var fury_t := 0.0
+var hurt_ago := 99.0
+var parry_cd := 0.0
+var crowded := 0
+var _crowd_cd := 0.0
+var bursts := 0
+
 # 자세(라디안). 오른팔(-X)이 칼 팔.
 const GUARD := {
 	"hips": Vector3(0.0, -0.3, 0.0), "hips_y": -0.06, "torso": Vector3(0.06, 0.18, 0.0), "head": Vector3(0.0, 0.12, 0.0),
@@ -137,6 +158,8 @@ func _ready() -> void:
 	# 검을 쓰는 영웅은 아래 표를 바탕으로 저마다의 몸짓만 바꾼다
 	moves = ACTIONS.duplicate()
 	moves.merge(Heroes.moves(id), true)
+	if not moves.has("burst"):
+		moves["burst"] = _burst_of(moves["h2"])
 	max_hp = float(info.hp)
 	hp = max_hp
 	doll = Doll.new()
@@ -144,6 +167,25 @@ func _ready() -> void:
 	doll.build(Heroes.look(id))
 	doll.scale = Vector3.ONE * float(info.scale)
 	doll.apply(_stand(), 0.0, 0.0)
+
+
+## 떨쳐 내기: 그 영웅의 휘돌아 베기를 빠르게 한 바퀴, 둘레를 통째로 밀어낸다
+static func _burst_of(h2: Dictionary) -> Dictionary:
+	var a := h2.duplicate()
+	a["dur"] = 0.62
+	a["lunge"] = 0.0
+	a["cancel"] = 0.86
+	a["spin"] = 1.0
+	a["heavy"] = true
+	a["hits"] = [[0.3, "ring", 4.3, 180.0, 3.4, 11.0, 5.0]]
+	a.erase("quake")
+	a.erase("throw")
+	return a
+
+
+## 지금 강공격을 누르면 떨쳐 내기가 나오는가: 투지가 찼고, 방금까지 맞았고, 적이 둘레에 있다
+func can_burst() -> bool:
+	return grit >= 1.0 and state != "dead" and hurt_ago < 2.6 and crowded >= 4 and not String(act.get("name", "")) in ["burst", "ult"]
 
 
 ## 선 자세 · 막는 자세 · 달리는 자세(무기마다 다르다)
@@ -218,6 +260,20 @@ func tick(delta: float) -> void:
 	if state == "dead":
 		return
 	inv_t = maxf(0.0, inv_t - delta)
+	graze_t = maxf(0.0, graze_t - delta)
+	sturdy_t = maxf(0.0, sturdy_t - delta)
+	fury_t = maxf(0.0, fury_t - delta)
+	parry_cd = maxf(0.0, parry_cd - delta)
+	poise_cd = maxf(0.0, poise_cd - delta)
+	hurt_ago += delta
+	if poise_cd <= 0.0:
+		poise = minf(POISE, poise + delta * 2.5)
+	_crowd_cd -= delta
+	if _crowd_cd <= 0.0:
+		_crowd_cd = 0.12
+		crowded = battle.crowd.query(pos2(), RING, 1).size()
+	if crowded >= 6 and state != "guard":
+		grit = minf(1.0, grit + delta * 0.045)
 	combo_window = maxf(0.0, combo_window - delta)
 	buffer_t = maxf(0.0, buffer_t - delta)
 	if buffer_t <= 0.0:
@@ -231,6 +287,11 @@ func tick(delta: float) -> void:
 		if _pressed(a) and not (calling and a in ["light", "heavy"]):
 			buffer = a
 			buffer_t = 0.22
+			if a == "heavy" and can_burst():
+				buffer = "burst"
+	if bot != null and _pressed("burst") and can_burst():
+		buffer = "burst"
+		buffer_t = 0.22
 	if _pressed("cmd_charge"):
 		battle.command("charge")
 	if _pressed("cmd_hold"):
@@ -297,6 +358,15 @@ func _start_from_buffer(wish: Vector2) -> bool:
 	elif b == "dodge":
 		combo = 0
 		_start("dodge", wish)
+	elif b == "burst":
+		combo = 0
+		grit = 0.0
+		bursts += 1
+		poise = POISE
+		_start("burst", wish)
+		inv_t = 0.85
+		fury_t = FURY_SEC
+		battle.on_burst(self)
 	elif b == "ultimate":
 		if momentum >= 100.0:
 			momentum = 0.0
@@ -375,6 +445,10 @@ func _run_action(delta: float, wish: Vector2) -> void:
 	act["done"] = done
 	# 다음 입력으로 끊고 이어 가기
 	var cancel: float = act.get("cancel", 0.7)
+	# 휘청이는 중에도 구르거나 떨쳐 낼 수 있고, 떨쳐 내기는 무엇을 하던 중이든 나온다
+	if buffer == "burst" or (buffer == "dodge" and act["name"] == "hit" and act_t > 0.05):
+		if _start_from_buffer(wish):
+			return
 	if k >= cancel and buffer != "":
 		var nm: String = act["name"]
 		if nm.begins_with("l"):
@@ -442,37 +516,62 @@ func _animate(delta: float) -> void:
 
 
 # ---------- 맞기 ----------
-## 돌려줌: "dodge"(피함), "parry"(받아침), "guard"(막음), "hit"(맞음)
-func take_hit(dmg: float, from: Vector2) -> String:
+## 돌려줌: "dodge"(피함), "parry"(받아침), "guard"(막음), "hit"(맞아 휘청임), "nick"(맞았지만 버팀), "graze"(방금 맞은 자리라 아프지 않음)
+## small = 병사의 잔 칼질. 어느 쪽에서 와도 막을 수 있고, 버팀이 남아 있으면 몸이 굳지 않는다
+func take_hit(dmg: float, from: Vector2, small: bool = false) -> String:
 	if state == "dead":
 		return "dodge"
 	if inv_t > 0.0:
 		return "dodge"
+	if small and graze_t > 0.0:
+		return "graze"
 	dmg *= Game.damage_taken_mult()
 	var to := from - pos2()
 	var facing := forward2().dot(to.normalized()) > 0.1
+	if state == "guard" and small and not facing:
+		yaw = atan2(to.x, to.y)          # 병사의 칼은 돌아서며 막는다
+		facing = true
 	if state == "guard" and facing:
-		if guard_t <= 0.18:
+		if guard_t <= (0.26 if small else 0.18) and (not small or parry_cd <= 0.0):
 			parries += 1
-			momentum = minf(100.0, momentum + 15.0)
+			momentum = minf(100.0, momentum + (9.0 if small else 15.0))
+			if small:
+				parry_cd = RIPOSTE_CD
+				inv_t = 0.35
+			fury_t = maxf(fury_t, 1.6)
 			return "parry"
 		hp -= dmg * 0.1
 		damage_taken += dmg * 0.1
-		vel = -to.normalized() * 2.0
+		vel = -to.normalized() * (1.0 if small else 2.0)
+		if small:
+			graze_t = GRAZE
+			grit = minf(1.0, grit + 0.05)
 		return "guard"
 	var armor: bool = state == "action" and act.get("heavy", false)
 	var m := 0.45 if armor else 1.0
 	hp -= dmg * m
 	damage_taken += dmg * m
 	hit_t = 0.12
+	hurt_ago = 0.0
+	grit = minf(1.0, grit + (0.1 if small else 0.2))
 	if hp <= 0.0:
 		hp = 0.0
 		state = "dead"
 		emit_signal("died")
 		return "hit"
+	if small:
+		graze_t = GRAZE
+		poise -= 1.0
+		poise_cd = 1.1
+		if armor or fury_t > 0.0 or sturdy_t > 0.0 or poise > 0.0:
+			return "nick"
+	elif not armor and fury_t > 0.0 and dmg < 20.0:
+		return "nick"
 	if not armor:
 		combo = 0
 		yaw = atan2(to.x, to.y)
 		_start("hit", Vector2.ZERO)
 		inv_t = 0.25
+		poise = POISE
+		sturdy_t = STURDY
 	return "hit"

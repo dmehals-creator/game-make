@@ -2,6 +2,8 @@ extends RefCounted
 ## 직접 움직이는 영웅 표: 모습·무기·몸짓·타고난 것. 새 영웅은 여기에 한 칸과 몸짓 표를 더한다.
 ## 한신의 몸짓은 hero.gd의 ACTIONS(검), 항우의 몸짓은 아래(극 — 두 손으로 쥐는 긴 자루).
 
+const Wardrobe = preload("res://src/render/wardrobe.gd")
+
 ## 자루 무기의 몸짓은 두 손 자리로 적는다(doll.gd의 grip·aim: 가슴 기준, 미터와 라디안)
 static func _p(hips_yaw: float, torso: Vector3, grip: Vector3, pitch: float, yaw: float, hy: float, legs: Array, more := {}) -> Dictionary:
 	var d := {
@@ -29,6 +31,28 @@ static func ji_block() -> Dictionary:
 ## 달릴 때: 극을 앞으로 겨눈 채
 static func ji_run() -> Dictionary:
 	return {"grip": Vector3(-0.24, -0.4, 0.04), "aim": Vector3(deg_to_rad(2.0), deg_to_rad(16.0), 0), "off": 0.42}
+
+
+# ---------- 책사: 명령 깃발 ----------
+## 자루를 곁에 세우고 왼손은 띠에 얹는다
+static func flag_guard() -> Dictionary:
+	return _p(-0.12, Vector3(0.02, -0.06, 0), Vector3(-0.36, -0.30, 0.26), 86.0, 0.0, -0.01, [0.05, 0.06, -0.10, 0.10],
+		{"lh": 0.0, "arm_l": Vector3(0.10, 0.0, 0.16), "elbow_l": Vector3(-1.35, -0.55, 0.0)})
+
+
+## 깃발을 하늘 높이 쳐든다
+static func flag_raise() -> Dictionary:
+	return _p(-0.3, Vector3(-0.10, -0.24, 0), Vector3(-0.24, 0.20, 0.34), 78.0, 14.0, 0.0, [0.28, 0.12, -0.34, 0.16], {"off": -0.42})
+
+
+static func flag_run() -> Dictionary:
+	return {"grip": Vector3(-0.32, -0.34, 0.16), "aim": Vector3(deg_to_rad(62.0), deg_to_rad(6.0), 0), "lh": 0.0}
+
+
+## 다가온 적을 자루로 후려 떨친다(오른쪽에서 왼쪽으로)
+static func flag_sweep(k: float) -> Dictionary:
+	var yaw := lerpf(-104.0, 112.0, smoothstep(0.22, 0.72, k))
+	return _p(deg_to_rad(yaw) * 0.32, Vector3(0.16, deg_to_rad(yaw) * 0.34, 0), Vector3(-0.10, -0.26, 0.36), 6.0, yaw * 0.40, -0.10, [-0.40, 0.42, 0.34, 0.42], {"off": -0.46})
 
 
 static func _ji_moves() -> Dictionary:
@@ -345,14 +369,16 @@ static func moves(id: String) -> Dictionary:
 ##         "jianwu" 우희 검무(劍舞) — 맞지 않고 이어 갈수록 칼이 빨라지고 넓어진다
 const TABLE := {
 	"hanxin": {"name": "한신", "hanja": "韓信", "weapon": "sword", "scale": 1.08, "hp": 320.0, "speed": 6.6, "trait": "command",
-		"ult": "배수일격", "ult_hanja": "背水一擊", "shake": 1.0, "momentum": 1.0},
+		"ult": "배수일격", "ult_hanja": "背水一擊", "shake": 1.0, "momentum": 1.0, "burst": ["奮", "떨쳐 내기"]},
 	"xiangyu": {"name": "항우", "hanja": "項羽", "weapon": "ji", "scale": 1.24, "hp": 420.0, "speed": 6.0, "trait": "wanren",
 		"ult": "역발산기개세", "ult_hanja": "力拔山兮氣蓋世", "shake": 1.7, "momentum": 0.62,
-		"cleave": [8, 15], "wall": 0.3},
+		"cleave": [8, 15], "wall": 0.3, "burst": ["叱", "꾸짖어 물리치다"]},
 	"liubang": {"name": "유방", "hanja": "劉邦", "weapon": "sword", "scale": 1.1, "hp": 300.0, "speed": 6.5, "trait": "deren",
-		"ult": "대풍가", "ult_hanja": "大風歌", "shake": 1.1, "momentum": 1.0, "cleave": [5, 9], "wall": 0.55},
+		"ult": "대풍가", "ult_hanja": "大風歌", "shake": 1.1, "momentum": 1.0, "cleave": [5, 9], "wall": 0.55,
+		"burst": ["呼", "사람을 부르다"]},
 	"yuji": {"name": "우희", "hanja": "虞姬", "weapon": "twin", "scale": 1.0, "hp": 250.0, "speed": 7.2, "trait": "jianwu",
-		"ult": "우미인무", "ult_hanja": "虞美人舞", "shake": 0.75, "momentum": 1.0, "cleave": [5, 10], "wall": 0.6},
+		"ult": "우미인무", "ult_hanja": "虞美人舞", "shake": 0.75, "momentum": 1.0, "cleave": [5, 10], "wall": 0.6,
+		"burst": ["旋", "소매를 떨치다"]},
 }
 
 
@@ -361,6 +387,12 @@ static func info(id: String) -> Dictionary:
 
 
 static func look(id: String) -> Dictionary:
+	var l := _look(id)
+	l.merge(Wardrobe.of(id), true)          # 초상의 얼굴과 머리
+	return l
+
+
+static func _look(id: String) -> Dictionary:
 	if id == "xiangyu":
 		return {"cloth": Color("#6e1512"), "armor": Color(0.07, 0.065, 0.06), "trim": Color("#c08a2a"), "cape": Color("#1d1a1b"), "cap": true, "weapon": "ji"}
 	if id == "liubang":

@@ -5,7 +5,9 @@ extends Node3D
 
 const Doll = preload("res://src/hero/doll.gd")
 const Hero = preload("res://src/hero/hero.gd")
+const Heroes = preload("res://src/hero/heroes.gd")
 const Crowd = preload("res://src/battle/crowd.gd")
+const Wardrobe = preload("res://src/render/wardrobe.gd")
 
 const SPEED := 6.8
 const LEASH := 13.0        # 한신에게서 이보다 멀리는 쫓지 않는다
@@ -13,6 +15,11 @@ const SIGHT := 8.5
 const DOWN_SEC := 16.0
 const FILL := 3.1          # 기운이 차는 빠르기(초당). 약 20~28초마다 한 번
 const TAUNT_SEC := 7.0
+
+## 책사가 드는 깃발의 글자(성씨)
+const GLYPH := {"zhangliang": "張", "xiaohe": "蕭", "liyiji": "酈", "chenping": "陳", "lujia": "陸", "shusuntong": "叔", "fanzeng": "范"}
+const SHOO_R := 3.2        # 책사는 이보다 다가온 적을 자루로 떨친다
+const SHOO_SEC := 0.62
 
 const SCHOLAR := ["zhangliang", "xiaohe", "liyiji", "chenping", "lujia", "shusuntong", "fanzeng"]
 const SPEAR := ["guanying", "fengjing", "libi", "luojia", "zhanghan", "zhonglimei", "xiahouying", "jibu"]
@@ -29,6 +36,9 @@ var skill: Dictionary = {}
 var slot := 0
 var power := 0.8
 var wit := 0.8
+var brain := 60.0          # 지략(wits.gd: 적의 꾀를 알아채는 힘)
+var trick := {}            # 지금 쓰는 꾀(책사만)
+var wise := false          # 칼 대신 깃발을 들고 꾀로 싸우는 책사(부대 싸움에서만)
 var hp := 240.0
 var max_hp := 240.0
 var speed_k := 1.0
@@ -79,6 +89,17 @@ static func kind_text(id: String) -> String:
 	return String(k.get("desc", ""))
 
 
+## 지도에서 들어왔으면 지금 능력, 아니면(정형 전장 연습·열전) 시나리오에 적힌 능력
+static func char_of(id: String) -> Dictionary:
+	if Game.world != null and Game.world.chars.has(id):
+		return Game.world.chars[id]
+	return World.new_game("hanzhong", 1).chars.get(id, {})
+
+
+static func brain_of(id: String) -> float:
+	return float(char_of(id).get("int", 60))
+
+
 func setup(id: String, k: int) -> void:
 	cid = id
 	slot = k
@@ -86,18 +107,14 @@ func setup(id: String, k: int) -> void:
 	var st := 70.0
 	var it := 60.0
 	title = id
-	# 지도에서 들어왔으면 지금 능력, 아니면(정형 전장 연습) 시나리오에 적힌 능력
-	var c: Dictionary = {}
-	if Game.world != null and Game.world.chars.has(id):
-		c = Game.world.chars[id]
-	else:
-		c = World.new_game("hanzhong", 1).chars.get(id, {})
+	var c := char_of(id)
 	if not c.is_empty():
 		title = String(c.name)
 		st = float(c["str"])
 		it = float(c["int"])
 	power = 0.45 + st / 200.0
 	wit = 0.5 + it / 200.0
+	brain = it
 	max_hp = 190.0 + st * 1.3
 	hp = max_hp
 
@@ -106,11 +123,26 @@ func _ready() -> void:
 	doll = Doll.new()
 	add_child(doll)
 	var scholar := cid in SCHOLAR
-	doll.build({"cloth": Game.ours.darkened(0.12), "armor": Color(0.16, 0.13, 0.11), "trim": Color(0.55, 0.45, 0.25),
+	wise = battle.war != null and battle.war.wits.on(self)
+	var look := {"cloth": Game.ours.darkened(0.12), "armor": Color(0.16, 0.13, 0.11), "trim": Color(0.55, 0.45, 0.25),
 		"cape": CAPES[slot % CAPES.size()], "cap": true, "armored": not scholar, "head": "cap" if scholar else "crest",
-		"weapon": "ji" if cid in SPEAR else "sword"})
-	doll.scale = Vector3.ONE * (1.14 if power > 0.9 else 1.05)
+		"weapon": "ji" if cid in SPEAR else "sword"}
+	look.merge(Wardrobe.of(cid), true)
+	if scholar and Wardrobe.has(cid):
+		# 문사는 갑옷 없이 긴 옷: 빛깔은 초상대로, 띠와 소맷부리만 우리 편 빛
+		look["cloth"] = Color(String(Wardrobe.T[cid].get("robe", "#8a8a86")))
+		look["trim"] = Game.ours.darkened(0.1)
+		look["cape"] = null
+		look["long"] = true
+	if wise:
+		look["weapon"] = "flag"
+		look["glyph"] = String(GLYPH.get(cid, "令"))
+		look["flag"] = Game.ours.darkened(0.08)
+	doll.build(look)
+	doll.scale = Vector3.ONE * (1.14 if power > 0.9 else 1.05) * Wardrobe.size(cid)
 	_st = Hero.stance("ji" if cid in SPEAR else "sword")
+	if wise:
+		_st = {"ji": false, "acts": _st.acts, "guard": Heroes.flag_guard(), "block": Heroes.flag_guard()}
 	doll.apply(_st.guard, 0.0, 0.0)
 
 
@@ -132,8 +164,25 @@ func up() -> bool:
 	return state != "down"
 
 
+## 떨쳐 내는 영웅과 등을 맞대러 갈 수 있나
+func can_assist() -> bool:
+	return state in ["idle", "attack"]
+
+
+## 등을 맞대고: 영웅 곁으로 뛰어들어 함께 둘레를 벤다. 기운은 쓰지 않는다
+func assist(hero) -> void:
+	state = "assist"
+	t = 0.0
+	_done = []
+	_from = pos2()
+	var f: Vector2 = hero.forward2()
+	_aim = battle.clamp_hero(hero.pos2() - f * 1.7, hero.pos2())
+	_dir = -f
+	yaw = atan2(_dir.x, _dir.y)
+
+
 func can_skill() -> bool:
-	return gauge >= 100.0 and not state in ["down", "skill", "taunt"]
+	return gauge >= 100.0 and not state in ["down", "skill", "taunt", "assist"]
 
 
 # ---------- 매 프레임 ----------
@@ -142,7 +191,7 @@ func tick(delta: float, hero) -> void:
 	_cd = maxf(0.0, _cd - delta)
 	var live: bool = battle.phase in ["hold", "signal_ready", "chase"]
 	if live and up() and state != "skill":
-		gauge = minf(100.0, gauge + FILL * (1.0 if battle.war == null else 0.62 * battle.war.gift.ally_fill()) * delta)
+		gauge = minf(100.0, gauge + FILL * (1.0 if battle.war == null else (0.80 if wise else 0.62) * battle.war.gift.ally_fill()) * delta)
 	var p := pos2()
 	var o := {"p": p, "pose": _st.guard, "rate": 24.0, "spin": 0.0, "lift": 0.0}
 	match state:
@@ -156,14 +205,45 @@ func tick(delta: float, hero) -> void:
 					battle.hud.pop("%s 다시 일어섰다" % World.i_ga(title), true)
 		"skill":
 			_skill_tick(delta, o)
+		"assist":
+			if t < 0.3:
+				_leap(o, t / 0.3, 1.5)
+			elif wise:
+				o.p = _aim
+				o.pose = Heroes.flag_sweep((t - 0.3) / 0.6)
+				o.rate = 40.0
+			else:
+				o.p = _aim
+				o.pose = _st.acts["h2"]["keys"][1][1]
+				o.spin = TAU * smoothstep(0.3, 0.75, t)
+				o.rate = 50.0
+			if _at("sweep", 0.42):
+				battle.ally_slam(self, 4.0, 9.0 * power, 8.0, 4.0, false)
+			if t >= 0.9:
+				state = "idle"
+				_cd = 0.2
+				_tgt = -1
 		"attack":
 			_attack_tick(delta, o, live)
+		"shoo":
+			_vel = _vel.lerp(Vector2.ZERO, 1.0 - exp(-14.0 * delta))
+			o.p = pos2() + _vel * delta
+			o.pose = Heroes.flag_sweep(t / SHOO_SEC)
+			o.rate = 34.0
+			if _at("hit", SHOO_SEC * 0.42):
+				battle.ally_strike(self, "ring", SHOO_R, 180.0, 1.6, 8.5, 0.0, false)
+			if t >= SHOO_SEC:
+				state = "idle"
+				_cd = 1.5
 		"taunt":
 			o.pose = _st.block
 			if t >= TAUNT_SEC or not live:
 				state = "idle"
 		_:
-			_think(delta, o, hero, live)
+			if wise:
+				_stand(delta, o, hero, live)
+			else:
+				_think(delta, o, hero, live)
 	p = battle.clamp_hero(o.p, pos2())
 	global_position = Vector3(p.x, battle.ground_y(p) + float(o.lift), p.y)
 	doll.rotation.y = yaw + float(o.spin)
@@ -177,11 +257,11 @@ func tick(delta: float, hero) -> void:
 
 
 func hurt(dmg: float) -> void:
-	if state in ["down", "skill"]:
+	if state in ["down", "skill", "assist"]:
 		return
 	_calm = 0.0
 	hurt_sum += dmg
-	hp -= dmg * (0.4 if state == "taunt" else 1.0) * Game.damage_taken_mult()
+	hp -= dmg * (0.4 if state == "taunt" else (0.5 if wise else 1.0)) * Game.damage_taken_mult()
 	if hp <= 0.0:
 		hp = 0.0
 		state = "down"
@@ -238,6 +318,49 @@ func _think(delta: float, o: Dictionary, hero, live: bool) -> void:
 	_ph = fmod(_ph + delta * (1.4 + v / SPEED * 1.6), 1.0)
 	o.p = p + _vel * delta
 	o.pose = Hero.run_in(_st, _ph, v / SPEED)
+
+
+## 책사: 적을 쫓지 않고 영웅의 곁에서 깃발을 세운 채 싸움터를 살핀다. 다가온 적은 자루로 떨친다
+func _stand(delta: float, o: Dictionary, hero, live: bool) -> void:
+	var p := pos2()
+	var hp2: Vector2 = hero.pos2()
+	var f := Vector2(-sin(battle.cam_yaw), -cos(battle.cam_yaw))
+	var r := Vector2(-f.y, f.x)
+	var goal: Vector2 = hp2 + [-r * 3.5 - f * 0.2, r * 3.5 - f * 0.2, r * 5.8 + f * 0.6][slot % 3]
+	if live and _cd <= 0.0:
+		for j in battle.crowd.query(p, SHOO_R - 0.5, Crowd.ZHAO):
+			if battle.crowd.state[j] != Crowd.S_ROUT and battle.crowd.state[j] != Crowd.S_FLY:
+				state = "shoo"
+				t = 0.0
+				_done = []
+				var to2: Vector2 = battle.crowd.pos[j] - p
+				yaw = atan2(to2.x, to2.y)
+				Game.sfx("swing", -11.0, 0.7)
+				return
+	var to := goal - p
+	var d := to.length()
+	var sp := SPEED * speed_k * clampf((d - 0.5) / 1.5 + 0.35, 0.0, 1.0) * (1.35 if d > 8.0 else 1.0) if d > 0.5 else 0.0
+	var push := Vector2.ZERO
+	for q in [hp2] + battle.allies_at(self):
+		var a: Vector2 = p - q
+		if a.length() < 1.6 and a.length() > 0.01:
+			push += a.normalized() * (1.6 - a.length()) * 4.0
+	_vel = _vel.lerp((to / d * sp if d > 0.01 else Vector2.ZERO) + push, 1.0 - exp(-12.0 * delta))
+	var v := _vel.length()
+	# 멈춰 서면 노리는 부대 쪽을 바라본다
+	var w: Dictionary = battle.war.wits.pick(self)
+	if v > 0.6:
+		yaw = lerp_angle(yaw, atan2(_vel.x, _vel.y), 1.0 - exp(-12.0 * delta))
+	elif w.has("u"):
+		var tu: Vector2 = w.u.pos - p
+		yaw = lerp_angle(yaw, atan2(tu.x, tu.y), 1.0 - exp(-3.0 * delta))
+	else:
+		yaw = lerp_angle(yaw, hero.yaw, 1.0 - exp(-4.0 * delta))
+	_ph = fmod(_ph + delta * (1.4 + v / SPEED * 1.6), 1.0)
+	o.p = p + _vel * delta
+	var run := Hero.run_pose(_ph, v / SPEED)
+	run.merge(Heroes.flag_run(), true)
+	o.pose = Doll.mix_pose(_st.guard, run, clampf(v / SPEED * 1.6, 0.0, 1.0))
 
 
 ## 칠 병사: 나와 가까운 적 가운데 한신에게서 너무 멀지 않은 것
@@ -311,8 +434,9 @@ func _attack_tick(delta: float, o: Dictionary, live: bool) -> void:
 
 
 # ---------- 필살기 ----------
-func start_skill(hero) -> void:
+func start_skill(hero, w := {}) -> void:
 	gauge = 0.0
+	trick = w
 	told = false
 	skills_used += 1
 	state = "skill"
@@ -353,6 +477,15 @@ func _skill_tick(delta: float, o: Dictionary) -> void:
 	var raise: Dictionary = _st.acts["order"]["keys"][1][1]
 	o.rate = 30.0
 	_vel = Vector2.ZERO
+	if wise:
+		# 깃발을 쳐들어 크게 한 바퀴 두르고 내리꽂는다
+		o.pose = Heroes.flag_raise() if t < 0.75 else _st.guard
+		o.rate = 16.0
+		if _at("go", 0.34):
+			battle.war.wits.land(self, trick)
+		if t >= 1.1:
+			_end_skill()
+		return
 	match String(skill.get("type", "break")):
 		"charge":
 			var side := Vector2(-_dir.y, _dir.x) * (1.7 if slot % 2 == 1 else -1.7)

@@ -5,6 +5,21 @@ MODELS = os.environ.get('AI_MODELS', os.path.join(HERE, 'models'))   # q3vd · q
 THREADS = int(os.environ.get('NT', '4'))
 
 
+def precise():
+    """온 정밀도(float32)로 셈할 것인가. 반 정밀도(bf16)를 바로 셈하는 명령이 없는 CPU에서는 온 정밀도가 다섯 배쯤 빠르다(12/25에 잼).
+    기억 공간은 두 배 든다. F32=0/1 로 억지로 정할 수 있다"""
+    want = os.environ.get("F32", "")
+    if want in ("0", "1"): return want == "1"
+    try: info = open("/proc/cpuinfo").read()
+    except OSError: return False
+    return not any(f in info for f in ("amx_bf16", "avx512_bf16"))
+
+
+def real():
+    import torch
+    return torch.float32 if precise() else torch.bfloat16
+
+
 def voices():
     sp = importlib.util.spec_from_file_location('voices_src', os.path.join(HERE, '..', 'voices_src.py'))
     m = importlib.util.module_from_spec(sp); sp.loader.exec_module(m); return m
@@ -24,7 +39,7 @@ def qwen(name):
     import torch
     from qwen_tts import Qwen3TTSModel
     torch.set_num_threads(THREADS)
-    m = Qwen3TTSModel.from_pretrained(os.path.join(MODELS, name), device_map='cpu', dtype=torch.bfloat16, attn_implementation='sdpa')
+    m = Qwen3TTSModel.from_pretrained(os.path.join(MODELS, name), device_map='cpu', dtype=real(), attn_implementation='sdpa')
     dec = m.model.speech_tokenizer.decode
 
     def split(items, *a, **k):

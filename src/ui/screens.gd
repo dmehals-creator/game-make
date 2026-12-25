@@ -651,9 +651,11 @@ func _ally_row(v: VBoxContainer, r: Dictionary) -> void:
 	var list: Array = r.get("allies", [])
 	if list.is_empty():
 		return
+	# 으뜸 공: 벤 수에, 꾀로 무너뜨린 부대 하나를 스무 명으로 쳐서 견준다
+	var worth := func(a: Dictionary) -> int: return int(a.kills) + 20 * int(a.get("broke", 0)) + (int(a.get("undone", 0)) if a.get("wise", false) else 0)
 	var best := 0
 	for a in list:
-		best = maxi(best, int(a.kills))
+		best = maxi(best, worth.call(a))
 	var h := HBoxContainer.new()
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_theme_constant_override("separation", 34)
@@ -662,7 +664,7 @@ func _ally_row(v: VBoxContainer, r: Dictionary) -> void:
 		var cell := HBoxContainer.new()
 		cell.add_theme_constant_override("separation", 12)
 		h.add_child(cell)
-		var top: bool = list.size() > 1 and best > 0 and int(a.kills) == best
+		var top: bool = list.size() > 1 and best > 0 and int(worth.call(a)) == best
 		var f := Portrait.make(String(a.id), Vector2(92, 92), Portrait.FACE)
 		f.frame_col = Game.HAN if top else Game.INK2
 		f.frame_w = 4 if top else 2
@@ -672,6 +674,17 @@ func _ally_row(v: VBoxContainer, r: Dictionary) -> void:
 		tv.add_theme_constant_override("separation", 0)
 		cell.add_child(tv)
 		tv.add_child(_label(String(a.name) + ("  으뜸 공" if top else ""), 27, Game.HAN if top else Game.INK, Game.font_bold))
+		if a.get("wise", false):
+			# 책사: 벤 수가 아니라 꾀가 한 일
+			var did := []
+			if int(a.get("broke", 0)) > 0:
+				did.append("꾀로 무너뜨린 부대 %d" % int(a.broke))
+			if int(a.get("undone", 0)) > 0:
+				did.append("꾀로 줄인 적 %d명" % int(a.undone))
+			tv.add_child(_label(" · ".join(PackedStringArray(did)) if not did.is_empty() else "꾀 %d번" % int(a.skills), 22, Game.INK2))
+			if String(a.get("deeds", "")) != "":
+				tv.add_child(_label(String(a.deeds), 19, Game.INK3))
+			continue
 		tv.add_child(_label("처치 %d명 · 「%s」 %d번" % [int(a.kills), a.skill, int(a.skills)], 22, Game.INK2))
 
 

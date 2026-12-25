@@ -491,9 +491,41 @@ func _worked() -> bool:
 	return true
 
 
-func _end() -> void:
+## 작전을 간파당했다(wits.gd): 벌이던 부대들이 그 자리에 선다. 돌려줌: 그 부대들
+func foil() -> Array:
+	if plan.is_empty():
+		return []
+	var us: Array = plan.units.filter(func(u): return not u.broken and u.team == team)
+	for u in us:
+		army.order(u, Army.HOLD, u.pos, null, "mind")
+		u.pow_t = 0.0
+		u.surprise = false
+	_end(true)
+	next_t = maxf(next_t, 16.0)
+	return us
+
+
+## 이 부대를 한동안 부리지 않는다(이간 · 거짓 명령에 걸려 말을 듣지 않는다)
+func hold_out(u, on: bool) -> void:
+	if on:
+		_busy[u.id] = true
+		if not plan.is_empty() and u in plan.units:
+			_end(true)
+			_busy[u.id] = true
+	else:
+		_busy.erase(u.id)
+
+
+## 이 부대는 이제 우리 것이 아니다(항복했다)
+func forget(u) -> void:
+	if not plan.is_empty() and (u in plan.units or plan.get("target") == u):
+		_end(true)
+	_busy.erase(u.id)
+
+
+func _end(foiled := false) -> void:
 	if battle != null and not army.over:
-		battle.mind_end(plan, _worked())
+		battle.mind_end(plan, not foiled and _worked())
 	for u in plan.units:
 		_busy.erase(u.id)
 	plan = {}

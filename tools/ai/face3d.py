@@ -1,0 +1,153 @@
+"""초상에서 영웅의 입체 얼굴을 만든다(12/25 운영자: "영웅들의 얼굴은 초상화를 가져와서 적용").
+
+  python face3d.py [인물,… | 없으면 wardrobe.gd의 표에 있는 모두]     → assets/faces/<인물>.webp(256×256) · data/faces3d.json(모양·살빛·머리 빛)
+
+하는 일: 초상(3/4쪽을 보는 얼굴)에서 얼굴 점 468개를 찾고 → 고개를 바로 돌린 모양을 셈하고 → 그림을 얼굴 틀에 편다.
+가까운 쪽 얼굴은 그대로, 가려진 먼 쪽 볼은 가까운 쪽을 뒤집어 쓴다. 두 눈은 같은 곳을 보도록 제 눈을 그대로 쓴다.
+게임에서는 src/render/face3d.gd가 이것을 머리뼈에 붙인다. 병사의 얼굴은 건드리지 않는다.
+
+필요한 것: MediaPipe 0.10.21(Apache 2.0, 얼굴 점 찾기)과 그 저장소의 canonical_face_model.obj(얼굴 틀).
+  pip install --target 폴더 --no-deps mediapipe==0.10.21 numpy==1.26.4 absl-py attrs flatbuffers protobuf==4.25.8 opencv-python-headless==4.10.0.84
+  MP=폴더 CANON=canonical_face_model.obj python face3d.py
+새 그림을 만들어 내는 것이 아니라 이미 있는 초상(AI 붓그림, docs/AI_DISCLOSURE.md)을 옮겨 붙이는 일이다.
+"""
+import base64, json, os, re, sys, types
+from collections import Counter
+sys.path.insert(0, os.environ.get("MP", "mp"))
+for _n in ("matplotlib", "matplotlib.pyplot"): sys.modules.setdefault(_n, types.ModuleType(_n))          # 그림 그리는 도우미는 안 쓴다
+sys.modules["matplotlib"].pyplot = sys.modules["matplotlib.pyplot"]
+import cv2
+import numpy as np
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+PORT, DST, OUT = (os.path.join(ROOT, *p) for p in (("assets", "portraits"), ("assets", "faces"), ("data", "faces3d.json")))
+N = 256
+CM, EYE, Z0 = 0.0115, 1.690, 0.061          # 얼굴 틀 1cm = 게임 0.0115m, 눈높이, 앞뒤 자리(머리뼈가 쉬는 자세의 자리)
+OWN = 0.8                                    # 저마다의 얼굴 모양을 얼마나 살리나(0 = 모두 같은 틀)
+
+
+_W = open(os.path.join(ROOT, "src", "render", "wardrobe.gd"), encoding="utf-8").read()          # 사람마다의 머리 빛과 수염(게임과 같은 표)
+WEAR = dict(re.findall(r'^\t"(\w+)": (\{.*\}),$', _W, re.M)); TONE = dict(re.findall(r'^const (\w+) := "(#\w+)"', _W, re.M))
+
+
+def canon():
+    V, VT, T, TT = [], [], [], []
+    for l in open(os.environ.get("CANON", "canonical_face_model.obj")):
+        a = l.split()
+        if not a: continue
+        if a[0] == "v": V.append([float(x) for x in a[1:4]])
+        elif a[0] == "vt": VT.append([float(x) for x in a[1:3]])
+        elif a[0] == "f": T.append([int(x.split("/")[0]) - 1 for x in a[1:]]); TT.append([int(x.split("/")[1]) - 1 for x in a[1:]])
+    uv = np.zeros((468, 2)); VT = np.array(VT)
+    for t, q in zip(T, TT): uv[t] = VT[q]
+    uv[:, 1] = 1 - uv[:, 1]
+    return np.array(V), np.array(T), uv
+
+
+C, TRI, UV = canon()
+MIR = np.array([np.argmin(((C - c * [-1, 1, 1]) ** 2).sum(1)) for c in C])
+RIM = sorted({v for e, n in Counter(tuple(sorted((t[i], t[(i + 1) % 3]))) for t in TRI for i in range(3)).items() if n == 1 for v in e})
+
+
+RIMD = np.array([np.sqrt(((C[RIM] - c) ** 2).sum(1)).min() for c in C])          # 테두리까지의 거리(cm)
+
+
+def fit(P, Q):
+    """P를 돌리고 키우고 옮겨 Q에 맞춘다"""
+    mp, mq = P.mean(0), Q.mean(0); p, q = P - mp, Q - mq
+    U, D, Vt = np.linalg.svd(q.T @ p); d = np.diag([1, 1, np.sign(np.linalg.det(U @ Vt))]); Ro = U @ d @ Vt
+    s = np.trace(np.diag(D) @ d) / (p ** 2).sum(); return s, Ro, mq - s * Ro @ mp
+
+
+def normals(X):
+    n = np.zeros_like(X); f = np.cross(X[TRI[:, 1]] - X[TRI[:, 0]], X[TRI[:, 2]] - X[TRI[:, 0]])
+    for k in range(3): np.add.at(n, TRI[:, k], f)
+    n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-9
+    return n if n[1, 2] > 0 else -n
+
+
+def soft(a, b, x):
+    t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
+
+
+def spread(att):
+    """점마다의 값을 얼굴 그림(N×N)에 삼각형으로 펼친다"""
+    out = np.full((N, N, att.shape[1]), np.nan); u = UV * (N - 1)
+    for t in TRI:
+        a, b, c = u[t]; x0, y0 = np.maximum(0, np.floor(u[t].min(0) - 1)).astype(int); x1, y1 = np.minimum(N - 1, np.ceil(u[t].max(0) + 1)).astype(int)
+        yy, xx = np.mgrid[y0:y1 + 1, x0:x1 + 1]; d = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
+        if abs(d) < 1e-9: continue
+        w1 = ((xx - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (yy - a[1])) / d; w2 = ((b[0] - a[0]) * (yy - a[1]) - (xx - a[0]) * (b[1] - a[1])) / d; w0 = 1 - w1 - w2
+        m = (w0 > -.02) & (w1 > -.02) & (w2 > -.02)
+        out[y0:y1 + 1, x0:x1 + 1][m] = (w0[..., None] * att[t[0]] + w1[..., None] * att[t[1]] + w2[..., None] * att[t[2]])[m]
+    return out
+
+
+def bake(im, P):
+    """돌려줌: 얼굴 그림(BGR 0~1), 그려진 자리, 좌우를 고른 모양(cm)"""
+    s, Ro, t = fit(P * [1, -1, -1], C); A = (s * (Ro @ (P * [1, -1, -1]).T)).T + t
+    vis = (normals(C) @ Ro)[:, 2]; face = Ro.T @ [0, 0, 1]; near = 1 if face[0] < 0 else -1          # 그림 왼쪽을 보면 오른쪽 반이 가깝다
+    M = spread(np.hstack([P[:, :2], P[MIR, :2], vis[:, None], C[:, :1] * near, C[:, 1:2]])); ok = ~np.isnan(M[..., 0]); M = np.nan_to_num(M).astype(np.float32)
+    a, b = (cv2.remap(im, M[..., i], M[..., i + 1], cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE) for i in (0, 2))
+    xn, y = M[..., 5], M[..., 6]; eye = cv2.GaussianBlur((1 - soft(.75, 1.25, np.hypot((xn + 3.05) / 1.75, (y - 2.55) / .85))).astype(np.float32), (0, 0), 1.5)
+    k = np.maximum(np.maximum(soft(.80, .95, M[..., 4]), soft(-1.1, .1, xn)), eye * soft(.12, .35, M[..., 4]))[..., None]
+    return np.clip(a * k + b * (1 - k), 0, 1), ok, (A + A[MIR] * [-1, 1, 1]) / 2, M
+
+
+def colors(o, ok, M):
+    """살빛(이마와 볼의 가운데 빛)과 머리 빛(귀 앞의 가장 어둡거나 흰 털)"""
+    x, y = np.abs(M[..., 5]), M[..., 6]; lab = cv2.cvtColor(o.astype(np.float32), cv2.COLOR_BGR2Lab)
+    m = ok & (((x < 3.2) & (y > 4.6) & (y < 6.8)) | ((x > 2.2) & (x < 4.6) & (y > -1.6) & (y < 0.8))); q = lab[m]; q = q[q[:, 0] > np.percentile(q[:, 0], 35)]
+    skin = np.median(q, 0)
+    m = ok & (((x > 6.2) & (y > -1) & (y < 6)) | ((np.abs(x) < 1.2) & (y < -7.2))); q = lab[m]; d = np.linalg.norm((q - skin) * [1, 1.4, 1.4], axis=1); q = q[d > np.percentile(d, 70)]
+    bgr = lambda l: cv2.cvtColor(np.float32([[l]]), cv2.COLOR_Lab2BGR)[0, 0]
+    return bgr(skin), bgr(np.median(q, 0)), float(np.percentile(d, 85))
+
+
+def hexa(c):
+    return "#%02x%02x%02x" % tuple(int(round(float(np.clip(v, 0, 1)) * 255)) for v in c[::-1])
+
+
+def edge(o, ok, M, skin, hair, bare):
+    """테두리: 이마와 관자놀이는 머리카락 획으로, 볼 아래는 살빛으로 이어지게(가면처럼 뚝 끊기지 않게)"""
+    d = cv2.distanceTransform(ok.astype(np.uint8), cv2.DIST_L2, 5); x, y = M[..., 5], M[..., 6]; an = np.arctan2(x, y + 1.0)
+    rng = np.random.RandomState(7); t = np.linspace(-np.pi, np.pi, 721); n = np.convolve(rng.rand(721), np.ones(3) / 3, "same"); n2 = np.convolve(rng.rand(721), np.ones(31) / 31, "same")
+    q = np.interp(an, t, n) * .75 + (np.interp(an, t, n2) - .5) * 2.2 * .6 + .25                       # 획마다 다른 길이
+    top = soft(1.2, 3.0, y); k = 1 - soft(-1.5, 1.5, d - (1.5 + 8.5 * np.clip(q, 0, 1)) * top)
+    k = (k * top)[..., None]; o = o * (1 - k) + np.float32(hair) * (.55 + .5 * np.interp(an, t, n)[..., None]) * k
+    s = ((1 - soft(1, 12, d)) * (1 - top) * (1.0 if bare else .35))[..., None]; return np.clip(o * (1 - s) + np.float32(skin) * s, 0, 1)
+
+
+def grow(o, ok, n=14):
+    """얼굴 밖을 가장자리 빛으로 채운다(작게 줄여 볼 때 테두리가 번지지 않게)"""
+    o = o.copy(); m = ok.astype(np.float32)
+    for _ in range(n):
+        w = cv2.blur(m, (3, 3)); f = cv2.blur(o * m[..., None], (3, 3)) / np.maximum(w, 1e-6)[..., None]; new = (m == 0) & (w > 1e-6)
+        o[new] = f[new]; m[new] = 1
+    o[m == 0] = o[ok].mean(0); return o
+
+
+def main(who):
+    from mediapipe.python.solutions import face_mesh
+    os.makedirs(DST, exist_ok=True); D = {"people": {}}
+    if len(sys.argv) > 1 and os.path.exists(OUT): D = json.load(open(OUT))
+    g = lambda X: np.stack([X[:, 0] * CM, EYE + (X[:, 1] - 2.66) * CM, Z0 + X[:, 2] * CM], 1)
+    D["tri"] = [int(v) for v in TRI.ravel()]; D["uv"] = [round(float(v), 4) for v in UV.ravel()]; D["rim"] = [int(v) for v in RIM]; D["base"] = [round(float(v), 5) for v in g(C).ravel()]
+    with face_mesh.FaceMesh(static_image_mode=True, max_num_faces=1, refine_landmarks=True, min_detection_confidence=0.2) as F:
+        for w in who:
+            im = cv2.imread(os.path.join(PORT, w + ".webp")); r = F.process(cv2.cvtColor(im, cv2.COLOR_BGR2RGB)); H, W = im.shape[:2]
+            if not r.multi_face_landmarks: print("못 찾음", w); continue
+            P = np.array([[l.x * W, l.y * H, l.z * W] for l in r.multi_face_landmarks[0].landmark][:468])
+            o, ok, sym, M = bake(im.astype(np.float32) / 255, P); skin, hair, far = colors(o, ok, M)
+            wear = WEAR.get(w, ""); hc = re.search(r'"hair": ("#\w+"|\w+)', wear); hc = hc.group(1).strip('"') if hc else "BLACK"; hc = hc if hc[0] == "#" else TONE[hc]
+            o = edge(o, ok, M, skin, [int(hc[i:i + 2], 16) / 255 for i in (5, 3, 1)], "jaw" not in wear)
+            cv2.imwrite(os.path.join(DST, w + ".webp"), (grow(o, ok) * 255 + .5).astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 90])
+            keep = 1 - soft(-1.0, 1.5, C[:, 1]) * (1 - soft(0.0, 2.6, RIMD))                               # 머리선 쪽 테두리는 모두 같은 자리
+            off = np.clip(np.round((sym - C) * keep[:, None] * OWN * CM * 10000), -32000, 32000).astype("<i2")          # 틀에서 벗어난 만큼(0.1mm)
+            D["people"][w] = {"off": base64.b64encode(off.tobytes()).decode(), "skin": hexa(skin), "hair": hexa(hair)}
+            print("%-13s 살빛 %s 머리 %s(%.0f)" % (w, hexa(skin), hexa(hair), far))
+    json.dump(D, open(OUT, "w"), ensure_ascii=False, separators=(",", ":")); print("사람", len(D["people"]), os.path.getsize(OUT) // 1024, "KB")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1].split(",") if len(sys.argv) > 1 else sorted(WEAR))

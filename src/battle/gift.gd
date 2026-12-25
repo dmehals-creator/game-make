@@ -103,9 +103,12 @@ func swung(n: int, heavy: bool) -> void:
 	k = minf(1.0, k + 0.012 * minf(n, 6.0) + (0.02 if heavy else 0.008))
 
 
-## 맞았다
-func struck() -> void:
+## 맞았다(light = 잔 칼질에 스쳤을 뿐 휘청이지 않았다: 춤이 조금만 얕아진다)
+func struck(light: bool = false) -> void:
 	if kind == "jianwu":
+		if light:
+			k = maxf(0.0, k - 0.07)
+			return
 		if level() > 0:
 			battle.hud.pop("춤이 끊겼다", false)
 		k = maxf(0.0, k - 0.34)

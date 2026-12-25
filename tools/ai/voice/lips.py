@@ -10,7 +10,7 @@
 import glob, json, os, sys, warnings
 warnings.filterwarnings("ignore")
 import librosa, numpy as np, soundfile as sf, torch
-from common import MODELS, THREADS
+from common import MODELS, THREADS, real
 
 torch.set_num_threads(THREADS)
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
@@ -36,14 +36,14 @@ class Ear:
     def __init__(self):
         from transformers import WhisperForConditionalGeneration, WhisperProcessor
         self.p = WhisperProcessor.from_pretrained(f"{MODELS}/whisper")
-        self.m = WhisperForConditionalGeneration.from_pretrained(f"{MODELS}/whisper", dtype=torch.bfloat16, attn_implementation="eager").eval()
+        self.m = WhisperForConditionalGeneration.from_pretrained(f"{MODELS}/whisper", dtype=real(), attn_implementation="eager").eval()
         self.heads = self.m.generation_config.alignment_heads
 
     @torch.inference_mode()
     def align(self, y, text):
         """글자마다 [시작, 끝] 초"""
         tk = self.p.tokenizer
-        feat = self.p(y, sampling_rate=16000, return_tensors="pt").input_features.to(torch.bfloat16)
+        feat = self.p(y, sampling_rate=16000, return_tensors="pt").input_features.to(real())
         head = tk.convert_tokens_to_ids(["<|startoftranscript|>", "<|ko|>", "<|transcribe|>", "<|notimestamps|>"])
         ids = tk(" " + text, add_special_tokens=False).input_ids
         dec = torch.tensor([head + ids + [tk.eos_token_id]])

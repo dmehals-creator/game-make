@@ -19,6 +19,7 @@
 | Male Grunt/Yelling sounds — 함성과 외침(`roar_*`·`officer_shout_*`) | HaelDB | https://opengameart.org/content/male-gruntyelling-sounds | CC0 1.0(OGA-BY 3.0과 함께 준 것 가운데 CC0를 고름) | 위와 같음. 함성은 여러 사람 목소리를 겹쳐 만듦 |
 | Grunts (male death and pain) — 쓰러지는 소리(`fall_*`·`hurt_*`) | thebardofblasphemy | https://opengameart.org/content/grunts-male-death-and-pain | CC0 1.0 | 위와 같음 |
 | 땅 사진 질감 4종(`assets/textures/ground/`): withered_grass, grass_ground, dry_mud_field_001, brown_mud_02 — 색·법선 1k | Poly Haven | https://polyhaven.com/a/withered_grass · /a/grass_ground · /a/dry_mud_field_001 · /a/brown_mud_02 | CC0 1.0 | 없음(셰이더에서 섞고 밝기를 맞춤) |
+| 얼굴 틀(canonical_face_model.obj — 얼굴 점 468개와 잇는 순서). 전장 영웅의 입체 얼굴(`data/faces3d.json`)의 뼈대 | Google (MediaPipe) | https://github.com/google-ai-edge/mediapipe/blob/master/mediapipe/modules/face_geometry/data/canonical_face_model.obj | Apache License 2.0 | 점을 초상마다의 얼굴 모양으로 옮기고 크기를 맞춤 |
 
 ## 직접 만든 것
 
@@ -34,5 +35,6 @@
 ## 쓰는 도구
 
 - Godot Engine 4.7.2 — MIT License, https://godotengine.org/license
+- MediaPipe 0.10.21(초상에서 얼굴 점 찾기, 게임에 넣지 않음) — Apache License 2.0, https://github.com/google-ai-edge/mediapipe
 - FluidSynth(악보 연주, 게임에 넣지 않음) — LGPL 2.1, https://www.fluidsynth.org/
 - FFmpeg(소리 변환, 게임에 넣지 않음) — LGPL/GPL, https://ffmpeg.org/legal.html

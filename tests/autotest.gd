@@ -102,6 +102,8 @@ func _physics_process(delta: float) -> void:
 			press.append("interact")
 		"hold", "chase":
 			var r := _fight(h, delta) if _style != "idle" or battle.phase == "chase" else [Vector2.ZERO, [], ["guard"]]
+			if _style == "mash" and battle.phase == "hold":
+				r = _mash(h, delta)
 			move = r[0]
 			press = r[1]
 			hold = r[2]
@@ -182,6 +184,17 @@ func _general(h, delta: float) -> void:
 			if was != u.men and (was - u.men >= 3 or t - float(_cav_t.get(u.id, 0.0)) > 1.0):
 				_cav_was[u.id] = u.men
 				_cav_t[u.id] = t
+	# 책사의 꾀: 쓰인 것마다 적고, 적의 꾀에 걸린 부대는 사람처럼 조금 뒤에 바로잡는다
+	var wn := int(war.stats.get("wits", 0))
+	if wn != _wit_n:
+		_wit_n = wn
+		note("꾀: %s" % " / ".join(battle.allies.filter(func(x): return x.wise).map(func(x): return "%s %s(없앤 적 %d)" % [x.title, war.wits.deeds_text(x), int(war.wits.undone.get(x.cid, 0))])))
+	for k in war.wits.tricked:
+		if not k.has("noted"):
+			k["noted"] = true
+			note("적의 꾀에 걸림: %s · %s" % [k.u.name, k.kind])
+		if _style in ["plan", "hint"] and float(war.wits.FOE_SEC[k.kind]) - float(k.t) > 1.8:
+			a.order(k.u, Army.HOLD, k.u.pos)
 	if _style == "hint" and not battle.war.chance.is_empty() and float(battle.war.chance.t) > 1.0:
 		battle.war.take_chance()
 	if _style in ["solo", "idle", "hint"]:
@@ -771,9 +784,16 @@ func _fight(h, delta: float) -> Array:
 			_press_cd = 0.16
 	if battle.war == null and battle.phase == "hold" and randf() < 0.002:
 		press.append("cmd_charge")
-	# 동료의 필살기: 기운이 차고 둘레에 적이 몰려 있거나 적장이 가까우면 부른다
+	# 동료의 필살기: 기운이 차고 둘레에 적이 몰려 있거나 적장이 가까우면 부른다. 책사는 꾀가 서면 1초쯤 뒤에
 	for k in battle.allies.size():
 		var a = battle.allies[k]
+		if a.wise:
+			_wit_wait[k] = float(_wit_wait.get(k, 0.0)) + get_physics_process_delta_time() if a.can_skill() and battle.war.wits.ready(a) else 0.0
+			if float(_wit_wait[k]) > 1.0 and not Game.has_arg("--no-wits"):
+				press.append("ally_%d" % (k + 1))
+				_wit_wait[k] = 0.0
+				break
+			continue
 		if a.can_skill() and (battle.crowd.query(p, 9.0, 1).size() >= 9 or (o != null and not o.dead and dist < 8.0)):
 			press.append("ally_%d" % (k + 1))
 			break
@@ -784,6 +804,75 @@ func _fight(h, delta: float) -> Array:
 
 
 ## 세계 방향 → 왼쪽 스틱 입력(카메라 기준). hero._world_dir의 거꾸로.
+## 적 한가운데에 들어가 버튼을 막 두드리는 사람(--bot mash): 둘러싸인 동안 얼마나 굳어 있고, 얼마나 맞고, 얼마나 베는지 잰다.
+## --mash light(베기만) · guard(맞을 것 같으면 막기) · burst(떨쳐 내기를 쓸 수 있으면 쓴다) · dodge(가끔 구른다), --mash-sec 초
+var _ms := {"t": 0.0, "lock": 0.0, "hits": 0, "chain": 0.0, "worst": 0.0, "hp": 0.0, "kills": 0, "cuts": 0, "near": 0.0, "dmg0": -1.0, "k0": 0, "n0": 0, "burst": 0, "was": ""}
+var _ms_i := 0
+var _wit_n := 0
+var _wit_wait := {}
+var _ms_hold := 0.0
+func _mash(h, delta: float) -> Array:
+	var how := Game.arg_value("--mash", "light")
+	var p: Vector2 = h.pos2()
+	h.hp = maxf(h.hp, 90.0)                 # 재는 동안 쓰러지지 않게
+	battle.war.rescues = 9
+	var near: int = battle.crowd.query(p, 4.0, 1).size()
+	var locked: bool = h.state == "action" and h.act.get("name", "") == "hit"
+	if near < 6:
+		# 적 보병 부대 한가운데로
+		var best = null
+		var bd := 1e9
+		for u in battle.war.army.alive_units(1):
+			var d: float = u.pos.distance_to(p) + (30.0 if u.kind != Army.INF else 0.0) - u.men * 0.2
+			if u.men >= 18 and d < bd:
+				bd = d
+				best = u
+		if best != null and best.pos.distance_to(p) > 1.5:
+			return [_to_input((best.pos - p).normalized(), h.cam_yaw), ["dodge"] if randf() < 0.03 else [], []]
+		return [Vector2.ZERO, [], []]
+	if _ms.dmg0 < 0.0:
+		_ms.dmg0 = h.damage_taken
+		_ms.k0 = h.kills
+		_ms.n0 = h.hits_landed
+		note("둘러싸였다: 둘레 4m에 적 %d명" % near)
+	_ms.t += delta
+	_ms.near += near * delta
+	if locked:
+		_ms.lock += delta
+		_ms.chain += delta
+		_ms.worst = maxf(_ms.worst, _ms.chain)
+	elif h.state == "action" and h.act_t > 0.12:
+		_ms.chain = 0.0
+	var nm: String = String(h.act.get("name", "")) if h.state == "action" else h.state
+	if nm == "hit" and (_ms.was != "hit" or h.act_t < 0.02):
+		_ms.hits += 1
+	if nm == "burst" and _ms.was != "burst":
+		_ms.burst += 1
+	_ms.was = nm
+	if _ms.t >= float(Game.arg_value("--mash-sec", "25")):
+		var T: float = _ms.t
+		print("---- 둘러싸임(%s) ----" % how)
+		print("%.0f초 · 둘레 적 평균 %.1f명 · 굳어 있던 시간 %.0f%% · 굳음 %d번 · 가장 길게 이어진 굳음 %.2f초 · 받은 피해 초당 %.1f · 벤 수 분당 %.0f · 닿은 칼 분당 %.0f · 떨쳐 내기 %d번" % [
+			T, _ms.near / T, _ms.lock / T * 100.0, _ms.hits, _ms.worst, (h.damage_taken - _ms.dmg0) / T, (h.kills - _ms.k0) * 60.0 / T, (h.hits_landed - _ms.n0) * 60.0 / T, _ms.burst])
+		print("맞은 기록: %s" % str(battle.hit_stats))
+		Game.quit(0)
+		set_physics_process(false)
+	var press := []
+	var hold := []
+	if how == "burst" and h.has_method("can_burst") and h.can_burst():
+		press.append("burst")
+	elif how == "guard":
+		# 0.9초 베고 0.5초 막는 사람
+		_ms_hold = fmod(_ms_hold + delta, 1.4)
+		if _ms_hold > 0.9:
+			hold.append("guard")
+	if hold.is_empty() and press.is_empty() and _press_cd <= 0.0:
+		_press_cd = 0.17
+		_ms_i += 1
+		press.append("heavy" if _ms_i % 6 == 5 else ("dodge" if how == "dodge" and _ms_i % 14 == 0 else "light"))
+	return [Vector2.ZERO, press, hold]
+
+
 func _to_input(w: Vector2, cam_yaw: float) -> Vector2:
 	var f := Vector2(-sin(cam_yaw), -cos(cam_yaw))
 	var r := Vector2(-f.y, f.x)
@@ -875,10 +964,13 @@ func _war_conds() -> Dictionary:
 	return now
 
 
+## w = 우리 책사의 꾀가 이루어진 뒤 몇 초(앞의 사진보다 작은 수를 주면 그다음 꾀를 기다린다), x = 적의 꾀가 걸어 온 뒤 몇 초
 ## --shots-list g0.9,g3.2,a2,t45: 차례로 여러 장. g = 대계(우리 것이든 적의 덫이든)가 터진 뒤 몇 초, a = 볼거리가 끝난 뒤 몇 초, t = 싸움이 시작된 뒤 몇 초, v = 이긴 뒤 몇 초
 var _list_n := 0
 var _list_busy := false
 var _shown_t := -1.0
+var _nth := {"w": 0, "x": 0}
+var _prev := {"w": -1.0, "x": -1.0}
 func _listed() -> void:
 	if _list_busy or battle.war == null:
 		return
@@ -892,7 +984,14 @@ func _listed() -> void:
 	var q: String = all[_list_n]
 	var at := float(q.substr(1))
 	var burst: float = g._cine_t if g.showing() else (g._spring_t if g.foe and g.stage == g.SURGE else -1.0)   # 적의 덫이 터질 때는 볼거리 없이 그 자리에서
-	var now: float = {"g": burst, "a": battle.time - _shown_t if _shown_t >= 0.0 else -1.0, "t": battle.time, "v": battle.phase_t if battle.phase == "victory" else -1.0}[q[0]]
+	if q[0] in ["w", "x"] and at < float(_prev[q[0]]):
+		_nth[q[0]] += 1
+		_prev[q[0]] = at
+	var logs := {"w": battle.war.wits.log, "x": battle.war.wits.foe_log}
+	var since := {}
+	for k in logs:
+		since[k] = battle.time - float(logs[k][_nth[k]].t) if logs[k].size() > int(_nth[k]) else -1.0
+	var now: float = {"w": since.w, "x": since.x, "g": burst, "a": battle.time - _shown_t if _shown_t >= 0.0 else -1.0, "t": battle.time, "v": battle.phase_t if battle.phase == "victory" else -1.0}[q[0]]
 	# 때가 가까워질 때까지는 그리지 않는다(처음 몇 장은 버려지므로 조금 앞서 켠다)
 	var soon: bool = now >= at - (0.5 if q[0] == "g" else 0.8) or (q[0] == "g" and now >= 0.0 and at < 1.0)
 	RenderingServer.render_loop_enabled = soon
@@ -901,6 +1000,9 @@ func _listed() -> void:
 		return
 	_list_busy = true
 	_list_n += 1
+	if q[0] in ["w", "x"]:
+		_prev[q[0]] = at
+		note("꾀 사진 %s: %s" % [q, str(logs[q[0]][_nth[q[0]]])])
 	await _take(q.replace(".", "_"))
 	_list_busy = false
 

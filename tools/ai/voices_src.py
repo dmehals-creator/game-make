@@ -5,6 +5,7 @@
 - 대사 이름: hello 인사(명부) · join 합류 · refuse 거절 · ok 명령 대답 · recruit 설득하러 갔을 때(recruit_friend 벗에게) · join2·refuse2 벗이 아닌 사람이 왔을 때 · enter 적장 등장 · fall 적장 쓰러짐
   · betray 배신 · ev_<사건> 사건 장면 · b_* 싸움터의 한신 · news_* 소하의 보고 · guide_* 첫 달 길잡이 · skill 함께 나간 동료의 필살기
   · p_* 서장(한신의 젊은 날, src/story/prologue.gd) · spy 첩자를 잡았을 때 · meet 기연에서 만난 사람의 첫마디
+  · w_* 책사가 싸움터에서 쓰는 꾀 · b_burst 에워싸였을 때 떨쳐 냄
   · o_* 부대가 무너지거나 무너뜨렸을 때 · c_* 적장의 작전을 읽었을 때 · s_* 비책 · m_* 적장이 작전을 시작할 때(이름난 적장이 아니면 foe_a·foe_b)
 - sig: 목소리를 고를 때 쓰는 대표 대사(이 녹음을 본으로 삼아 나머지를 같은 목소리로 만든다).
 """
@@ -21,19 +22,19 @@ VOICE = {
  "zhoubo": ("About fifty", "Very low male bass pitch, flat", "Heavy, thick, dull", "Slow", "Blunt and unemotional", "Taciturn, stubborn, honest general", (78, 125)),
  "guanying": ("About thirty", "Mid male pitch", "Bright, clean, slightly sharp", "Quick", "Cool, proud and self-assured", "Dashing cavalry officer", (130, 195)),
  "lishang": ("In his mid forties", "Low-mid male pitch", "Husky, sturdy", "Moderate", "Frank", "Practical militia captain", (98, 150)),
- "liyiji": ("Over sixty, elderly", "Mid male pitch with playful rises", "Raspy, thin, weathered elderly voice", "Theatrical, with drawn-out syllables", "Tipsy and amused", "Eccentric old scholar", (120, 230)),
+ "liyiji": ("About seventy, elderly", "Low male pitch, stays low", "Hoarse, creaky, weathered old man's voice", "Theatrical, with drawn-out syllables", "Tipsy and amused", "Eccentric old scholar", (88, 160)),
  "luwan": ("In his fifties", "Mid male pitch", "Light, slightly nasal, amiable", "Chatty, slightly quick", "Cheerful", "Loyal childhood friend", (120, 185)),
  "jixin": ("In his late forties", "Low male pitch", "Plain, honest, warm", "Slow and solemn", "Resolute, calm, devoted", "Loyal officer ready to give his life", (92, 140)),
  "hanxin": ("Young adult, late twenties", "Low male baritone, steady", "Clean, cool, slightly husky", "Moderate and precise", "Calm confidence with a hint of ambition", "Brilliant, proud young general", (108, 162)),
  "zhanghan": ("In his fifties", "Very low male bass pitch", "Deep, grave, worn", "Slow and heavy", "Weary dignity and sorrow", "The last great general of a fallen empire", (75, 125)),
  "zhangping": ("In his late thirties", "Mid-low male pitch, stays low", "Rough, tense, husky", "Quick", "Restrained anger", "Stubborn younger brother", (105, 185)),
- "zhaoben": ("In his forties", "Mid male pitch", "Harsh, dry, nasal", "Drawling", "Sneering", "Haughty officer", (115, 180)),
+ "zhaoben": ("In his late forties", "Low male bass pitch", "Harsh, raspy, gravelly", "Slow", "Sneering", "Haughty general", (85, 150)),
  "neishibao": ("In his fifties", "Mid male pitch, flat", "Dry, thin, formal", "Even and careful", "Anxious but dutiful", "Conscientious old magistrate", (105, 165)),
  "simaxin": ("In his fifties", "Mid-low male pitch, gliding", "Smooth, oily, soft", "Slow and sly", "Polite but insincere", "Calculating turncoat", (100, 165)),
  "dongyi": ("In his forties", "Low male pitch, stays low", "Gruff, hoarse, thick", "Slow, a little uneven", "Uneasy, grumbling under his breath", "Rough opportunist", (90, 155)),
- "shenyang": ("About forty", "Mid male pitch", "Polished, silky", "Smooth and flowing", "Smiling, courteous", "Merchant-like nobleman", (108, 170)),
+ "shenyang": ("In his late forties", "Low male pitch", "Deep, thick, husky", "Unhurried", "Smiling, shrewd", "Merchant-like nobleman", (88, 150)),
  "weibao": ("Around forty", "Mid male tenor", "Thin, aristocratic, slightly nasal", "Moderate", "Vain and touchy", "Fickle prince", (130, 205)),
- "baizhi": ("About twenty, youthful", "Mid young male pitch", "Bright, clear, boyish", "Quick", "Cocky, smirking", "Overconfident young commander", (145, 230)),
+ "baizhi": ("In his mid twenties", "Low-mid male pitch", "Husky, punchy", "Quick", "Cocky, smirking", "Overconfident young commander", (108, 175)),
  "fengjing": ("In his thirties", "Low-mid male pitch", "Crisp, lean, composed", "Brisk", "Disciplined", "Cavalry officer", (102, 155)),
  "xiangyu": ("About thirty-five", "Very low, dark male bass pitch, stays low", "Massive, powerful, resonant chest voice with a dark metallic edge", "Slow and weighty, with proud pauses", "Proud, cold, quietly threatening", "Invincible warlord king", (88, 165)),
  "fanzeng": ("Over seventy, elderly", "Low male pitch", "Creaky, dry, aged but sharp", "Slow, with stern pauses", "Stern and piercing", "Shrewd old master strategist", (85, 165)),
@@ -567,6 +568,28 @@ DUO = {
 }
 for _c, _t in DUO.items():
     V[_c][1]["duo"] = _t
+
+
+# 책사가 싸움터에서 쓰는 꾀(src/battle/wits.gd): w_see 간파 · w_forge 가짜 명령 · w_feud 이간 · w_yield 항복 권고 · w_talk 유세 · w_guard 적의 꾀를 알아챘을 때.
+# 범증의 옥결 신호, 역이기의 유세, 육가의 항복 권고, 숙손통의 군율, 소하의 군량, 장량의 운주유악은 위의 skill을 쓴다
+WIT = {
+ "zhangliang": {"w_see": "읽었습니다. 저들의 꾀는, 여기까지입니다.", "w_forge": "저들의 명령으로, 저들을 물리겠습니다.",
+  "w_feud": "의심은, 칼보다 깊이 들어갑니다.", "w_guard": "거짓 명령입니다. 따르지 마십시오."},
+ "chenping": {"w_see": "아, 그 꾀요? 제가 어제 버린 것입니다.", "w_forge": "명령서 한 장이면, 저들은 제 발로 물러갑니다.",
+  "w_feud": "자, 어제의 벗끼리… 물어뜯어 보시지요.", "w_guard": "제 앞에서, 가짜 명령이라니요."},
+ "fanzeng": {"w_see": "얕다! 그 꾀는, 내 젊어서 버린 것이다!", "w_feud": "두어라. 저희끼리, 물어뜯을 것이다.", "w_guard": "속지 마라! 저 명령은, 가짜다!"},
+ "liyiji": {"w_yield": "칼을 놓게! 살아서, 술이나 한잔하세!", "w_guard": "허허, 이 늙은이 앞에서, 거짓말을 해?"},
+ "lujia": {"w_talk": "잠깐! 싸우기 전에, 내 말부터 들으시오!", "w_guard": "저 명령은 거짓이오! 움직이지 마시오!"},
+ "xiaohe": {"w_guard": "그 명령은… 제가 쓴 것이, 아닙니다!"},
+ "shusuntong": {"w_guard": "도장이 다릅니다! 가짜 명령입니다!"},
+}
+for _c, _ks in WIT.items():
+    V[_c][1].update(_ks)
+
+# 에워싸였을 때 둘레를 떨쳐 내는 한마디(아주 짧게: 싸움 가운데 여러 번 나온다)
+BURST = {"hanxin": "비켜라!", "xiangyu": "네 이놈들!", "liubang": "에잇, 비키게!", "yuji": "물러서십시오!"}
+for _c, _t in BURST.items():
+    V[_c][1]["b_burst"] = _t
 
 
 # 기연에서 만나는 사람(data/encounters.json): 첫머리 글의 “…” 한마디를 그대로 말한다

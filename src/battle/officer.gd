@@ -4,6 +4,7 @@ extends Node3D
 
 const Doll = preload("res://src/hero/doll.gd")
 const Hero = preload("res://src/hero/hero.gd")
+const Wardrobe = preload("res://src/render/wardrobe.gd")
 
 var battle = null
 var doll: Node3D
@@ -29,6 +30,7 @@ var home := Vector2.INF
 var leash := 22.0
 ## 열전의 특별한 장수: 겉모습(look, 비면 이름 없는 장수) · 키 · 걸음 · 힘(1보다 크면 우리 병사도 휩쓴다)
 var look := {}
+var who := ""                  # 초상이 있는 사람이면 그 얼굴과 머리(wardrobe.gd)
 var size := 1.12
 var run := 4.2
 var might := 1.0
@@ -68,9 +70,10 @@ func _ready() -> void:
 	doll = Doll.new()
 	add_child(doll)
 	var l := {"cloth": cloth, "armor": Color(0.2, 0.2, 0.22), "trim": Color(0.75, 0.75, 0.72), "cape": cloth.lightened(0.15), "cap": true, "weapon": weapon}
+	l.merge(Wardrobe.of(who), true)
 	l.merge(look, true)
 	doll.build(l)
-	doll.scale = Vector3.ONE * size
+	doll.scale = Vector3.ONE * size * (Wardrobe.size(who) if look.is_empty() else 1.0)
 	_st = Hero.stance(weapon)
 	doll.apply(_st.guard, 0.0, 0.0)
 

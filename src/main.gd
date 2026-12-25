@@ -171,7 +171,16 @@ static func sample_setup(kind: String) -> Dictionary:
 		"them_train": 55.0, "wall": 60.0 if kind == "siege" else 45.0, "ratio": float(Game.arg_value("--ratio", "1.0")), "surprise": kind == "ambush", "them_name": "옹", "them_color": "#2b2927",
 		"sung": Game.has_arg("--sung"), "trapped": Game.has_arg("--trapped"), "relics": _test_relics(), "river": Game.has_arg("--bed"),
 		"them_seal": "雍", "them_leader": Game.arg_value("--leader", "조분"), "them_id": _id_of(Game.arg_value("--leader", "조분")), "odds": 0.5, "hero": "한신",
+		"them_wit": _wit_of(Game.arg_value("--leader", "조분")), "them_wit_id": _id_of(Game.arg_value("--leader", "조분")), "them_wit_name": Game.arg_value("--leader", "조분"),
 		"allies": ["fankuai", "zhangliang"]}
+
+
+## 이름 → 지략(시험용. --foe-wit 수로 바꿀 수 있다)
+static func _wit_of(name: String) -> float:
+	if Game.arg_value("--foe-wit", "") != "":
+		return float(Game.arg_value("--foe-wit", "0"))
+	var id := _id_of(name)
+	return float(World.new_game("hanzhong", 1).chars[id]["int"]) if id != "" else 0.0
 
 
 ## 이름 → 인물 id(시험용)

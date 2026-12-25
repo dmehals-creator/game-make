@@ -10,6 +10,7 @@ const View = preload("res://src/battle/command_view.gd")
 const Companion = preload("res://src/battle/companion.gd")
 const Gift = preload("res://src/battle/gift.gd")
 const Grand = preload("res://src/battle/grand.gd")
+const Wits = preload("res://src/battle/wits.gd")
 
 ## 부대 싸움에서 한신이 맞는 아픔(정형 연습의 몇 배). 혼자 뛰어들면 버티지 못하게
 const HERO_HURT := 2.0
@@ -49,6 +50,7 @@ var army = null
 var mind = null
 var grand = null               # 대계(grand.gd): 수공·화공
 var view = null
+var wits = null                # 책사의 꾀(wits.gd): 간파 · 가짜 명령 · 이간 · 항복 권고 …
 var temper := "guard"
 var form := ""                 # 고른 진형
 var foe_form := ""
@@ -102,6 +104,9 @@ func setup(b) -> void:
 	grand = Grand.new()
 	grand.setup(self)
 	add_child(grand)
+	wits = Wits.new()
+	wits.setup(self)
+	add_child(wits)
 	army.unit_broken.connect(_on_broken)
 	army.unit_opened.connect(_on_opened)
 	army.tide_full.connect(_on_tide_full)
@@ -109,9 +114,12 @@ func setup(b) -> void:
 	temper = b.LEADER_STYLE.get(ln, ["fierce", "spear", "guard"][absi(ln.hash()) % 3])
 	if not TEMPER_SAY.has(temper):
 		temper = "guard"
+	# 군사(작전 회의에서 한마디 하는 사람): 함께 나온 이 가운데 지략이 가장 높은 책사
+	var top := -1.0
 	for id in b.cfg.get("allies", []):
-		var c := Companion.info(String(id))
-		if String(c.get("type", "")) == "plan" or advisor == "":
+		var v := Companion.brain_of(String(id)) + (100.0 if not Array(Companion.info(String(id)).get("book", [])).is_empty() else 0.0)
+		if v > top:
+			top = v
 			advisor = String(id)
 
 
@@ -378,6 +386,7 @@ func tick(delta: float) -> void:
 	elif battle.story != null and battle.story.no_chase():
 		battle.story.tick(delta)          # 이야기가 스스로 끝맺을 때까지
 	grand.tick(delta)
+	wits.tick(delta)
 	_plot_tick(delta)
 	_fire_tick(delta)
 	_lead_tick(delta)
@@ -483,7 +492,19 @@ func _chance_tick(delta: float) -> void:
 			var q := 0.0
 			var title := ""
 			var act := "옆을 친다"
-			if v.open > 2.0:
+			if wits.forged.any(func(f): return f.u == v):
+				# 책사의 꾀가 틈을 연다: 거짓 명령에 등을 보인 부대, 저희끼리 싸우는 부대, 말에 발이 묶인 부대
+				q = 3.4
+				title = "거짓 명령에 속은 적 %s 등을 보였다" % World.i_ga(v.name)
+				act = "등을 친다"
+			elif v.feud != null:
+				q = 3.2
+				title = "적 %s 저희끼리 싸우고 있다" % World.i_ga(v.name)
+				act = "들이친다"
+			elif v.frozen > 2.0 and v.kind != Army.CAV:
+				q = 2.8
+				title = "적 %s의 발이 묶였다" % v.name
+			elif v.open > 2.0:
 				q = 3.0
 				title = "적 %s의 대열이 흐트러졌다" % v.name
 				act = "들이친다"
@@ -525,7 +546,20 @@ func _lesson_tick(delta: float) -> void:
 			_lesson_cd = 7.0
 		return
 	_lesson_cd -= delta
-	if _lesson_cd > 0.0 or army.over or battle.phase != "hold":
+	if army.over or battle.phase != "hold":
+		return
+	# 에워싸여 맞는 사람에게는 기다리지 않고 알린다
+	if battle.hero.can_burst() and _unsaid("burst", 2):
+		_teach("burst", ["heavy"], "에워싸여 맞을 때 떨쳐 낸다 — 둘레의 적이 나동그라지고 잠깐 칼이 세진다")
+		return
+	# 거짓 전령에 속은 부대도 기다려 주지 않는다
+	if not wits.tricked.is_empty() and _unsaid("trick", 2):
+		_teach("trick", ["cmd_hold", "cmd_follow"], "적의 꾀에 걸린 부대가 있다 — 무엇이든 다시 명령하면 바로잡힌다")
+		return
+	if _lesson_cd > 0.0:
+		return
+	if Game.knows("burst") and battle.hero.hurt_ago < 0.5 and battle.hero.crowded >= 4 and _unsaid("parry"):
+		_teach("parry", ["guard"], "칼이 닿기 직전에 막으면 받아친다 — 앞의 적이 나동그라진다")
 		return
 	if not chance.is_empty() and _unsaid("chance", 2):
 		_teach("chance", ["chance"], "적의 빈틈이 보인다 — 누르면 알맞은 부대가 바로 그곳을 친다")
@@ -533,6 +567,11 @@ func _lesson_tick(delta: float) -> void:
 	for k in battle.allies.size():
 		var a = battle.allies[k]
 		if not a.can_skill():
+			continue
+		if a.wise:
+			if wits.ready(a) and _unsaid("wit"):
+				_teach("wit", ["ally_%d" % (k + 1)], "%s의 꾀 「%s」 — 붉은 도장이 찍힌 적에게 쓴다. 도장은 싸움터를 따라 바뀐다" % [a.title, wits.title(a, String(wits.pick(a).id))])
+				return
 			continue
 		if battle.hero.momentum >= 100.0 and _unsaid("duo"):
 			_teach("duo", ["ally_%d" % (k + 1), "ultimate"], "잇달아 누르면 %s 함께 치는 협공" % World.wa(a.title))
@@ -801,6 +840,18 @@ func warn(p: Dictionary) -> void:
 			pts.append(q)
 	if pts.size() >= 2:
 		plan_mark = battle.fx.path_arrow(pts, Color(0.72, 0.14, 0.1), 5.0, battle.ground_y, Mind.WARN + 5.0)
+
+
+## 적의 꾀나 책사가 알아챈 것을 작전 띠에 띄운다. face = 띠에 보일 얼굴
+func show_plan(title: String, tip: String, life: float, face: String) -> void:
+	drop_plan()
+	plan_now = {"id": "wit", "title": title, "tip": tip, "t": 0.0, "warn": 0.0, "life": life, "face": face}
+
+
+func drop_plan() -> void:
+	plan_now = {}
+	if is_instance_valid(plan_mark):
+		plan_mark.queue_free()
 
 
 const FOILED := {"flank": "기병이 옆을 찌르지 못했다", "hill": "언덕을 내주지 않았다", "hunt": "장수를 잡지 못했다",
@@ -1097,13 +1148,13 @@ func duo(at: Vector2, r: float) -> int:
 ## 사기를 꺾은 까닭 → 갈래. 여기 없는 것(흐트러짐 · 곁으로 번짐)은 다른 까닭이 부른 것이라 셈에서 뺀다.
 const CAUSE := {"쓰러짐(한신)": "hero", "한신이 쓰러짐": "hero", "망치와 모루": "horse", "우회 돌격": "horse", "말에 치임": "horse",
 	"옆을 친 보병": "foot", "송곳에 뚫림": "foot", "창에 걸림": "foot", "화살 비": "bow", "비책": "plot", "진형": "plot", "유인": "plot", "매복": "plot",
-	"고향 노래": "plot", "적의 덫": "plot", "동료가 벰": "ally", "동료 화살": "ally", "동료 계책": "ally", "협공": "ally",
+	"고향 노래": "plot", "적의 덫": "plot", "동료가 벰": "ally", "동료 화살": "ally", "동료 계책": "wit", "협공": "ally",
 	"군량이 끊김": "food", "양식이 떨어짐": "food", "장수를 잃음": "hero", "큰 바람": "wind", "초의 노래": "song", "노래가 멎음": "song", "팔백 기": "ride",
-	"강물": "water", "불바다": "blaze"}
+	"강물": "water", "불바다": "blaze", "항우의 꾸짖음": "hero", "간파": "wit", "가짜 명령": "wit", "이간": "wit", "유세": "wit", "옥결의 신호": "wit", "헛소문": "wit"}
 const KILLER := {"한신": "hero", "동료": "ally", "쇠뇌": "bow", "쇠뇌병 칼": "bow", "화살 비": "bow", "보병": "foot", "세운 창": "foot",
-	"기병 돌격": "horse", "기병 칼": "horse", "큰 바람": "wind", "항우": "king", "팔백 기": "ride", "강물": "water", "불바다": "blaze"}
+	"기병 돌격": "horse", "기병 칼": "horse", "큰 바람": "wind", "항우": "king", "팔백 기": "ride", "강물": "water", "불바다": "blaze", "이간": "wit"}
 ## food부터는 열전의 싸움에만 있는 까닭이다(글은 그 싸움의 story_<이름>.gd cause_text)
-const CAUSE_SEAL := {"hero": "將", "horse": "騎", "foot": "步", "bow": "弩", "plot": "計", "ally": "友", "water": "水", "blaze": "火", "food": "糧", "wind": "風", "song": "歌", "king": "王", "ride": "騎"}
+const CAUSE_SEAL := {"hero": "將", "horse": "騎", "foot": "步", "bow": "弩", "plot": "計", "wit": "謀", "ally": "友", "water": "水", "blaze": "火", "food": "糧", "wind": "風", "song": "歌", "king": "王", "ride": "騎"}
 
 
 ## 이기면 적의 사기를 꺾은 것, 지면 우리 사기를 꺾은 것을 큰 차례로 셋까지.
@@ -1154,6 +1205,10 @@ func review(win: bool) -> Dictionary:
 		sum.append("적의 %s에 %d명을 잃음" % [big[grand.id], int(stats.foe_grand)])
 	elif grand.armed():
 		sum.append("적의 %s에 걸려들지 않음" % big[grand.id])
+	if int(stats.get("foe_wits", 0)) > 0:
+		sum.append("적의 꾀 %d번 가운데 %d번 알아챔" % [stats.foe_wits, int(stats.get("guarded", 0)) + int(stats.get("righted", 0))])
+	if int(stats.get("turned", 0)) > 0:
+		sum.append("항복한 적 %d명" % stats.turned)
 	sum.append("무너진 부대 우리 %d · 적 %d" % army.log.broken)
 	return {"rows": rows, "sum": " · ".join(PackedStringArray(sum)), "tip": _next_tip(win, rows)}
 
@@ -1165,6 +1220,8 @@ func _cause_text(g: String, n: int, win: bool) -> String:
 		return own
 	if g == "water":
 		return "대계 「수공」 — 강물이 적 %d명을 쓸어 갔다" % n if win else "불어난 강물에 %d명을 잃었다" % n
+	if g == "wit":
+		return _wit_text(win)
 	if g == "blaze":
 		return "대계 「화공」 — 불바다에서 적 %d명을 쓰러뜨렸다" % n if win else "불바다에서 %d명을 잃었다" % n
 	if win:
@@ -1191,6 +1248,21 @@ func _cause_text(g: String, n: int, win: bool) -> String:
 		"bow":
 			return "적의 쇠뇌에 %d명을 잃었다" % n
 	return "적의 덫과 진형에 대열이 흔들렸다"
+
+
+## 책사의 꾀를 한 줄로: "장량이 꾀로 적 63명을 없앴다 — 이간 2번 · 간파 1번"
+func _wit_text(win: bool) -> String:
+	if not win:
+		return "%s의 꾀에 우리 부대가 흔들렸다" % (wits.foe_name if wits.foe_name != "" else "적장")
+	var top := ""
+	for id in wits.deeds:
+		if top == "" or int(wits.undone.get(id, 0)) > int(wits.undone.get(top, 0)):
+			top = id
+	if top == "":
+		return "책사의 꾀에 적이 흔들렸다"
+	var a = battle.allies.filter(func(x): return x.cid == top)[0]
+	var n := int(wits.undone.get(top, 0))
+	return "%s %s — %s" % [World.i_ga(a.title), "꾀로 적 %d명을 없앴다" % n if n > 0 else "꾀로 적을 흔들었다", wits.deeds_text(a)]
 
 
 ## 다음에 해 볼 것 한 줄: 진 싸움은 가장 크게 밀린 까닭의 풀이, 이긴 싸움은 아직 안 써 본 수
