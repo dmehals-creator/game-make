@@ -5,6 +5,7 @@ class_name World
 extends RefCounted
 
 const SAVE_VERSION := 2
+const SCENARIOS := ["hanzhong", "xingyang"]
 const SCEN_DIR := "res://data/scenarios/"
 const SAVE_DIR := "user://saves/"
 
@@ -71,6 +72,17 @@ static func read_scenario(id: String) -> Dictionary:
 ## 시나리오마다 다른 글: 목표 한 줄(goal) · 지는 까닭(lose) · 판의 끝(ends)
 func word(what: String, fallback = ""):
 	return scen.get("words", {}).get(what, fallback)
+
+
+## 지도 없이 싸울 때(본보기·열전) 쓰는 능력과 이름: 어느 시나리오에든 적힌 사람을 찾는다
+static func sample_char(id: String) -> Dictionary:
+	if id == "":
+		return {}
+	for scen in SCENARIOS:
+		var c: Dictionary = new_game(scen, 1).chars.get(id, {})
+		if not c.is_empty():
+			return c
+	return {}
 
 
 static func new_game(id: String, seed_value: int = 0) -> World:

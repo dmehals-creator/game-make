@@ -100,7 +100,7 @@ static func duo_text(id: String) -> String:
 static func char_of(id: String) -> Dictionary:
 	if Game.world != null and Game.world.chars.has(id):
 		return Game.world.chars[id]
-	return World.new_game("hanzhong", 1).chars.get(id, {})
+	return World.sample_char(id)
 
 
 static func brain_of(id: String) -> float:

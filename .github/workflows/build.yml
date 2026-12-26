@@ -25,8 +25,8 @@ concurrency:
 env:
   GODOT_VERSION: "4.7.2"
   # 시험판 이름: 묶음 파일 이름·Releases 태그·제목에 쓴다
-  STAGE: "M3-5"
-  STAGE_TITLE: "책사의 꾀, 되받아치는 칼"
+  STAGE: "M4-1"
+  STAGE_TITLE: "형양 — 버티는 자가 이긴다"
 
 jobs:
   build:
@@ -74,6 +74,7 @@ jobs:
       - name: 얼굴·목소리 자료, 서장, 다시 하기 시험
         run: |
           t=tools/run_test.sh          # 종료 코드가 0이어도 스크립트 오류가 있으면 실패
+          $t 120 "읽기" "$GODOT" --headless --path . res://tests/parse.tscn       # 스크립트가 모두 읽히는지
           $t 120 "목소리|초상|시나리오|문제" "$GODOT" --headless --path . --script tests/people_check.gd
           $t 300 "서장" "$GODOT" --headless --path . --fixed-fps 60 -- --autotest --prologue
           $t 300 "서장" "$GODOT" --headless --path . --fixed-fps 60 -- --autotest --prologue --era xingyang
@@ -105,6 +106,19 @@ jobs:
           # 지난 시험판에서 저장한 판을 이어 할 수 있는지
           SAVE_LOG=build/bot/sim_saves.log $t 300 "====" "$GODOT" --headless --path . --script tests/strategy_sim.gd -- --bot smart --saves res://tests/saves/
           SAVE_LOG=build/bot/trip.log $t 900 "왕복" "$GODOT" --headless --path . --fixed-fps 60 -- --autotest --trip --seed 1
+
+      - name: 형양 시험 (모의 16판 + 이름난 싸움 + 해하까지)
+        run: |
+          t=tools/run_test.sh; mkdir -p build/bot
+          sim() { SAVE_LOG="build/bot/xy_$1.log" $t 600 "====" "$GODOT" --headless --path . --script tests/strategy_sim.gd -- --bot "$1" --seeds "$2" --scenario xingyang; }
+          trip() { XDG_DATA_HOME="$(mktemp -d)" SAVE_LOG="build/bot/xy_trip_$1.log" $t 900 "왕복" "$GODOT" --headless --path . --fixed-fps 60 -- --autotest --trip "${@:2}" --scenario xingyang --bot plan --fast --seed 1; }
+          # 하나라도 어긋나면(규칙 위반 · 화면이 말한 대로 패왕이 움직이지 않음 · 스크립트 오류) 실패
+          sim history 1-8 & a=$!
+          sim smart 1-8 & b=$!
+          wait $a && wait $b
+          trip jingxing --special jingxing & a=$!
+          trip finale --finale --hero hanxin & b=$!
+          wait $a && wait $b
 
       - name: 내보내기
         run: |

@@ -128,8 +128,25 @@ func _ready() -> void:
 				var pe := Game.arg_value("--era", SCENARIO)
 				show_prologue(func() -> void: start_campaign(false, pe), int(Game.arg_value("--beat", "0")), pe)
 			"results":
-				show_title()
-				screens.show_results(sample_result(Game.arg_value("--story", ""), camp, Game.has_arg("--lose")))
+				var named := Game.arg_value("--special", "")
+				if named != "":
+					# 지도에서 들어간 이름난 싸움(finale = 해하)의 결과 화면
+					start_campaign(false)
+					if named == "finale":
+						map_ui.trip_finale()
+					else:
+						map_ui.trip_special(named)
+					var tale := String(Game.battle_setup.get("story", ""))
+					var fake := sample_result(tale, "" if tale != "" or Game.battle_setup.get("classic", false) else "field", Game.has_arg("--lose"))
+					fake.erase("story")
+					fake.erase("prev_tale")
+					if Game.battle_setup.get("classic", false):
+						fake["grade_at"] = [Game.GRADE_A, Game.GRADE_B]
+						fake["score_how"] = "처치(동료 몫까지) · 받아치기 · 살아남은 한군 · 덜 맞기"
+					_on_battle_finished(fake)
+				else:
+					show_title()
+					screens.show_results(sample_result(Game.arg_value("--story", ""), camp, Game.has_arg("--lose")))
 			_:
 				show_title()
 	var shot := Game.arg_value("--shot", "")
@@ -205,16 +222,16 @@ static func sample_setup(kind: String) -> Dictionary:
 static func _wit_of(name: String) -> float:
 	if Game.arg_value("--foe-wit", "") != "":
 		return float(Game.arg_value("--foe-wit", "0"))
-	var id := _id_of(name)
-	return float(World.new_game("hanzhong", 1).chars[id]["int"]) if id != "" else 0.0
+	return float(World.sample_char(_id_of(name)).get("int", 0))
 
 
 ## 이름 → 인물 id(시험용)
 static func _id_of(name: String) -> String:
-	var w := World.new_game("hanzhong", 1)
-	for cid in w.chars:
-		if w.chars[cid].name == name:
-			return cid
+	for scen in World.SCENARIOS:
+		var w := World.new_game(scen, 1)
+		for cid in w.chars:
+			if w.chars[cid].name == name:
+				return cid
 	return ""
 
 

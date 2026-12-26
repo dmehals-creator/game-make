@@ -1169,6 +1169,8 @@ func _finish(win: bool) -> void:
 		var kept := float(han_alive) / 220.0
 		result["ally_left"] = clampf(0.55 + kept * 0.4, 0.55, 0.95) if win else clampf(0.2 + kept * 0.3, 0.2, 0.5)
 		result["enemy_left"] = 0.0 if win else 0.8
+		result["grade_at"] = [Game.GRADE_A, Game.GRADE_B]
+		result["score_how"] = "처치(동료 몫까지) · 받아치기 · 살아남은 한군 · 덜 맞기"
 	var tw := create_tween()
 	tw.tween_interval((3.6 if story == null else story.win_sec()) if win else 2.6)
 	_end_tw = tw
