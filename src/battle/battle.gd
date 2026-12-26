@@ -929,8 +929,13 @@ func _set_phase(p: String) -> void:
 				hud.banner(("%s 지켜 냈다" if cfg.get("defending", false) else "%s 얻었다") % World.eul(place), "", true, 3.5)
 			else:
 				hud.banner("오늘 조를 깨뜨렸다", "모여서 밥을 먹자", true, 3.5)
-			# 적장의 마지막 말이 끝난 뒤에 이긴 말
-			say(hero_id, story.win_key() if story != null else ("b_win" if campaign else "b_win_jx"), 4, 2.6 if story == null else story.win_say_wait())
+			# 적장의 마지막 말이 끝난 뒤에 이긴 말. 지도 싸움에서 적장을 벴으면 둘 가운데 하나
+			var won := "b_win" if campaign else "b_win_jx"
+			if story != null:
+				won = story.win_key()
+			elif campaign and officer != null and officer.dead and randi() % 2 == 0 and Game.voice_text(hero_id, "b_felled") != "":
+				won = "b_felled"
+			say(hero_id, won, 4, 2.6 if story == null else story.win_say_wait())
 			Game.sfx("gong", 0.0)
 			_finish(true)
 		"defeat":
