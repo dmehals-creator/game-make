@@ -33,6 +33,12 @@ def tract(y, r):
     return float(np.median(v)), float((5 * 35000 / 4 / f3 + 7 * 35000 / 4 / f4) / 2)
 
 
+def low(y, r):
+    """낮은 띠(60~400Hz)에 실린 힘의 몫. 보통 말은 0.03~0.6, 목청이 울리지 않는 속삭임은 0.01 안팎(12/26 장이의 막사의 말 하나가 그랬다)"""
+    s = np.abs(np.fft.rfft(y * np.hanning(len(y)))) ** 2; f = np.fft.rfftfreq(len(y), 1 / r)
+    return float(s[(f >= 60) & (f < 400)].sum() / max(1e-9, s[(f >= 60) & (f < 8000)].sum()))
+
+
 class Man:
     def __init__(self):
         import ear
@@ -44,9 +50,9 @@ class Man:
         y, r = sf.read(path); y = y if y.ndim == 1 else y.mean(1)
         t = tract(y, r)
         if t is None: return None
-        y = self.ear.load(path); v = self.print(y / max(1e-3, float(np.abs(y).max())) * .7)
+        lo = low(y, r); y = self.ear.load(path); v = self.print(y / max(1e-3, float(np.abs(y).max())) * .7)
         who = float(v / np.linalg.norm(v) @ self.w + self.b)
-        return dict(hz=round(t[0]), vtl=round(t[1], 1), who=round(who, 2), fem=round(3.2 * float(np.log2(t[0] / 165)) + (16.4 - t[1]) * .9 - .25 * who, 2))
+        return dict(hz=round(t[0]), vtl=round(t[1], 1), who=round(who, 2), low=round(lo, 3), fem=round(3.2 * float(np.log2(t[0] / 165)) + (16.4 - t[1]) * .9 - .25 * who, 2))
 
 
 def men(name):

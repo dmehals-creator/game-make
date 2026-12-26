@@ -85,7 +85,7 @@ def score(c, m, x, e, k, same):
 
 
 # 흠의 무게: 연기가 조금 작은 것보다 여자처럼 들리는 남자, 딴 사람 같은 소리, 글이 틀린 것이 훨씬 나쁘다(12/26: 연기가 크다고 그런 것이 뽑히던 일)
-HEAVY = {"여자처럼": 3.5, "닮음": 2.5, "높이": 2.5, "틀림": 2.5, "울림": 2.5, "자연": 1.2}
+HEAVY = {"여자처럼": 3.5, "속삭임": 3.0, "닮음": 2.5, "높이": 2.5, "틀림": 2.5, "울림": 2.5, "자연": 1.2}
 
 
 def weigh(why, mos):
@@ -102,6 +102,7 @@ def faults(c, m, x, e, k, same):
     if pitch_off(c, m, e["hz"]) > 4: why.append(f"높이 {e['hz']}Hz")
     if e["voi"] < .5: why.append(f"울림 {e['voi']}")
     if feel(m, x) < WANT[m]: why.append(f"감정 {m} {feel(m, x):.1f}")
+    if k.get("low", 1) < .013: why.append(f"속삭임 {k['low']}")            # 목청이 울리지 않는 녹음(man.py의 low)
     if c not in WOMEN and k.get("fem", -9) > FEM: why.append(f"여자처럼 들림 {k['fem']:+.1f}")
     if c not in WOMEN and type_off(c, x) > 1.6: why.append(f"사람됨 {type_off(c, x):.1f}(나이 {x['나이']})")
     return why
@@ -114,7 +115,7 @@ def listen(ref, dirs, heard=True):
     for d in dirs:
         E, K, X = json.load(open(d + "/ear.json")), json.load(open(d + "/check.json")), measure([d])
         for i, r in (json.load(open(d + "/man.json")) if os.path.exists(d + "/man.json") else {}).items():
-            if i in K: K[i]["fem"] = r["fem"]
+            if i in K: K[i].update({n: r[n] for n in ("fem", "low") if n in r})
         for i, e in E.items():
             if i not in K or i not in X or i.count("__") < 2 or heard and "err" not in K[i]: continue
             c, k, _ = i.split("__")

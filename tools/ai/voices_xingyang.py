@@ -60,7 +60,7 @@ MEET = {
 }
 
 # 외침이지만 목을 조여 지르지 않고 배에서 낮게 뿜는 대사(acting.py의 GROWL) — '목이 찢어지게'를 시키면 남자 목소리가 여자처럼 높아진다(12/26)
-GROWL = set("liubang.b_start liubang.b_start_defend liubang.s_flood xiangyu.xy_rear xiangyu.x_hanxia_shut xiangyu.x_hanxia_back liyiji.duo_liubang liyiji.xy_qi_talk baizhi.enter_liubang".split())
+GROWL = set("liubang.b_start liubang.b_start_defend liubang.b_start_siege liubang.s_flood liubang.s_lure liubang.s_blaze2 liubang.s_wings liubang.ev_victory xiangyu.xy_rear xiangyu.x_hanxia_shut xiangyu.x_hanxia_back liyiji.duo_liubang liyiji.xy_qi_talk baizhi.enter_liubang".split())
 
 # 감정 갈래의 짐작이 틀리는 대사(acting.py의 MOOD와 같은 꼴)
 MOOD = {q: m for m, qs in {
@@ -215,27 +215,27 @@ LINES = {
   "p4_book": ("허허… 남들은 금을 지고 나올 때, 자네는, 장부를 지고 나왔지.", "a warm hoarse chuckle, deeply grateful to his oldest friend", "沙哑温暖地轻笑，对老友满怀感激"),
   "p4_home": ("고향 쪽을, 보는 걸세. 발돋움을 하고서. …나도 그렇네.", "soft and homesick, the king gone and only an aging man from Pei left", "轻柔而思乡，不再是王，只是一个沛县的老汉"),
   "p4_east": ("봄이 되자, 우리는 떠났네. 군사가 길을 메워… 앞도 뒤도, 보이지 않더군.", "telling it like a marvel, hoarse voice swelling with pride, one breath of unease at the end", "像讲奇迹一样，沙哑的声音因自豪而高涨，末尾透出一丝不安"),
-  "ev_victory": ("관중일세! 이 넓은 땅이… 이제, 우리 것이야!", "throwing his arms wide, hoarse joyful shout to his brothers", "张开双臂，沙哑地向弟兄们欢呼"),
+  "ev_victory": ("관중일세! 이 넓은 땅이… 이제, 우리 것이야!", "throwing his arms wide, a deep hoarse cheer to his brothers, thick with joy", "张开双臂，满腔欢喜，用低沉沙哑的酒嗓子向弟兄们欢呼"),
   "p3_boat": ("오강에… 배 한 척이, 기다리고 있었다더군.", "an old king telling how his great enemy ended, quiet, almost respectful", "老去的王讲述对手的结局，低声，近乎敬意"),
   "p3_song1": ("큰 바람 일어나… 구름은, 높이 나네. 온 천하에 떨치고… 고향에, 돌아왔네.", "an old king chanting his own song at a hometown feast, slow and swaying, proud, thick with wine", "老王在故乡的酒席上吟唱自己作的歌，缓慢摇曳，自豪，带着酒意"),
   "p3_song2": ("어디서, 굳센 사람을 얻어… 이 사방을… 지키게 할까.", "the last line of his song, the pride draining away, tears running, barely above a whisper", "歌的最后一句，豪气散尽，泪流满面，几近低语"),
   "spy": ("허허, 밤손님이 오셨구먼. 술이라도 한잔 주게.", "chuckling at a captured spy, friendly and frightening", "笑呵呵地看着被抓的探子，和气却让人发毛"),
   "b_start": ("자, 다들! 밥값은 해야지! 가세!", "rolling up his sleeves, a low gravelly tavern bark to his brothers, grinning", "撸起袖子，像酒馆里的大哥，低沉沙哑地招呼弟兄们"),
   "b_start_defend": ("버티면 이기는 걸세! 문을 닫고, 버티게!", "planting his feet, a stubborn low hoarse order", "站稳脚跟，低沉沙哑、倔强地喝令关门死守"),
-  "b_start_siege": ("저 문만 열면… 오늘 저녁은 안에서 먹네!", "a cheeky grin turned into a battle cry", "嬉皮笑脸化作战吼"),
+  "b_start_siege": ("저 문만 열면… 오늘 저녁은 안에서 먹네!", "a cheeky grin turned into a low gravelly battle cry", "嬉皮笑脸，用低沉粗哑的嗓子喊出战吼"),
   "b_start_ambush": ("쉿… 저 사람들, 아직 모르네. 지금일세!", "gleeful whisper, then a sudden hoarse yell", "窃喜地低语，随后突然沙哑大喊"),
-  "s_lure": ("어이쿠, 무섭다! 뛰게, 뛰어! 더 겁먹은 척하게!", "overacted panic, laughing under his breath", "夸张地装作惊慌，憋着笑"),
+  "s_lure": ("어이쿠, 무섭다! 뛰게, 뛰어! 더 겁먹은 척하게!", "overacted panic in a low hoarse voice, laughing under his breath", "压着粗哑的嗓子夸张地装作惊慌，憋着笑"),
   "s_flood": ("둑을 터뜨리게! 물이… 우리 편일세!", "barely holding his excitement, a low hoarse order to break the dam", "压着兴奋，低沉沙哑地下令决堤"),
   "s_flood2": ("허… 저 많은 사람이, 물 한 번에…", "stunned, the laughter draining away", "惊呆了，笑容渐渐消失"),
   "s_blaze": ("바람이 좋구먼. 불을… 놓게!", "sniffing the wind, sly, then a hoarse order", "嗅着风，狡黠一笑，随后沙哑下令"),
-  "s_blaze2": ("활활 타는구먼! 저 안에서는… 못 나와!", "awed and excited, shouting over the flames", "又惊又喜，在烈火声中大喊"),
+  "s_blaze2": ("활활 타는구먼! 저 안에서는… 못 나와!", "awed, a low hoarse shout over the flames, slow and heavy", "又惊又喜，用低沉沙哑的嗓子在烈火声中喊话，缓慢而有分量"),
   "c_flood": ("강물이 왜 이리 얕은가…? 아이고, 모두 나오게! 어서!", "puzzled muttering, then sudden alarm, hoarse urgent yell", "疑惑地嘀咕，猛然惊醒，沙哑急喊"),
   "c_blaze": ("새가 떴네! 갈대밭에… 누가 있어!", "sharp-eyed alarm, hoarse", "目光一凛，沙哑地示警"),
   "xy_yingbu_comes": ("하하, 발 씻던 중이라 미안하네. 자, 이리 앉게!", "carelessly cheerful, splashing water, testing his guest", "大大咧咧地笑着，一边洗脚一边试探客人"),
   "xy_arrow": ("저 오랑캐가… 내 발가락을 맞혔구나!", "hit in the chest, hiding agony behind a defiant shout, breath catching", "胸口中箭，强忍剧痛故作轻松地大喊，气息一滞"),
   "b_start_hanxia": ("대장군 말대로 한다! 물러나라면 물러나고, 치라면… 친다!", "trusting and fired up, hearty hoarse shout", "满怀信任，斗志昂扬，沙哑豪爽地大喊"),
   "s_draw2": ("더 물러나! 더! 허허, 저 친구… 신이 났구먼!", "waving his men back, enjoying the trick", "挥手让士兵后退，乐在其中"),
-  "s_wings": ("자, 이제 됐네! 양쪽에서… 덮어 버려!", "explosive joy, hoarse roar", "欣喜若狂，沙哑怒吼"),
+  "s_wings": ("자, 이제 됐네! 양쪽에서… 덮어 버려!", "grim joy, a low hoarse order closing the trap", "压着狂喜，低沉沙哑地下令合围"),
   "b_win_hanxia": ("일흔 번을 졌네. 그래도… 마지막 한 번을, 이겼어.", "exhausted, unbelieving, tears behind a crooked smile", "精疲力尽，难以置信，苦笑中含着泪"),
   "xy_victory": ("장량, 소하, 한신… 셋 다, 나보다 나은 사람일세. 그 사람들을, 내가 썼네. 그뿐이야.", "warm wine-soaked honesty at a feast, humble and grand at once", "庆功宴上带着酒意的真心话，谦逊而豪迈"),
   # 서장: 팽성에서 형양까지
