@@ -152,14 +152,19 @@ jobs:
       - name: 묶기
         run: |
           mkdir -p dist
+          # 엔진과 그 부품의 사용 허락 글(함께 주는 것이 조건)은 엔진이 지닌 것을 그대로 쓰게 한다
+          tools/run_test.sh 60 "사용 허락" "$GODOT" --headless --path . --script tools/licenses.gd -- --out "$PWD/build/licenses"
           for os in windows linux; do
             d="build/pkg/BackToTheRiver-$STAGE-$os"
             mkdir -p "$d/licenses"
             cp build/$os/BackToTheRiver* "$d/"
             cp CREDITS.md "$d/CREDITS.md"
-            cp assets/fonts/OFL-*.txt "$d/licenses/"
-            cp assets/audio/music/LICENSE-*.txt "$d/licenses/"
+            cp assets/fonts/OFL-*.txt assets/audio/music/LICENSE-*.txt assets/faces/LICENSE-*.txt build/licenses/LICENSE-*.txt "$d/licenses/"
             cp .github/README_PLAYTEST.txt "$d/README.txt"
+            # 하나라도 빠지면 묶지 않는다(12/26: 엔진과 얼굴 틀의 글이 빠진 채 나가고 있었음)
+            for f in OFL-NotoSerifKR OFL-NotoSerifCJK OFL-NanumBrushScript LICENSE-MuseScore_General LICENSE-MediaPipe LICENSE-GodotEngine; do
+              test -s "$d/licenses/$f.txt" || { echo "::error::사용 허락 글이 없습니다: $f"; exit 1; }
+            done
             (cd build/pkg && zip -qr "../../dist/BackToTheRiver-$STAGE-$os.zip" "BackToTheRiver-$STAGE-$os")
           done
           ls -la dist
