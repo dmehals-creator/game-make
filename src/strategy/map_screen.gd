@@ -3050,9 +3050,16 @@ func _dlg_end() -> void:
 	if how != "victory":
 		_end_backs(h)
 	var slim := h.get_child_count() > 0
-	h.add_child(_btn("처음부터 다시", func() -> void: restart.emit(), 220 if slim else 280))
-	h.add_child(_btn("기록첩", func() -> void: to_album.emit(), 150 if slim else 220))
-	h.add_child(_btn("처음 화면", func() -> void: to_title.emit(), 180 if slim else 240))
+	# 마지막 말이 다음 화면까지 따라가지 않게 목소리를 멈추고 떠난다
+	h.add_child(_btn("처음부터 다시", func() -> void:
+		Game.voice_stop()
+		restart.emit(), 220 if slim else 280))
+	h.add_child(_btn("기록첩", func() -> void:
+		Game.voice_stop()
+		to_album.emit(), 150 if slim else 220))
+	h.add_child(_btn("처음 화면", func() -> void:
+		Game.voice_stop()
+		to_title.emit(), 180 if slim else 240))
 	h.add_child(_btn("지도 보기", _close_dialog, 180 if slim else 220))
 	_focus_first(h)
 	if not w.flags.get("epilogue", false):          # 끝맺음을 본 판은 그 곡이 이어진다
@@ -3067,7 +3074,9 @@ func _end_backs(h: Control) -> void:
 		if o == null or o.now() in seen:
 			continue
 		seen.append(o.now())
-		h.add_child(_btn("%s 되돌아가기" % World.ro(o.date_text().trim_prefix("기원전 ")), func() -> void: back_to.emit(o), 330))
+		h.add_child(_btn("%s 되돌아가기" % World.ro(o.date_text().trim_prefix("기원전 ")), func() -> void:
+			Game.voice_stop()
+			back_to.emit(o), 330))
 
 
 ## 되돌아온 뒤 한 줄
@@ -3848,7 +3857,7 @@ func demo(kind: String, pid: String) -> void:
 		_auto_events()
 		if w.ended != "":
 			break
-		if kind == "end":
+		if kind in ["end", "menu"]:
 			w.save_month()          # 진 판의 되돌아가기 단추까지 보이게
 	if pid != "" and w.provs.has(pid):
 		sel = pid
@@ -4760,6 +4769,12 @@ func _menu() -> void:
 		_toast("불러왔다 (%s)" % w.date_text())
 		_pump()
 	v.add_child(_btn("저장한 곳 불러오기", go_load, 600, "" if has_save else "저장한 것이 없다"))
+	# 달을 잘못 넘겼을 때: 지난달 처음으로
+	var last := w.past(1) if w.ended == "" else null
+	if last != null:
+		v.add_child(_btn("지난달로 되돌아가기 (%s)" % last.date_text().trim_prefix("기원전 "), func() -> void:
+			Game.voice_stop()
+			back_to.emit(last), 600))
 	var auto_ok := FileAccess.file_exists(World.SAVE_DIR + World.auto_slot(w.scen_id) + ".sav")
 	v.add_child(_lbl("매달 처음에 저절로 저장한다(처음 화면의 '이어 하기')." if auto_ok else "", 21, Game.INK3))
 	var vh := GridContainer.new()
