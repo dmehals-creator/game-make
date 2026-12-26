@@ -355,7 +355,7 @@ func start_campaign(cont: bool, id: String = "") -> void:
 			sd = randi()
 		w = World.new_game(id, sd)
 		Turn.start(w)
-		w.save(World.auto_slot(id))
+		w.save_month()
 	Game.world = w
 	show_map()
 
@@ -376,6 +376,12 @@ func show_map(ctx: Dictionary = {}, result: Dictionary = {}) -> void:
 	m.direct_battle.connect(_on_direct_battle)
 	m.to_title.connect(func() -> void: show_title())
 	m.restart.connect(func() -> void: start_campaign(false, Game.world.scen_id))
+	# 진 판: 몇 달 전으로 되돌아가 그때의 땅과 사람 그대로 다시 한다
+	m.back_to.connect(func(nw: World) -> void:
+		Game.world = nw
+		nw.save_month()
+		show_map()
+		map_ui.say_back())
 	# 이긴 판: 끝맺음 그림자극을 보여 준 뒤 지도로 돌아와 기록 창을 연다
 	m.epilogue.connect(func(id: String) -> void: show_prologue(func() -> void: show_map(), 0, id))
 	m.to_album.connect(func() -> void:

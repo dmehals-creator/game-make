@@ -200,6 +200,46 @@ func save(slot: String) -> bool:
 	return true
 
 
+## 지나온 달: 저절로 저장할 때 달마다 하나씩 남겨 두었다가, 진 판에서 몇 달 전으로 되돌아갈 때 쓴다
+const PAST_KEEP := 12
+
+
+static func _past_key(id: String, file: String) -> int:
+	var head := "past_%s_" % id
+	return -int(file.trim_prefix(head).trim_suffix(".sav")) if file.begins_with(head) and file.ends_with(".sav") else 0
+
+
+## 달이 바뀔 때의 저절로 저장. 앞선 판이 남긴 뒤의 달과 열두 달이 넘은 것은 치운다
+func save_month() -> bool:
+	var ok := save(auto_slot(scen_id))
+	save("past_%s_%d" % [scen_id, -now()])
+	for f in DirAccess.get_files_at(SAVE_DIR):
+		var k := _past_key(scen_id, f)
+		if k != 0 and (k > now() or k < now() - PAST_KEEP):
+			DirAccess.remove_absolute(SAVE_DIR + f)
+	return ok
+
+
+## 이 판의 back달 전. 그 달이 없으면 그보다 앞, 그것도 없으면 그 뒤의 가장 이른 달. 다른 판의 것은 고르지 않는다(없으면 null)
+func past(back: int) -> World:
+	var ks := []
+	for f in DirAccess.get_files_at(SAVE_DIR):
+		var k := _past_key(scen_id, f)
+		if k != 0 and k < now():
+			ks.append(k)
+	var want := now() - back
+	# 바라는 달에서 앞으로 거슬러 가며, 다 없으면 그 뒤를 이른 달부터
+	ks.sort_custom(func(a: int, b: int) -> bool:
+		if (a <= want) != (b <= want):
+			return a <= want
+		return a > b if a <= want else a < b)
+	for k in ks:
+		var o := load_slot("past_%s_%d" % [scen_id, -int(k)])
+		if o != null and o.rng.seed == rng.seed and o.ended == "":
+			return o
+	return null
+
+
 static func load_slot(slot: String) -> World:
 	return load_file(SAVE_DIR + slot + ".sav")
 

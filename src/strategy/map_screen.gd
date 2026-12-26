@@ -6,6 +6,7 @@ extends Control
 signal direct_battle(setup: Dictionary, ctx: Dictionary)
 signal to_title
 signal restart
+signal back_to(nw: World)   # 진 판에서 몇 달 전으로 되돌아가기
 signal to_album            # 판이 끝난 창의 「기록첩」
 signal epilogue(id: String)   # 이긴 판의 끝맺음 그림자극(시나리오 자료의 epilogue)
 
@@ -1788,7 +1789,7 @@ func _pump() -> void:
 		Turn.finish_month(w)
 		if w.ended == "":
 			Album.sync(w)
-			w.save(World.auto_slot(w.scen_id))
+			w.save_month()
 		_month_fx()
 		_show_banner()
 		_news_month = true
@@ -3037,6 +3038,8 @@ func _dlg_end() -> void:
 		int(st.taken), int(st.lost_provs)], 23, Game.INK, Game.font_bold, 1160))
 	v.add_child(_lbl("등용 %d명 · 계략 성공 %d / 실패 %d · 기연 %d · 배신 %d번" % [int(st.recruited), int(st.schemes_ok), int(st.schemes_fail), w.met.size(), int(st.betrayals)],
 		23, Game.INK, Game.font_bold, 1160))
+	for s in Lessons.of(w):
+		v.add_child(_lbl("다음에는 — " + s, 22, Color("#2F6F62"), Game.font_bold, 1160))
 	_hline(root_v)
 	var mid := _hbox(root_v, 30)
 	_end_ways(mid)
@@ -3044,13 +3047,32 @@ func _dlg_end() -> void:
 	_hline(root_v)
 	root_v.add_child(_lbl("느낀 점을 알려 주세요: 다시 하고 싶은 정도(0~10), 가장 짜릿했던 순간, 가장 답답했던 순간", 22, Game.HAN))
 	var h := _hbox(root_v, 16)
-	h.add_child(_btn("처음부터 다시", func() -> void: restart.emit(), 280))
-	h.add_child(_btn("기록첩", func() -> void: to_album.emit(), 220))
-	h.add_child(_btn("처음 화면", func() -> void: to_title.emit(), 240))
-	h.add_child(_btn("지도 보기", _close_dialog, 220))
+	if how != "victory":
+		_end_backs(h)
+	var slim := h.get_child_count() > 0
+	h.add_child(_btn("처음부터 다시", func() -> void: restart.emit(), 220 if slim else 280))
+	h.add_child(_btn("기록첩", func() -> void: to_album.emit(), 150 if slim else 220))
+	h.add_child(_btn("처음 화면", func() -> void: to_title.emit(), 180 if slim else 240))
+	h.add_child(_btn("지도 보기", _close_dialog, 180 if slim else 220))
 	_focus_first(h)
 	if not w.flags.get("epilogue", false):          # 끝맺음을 본 판은 그 곡이 이어진다
 		Game.music("victory" if how == "victory" else "title", -9.5, how != "victory")
+
+
+## 진 판에서 되돌아갈 달: 석 달 전과 여섯 달 전(남겨 둔 저장이 있을 때만)
+func _end_backs(h: Control) -> void:
+	var seen := []
+	for n in ([6, 9] if w.ended == "timeout" else [3, 6]):
+		var o := w.past(n)
+		if o == null or o.now() in seen:
+			continue
+		seen.append(o.now())
+		h.add_child(_btn("%s 되돌아가기" % World.ro(o.date_text().trim_prefix("기원전 ")), func() -> void: back_to.emit(o), 330))
+
+
+## 되돌아온 뒤 한 줄
+func say_back() -> void:
+	_toast("%s 되돌아왔다" % World.ro(w.date_text()))
 
 
 ## 이 판의 이름: 붉은 도장(한자)과 뜻. 함께 맞은 이름은 작게
@@ -3826,6 +3848,8 @@ func demo(kind: String, pid: String) -> void:
 		_auto_events()
 		if w.ended != "":
 			break
+		if kind == "end":
+			w.save_month()          # 진 판의 되돌아가기 단추까지 보이게
 	if pid != "" and w.provs.has(pid):
 		sel = pid
 		# 사진용: 이 땅에 시설을 세워 둔다(--map-fac farm,farm,market…, --map-wall 78)

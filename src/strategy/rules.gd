@@ -348,6 +348,7 @@ static func month_economy(w: World) -> void:
 				p.troops = int(int(p.troops) * 0.95)
 			if fid == w.player:
 				rep.starve = true
+				w.stats["starve"] = int(w.stats.get("starve", 0)) + 1
 				w.say("곡식이 떨어졌다! 병사들이 굶주려 훈련과 민심이 떨어지고 도망치는 자가 나온다. 논밭을 늘려라.", "warn")
 	var drill := sight_sum(w, "train_all")
 	for pid in w.provs:
@@ -424,6 +425,8 @@ static func month_builds(w: World) -> void:
 		p.builds.append(kind)
 		if kind == "wall":
 			p.wall = minf(100.0, float(p.wall) + WALL_ADD)
+			if p.owner == w.player:
+				w.stats["b_wall"] = int(w.stats.get("b_wall", 0)) + 1
 		if p.owner == w.player:
 			if w.report.has("done"):
 				w.report.done.append([pid, kind])

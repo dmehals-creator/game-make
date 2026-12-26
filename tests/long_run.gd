@@ -3,6 +3,7 @@ extends SceneTree
 #   godot --headless --path . --fixed-fps 30 --script tests/long_run.gd -- --jump map --scenario xingyang --seed 3 --no3d [--calm] [--stop 달수]
 # --calm: 꼭 눌러야 하는 것만 누르는 사람(한 달에 몇 번을 눌러야 하는지 잰다). 없으면 아무 단추나 눌러 보는 사람.
 # --win-at 달수: 그 달에 해하를 이긴 것으로 쳐서 끝맺음 그림자극과 기록 창까지 가 본다(형양).
+# --lose-at 달수: 그 달에 진 것으로 쳐서, 기록 창의 「되돌아가기」로 몇 달 전에서 이어 하는지 본다.
 # 막히면(모의 90초 동안 달이 그대로) 그때의 창을 적고 종료 코드 1. 직접 싸우는 단추는 누르지 않는다(왕복 시험이 따로 있다).
 
 const NEVER := ["직접", "처음 화면", "저장", "불러", "설정", "게임을 끝", "나가 싸운다", "새로 시작", "기록첩"]
@@ -14,6 +15,10 @@ var m = null
 var rng := RandomNumberGenerator.new()
 var calm := false
 var stop := 999
+var lose_at := 0                # --lose-at 달수: 그 달에 진 것으로 쳐서 몇 달 전으로 되돌아가 본다
+var back_from := 0
+var back_ok := false
+var back_t := 0.0
 var win_at := 0                 # --win-at 달수: 그 달부터 해하를 이긴 것으로 쳐서 끝맺음까지 가 본다(형양)
 var show_t := 0.0               # 끝맺음 그림자극이 흐른 시간
 var wait := 0.0                 # 다음에 누를 때까지
@@ -44,6 +49,7 @@ func _process(delta: float) -> bool:
 		calm = "--calm" in OS.get_cmdline_user_args()
 		stop = int(_arg("--stop", "999"))
 		win_at = int(_arg("--win-at", "0"))
+		lose_at = int(_arg("--lose-at", "0"))
 		rng.seed = int(_arg("--seed", "1"))
 		m = load(ProjectSettings.get_setting("application/run/main_scene")).instantiate()
 		root.add_child(m)
@@ -62,6 +68,9 @@ func _process(delta: float) -> bool:
 	if mu == null or not is_instance_valid(mu) or mu.w == null:
 		return _stuck("지도가 뜨지 않음") if t > 60.0 else false
 	var w = mu.w
+	if back_from != 0 and w.now() < back_from and not back_ok:
+		back_ok = true
+		print("[한 판] 되돌아감: %s → %s · 끝 \"%s\"" % [World.key_text(back_from), w.date_text(), w.ended])
 	if w.now() != month:
 		if month > -999999:
 			log_clicks.append(clicks)
@@ -76,6 +85,24 @@ func _process(delta: float) -> bool:
 		# 이긴 판은 소식 한 장을 눌러 넘겨야 끝맺음이 흐른다
 		if t - since > 60.0:
 			return _stuck("이겼는데 끝맺음이 흐르지 않음")
+	elif back_from == 0 and lose_at > 0 and log_clicks.size() >= lose_at:
+		# 진 판: 기록 창의 「되돌아가기」를 눌러 몇 달 전으로
+		if w.ended == "":
+			Events.end_game(w, "defeat", "낙양이 떨어졌다.")
+			mu._close_dialog()
+			mu._pump()
+		elif wait <= 0.0 and step == 0 and mu._dlg != null and mu._dlg.find_children("*", "Button", true, false).any(func(b): return b.text == "처음부터 다시"):
+			var bs: Array = mu._dlg.find_children("*", "Button", true, false).filter(func(b): return String(b.text).contains("되돌아가기"))
+			print("[한 판] 진 판의 되돌아가기 단추 ", bs.map(func(b): return b.text), " · 다음에는 ", Lessons.of(w))
+			if bs.is_empty():
+				return _stuck("진 판에 되돌아가기 단추가 없음")
+			back_from = month
+			_click(bs[0])
+			return false
+	elif w.ended != "" and back_from != 0 and not back_ok:
+		if step == 0:
+			back_t += delta          # 단추를 눌렀으니 지도가 새로 열릴 때까지
+			return _stuck("되돌아가기를 눌러도 되돌아가지 않음") if back_t > 15.0 else false
 	elif w.ended != "" and mu._dlg == null:
 		if t - since > 30.0:
 			return _stuck("끝났는데 기록 창이 열리지 않음")
@@ -227,6 +254,8 @@ func _done(w) -> bool:
 	var sum := 0
 	for x in c:
 		sum += x
+	if lose_at > 0 and not back_ok:
+		return _stuck("되돌아가지 않음")
 	print("[한 판] %s · %d달 · 끝 \"%s\" · 한 달에 누른 횟수 가운뎃값 %d · 평균 %.1f · 가장 많음 %d · 한 달 평균 %.1f초 · 끝맺음 %.0f초 · 눌리지 않은 단추 %s" % [
 		w.scen_id, c.size(), w.ended, c[c.size() / 2] if not c.is_empty() else 0, float(sum) / maxf(1.0, c.size()), c[-1] if not c.is_empty() else 0, s / maxf(1.0, log_secs.size()), show_t, dead])
 	quit(1 if bad > 0 else 0)

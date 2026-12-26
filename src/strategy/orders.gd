@@ -644,6 +644,7 @@ static func scheme(w: World, kind: String, cid: String, target: String = "") -> 
 	_use(w, [cid])
 	var c: Dictionary = w.chars[cid]
 	var name: String = w.scen.schemes[kind].name
+	w.stats["s_" + kind] = int(w.stats.get("s_" + kind, 0)) + 1
 	if not w.roll(p):
 		w.stats.schemes_fail += 1
 		w.say("계략 「%s」 — %s 꾀가 들통났다." % [name, c.name + "의"], "lose")
