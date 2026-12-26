@@ -213,8 +213,21 @@ func _lost_files() -> int:
 	return lost
 
 
-## 지도 싸움 본보기(시험·사진용): 진창 싸움
+## 지도 싸움 본보기(시험·사진용): 진창 싸움. --at 땅id를 주면 그 땅의 이름과 명물로, 지키던 나라와 싸운다(--jump battle --campaign siege --at pengcheng --leader 항우)
 static func sample_setup(kind: String) -> Dictionary:
+	var d := _sample(kind)
+	var at := Game.arg_value("--at", "")
+	for scen in World.SCENARIOS:
+		var w := World.new_game(scen, 1)
+		if at == "" or not w.provs.has(at):
+			continue
+		var f: Dictionary = w.factions[Game.arg_value("--foe", w.provs[at].owner if not w.is_mine(at) else "chu")]
+		d.merge({"place": w.pname(at), "prov": at, "them_name": f.name, "them_color": f.color, "them_seal": f.seal, "sight": Sight.model_of(w, at),
+			"sight_name": String(Rules.sight(w, at).get("name", ""))}, true)
+	return d
+
+
+static func _sample(kind: String) -> Dictionary:
 	return {"place": "진창", "prov": "chencang", "kind": "ambush" if kind == "ambush" else ("siege" if kind == "siege" else "field"),
 		"terrain": "pass", "defending": kind == "defend", "us_troops": 15000, "them_troops": 12000, "us_train": 50.0,
 		"them_train": 55.0, "wall": 60.0 if kind == "siege" else 45.0, "ratio": float(Game.arg_value("--ratio", "1.0")), "surprise": kind == "ambush", "them_name": "옹", "them_color": "#2b2927",
@@ -348,9 +361,6 @@ func show_prologue(then: Callable, from: int = 0, id: String = "hanzhong") -> vo
 
 
 # ---------- 천하 지도 ----------
-var _bag := {}                  # 이어지는 이야기로 지니고 가는 것 {to: 시대, relics: {사람: [보물]}}
-
-
 func start_campaign(cont: bool, id: String = "") -> void:
 	if id == "":
 		id = SCENARIO
@@ -363,11 +373,11 @@ func start_campaign(cont: bool, id: String = "") -> void:
 			sd = randi()
 		w = World.new_game(id, sd)
 		Turn.start(w)
-		if _bag.get("to", "") == id and not _bag.relics.is_empty():
-			Encounters.unpack(w, _bag.relics)
+		var bag: Dictionary = Game.settings.bags.get(id, {})          # 앞 시대를 이긴 판의 보물(지도 화면의 기록 창이 적어 둠)
+		if not bag.is_empty():
+			Encounters.unpack(w, bag)
 			w.say("앞 이야기에서 지니고 온 보물 — %s" % Encounters.pack_text(w, Encounters.pack(w)), "meet")
 		w.save_month()
-	_bag = {}
 	Game.world = w
 	show_map()
 
@@ -398,7 +408,6 @@ func show_map(ctx: Dictionary = {}, result: Dictionary = {}) -> void:
 	m.epilogue.connect(func(id: String) -> void: show_prologue(func() -> void: show_map(), 0, id))
 	# 이어지는 이야기: 하던 판이 있으면 이어 할지 먼저 묻는다
 	m.to_next.connect(func(id: String) -> void:
-		_bag = {"to": id, "relics": Encounters.pack(Game.world)}
 		var kept := Eras.saved(id)
 		if kept.is_empty():
 			_new_story(id)

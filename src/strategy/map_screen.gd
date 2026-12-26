@@ -3052,6 +3052,10 @@ func _dlg_end() -> void:
 		v.add_child(_lbl("다음에는 — " + s, 22, Color("#2F6F62"), Game.font_bold, 1160))
 	if how != "victory" and World.level > 0 and Hegemon.on(w):
 		v.add_child(_lbl("벅차면 — Esc 메뉴에서 난이도를 「%s」으로 낮출 수 있습니다. 항우가 더 빨리 지칩니다." % Game.DIFFICULTY_NAMES[0], 22, Game.INK3, Game.font_body, 1160))
+	if how == "victory" and String(w.scen.get("next", "")) != "":
+		# 오늘은 여기서 끄고 다음 날 시작해도 따라가게 적어 둔다
+		Game.settings.bags[w.scen.next] = Encounters.pack(w)
+		Game.save_settings()
 	if how == "victory" and String(w.scen.get("next", "")) != "" and not Encounters.pack(w).is_empty():
 		v.add_child(_lbl("이어지는 이야기로 지니고 갈 보물 — " + Encounters.pack_text(w, Encounters.pack(w)), 22, Color("#7A3B6B"), Game.font_bold, 1160))
 	_hline(root_v)

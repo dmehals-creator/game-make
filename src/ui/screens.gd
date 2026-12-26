@@ -343,6 +343,12 @@ func _era_card(e: Dictionary, kept: Dictionary) -> Button:
 		var gap := Control.new()
 		gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		inner.add_child(gap)
+		var bag: Dictionary = Game.settings.bags.get(e.id, {})
+		if not bag.is_empty() and kept.is_empty():
+			var n := 0
+			for who in bag:
+				n += (bag[who] as Array).size()
+			inner.add_child(_label("앞 이야기에서 얻은 보물 %d개를 지니고 시작한다" % n, 20, Color("#7A3B6B"), Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, wd - 44.0))
 		var tail := _label("하던 이야기 — %s" % kept.date if not kept.is_empty() else "뜻 — " + e.goal, 23, Game.HAN, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, wd - 44.0)
 		inner.add_child(tail)
 	else:
