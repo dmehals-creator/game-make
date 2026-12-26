@@ -188,6 +188,10 @@ func _ready() -> void:
 	Battlefield.lay_bed(String(cfg.get("place", "")), river, reeds)
 	if river or reeds:
 		Battlefield.hill = Vector2.INF
+	# 싸우는 땅의 모습: 먼 성(또는 성벽 너머의 거리)과 그 땅의 명물. 성의 깃발은 지키는 쪽의 색
+	var sight := Game.arg_value("--vista", String(cfg.get("sight", "")))
+	Battlefield.scape = {"model": sight, "seed": absi(hash(String(cfg.get("place", "")))),
+		"flag": Game.HAN if cfg.get("defending", false) else enemy_color()} if campaign and story == null else {}
 	field = Battlefield.new()
 	add_child(field)
 	crowd = Crowd.new()
@@ -728,6 +732,8 @@ func _campaign_intro_sub() -> String:
 	var tail := (" · 대장 " + lead) if lead != "" else ""
 	if war != null and war.weary >= war.WEARY_SEEN:
 		tail += " · 먼 길에 지쳐 있다"
+	if String(cfg.get("sight_name", "")) != "":
+		tail += " · 저 너머로 %s 보인다" % World.i_ga(String(cfg.sight_name))
 	if cfg.get("trapped", false):
 		return "매복 — %s 골짜기에 들어섰다%s" % [World.i_ga(who), tail]
 	if cfg.get("defending", false):
@@ -942,9 +948,19 @@ func _phase_tick(delta: float) -> void:
 		"intro" when campaign and _intro_cards():
 			pass
 		"intro":
-			cine_pos = Vector3(-10.0 + phase_t * 2.5, 12.0 - phase_t * 1.6, 30.0 - phase_t * 3.0)
-			cine_look = Vector3(4.0, 1.0, -20.0 + phase_t * 6.0)
-			if phase_t > (3.4 if war == null else 2.6) or (phase_t > 0.6 and skip_pressed()):
+			var it := phase_t
+			var seen: Array = field.vista.shot() if field.vista != null else []
+			if not seen.is_empty():
+				it = maxf(0.0, phase_t - 2.2)
+			cine_pos = Vector3(-10.0 + it * 2.5, 12.0 - it * 1.6, 30.0 - it * 3.0)
+			cine_look = Vector3(4.0, 1.0, -20.0 + it * 6.0)
+			if not seen.is_empty():
+				# 그 땅의 명물을 먼저 비추고, 싸움터를 가로질러 우리 군대 뒤로 날아온다
+				# (보는 곳이 카메라보다 늦게 따라와야 발밑을 내려다보지 않는다)
+				var fly := smoothstep(0.9, 3.0, phase_t)
+				cine_pos = (seen[0] as Vector3).lerp(cine_pos, fly) + Vector3(phase_t * 0.8, 6.0 * sin(fly * PI), 0)
+				cine_look = (seen[1] as Vector3).lerp(cine_look, smoothstep(1.4, 3.4, phase_t))
+			if phase_t > (3.4 if war == null else (2.6 if seen.is_empty() else 4.4)) or (phase_t > 0.6 and skip_pressed()):
 				_set_phase("hold" if war == null else "council")
 		"hold":
 			if war != null:

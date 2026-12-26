@@ -3526,7 +3526,8 @@ func _scene_setup(a: Dictionary, defending: bool, hero: String = "") -> Dictiona
 		"odds": (1.0 - float(s.odds)) if defending else float(s.odds),
 		"ratio": 1.0 / maxf(float(s.ratio), 0.05) if defending else float(s.ratio),
 		"hero_id": hero if Heroes.TABLE.has(hero) else "hanxin", "hero": w.cname(hero) if hero != "" else "한신",
-		"foe_vigor": float(s.att_vigor if defending else s.def_vigor)}
+		"foe_vigor": float(s.att_vigor if defending else s.def_vigor),
+		"sight": Sight.model_of(w, a.to), "sight_name": String(Rules.sight(w, a.to).get("name", ""))}
 	var sp := Special.find(w, a, defending, hero)
 	var tale := String(sp.get("battle", ""))
 	return Special.dress(sp, cfg, Story.cfg_of(tale) if Story.CFG.has(tale) else {}, "기원전 %d년 %d월" % [-w.year, w.month])

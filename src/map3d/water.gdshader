@@ -2,6 +2,7 @@
 shader_type spatial;
 render_mode diffuse_lambert, specular_disabled, cull_disabled;
 global uniform float map_snow;
+uniform bool on_map = true;          // 지도 끝에서 사라진다. 싸움터의 물(vista.gd)은 끈다
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vnoise(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -14,7 +15,7 @@ void fragment() {
 	// 남쪽 끝을 따라 흐르는 장강은 끊기지 않게 남쪽만 여유를 둔다
 	vec2 fe = vec2(80.0 - abs(wp.x), wp.z > 0.0 ? 64.5 - wp.z : 58.0 + wp.z);
 	// 지도 끝에서는 마른 붓처럼 갈라지며 사라진다
-	if (min(fe.x, fe.y) + (vnoise(wp.xz * 0.35) - 0.5) * 5.0 + (vnoise(vec2(a * 14.0, r * 0.7)) - 0.5) * 7.0 < 4.5) discard;
+	if (on_map && min(fe.x, fe.y) + (vnoise(wp.xz * 0.35) - 0.5) * 5.0 + (vnoise(vec2(a * 14.0, r * 0.7)) - 0.5) * 7.0 < 4.5) discard;
 	float l1 = vnoise(vec2(a * 9.0, r * 0.35 - TIME * 0.32));
 	float l2 = vnoise(vec2(a * 22.0 + 4.0, r * 0.8 - TIME * 0.5));
 	vec3 deep = vec3(0.36, 0.56, 0.63);

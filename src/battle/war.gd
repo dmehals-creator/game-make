@@ -830,7 +830,7 @@ func _wave_spot(v: Dictionary, i: int) -> Vector2:
 		return Vector2(sx * (56.0 - absf(step) * 3.0), -36.0 + step * 15.0)
 	match Battlefield.layout:
 		"siege":
-			return Vector2(step * 15.0, -78.0 - absf(step) * 4.0)
+			return Vector2(step * 15.0, (-70.0 if Battlefield.moat else -78.0) - absf(step) * (1.0 if Battlefield.moat else 4.0))
 		"ambush":
 			return Vector2(-14.0 + (i % 2) * 24.0, -72.0 - i * 6.0)
 	return Vector2(step * 17.0, -82.0 - absf(step) * 3.0)

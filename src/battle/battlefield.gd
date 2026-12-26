@@ -51,6 +51,13 @@ const Hanxia = preload("res://src/battle/hanxia_field.gd")
 const SPECIAL := {"julu": Julu, "pengcheng": Pengcheng, "gaixia": Gaixia, "weishui": Weishui, "hanxia": Hanxia}
 const DRY := ["ambush", "hanxia"]      # 등 뒤에 강이 없는 전장
 var extra: Node3D = null
+## 싸우는 땅의 모습(지도의 싸움): {"model": 명물 모형, "flag": 성의 깃발 색, "seed": 땅마다 다른 마을}. 비어 있으면 없음
+const Vista = preload("res://src/battle/vista.gd")
+static var scape := {}
+static var moat := false              # 성벽 앞에 해자가 있다(외황) — 가운데 길로만 건넌다
+const MOAT_GAP := 8.0
+var vista: Vista = null
+var _holds: Array = []
 
 var zhao_flags: MultiMeshInstance3D
 var han_flags: MultiMeshInstance3D
@@ -65,11 +72,17 @@ var _flag_mesh: Mesh
 func _ready() -> void:
 	road = Julu.ROAD if layout == "julu" else {}
 	blocks = []
+	moat = layout == "siege" and scape.get("model", "") == "moat"
+	_holds = Vista.spots(layout, String(scape.get("model", ""))) if not scape.is_empty() else []
 	_build_environment()
 	_build_ground()
 	if not layout in DRY and not bed_on:
 		_build_river()
 	_build_mountains()
+	if not scape.is_empty():
+		vista = Vista.new()
+		add_child(vista)
+		vista.build(self, layout, String(scape.get("model", "")), scape.get("flag", Game.HAN), int(scape.get("seed", 1)))
 	if has_camp():
 		_build_zhao_camp()
 	if layout == "siege":
@@ -451,6 +464,12 @@ static func camp_wall(p: Vector2, prev: Vector2, pad: float) -> Vector2:
 		p = fire_wall(p, prev)
 	if layout == "siege":
 		p.y = maxf(p.y, WALL_Z + 3.0 + pad)
+		var bank := Vista.MOAT_Z + Vista.MOAT_HALF + 1.2 + pad
+		if moat and p.y < bank:
+			if prev.y < bank and absf(prev.x) <= MOAT_GAP:
+				p.x = clampf(p.x, -MOAT_GAP, MOAT_GAP)          # 이미 가운데 길 위에 있다
+			elif absf(p.x) > MOAT_GAP - pad:
+				p.y = bank
 	elif layout == "ambush" and p.y > PASS_Z:
 		p.x = clampf(p.x, -PASS_HALF + pad, PASS_HALF - pad)
 	if not road.is_empty() and p.x > float(road.x0) - pad - 3.0 and p.y > float(road.z0) and p.y < float(road.z1):
@@ -999,7 +1018,7 @@ func _build_rocks() -> void:
 		var pts := []
 		for i in 40:
 			var p := Vector3(randf_range(-130, 130), 0, randf_range(-160, 60))
-			if absf(p.z - RIVER_Z) < 9.0 or in_bed(Vector2(p.x, p.z), 1.15) or in_reeds(Vector2(p.x, p.z), 0.15):
+			if absf(p.z - RIVER_Z) < 9.0 or in_bed(Vector2(p.x, p.z), 1.15) or in_reeds(Vector2(p.x, p.z), 0.15) or Vista.held(_holds, p):
 				continue
 			var big := randf() < 0.25
 			if not big and absf(p.x) < 34.0 and p.z > -30.0 and p.z < 20.0:
@@ -1097,7 +1116,7 @@ func _build_grass() -> void:
 			continue
 		if absf(p.z - RIVER_Z) < 8.2 and not bed_on and not layout in DRY or in_bed(Vector2(p.x, p.z), 0.97) or in_reeds(Vector2(p.x, p.z)):
 			continue
-		if Vector2(p.x - ZHAO_CAMP.x, p.z - ZHAO_CAMP.z).length() < RING_R + 1.0 or on_road(p):
+		if Vector2(p.x - ZHAO_CAMP.x, p.z - ZHAO_CAMP.z).length() < RING_R + 1.0 or on_road(p) or Vista.held(_holds, p):
 			continue
 		if Vector2((p.x - HAN_CAMP.x) * 0.5, p.z - HAN_CAMP.z).length() < 9.0:
 			continue
@@ -1166,7 +1185,7 @@ func _build_trees() -> void:
 		var v: int = [0, 0, 1, 1, 2][rr.randi() % 5]
 		for k in rr.randi_range(1, 3):
 			var p := c + Vector3(rr.randf_range(-6.5, 6.5), 0, rr.randf_range(-6.5, 6.5)) * float(mini(k, 1))
-			if absf(p.z - RIVER_Z) < 10.0 or on_road(p):
+			if absf(p.z - RIVER_Z) < 10.0 or on_road(p) or Vista.held(_holds, p):
 				continue
 			if absf(p.x) < 62.0 and p.z > -125.0 and p.z < 40.0:
 				continue
