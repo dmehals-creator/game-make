@@ -619,12 +619,24 @@ def _xingyang() -> None:
 _xingyang()
 
 
+# 막사의 말(두 사람이 주고받는 몇 마디)은 voices_talks.py에
+def _talks() -> None:
+    from voices_talks import lines
+    for c, ls in lines().items():
+        V[c][1].update({k: t[0] for k, t in ls.items()})
+
+
+_talks()
+
 
 def main() -> None:
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     out = {cid: {"sig": sig, "lines": lines} for cid, (sig, lines) in V.items()}
     with open(os.path.join(root, "data", "voices.json"), "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=1)
+    from voices_talks import table
+    with open(os.path.join(root, "data", "talks.json"), "w", encoding="utf-8") as f:
+        f.write("[\n" + ",\n".join(" " + json.dumps(t, ensure_ascii=False) for t in table()) + "\n]\n")
     n = sum(len(v[1]) for v in V.values())
     syl = sum(sum(0xAC00 <= ord(c) <= 0xD7A3 for c in t) for v in V.values() for t in v[1].values())
     print("사람 %d · 대사 %d · 글자 %d · 어림 %.0f초" % (len(V), n, syl, syl / 5.0))

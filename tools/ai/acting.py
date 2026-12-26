@@ -1181,6 +1181,17 @@ def _xingyang() -> None:
 
 _xingyang()
 
+
+# 막사의 말(voices_talks.py)
+def _talks() -> None:
+    from voices_talks import lines
+    for c, ls in lines().items():
+        ACT.setdefault(c, {}).update({k: t[1] for k, t in ls.items()})
+        ACT_ZH.setdefault(c, {}).update({k: t[2] for k, t in ls.items()})
+
+
+_talks()
+
 # 영어 지시에 덧붙이는 말: 감정 갈래(moods.py)마다 몸으로 드러나는 것을 적어 연기를 키운다
 BIG = {"c": "Stage-actor delivery: strong emphasis, meaningful pauses, audible breaths",
        "e": "Huge theatrical delivery, from the gut, voice cracking with emotion, gasping between phrases",

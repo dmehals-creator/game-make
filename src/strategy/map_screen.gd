@@ -544,6 +544,8 @@ func _guide() -> void:
 
 ## 창이 열려 있거나 땅을 고르는 중, 다른 사람이 말하는 중에는 길잡이를 잠깐 숨긴다
 func _process(delta: float) -> void:
+	if is_instance_valid(_talk) and (_dlg != null or phase != "orders"):
+		_talk.leave()
 	if not is_instance_valid(_guide_node):
 		return
 	var on: bool = _dlg == null and pick_mode == "" and phase == "orders" and not view.touring() and banner.modulate.a < 0.05 \
@@ -1743,6 +1745,40 @@ func _pump() -> void:
 	elif _reward_after and _dlg == null:
 		_reward_after = false
 		_dlg_reward()
+	else:
+		_camp_talk()
+
+
+# ---------- 막사의 말 ----------
+var _talk: CampTalk = null
+
+
+## 달이 바뀌고 창이 다 닫힌 한가한 때, 아래 띠에서 두 사람이 몇 마디를 주고받는다(talks.gd). 하던 일을 막지 않고, 창이 열리면 물러난다.
+func _camp_talk(id: String = "") -> void:
+	if (quiet and id == "") or _dlg != null or pick_mode != "" or phase != "orders" or w.ended != "" or is_instance_valid(_talk) or is_instance_valid(_guide_node):
+		return
+	var t := Talks.pick(w) if id == "" else Talks.find(id)
+	if t.is_empty():
+		return
+	Talks.begin(w)
+	var c := CampTalk.new()
+	c.who = t.who
+	c.names = [w.cname(t.who[0]), w.cname(t.who[1])]
+	c.say = t.say
+	var at: String = w.chars[t.who[1] if w.is_lord(t.who[0]) else t.who[0]].at
+	c.place = "편지" if w.chars[t.who[0]].at != w.chars[t.who[1]].at else ("%s의 막사" % w.pname(at) if w.provs.has(at) else "막사")
+	c.on_end = func() -> String: return Talks.finish(w, t)
+	c.over.connect(func(whole: bool) -> void:
+		if not whole and not w.flags.has("talk:" + String(t.id)):
+			Talks.cut(w))
+	c.anchor_top = 1.0
+	c.anchor_right = 1.0
+	c.anchor_bottom = 1.0
+	c.offset_top = -CHRON_H
+	c.offset_right = -SIDE_W
+	add_child(c)
+	move_child(c, dlg_layer.get_index())
+	_talk = c
 
 
 ## 달이 바뀐 직후: secs초 동안 지도 위 쪽지·도장을 보여 주고(누르면 바로 넘어감) 다음 창으로
@@ -2109,7 +2145,9 @@ func _ult_line(cid: String) -> String:
 ## 영웅의 필살기를 이으면: "협공 「쾌등위오」 — 함께 내리찍은 힘이 땅을 가르며 적진을 뚫는다"
 func _duo_line(cid: String) -> String:
 	var d := String(Companion.info(cid).get("duo", {}).get("name", ""))
-	return "\n[color=#6B645B]협공%s — %s[/color]" % [" 「%s」" % d if d != "" else "", Companion.duo_text(cid)]
+	var pals := Talks.friends(w, cid).map(func(x): return w.cname(x))
+	return "\n[color=#6B645B]협공%s — %s[/color]%s" % [" 「%s」" % d if d != "" else "", Companion.duo_text(cid),
+		"" if pals.is_empty() else "\n[color=#6B645B]마음이 통하는 사람 — %s (함께 나가면 기운을 더 채우고 시작)[/color]" % " · ".join(PackedStringArray(pals))]
 
 
 ## 칼 대신 꾀로 싸우는 사람인가
@@ -3516,7 +3554,7 @@ func _scene_setup(a: Dictionary, defending: bool, hero: String = "") -> Dictiona
 		var rs := Encounters.relics_of(w, cid)
 		if not rs.is_empty():
 			relics["hero" if cid == hero else cid] = rs.duplicate()
-	var cfg := {"place": p.name, "allies": allies, "relics": relics, "sung": s.sung and not defending, "trapped": s.trapped, "sky": s.sky, "river": s.ground == "river", "reeds": s.ground == "reeds", "foe_grand": "" if defending else s.foe_grand, "prov": a.to, "kind": s.kind, "terrain": p.terrain, "defending": defending, "crossbow": xbow,
+	var cfg := {"place": p.name, "close": Talks.close(w, allies + [hero]), "allies": allies, "relics": relics, "sung": s.sung and not defending, "trapped": s.trapped, "sky": s.sky, "river": s.ground == "river", "reeds": s.ground == "reeds", "foe_grand": "" if defending else s.foe_grand, "prov": a.to, "kind": s.kind, "terrain": p.terrain, "defending": defending, "crossbow": xbow,
 		"us_troops": int(p.troops) if defending else int(a.troops), "them_troops": int(a.troops) if defending else int(s.def_troops),
 		"us_train": float(p.train) if defending else float(a.train), "them_train": float(a.train) if defending else float(s.def_train),
 		"wall": float(p.wall), "surprise": a.get("surprise", false),
@@ -3913,6 +3951,8 @@ func demo(kind: String, pid: String) -> void:
 			_dlg_battle_report({"win": true, "att_faction": w.player, "def_faction": foe.faction, "to": foe.from, "att_start": 18000, "att_left": 14200,
 				"def_start": 12000, "def_left": 3100, "att_leader": "hanxin", "def_leader": "zhangping" if hz else foe.leader, "captured": ["zhangping" if hz else foe.leader], "killed": ["neishibao"] if hz else [], "fled": ["zhaoben"] if hz else [],
 				"feat": "갑", "feat_text": "함께 싸운 장수의 공 +3 · 사로잡은 장수가 마음을 연다(등용 +15%) · 이웃 성의 적 장수 3명이 흔들린다(충성 −6)"})
+		"talk":
+			_camp_talk(Game.arg_value("--talk", "dog"))
 		"endmonth", "visit":
 			# 실제로 '달을 넘긴다'를 누른 것처럼(쪽지 → 소식 순서 확인용). visit은 먼저 땅마다 시설 하나씩 짓기 시작한다
 			if kind == "visit":

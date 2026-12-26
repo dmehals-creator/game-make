@@ -69,6 +69,8 @@ MOOD = {q: m for m, qs in {
 LINES = {
  # ---------- 새 인물
  "pengyue": ("hello", {
+  "join": ("허허, 그물을 던진 게… 그대였군. 좋소, 끌려가 드리지.", "wry surrender, an old fisherman admiring a better net, low and amused", "老渔夫自嘲地认输，佩服对方的网，低声带笑"),
+  "refuse": ("늙은 고기는… 같은 미끼를, 두 번 물지 않소.", "slow, dry, sly refusal, eyes half shut", "慢悠悠地回绝，干涩而狡黠，半闭着眼"),
   "hello": ("두 용이 싸우는데, 어부가 서두를 까닭이 있소?", "leaning on his pole, half-lidded eyes, a slow teasing drawl with a low chuckle", "倚着船篙，眯着眼，慢悠悠地调侃，低声轻笑"),
   "ok": ("갈대가 흔들리면, 그게 나요.", "a low sly promise, almost a whisper, then a grin", "压低嗓门，狡黠地许诺，嘴角一咧"),
   "recruit": ("물고기도 제 놀 물을 고르는 법이오. 이쪽 물이… 깊소.", "an old fisherman talking man to man, slow, knowing, beckoning", "老渔夫推心置腹，慢条斯理，意味深长地招手"),
@@ -81,6 +83,8 @@ LINES = {
   "duo": ("앞을 맡으시오! 뒤는… 내가 벌써 와 있소!", "hoarse shout over the fighting, bursting with mischievous pride, low from the chest", "在厮杀声中沙哑地高喊，得意而狡黠，声音从胸腔发出"),
  }),
  "yingbu": ("hello", {
+  "join": ("좋소. 내 칼이 어디를 향할지… 이제, 그대가 정하시오.", "a proud beaten warlord laying down his blade, deep and heavy", "骄傲的败将交出佩刀，低沉厚重"),
+  "refuse": ("왕이 되겠다던 놈이다. 남의 밑에는… 더 안 선다.", "a contemptuous low snarl, chin up though his hands are bound", "双手被缚仍昂着头，轻蔑地低吼"),
   "hello": ("젊어서 얼굴에 먹을 맞았소. 점쟁이 말이, 형을 받고… 왕이 된다 했지.", "touching the tattoo on his face, dark pride, a low bitter laugh between the words", "摸着脸上的刺字，阴沉而骄傲，话间低沉地苦笑"),
   "ok": ("초의 앞장은, 늘 나였소. 이번엔… 초를 향해 서겠소.", "a deep growl, betrayal and resolve grinding together", "低沉地咆哮般说道，背叛与决心交织"),
   "recruit": ("항왕 밑에서 앞장만 서던 나도 왔소. 그대도, 오시오.", "blunt, heavy, one warrior to another", "直截了当，沉重有力，武将之间的对话"),
@@ -104,6 +108,7 @@ LINES = {
   "w_guard": ("가짜 명령이오! 사자 일은, 내가 더 잘 아오!", "sharp urgent warning, low and firm", "急促有力地警告，低沉坚定"),
  }),
  "caojiu": ("enter", {
+  "recruit": ("욕을 먹고도 참는 것이… 장수의 일이더군. 그대는, 나보다 나을 거요.", "hoarse, rueful, a hot-tempered man who learned too late", "沙哑懊悔，火爆脾气的人悔之已晚"),
   "enter": ("대사마 조구다! 보름만 지키라 하셨다. 나가지 않는다… 나가지, 않는다…!", "talking himself out of his own rage, teeth clenched, each repetition closer to bursting, low from the chest", "咬牙切齿地压住怒火，一遍遍说服自己，越说越压不住，声音低沉粗哑"),
   "xy_sishui": ("더는… 더는 못 참겠다! 문을 열어라! 강을 건너라!", "patience snapping at last, hoarse bellow from the gut, never shrill", "忍无可忍，终于爆发，从丹田里沙哑地怒吼，不拔高"),
   "fall": ("대왕… 지키라 하신 성을, 지키지 못했습니다…", "crushed with shame, sinking to his knees, breath failing", "羞愧欲死，跪倒在地，气息将尽"),
@@ -112,6 +117,7 @@ LINES = {
   "skill": ("성문을 열어라! 저 입을… 다물게 해 주마!", "exploding out of the gate, furious hoarse roar from the chest", "冲出城门，暴怒地沙哑低吼"),
  }),
  "kuaitong": ("hello", {
+  "refuse": ("저는 이길 쪽에 섭니다. 아직은… 여기가 아닙니다.", "soft polite refusal, a dark smile behind it", "柔声婉拒，背后藏着阴沉的微笑"),
   "hello": ("상을 보는 재주가 있습니다. 귀한 것은 뼈에, 근심은… 낯빛에 있지요.", "studying a face very closely, low hypnotic murmur", "凑近端详对方的脸，低声细语，摄人心魄"),
   "ok": ("때는… 얻기 어렵고, 잃기는 쉽습니다.", "quiet warning, a finger raised", "竖起一根手指，低声告诫"),
   "join": ("하늘이 주는 것을 받지 않으면… 도리어 벌을 받습니다.", "slow, ominous, drawing the listener in", "缓慢而不祥，引人入彀"),
@@ -125,6 +131,7 @@ LINES = {
   "w_guard": ("거짓 명령입니다. 글씨가… 떨고 있지 않습니까.", "cool, exact, almost pitying", "冷静精确，几乎带着怜悯"),
  }),
  "tianguang": ("enter", {
+  "recruit": ("제나라도 문을 열었습니다. 그대도… 함께 가십시다.", "a young king trying to sound persuasive, earnest and a little unsure", "年轻的王努力劝说，诚恳却略带心虚"),
   "enter": ("내가 제의 왕이다! 이 성은… 내 성이다!", "a young king shouting to hide his fear, voice firm then wavering", "年轻的王大声喊叫以掩饰恐惧，先硬后虚"),
   "xy_qi_talk": ("노선생의 말이 옳소! 오늘부터는, 술이나 마십시다!", "relieved and merry, raising a cup, careless", "如释重负，举杯欢笑，毫无防备"),
   "fall": ("노선생… 나를 속였구나…!", "betrayed, stunned, voice breaking", "被出卖后的震惊，声音破碎"),
@@ -176,6 +183,8 @@ LINES = {
  }),
  # ---------- 이미 있는 인물에게 더하는 줄
  "chenyu": (None, {
+  "recruit": ("의로운 군사는, 속이지 않소. 나와 함께… 바르게 이깁시다.", "stiff scholarly conviction, proud and sincere", "迂直的儒将，自负而真诚"),
+  "join": ("벗을 잃고, 나라도 잃었소. 남은 목숨은… 그대가 쓰시오.", "hollow with grief, an old quarrel gone cold, surrendering", "悲凉空洞，旧怨成灰，低头归顺"),
   "refuse": ("의로운 군대의 장수는, 두 임금을 섬기지 않는다.", "lofty, wounded pride", "高傲而受伤，义正辞严"),
   "skill": ("의로운 군대다! 꾀는… 쓰지 않는다!", "resounding righteous shout", "义正辞严地高声大喊"),
  }),

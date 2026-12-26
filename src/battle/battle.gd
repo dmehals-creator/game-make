@@ -2196,6 +2196,8 @@ func _spawn_allies() -> void:
 		allies.append(a)
 		crowd.ally_pos.append(a.pos2())
 		crowd.ally_up.append(1)
+		if Dictionary(cfg.get("close", {})).has(String(id)):
+			a.gauge = minf(100.0, a.gauge + Talks.WARM)          # 막사에서 말을 나눈 두 사람이 함께 나왔다
 
 
 ## 다른 동료들의 자리(서로 겹치지 않게)

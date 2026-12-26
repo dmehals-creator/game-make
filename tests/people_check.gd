@@ -67,22 +67,26 @@ func _init() -> void:
 			if not ResourceLoader.exists("res://assets/portraits/%s_t.webp" % id):
 				_no("눈·입 조각 없음 %s" % id)
 	print("초상 %d장 · 눈과 입이 움직이는 얼굴 %d" % [faces.size(), alt])
-	# 시나리오에 나오는 사람은 모두 얼굴과 목소리가 있어야 한다
-	var sc := _json("res://data/scenarios/hanzhong.json")
-	var ids: Array = (sc.get("chars", {}) as Dictionary).keys()
-	if ids.is_empty():
-		_no("시나리오에 사람이 없음")
-	for id in ids:
-		if not faces.has(id):
-			_no("얼굴 없는 사람 %s" % id)
-		if not voices.has(id):
-			_no("목소리 없는 사람 %s" % id)
-			continue
-		# 누구를 보내도 제 말로 설득하고, 다른 편이던 사람은 누구나 대답이 있어야 한다
-		var need := ["recruit"] if sc.chars[id].get("faction", "") == "han" else ["recruit", "join", "refuse"]
-		for k in need:
-			if not voices[id].lines.has(k):
-				_no("%s의 말이 없음: %s" % [id, k])
+	# 시나리오에 나오는 사람은 모두 얼굴과 목소리가 있어야 한다(시대마다)
+	var ids := []
+	for sid in World.SCENARIOS:
+		var sc := _json("res://data/scenarios/%s.json" % sid)
+		var here: Array = (sc.get("chars", {}) as Dictionary).keys()
+		if here.is_empty():
+			_no("시나리오에 사람이 없음 %s" % sid)
+		for id in here:
+			if not id in ids:
+				ids.append(id)
+			if not faces.has(id):
+				_no("얼굴 없는 사람 %s" % id)
+			if not voices.has(id):
+				_no("목소리 없는 사람 %s" % id)
+				continue
+			# 누구를 보내도 제 말로 설득하고, 다른 편이던 사람은 누구나 대답이 있어야 한다
+			var need := ["recruit"] if sc.chars[id].get("faction", "") == "han" else ["recruit", "join", "refuse"]
+			for k in need:
+				if not voices[id].lines.has(k):
+					_no("%s의 말이 없음: %s" % [id, k])
 	# 기연에서 만나는 사람도 얼굴과 목소리가 있어야 한다
 	var enc := _json("res://data/encounters.json")
 	for m in enc.get("meets", []):
@@ -91,6 +95,21 @@ func _init() -> void:
 			_no("얼굴 없는 사람(기연) %s" % who)
 		if not voices.has(who) or not voices[who].lines.has("meet"):
 			_no("목소리 없는 사람(기연) %s" % who)
+	# 막사의 말: 두 사람이 모두 어느 시나리오엔가 있고, 말마다 글이 있어야 한다
+	var talks: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/talks.json"))
+	if not talks is Array or (talks as Array).is_empty():
+		_no("막사의 말(data/talks.json)을 읽지 못함")
+		talks = []
+	for t in talks:
+		if t.who.size() != 2:
+			_no("막사의 말 %s: 두 사람이 아님" % t.id)
+		for cid in t.who:
+			if not ids.has(cid):
+				_no("막사의 말 %s: 없는 사람 %s" % [t.id, cid])
+		for s in t.say:
+			if not s[0] in t.who or not voices.has(s[0]) or not voices[s[0]].lines.has(s[1]):
+				_no("막사의 말 %s: 글이 없음 %s" % [t.id, s])
+	print("막사의 말 %d 확인" % (talks as Array).size())
 	print("시나리오 사람 %d명 · 기연 %d 확인 · 문제 %d" % [ids.size(), (enc.get("meets", []) as Array).size(), bad])
 	quit(1 if bad > 0 else 0)
 

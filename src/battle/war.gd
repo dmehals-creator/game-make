@@ -417,6 +417,12 @@ func begin() -> void:
 	if weary >= WEARY_SEEN:
 		army.add_tide(weary * 24.0)
 		battle.hud.pop("적은 먼 길에 지쳤다 — 걸음이 무겁다", true)
+	# 막사에서 말을 나눈 두 사람이 함께 나왔다(talks.gd)
+	for a in battle.allies:
+		var pal := String(battle.cfg.get("close", {}).get(a.cid, ""))
+		if pal != "":
+			battle.hud.pop("%s %s, 마음이 통한다 — 기운을 더 채우고 나섰다" % [World.wa(Companion.char_of(pal).name), Companion.char_of(a.cid).name], true)
+			break
 	if Battlefield.layout == "ambush":
 		army.add_tide(16.0)
 		for u in army.alive_units(1):
