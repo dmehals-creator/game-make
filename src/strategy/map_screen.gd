@@ -3049,6 +3049,8 @@ func _dlg_end() -> void:
 		23, Game.INK, Game.font_bold, 1160))
 	for s in Lessons.of(w):
 		v.add_child(_lbl("다음에는 — " + s, 22, Color("#2F6F62"), Game.font_bold, 1160))
+	if how == "victory" and String(w.scen.get("next", "")) != "" and not Encounters.pack(w).is_empty():
+		v.add_child(_lbl("이어지는 이야기로 지니고 갈 보물 — " + Encounters.pack_text(w, Encounters.pack(w)), 22, Color("#7A3B6B"), Game.font_bold, 1160))
 	_hline(root_v)
 	var mid := _hbox(root_v, 30)
 	_end_ways(mid)

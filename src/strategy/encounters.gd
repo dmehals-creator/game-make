@@ -55,6 +55,43 @@ static func relics_of(w: World, cid: String) -> Array:
 	return w.chars[cid].get("relics", [])
 
 
+## 이어지는 이야기로 지니고 갈 보물 {사람: [보물]} — 우리 편이 지닌 것만
+static func pack(w: World) -> Dictionary:
+	var out := {}
+	for cid in w.chars:
+		if w.active(cid) and w.chars[cid].faction == w.player and not relics_of(w, cid).is_empty():
+			out[cid] = relics_of(w, cid).duplicate()
+	return out
+
+
+## 새 시대에서 보따리를 푼다: 그 사람이 여기서도 우리 편이면 그대로 지니고, 아니면 임금이 맡는다
+static func unpack(w: World, bag: Dictionary) -> void:
+	for cid in bag:
+		var to: String = cid if w.active(cid) and w.chars[cid].faction == w.player else w.lord(w.player)
+		for r in bag[cid]:
+			if not relic(r).is_empty():
+				give(w, to, r)
+
+
+## 지닌 보물을 글로: "한신 「밤에 우는 검」 · 번쾌 「…」 · 그 밖에 2개"
+static func pack_text(w: World, bag: Dictionary, most: int = 3) -> String:
+	var all := []
+	for cid in bag:
+		for r in bag[cid]:
+			all.append("%s 「%s」" % [w.cname(cid) if w.chars.has(cid) else "", relic(r).get("name", r)])
+	var more := all.size() - most
+	return " · ".join(all.slice(0, most)) + (" · 그 밖에 %d개" % more if more > 0 else "")
+
+
+## 이 기연이 주는 보물을 누군가 벌써 지니고 있는가(앞 시대에서 지니고 온 것)
+static func _owned(w: World, m: Dictionary) -> bool:
+	for ch in m.get("choices", []):
+		for ef in ch.get("ok", {}).get("effects", []):
+			if ef.has("treasure") and w.chars.keys().any(func(c: String) -> bool: return ef.treasure in relics_of(w, c)):
+				return true
+	return false
+
+
 ## 그 사람이 지닌 보물이 직접 싸움에서 내는 힘들
 static func perks_of(w: World, cid: String) -> Array:
 	var out := []
@@ -108,7 +145,7 @@ static func _arrive(w: World) -> void:
 	for m in data().get("meets", []):
 		if w.met.has(m.id) or not find_open(w, m.id).is_empty():
 			continue
-		if m.get("scen", w.scen_id) != w.scen_id:
+		if m.get("scen", w.scen_id) != w.scen_id or _owned(w, m):
 			continue
 		var gone: String = m.get("gone", "")          # 그 나라가 무너진 뒤에만
 		if gone != "" and w.factions.has(gone) and w.factions[gone].alive:

@@ -348,6 +348,9 @@ func show_prologue(then: Callable, from: int = 0, id: String = "hanzhong") -> vo
 
 
 # ---------- 천하 지도 ----------
+var _bag := {}                  # 이어지는 이야기로 지니고 가는 것 {to: 시대, relics: {사람: [보물]}}
+
+
 func start_campaign(cont: bool, id: String = "") -> void:
 	if id == "":
 		id = SCENARIO
@@ -360,7 +363,11 @@ func start_campaign(cont: bool, id: String = "") -> void:
 			sd = randi()
 		w = World.new_game(id, sd)
 		Turn.start(w)
+		if _bag.get("to", "") == id and not _bag.relics.is_empty():
+			Encounters.unpack(w, _bag.relics)
+			w.say("앞 이야기에서 지니고 온 보물 — %s" % Encounters.pack_text(w, Encounters.pack(w)), "meet")
 		w.save_month()
+	_bag = {}
 	Game.world = w
 	show_map()
 
@@ -391,6 +398,7 @@ func show_map(ctx: Dictionary = {}, result: Dictionary = {}) -> void:
 	m.epilogue.connect(func(id: String) -> void: show_prologue(func() -> void: show_map(), 0, id))
 	# 이어지는 이야기: 하던 판이 있으면 이어 할지 먼저 묻는다
 	m.to_next.connect(func(id: String) -> void:
+		_bag = {"to": id, "relics": Encounters.pack(Game.world)}
 		var kept := Eras.saved(id)
 		if kept.is_empty():
 			_new_story(id)

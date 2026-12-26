@@ -94,7 +94,9 @@ func _process(delta: float) -> bool:
 		clicks = 0
 		acts = 0 if calm else rng.randi_range(0, 6)
 	if next_from != "" and w.scen_id != next_from:
-		print("[한 판] 이어지는 이야기: %s → %s · %s · 그림자극 %.0f초" % [next_from, w.scen_id, w.date_text(), show_t])
+		print("[한 판] 이어지는 이야기: %s → %s · %s · 그림자극 %.0f초 · 지니고 온 것 %s" % [next_from, w.scen_id, w.date_text(), show_t, Encounters.pack(w)])
+		if not Encounters.relics_of(w, "hanxin").has("night_sword"):
+			return _stuck("보물을 지니고 오지 않음")
 		quit(1 if bad > 0 or w.ended != "" else 0)
 		return true
 	if win_at > 0 and log_clicks.size() >= win_at and w.ended == "":
@@ -103,6 +105,7 @@ func _process(delta: float) -> bool:
 		else:
 			for q in w.scen.goal.owns:
 				w.provs[q].owner = w.player
+			Encounters.give(w, "hanxin", "night_sword")          # 이어지는 이야기로 지니고 가는지 본다
 	if w.ended == "victory" and w.scen.has("epilogue") and show_t == 0.0:
 		# 이긴 판은 소식 한 장을 눌러 넘겨야 끝맺음이 흐른다
 		if t - since > 60.0:
