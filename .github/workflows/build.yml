@@ -96,6 +96,7 @@ jobs:
           long & a=$!
           long --scenario xingyang & b=$!
           wait $a && wait $b
+          long --scenario xingyang --win-at 2      # 이긴 판: 소식 → 끝맺음 그림자극 → 기록 창
           # 글꼴에 없는 글자가 없는지
           python3 tools/check_glyphs.py
 

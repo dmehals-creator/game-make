@@ -2,6 +2,7 @@ extends SceneTree
 # 한 판을 화면의 단추만 눌러 끝까지 — 마우스로 진짜 누른다. 중간에 막히는 곳, 눌리지 않는 단추를 찾는다.
 #   godot --headless --path . --fixed-fps 30 --script tests/long_run.gd -- --jump map --scenario xingyang --seed 3 --no3d [--calm] [--stop 달수]
 # --calm: 꼭 눌러야 하는 것만 누르는 사람(한 달에 몇 번을 눌러야 하는지 잰다). 없으면 아무 단추나 눌러 보는 사람.
+# --win-at 달수: 그 달에 해하를 이긴 것으로 쳐서 끝맺음 그림자극과 기록 창까지 가 본다(형양).
 # 막히면(모의 90초 동안 달이 그대로) 그때의 창을 적고 종료 코드 1. 직접 싸우는 단추는 누르지 않는다(왕복 시험이 따로 있다).
 
 const NEVER := ["직접", "처음 화면", "저장", "불러", "설정", "게임을 끝", "나가 싸운다", "새로 시작", "기록첩"]
@@ -13,6 +14,8 @@ var m = null
 var rng := RandomNumberGenerator.new()
 var calm := false
 var stop := 999
+var win_at := 0                 # --win-at 달수: 그 달부터 해하를 이긴 것으로 쳐서 끝맺음까지 가 본다(형양)
+var show_t := 0.0               # 끝맺음 그림자극이 흐른 시간
 var wait := 0.0                 # 다음에 누를 때까지
 var step := 0                   # 0 고르기 · 1 누름 · 2 뗌 · 3 눌렸나 보기
 var btn: Button = null
@@ -40,6 +43,7 @@ func _process(delta: float) -> bool:
 	if n == 4:
 		calm = "--calm" in OS.get_cmdline_user_args()
 		stop = int(_arg("--stop", "999"))
+		win_at = int(_arg("--win-at", "0"))
 		rng.seed = int(_arg("--seed", "1"))
 		m = load(ProjectSettings.get_setting("application/run/main_scene")).instantiate()
 		root.add_child(m)
@@ -48,6 +52,13 @@ func _process(delta: float) -> bool:
 	t += delta
 	wait -= delta
 	var mu = m.get("map_ui")
+	if str(m.get("mode")) == "prologue":
+		# 이긴 판의 끝맺음 그림자극: 흐르는 동안 기다린다(지도로 돌아와 기록 창이 열려야 끝)
+		if show_t == 0.0:
+			print("[한 판] 끝맺음이 흐름")
+		show_t += delta
+		since = t
+		return _stuck("끝맺음이 끝나지 않음") if show_t > 240.0 else false
 	if mu == null or not is_instance_valid(mu) or mu.w == null:
 		return _stuck("지도가 뜨지 않음") if t > 60.0 else false
 	var w = mu.w
@@ -59,10 +70,19 @@ func _process(delta: float) -> bool:
 		since = t
 		clicks = 0
 		acts = 0 if calm else rng.randi_range(0, 6)
-	if w.ended != "" and mu._dlg == null and t - since < 150.0:
-		# 이긴 판: 끝맺음 그림자극이 흐르는 동안 기다린다(기록 창이 열려야 끝)
+	if win_at > 0 and log_clicks.size() >= win_at and w.scen_id == "xingyang":
+		w.flags["gaixia_won"] = true
+	if w.ended == "victory" and w.scen.has("epilogue") and show_t == 0.0:
+		# 이긴 판은 소식 한 장을 눌러 넘겨야 끝맺음이 흐른다
+		if t - since > 60.0:
+			return _stuck("이겼는데 끝맺음이 흐르지 않음")
+	elif w.ended != "" and mu._dlg == null:
+		if t - since > 30.0:
+			return _stuck("끝났는데 기록 창이 열리지 않음")
 		return false
-	if w.ended != "" or log_clicks.size() >= stop:
+	elif w.ended != "":
+		return _done(w)
+	if log_clicks.size() >= stop:
 		return _done(w)
 	if t - since > 90.0:
 		return _stuck("달이 넘어가지 않음 %s" % w.date_text())
@@ -207,7 +227,7 @@ func _done(w) -> bool:
 	var sum := 0
 	for x in c:
 		sum += x
-	print("[한 판] %s · %d달 · 끝 \"%s\" · 한 달에 누른 횟수 가운뎃값 %d · 평균 %.1f · 가장 많음 %d · 한 달 평균 %.1f초 · 눌리지 않은 단추 %s" % [
-		w.scen_id, c.size(), w.ended, c[c.size() / 2] if not c.is_empty() else 0, float(sum) / maxf(1.0, c.size()), c[-1] if not c.is_empty() else 0, s / maxf(1.0, log_secs.size()), dead])
+	print("[한 판] %s · %d달 · 끝 \"%s\" · 한 달에 누른 횟수 가운뎃값 %d · 평균 %.1f · 가장 많음 %d · 한 달 평균 %.1f초 · 끝맺음 %.0f초 · 눌리지 않은 단추 %s" % [
+		w.scen_id, c.size(), w.ended, c[c.size() / 2] if not c.is_empty() else 0, float(sum) / maxf(1.0, c.size()), c[-1] if not c.is_empty() else 0, s / maxf(1.0, log_secs.size()), show_t, dead])
 	quit(1 if bad > 0 else 0)
 	return true
