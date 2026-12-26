@@ -95,10 +95,10 @@ jobs:
           long() { XDG_DATA_HOME="$(mktemp -d)" $PWD/tools/run_test.sh 600 "한 판" "$GODOT" --headless --path . --fixed-fps 30 --script tests/long_run.gd -- --jump map --no3d --seed 2 "$@"; }
           long & a=$!
           long --scenario xingyang & b=$!
-          wait $a && wait $b
+          wait $a; wait $b
           long --scenario xingyang --win-at 2 & a=$!                # 이긴 판: 소식 → 끝맺음 그림자극 → 기록 창
-          long --scenario xingyang --lose-at 5 --stop 8 & b=$!      # 진 판: 기록 창의 「되돌아가기」로 몇 달 전에서 이어 하기
-          wait $a && wait $b
+          long --scenario xingyang --undo-at 2 --lose-at 5 --stop 8 & b=$!      # 진 판: 기록 창의 「되돌아가기」로 몇 달 전에서 이어 하기
+          wait $a; wait $b
           # 글꼴에 없는 글자가 없는지
           python3 tools/check_glyphs.py
 
@@ -124,10 +124,10 @@ jobs:
           # 하나라도 어긋나면(규칙 위반 · 화면이 말한 대로 패왕이 움직이지 않음 · 스크립트 오류) 실패
           sim history 1-8 & a=$!
           sim smart 1-8 & b=$!
-          wait $a && wait $b
+          wait $a; wait $b
           trip jingxing --special jingxing & a=$!
           trip finale --finale --hero hanxin & b=$!
-          wait $a && wait $b
+          wait $a; wait $b
 
       - name: 내보내기
         run: |
