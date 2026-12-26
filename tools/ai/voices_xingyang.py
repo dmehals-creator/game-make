@@ -3,7 +3,7 @@
 - LINES: 인물 → (대표 대사, {대사 이름: (글, 영어 지시, 중국어 지시)}). 이미 있는 인물이면 대표 대사는 None으로 두고 줄만 더한다.
 - CAST·ZH: 새 인물의 본 목소리 주문(acting.py의 표와 같은 꼴). 실제 사람의 이름이나 흉내를 적지 않는다.
 - 『사기』에 나오는 말은 원전에서 옮겨 짧게 다듬었다(근거는 docs/history.md 23절). 나머지는 새로 쓴 것.
-- 대사 이름: xy_* 형양의 사건 · x_hanxia* 해하 결전 · p2_* 형양의 서장(src/story/xingyang.gd) · 나머지는 voices_src.py와 같다.
+- 대사 이름: xy_* 형양의 사건 · x_hanxia* 해하 결전 · p2_* 형양의 서장(src/story/xingyang.gd) · p3_* 형양의 끝맺음(bigwind.gd) · p4_* 한중의 끝맺음(tiptoe.gd) · 나머지는 voices_src.py와 같다.
 """
 
 CAST = {
@@ -61,9 +61,10 @@ MEET = {
 
 # 감정 갈래의 짐작이 틀리는 대사(acting.py의 MOOD와 같은 꼴)
 MOOD = {q: m for m, qs in {
-    "c": "pengyue.hello yingbu.hello yingbu.xy_huainan chenping.xy_gold e_ferryman.meet liubang.p2_feast liubang.b_start_ambush lvzhi.xy_honggou xiangyu.xy_home chenyu.refuse",
-    "s": "liubang.s_flood2 liubang.p2_dawn liubang.p2_saddle tianguang.fall xiaohe.xy_xiaohe zhanger.xy_zhao_fall",
-    "e": "liubang.s_lure fankuai.xy_sishui",
+    "c": "xiangyu.p4_turn hanxin.p4_edge liubang.p4_east xiaohe.p4_book hanxin.p4_toes pengyue.hello yingbu.hello yingbu.xy_huainan chenping.xy_gold e_ferryman.meet liubang.p2_feast liubang.b_start_ambush lvzhi.xy_honggou xiangyu.xy_home chenyu.refuse",
+    "s": "liubang.s_flood2 liubang.p2_dawn liubang.p2_saddle liubang.p4_ash liubang.p4_home tianguang.fall xiaohe.xy_xiaohe zhanger.xy_zhao_fall",
+    "e": "liubang.s_lure fankuai.xy_sishui liubang.ev_victory",
+    "j": "liubang.p4_book",
 }.items() for q in qs.split()}
 
 LINES = {
@@ -189,6 +190,8 @@ LINES = {
   "skill": ("의로운 군대다! 꾀는… 쓰지 않는다!", "resounding righteous shout", "义正辞严地高声大喊"),
  }),
  "hanxin": (None, {
+  "p4_toes": ("병사들이, 밤마다 언덕에 오릅니다. 잠도… 자지 않고.", "low, watching silent men in the dark, moved but controlled", "低声，望着黑暗中沉默的士兵，心有所动却克制"),
+  "p4_edge": ("그 그리움이, 칼날입니다. 무뎌지기 전에… 지금, 쓰셔야 합니다!", "leaning in, a gripping whisper that rises into fierce resolve", "凑近，压低嗓门，步步紧逼，最后坚决有力"),
   "skill": ("군사는 많을수록 좋다! 모두, 나를 따르라!", "blazing confidence, commanding a sea of soldiers, low chest shout", "意气风发，号令千军，从胸腔里高喊"),
   "duo": ("대왕! 길은 제가 열겠습니다. 마음껏 치십시오!", "fierce joy, calling to his king over the battle", "热血沸腾，在厮杀声中向大王高喊"),
   "xy_barrels": ("저들이 배를 세는 동안, 우리는 통을 엮어 건넙니다.", "a brilliant trick shared with a cool half smile", "带着一丝冷笑道出妙计"),
@@ -203,6 +206,11 @@ LINES = {
   "xy_victory": ("대왕께서는… 군사는 못 거느리셔도, 장수를 거느리십니다.", "a rare honest bow to his king, dry warmth", "难得真心低头，语带诙谐的温暖"),
  }),
  "liubang": (None, {
+  "p4_ash": ("석 달을 탔다더군. 내가… 손끝 하나 대지 않고, 두고 나온 궁궐일세.", "an old rogue walking through a burnt palace, the smile gone, hollow and low, almost a whisper", "走过被烧成灰的宫殿，笑意全无，空洞低沉，几近低语"),
+  "p4_book": ("허허… 남들은 금을 지고 나올 때, 자네는, 장부를 지고 나왔지.", "a warm hoarse chuckle, deeply grateful to his oldest friend", "沙哑温暖地轻笑，对老友满怀感激"),
+  "p4_home": ("고향 쪽을, 보는 걸세. 발돋움을 하고서. …나도 그렇네.", "soft and homesick, the king gone and only an aging man from Pei left", "轻柔而思乡，不再是王，只是一个沛县的老汉"),
+  "p4_east": ("봄이 되자, 우리는 떠났네. 군사가 길을 메워… 앞도 뒤도, 보이지 않더군.", "telling it like a marvel, hoarse voice swelling with pride, one breath of unease at the end", "像讲奇迹一样，沙哑的声音因自豪而高涨，末尾透出一丝不安"),
+  "ev_victory": ("관중일세! 이 넓은 땅이… 이제, 우리 것이야!", "throwing his arms wide, hoarse joyful shout to his brothers", "张开双臂，沙哑地向弟兄们欢呼"),
   "p3_boat": ("오강에… 배 한 척이, 기다리고 있었다더군.", "an old king telling how his great enemy ended, quiet, almost respectful", "老去的王讲述对手的结局，低声，近乎敬意"),
   "p3_song1": ("큰 바람 일어나… 구름은, 높이 나네. 온 천하에 떨치고… 고향에, 돌아왔네.", "an old king chanting his own song at a hometown feast, slow and swaying, proud, thick with wine", "老王在故乡的酒席上吟唱自己作的歌，缓慢摇曳，自豪，带着酒意"),
   "p3_song2": ("어디서, 굳센 사람을 얻어… 이 사방을… 지키게 할까.", "the last line of his song, the pride draining away, tears running, barely above a whisper", "歌的最后一句，豪气散尽，泪流满面，几近低语"),
@@ -258,6 +266,7 @@ LINES = {
   "xy_timeout": ("범을… 기르셨습니다. 그 근심은, 우리에게 남을 것입니다.", "sorrow without reproach, a long breath", "悲伤而不责备，长叹一声"),
  }),
  "xiaohe": (None, {
+  "p4_book": ("타지 않은 것도, 있습니다. 그날 제가 거둔… 이 땅의 지도와, 호적입니다.", "an old minister holding out a bundle of bamboo scrolls, hoarse and humble, a quiet pride shining through", "老丞相捧出一捆竹简，沙哑谦逊，暗含自豪"),
   "xy_gather": ("관중에서 모을 수 있는 사람은… 이제, 다 모았습니다.", "an old minister ashamed to send boys and old men, heavy sigh", "老丞相为送来老弱少年而愧疚，沉重叹息"),
   "xy_xiaohe": ("아들도, 조카도… 창을 들 만한 아이는, 모두 보내게.", "an old man hiding his heartbreak behind an order", "老人把心痛藏在命令之后"),
  }),
@@ -286,6 +295,7 @@ LINES = {
   "xy_advise": ("봉화라…? 속지 마십시오. 거기에는… 아무도 없습니다.", "contempt for a cheap trick, hoarse and sharp", "对拙劣伎俩嗤之以鼻，沙哑而锐利"),
  }),
  "xiangyu": (None, {
+  "p4_turn": ("유방이… 내 집에, 들어갔다고? …홍문에서, 베었어야 했다.", "a giant going very still, a deep growl from the chest, rage held behind the teeth", "巨人突然静止，从胸腔里发出低吼，怒火咬在牙缝里"),
   "p3_none": ("강동의 젊은이 팔천과, 함께 건넜다. 지금… 돌아가는 사람은, 하나도 없구나.", "an exhausted giant looking back across the river, deep and quiet, no anger left", "筋疲力尽的巨人回望大江，低沉平静，已无怒气"),
   "p3_horse": ("이 말은… 그대가 데려가시오.", "gentle for once, a hand on the horse's neck, the deep voice about to break", "难得的温柔，手抚马颈，低沉的声音几乎哽住"),
   "xy_guangwu": ("어서 내려오지 않으면, 네 아비를 삶겠다!", "monstrous threat across a ravine, deep raw roar", "隔着山涧发出骇人的威胁，低沉粗犷地咆哮"),

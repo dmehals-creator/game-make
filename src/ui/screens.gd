@@ -268,12 +268,20 @@ func show_eras() -> void:
 	foot.add_theme_constant_override("separation", 14)
 	v.add_child(foot)
 	foot.add_child(_button("돌아가기", func() -> void: to_title.emit(), 260))
-	if Game.settings.get("seen_prologue", false):
-		foot.add_child(_button("한중의 서장 다시 보기", func() -> void: prologue.emit("hanzhong"), 400))
-	if Game.settings.get("seen_prologue_xingyang", false):
-		foot.add_child(_button("형양의 서장 다시 보기", func() -> void: prologue.emit("xingyang"), 400))
-	if Game.settings.get("seen_prologue_xingyang_end", false):
-		foot.add_child(_button("형양의 끝맺음 다시 보기", func() -> void: prologue.emit("xingyang_end"), 430))
+	var again := []
+	for q in [["seen_prologue", "hanzhong", "한중의 서장"], ["seen_prologue_hanzhong_end", "hanzhong_end", "한중의 끝맺음"], ["seen_prologue_xingyang", "xingyang", "형양의 서장"], ["seen_prologue_xingyang_end", "xingyang_end", "형양의 끝맺음"]]:
+		if Game.settings.get(q[0], false):
+			again.append(q)
+	if not again.is_empty():
+		var gap := Control.new()
+		gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		foot.add_child(gap)
+		var al := _label("다시 보기", 22, Game.INK3, Game.font_bold, HORIZONTAL_ALIGNMENT_LEFT)
+		al.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		foot.add_child(al)
+	for q in again:
+		var pid: String = q[1]
+		foot.add_child(_button(q[2], func() -> void: prologue.emit(pid), 262))
 	first.call_deferred("grab_focus")
 
 

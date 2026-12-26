@@ -9,6 +9,7 @@ signal restart
 signal back_to(nw: World)   # 진 판에서 몇 달 전으로 되돌아가기
 signal to_album            # 판이 끝난 창의 「기록첩」
 signal epilogue(id: String)   # 이긴 판의 끝맺음 그림자극(시나리오 자료의 epilogue)
+signal to_next(id: String)    # 이긴 판의 「이어지는 이야기」(시나리오 자료의 next)
 
 const Story = preload("res://src/battle/story.gd")
 const MapView = preload("res://src/strategy/map_view.gd")
@@ -422,8 +423,16 @@ func _cast_of(e: Dictionary) -> Array:
 			if w.chars.has(by):
 				out.append([by, "spy" if Game.voice_text(by, "spy") != "" else "ok"])
 		elif w.chars.has(c[0]) and Game.voice_text(c[0], c[1]) != "":
-			out.append(c)
+			out.append(_ours_or_lord(c) if e.get("id", "") == "victory" else c)
 	return out
+
+
+## 이긴 날의 말: 그 사람이 떠나고 없으면 임금이 대신한다
+func _ours_or_lord(c: Array) -> Array:
+	var ld := w.lord(w.player)
+	if w.active(c[0]) and w.chars[c[0]].faction == w.player or Game.voice_text(ld, c[1]) == "":
+		return c
+	return [ld, c[1]]
 
 
 ## 얼굴이 붙은 고르기 단추
@@ -3020,7 +3029,7 @@ func _dlg_end() -> void:
 	v.add_theme_constant_override("separation", 8)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(v)
-	var last := [bye[1], bye[2]]
+	var last := _ours_or_lord([bye[1], bye[2]]) if how == "victory" and w.chars.has(bye[1]) else [bye[1], bye[2]]
 	if w.chars.has(last[0]):
 		row.add_child(_bust_named(last[0], 262, 341))
 	var head := _hbox(v, 24)
@@ -3049,6 +3058,11 @@ func _dlg_end() -> void:
 	var h := _hbox(root_v, 16)
 	if how != "victory":
 		_end_backs(h)
+	elif String(w.scen.get("next", "")) != "":
+		var nx: String = w.scen.next
+		h.add_child(_btn("이어지는 이야기 — %s" % Eras.info(nx).name, func() -> void:
+			Game.voice_stop()
+			to_next.emit(nx), 430))
 	var slim := h.get_child_count() > 0
 	# 마지막 말이 다음 화면까지 따라가지 않게 목소리를 멈추고 떠난다
 	h.add_child(_btn("처음부터 다시", func() -> void:

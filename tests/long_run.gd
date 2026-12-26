@@ -2,7 +2,7 @@ extends SceneTree
 # 한 판을 화면의 단추만 눌러 끝까지 — 마우스로 진짜 누른다. 중간에 막히는 곳, 눌리지 않는 단추를 찾는다.
 #   godot --headless --path . --fixed-fps 30 --script tests/long_run.gd -- --jump map --scenario xingyang --seed 3 --no3d [--calm] [--stop 달수]
 # --calm: 꼭 눌러야 하는 것만 누르는 사람(한 달에 몇 번을 눌러야 하는지 잰다). 없으면 아무 단추나 눌러 보는 사람.
-# --win-at 달수: 그 달에 해하를 이긴 것으로 쳐서 끝맺음 그림자극과 기록 창까지 가 본다(형양).
+# --win-at 달수: 그 달에 이긴 것으로 쳐서 끝맺음 그림자극과 기록 창까지 가 본다. 한중이면 「이어지는 이야기」를 눌러 형양의 지도까지.
 # --lose-at 달수: 그 달에 진 것으로 쳐서, 기록 창의 「되돌아가기」로 몇 달 전에서 이어 하는지 본다.
 # --undo-at 달수: 그 달에 메뉴(≡)를 열어 「지난달로 되돌아가기」를 누르고, 한 달 앞으로 돌아갔는지 본다.
 # 막히면(모의 90초 동안 달이 그대로) 그때의 창을 적고 종료 코드 1. 직접 싸우는 단추는 누르지 않는다(왕복 시험이 따로 있다).
@@ -20,7 +20,8 @@ var lose_at := 0                # --lose-at 달수: 그 달에 진 것으로 쳐
 var back_from := 0
 var back_ok := false
 var back_t := 0.0
-var win_at := 0                 # --win-at 달수: 그 달부터 해하를 이긴 것으로 쳐서 끝맺음까지 가 본다(형양)
+var win_at := 0                 # --win-at 달수: 그 달부터 이긴 것으로 쳐서 끝맺음까지 가 본다
+var next_from := ""             # 「이어지는 이야기」를 누른 시대
 var undo_at := 0                # --undo-at 달수: 그 달에 메뉴의 「지난달로 되돌아가기」를 누른다
 var undo_from := 0
 var undone := false
@@ -92,8 +93,16 @@ func _process(delta: float) -> bool:
 		since = t
 		clicks = 0
 		acts = 0 if calm else rng.randi_range(0, 6)
-	if win_at > 0 and log_clicks.size() >= win_at and w.scen_id == "xingyang":
-		w.flags["gaixia_won"] = true
+	if next_from != "" and w.scen_id != next_from:
+		print("[한 판] 이어지는 이야기: %s → %s · %s · 그림자극 %.0f초" % [next_from, w.scen_id, w.date_text(), show_t])
+		quit(1 if bad > 0 or w.ended != "" else 0)
+		return true
+	if win_at > 0 and log_clicks.size() >= win_at and w.ended == "":
+		if w.scen_id == "xingyang":
+			w.flags["gaixia_won"] = true
+		else:
+			for q in w.scen.goal.owns:
+				w.provs[q].owner = w.player
 	if w.ended == "victory" and w.scen.has("epilogue") and show_t == 0.0:
 		# 이긴 판은 소식 한 장을 눌러 넘겨야 끝맺음이 흐른다
 		if t - since > 60.0:
@@ -120,7 +129,23 @@ func _process(delta: float) -> bool:
 		if t - since > 30.0:
 			return _stuck("끝났는데 기록 창이 열리지 않음")
 		return false
-	elif w.ended != "":
+	elif w.ended == "victory" and String(w.scen.get("next", "")) != "" and step != 0:
+		pass                        # 누르던 것을 마저 누른다
+	elif w.ended == "victory" and String(w.scen.get("next", "")) != "":
+		# 이긴 판의 기록 창: 「이어지는 이야기」를 눌러 다음 시대로
+		if next_from != "":
+			return _stuck("「이어지는 이야기」를 눌러도 이어지지 않음") if t - since > 60.0 else false
+		if wait > 0.0:
+			return false
+		var ns: Array = mu._dlg.find_children("*", "Button", true, false).filter(func(b): return String(b.text).contains("이어지는 이야기"))
+		if ns.is_empty():
+			return _stuck("이긴 판에 「이어지는 이야기」 단추가 없음")
+		next_from = w.scen_id
+		since = t
+		print("[한 판] 기록 창: ", mu._dlg.find_children("*", "Button", true, false).map(func(b): return b.text))
+		_click(ns[0])
+		return false
+	elif w.ended != "" and next_from == "":
 		return _done(w)
 	if log_clicks.size() >= stop:
 		return _done(w)

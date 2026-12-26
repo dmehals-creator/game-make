@@ -745,13 +745,24 @@ func _click(pos: Vector2) -> void:
 		province_clicked.emit(p)
 
 
-## 기연 표시(奇)의 가운데. 이름표가 지도 왼쪽 끝에 붙어 옆에 놓을 자리가 없으면 이름표 위에
+## 기연 표시(奇)의 가운데: 이름표 왼쪽. 지도 끝이거나 이웃 땅의 이름표를 가리면 위, 그다음은 오른쪽에
 func _meet_px(pid: String) -> Vector2:
 	var r := _label_rect(pid)
-	var bob := sin(_t * 2.4) * 3.0
-	if r.position.x < 44.0:
-		return Vector2(maxf(r.position.x + 22.0, 24.0), r.position.y - 23.0 + bob)
-	return Vector2(r.position.x - 20.0, r.get_center().y + bob)
+	var bob := Vector2(0.0, sin(_t * 2.4) * 3.0)
+	var left := Vector2(r.position.x - 20.0, r.get_center().y)
+	var over := Vector2(maxf(r.position.x + 22.0, 24.0), r.position.y - 23.0)
+	for c in [left, over, Vector2(r.end.x + 20.0, r.get_center().y)]:
+		if c.x >= 24.0 and not _on_label(c, pid):
+			return c + bob
+	return (over if r.position.x < 44.0 else left) + bob
+
+
+## 그 자리의 도장이 다른 땅의 이름표를 가리는지
+func _on_label(c: Vector2, except: String) -> bool:
+	for q in _lab:
+		if q != except and (_lab[q] as Rect2).grow(17.0).has_point(c):
+			return true
+	return false
 
 
 func _pick_meet(pos: Vector2) -> String:

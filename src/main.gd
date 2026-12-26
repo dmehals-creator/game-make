@@ -17,6 +17,7 @@ const MapScreen = preload("res://src/strategy/map_screen.gd")
 const Prologue = preload("res://src/story/prologue.gd")
 const ProlXy = preload("res://src/story/xingyang.gd")
 const ProlEnd = preload("res://src/story/bigwind.gd")
+const ProlToe = preload("res://src/story/tiptoe.gd")
 ## 어느 시대에서 시작하나(시험 옵션 --scenario)
 var SCENARIO: String:
 	get:
@@ -127,7 +128,11 @@ func _ready() -> void:
 				map_ui.trip_special(Game.arg_value("--special", ""))
 			"prologue":
 				var pe := Game.arg_value("--era", SCENARIO)
-				show_prologue(func() -> void: start_campaign(false, pe), int(Game.arg_value("--beat", "0")), pe)
+				show_prologue(func() -> void:
+					if pe.ends_with("_end"):
+						show_eras()
+					else:
+						start_campaign(false, pe), int(Game.arg_value("--beat", "0")), pe)
 			"results":
 				var named := Game.arg_value("--special", "")
 				if named != "":
@@ -294,8 +299,8 @@ func show_title() -> void:
 
 
 # ---------- 서장 ----------
-const PROLOGUES := {"hanzhong": Prologue, "xingyang": ProlXy, "xingyang_end": ProlEnd}          # _end = 이긴 판의 끝맺음
-const TUNES := {"xingyang": "xingyang", "xingyang_end": "bigwind"}          # 시나리오 → 지도의 곡(없으면 「천하」)
+const PROLOGUES := {"hanzhong": Prologue, "hanzhong_end": ProlToe, "xingyang": ProlXy, "xingyang_end": ProlEnd}          # _end = 이긴 판의 끝맺음
+const TUNES := {"xingyang": "xingyang", "xingyang_end": "bigwind", "hanzhong_end": "xingyang"}          # 시나리오 → 지도의 곡(없으면 「천하」). 한중의 끝은 다음 시대의 곡을 먼저 듣는다
 
 
 static func tune_of(id: String) -> String:
@@ -384,6 +389,14 @@ func show_map(ctx: Dictionary = {}, result: Dictionary = {}) -> void:
 		map_ui.say_back())
 	# 이긴 판: 끝맺음 그림자극을 보여 준 뒤 지도로 돌아와 기록 창을 연다
 	m.epilogue.connect(func(id: String) -> void: show_prologue(func() -> void: show_map(), 0, id))
+	# 이어지는 이야기: 하던 판이 있으면 이어 할지 먼저 묻는다
+	m.to_next.connect(func(id: String) -> void:
+		var kept := Eras.saved(id)
+		if kept.is_empty():
+			_new_story(id)
+		else:
+			show_eras()
+			screens.ask_era(id, kept))
 	m.to_album.connect(func() -> void:
 		show_title()
 		screens.show_album())

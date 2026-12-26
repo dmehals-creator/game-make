@@ -9,6 +9,8 @@
   "orders_per_month": 3,
   "chu_alert": 30,
   "goal": {"owns": ["feiqiu", "yueyang", "gaonu"]},
+  "epilogue": "hanzhong_end",
+  "next": "xingyang",
   "lose": {"not_owns": ["nanzheng"]},
   "words": {
     "goal": "삼진의 도읍을 차지한다",

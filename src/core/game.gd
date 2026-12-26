@@ -26,7 +26,7 @@ var font_title: FontVariation
 var font_brush: FontFile
 
 var args := PackedStringArray()
-var settings := {"blood": true, "shake": true, "volume": 0.8, "voice": 1.0, "difficulty": 1, "seen_prologue": false, "seen_prologue_xingyang": false, "seen_prologue_xingyang_end": false,
+var settings := {"blood": true, "shake": true, "volume": 0.8, "voice": 1.0, "difficulty": 1, "seen_prologue": false, "seen_prologue_hanzhong_end": false, "seen_prologue_xingyang": false, "seen_prologue_xingyang_end": false,
 	"fullscreen": true, "quality": 0, "auto_quality": 0, "auto_told": 0, "look": 2, "zoom": 8.0, "knows": {}}
 const DIFFICULTY_NAMES := ["쉬움", "보통", "어려움"]
 const SETTINGS_PATH := "user://settings.cfg"
