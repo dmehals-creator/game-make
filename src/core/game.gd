@@ -362,7 +362,8 @@ func save_settings() -> void:
 	for i in 3:
 		cf.set_value("records", "best_%d" % i, best_scores[i])
 	cf.set_value("records", "tales", tales)
-	cf.save(SETTINGS_PATH)
+	if cf.save(SETTINGS_PATH + ".tmp") == OK:
+		World.settle(SETTINGS_PATH)
 
 
 func grade_for(score: float, win: bool) -> String:

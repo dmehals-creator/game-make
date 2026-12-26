@@ -65,7 +65,8 @@ static func save() -> void:
 	for k in KINDS:
 		cf.set_value("album", k, _d[k])
 	cf.set_value("album", "runs", runs)
-	cf.save(PATH)
+	if cf.save(PATH + ".tmp") == OK:
+		World.settle(PATH)
 
 
 static func has(kind: String, id: String) -> bool:

@@ -29,9 +29,7 @@ static func open_ids() -> Array:
 ## 하던 이야기: {id, date, at(파일 시각)}. 없거나 이미 끝난 판이면 빈 것
 static func saved(id: String) -> Dictionary:
 	var path := World.SAVE_DIR + World.auto_slot(id) + ".sav"
-	if not FileAccess.file_exists(path):
-		return {}
-	var w := World.load_file(path)
+	var w := World.load_slot(World.auto_slot(id))
 	if w == null or w.ended != "":
 		return {}
 	return {"id": id, "date": w.date_text(), "at": FileAccess.get_modified_time(path)}

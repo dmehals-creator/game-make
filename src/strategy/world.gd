@@ -196,11 +196,19 @@ static func hand_slot(id: String) -> String:
 
 func save(slot: String) -> bool:
 	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
-	var f := FileAccess.open(SAVE_DIR + slot + ".sav", FileAccess.WRITE)
+	var path := SAVE_DIR + slot + ".sav"
+	var f := FileAccess.open(path + ".tmp", FileAccess.WRITE)
 	if f == null:
 		return false
 	f.store_var(to_dict(), false)
-	return true
+	var ok := f.get_error() == OK
+	f.close()
+	return ok and settle(path)
+
+
+## 다 쓴 새 파일(<path>.tmp)을 제자리에 앉힌다. 쓰다가 멈춰도(정전 · 꺼짐) 먼저 있던 것이 온전히 남는다
+static func settle(path: String) -> bool:
+	return DirAccess.rename_absolute(path + ".tmp", path) == OK or DirAccess.copy_absolute(path + ".tmp", path) == OK
 
 
 ## 지나온 달: 저절로 저장할 때 달마다 하나씩 남겨 두었다가, 진 판에서 몇 달 전으로 되돌아갈 때 쓴다
@@ -244,7 +252,9 @@ func past(back: int) -> World:
 
 
 static func load_slot(slot: String) -> World:
-	return load_file(SAVE_DIR + slot + ".sav")
+	var path := SAVE_DIR + slot + ".sav"
+	# 제자리에 앉히던 바로 그때 꺼졌으면 새 파일만 남아 있다
+	return load_file(path if FileAccess.file_exists(path) else path + ".tmp")
 
 
 static func load_file(path: String) -> World:

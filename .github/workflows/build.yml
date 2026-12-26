@@ -114,7 +114,8 @@ jobs:
           SAVE_LOG=build/bot/sim_history.log $t 300 "====" "$GODOT" --headless --path . --script tests/strategy_sim.gd -- --bot history --seeds 1-20
           grep -q '"victory": 20 }' build/bot/sim_history.log
           SAVE_LOG=build/bot/sim_smart.log $t 300 "====" "$GODOT" --headless --path . --script tests/strategy_sim.gd -- --bot smart --seeds 1-20
-          # 지난 시험판에서 저장한 판을 이어 할 수 있는지
+          # 쓰다가 멈춘 저장(정전 · 꺼짐)이 있어도 하던 판이 남는지, 지난 시험판에서 저장한 판을 이어 할 수 있는지
+          $t 60 "저장" "$GODOT" --headless --path . --script tests/save_check.gd
           SAVE_LOG=build/bot/sim_saves.log $t 300 "====" "$GODOT" --headless --path . --script tests/strategy_sim.gd -- --bot smart --saves res://tests/saves/
           SAVE_LOG=build/bot/trip.log $t 900 "왕복" "$GODOT" --headless --path . --fixed-fps 60 -- --autotest --trip --seed 1
 
