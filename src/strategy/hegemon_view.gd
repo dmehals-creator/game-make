@@ -242,6 +242,7 @@ func who_text(cid: String) -> String:
 ## 끌림을 막대로. 가장 긴 곳으로 간다 — 숨긴 주사위는 없다.
 func dlg_mind() -> void:
 	var wd := w()
+	wd.flags["g_mind"] = 1        # 길잡이(map_screen.gd의 GUIDE_XY): 그의 마음을 읽어 보았다
 	var h := wd.chu_army
 	var pl := Hegemon.plan(wd)
 	var root: VBoxContainer = m._dialog("", 1440, m._close_dialog)
@@ -322,6 +323,8 @@ func _mind_row(g: GridContainer, name: String, n: float, top: float, why: String
 ## 한신 · 팽월 · 영포: 마음을 얻었는가, 무엇을 주면 오는가, 지금 무엇을 해 주는가
 func dlg_lords() -> void:
 	var wd := w()
+	if m._guide_at == 4:
+		wd.flags["g_lords"] = 1
 	var root: VBoxContainer = m._dialog("", 1500, m._close_dialog)
 	var head: HBoxContainer = m._hbox(root, 20)
 	head.add_child(m._lbl("제후에게", 56, Game.INK, Game.font_brush))

@@ -238,6 +238,11 @@ LINES = {
   "xy_xiuwu": ("쉿. 대장군은, 아직 주무십니다.", "a mischievous dawn whisper", "黎明时分调皮地低语"),
  }),
  "zhangliang": (None, {
+  "xy_g_mind": ("패왕의 다음 걸음은, 미리 읽을 수 있습니다. 싸우기 전에… 그의 마음부터 보십시오.", "a quiet lesson over the map, unhurried, one finger resting on the enemy king's camp", "对着地图轻声指点，不紧不慢，手指停在敌王的营地上"),
+  "xy_g_build": ("빈 터부터 채우십시오. 버티는 힘은… 창고에서 나옵니다.", "gentle practical advice, soft and sure", "温和而务实的建议，轻柔笃定"),
+  "xy_g_month": ("서두르지 마십시오. 버틴 달만큼… 그가 지칩니다.", "patient, a faint smile, a plan that needs only time", "耐心地微微一笑，此计只需时日"),
+  "xy_g_raid": ("팽월이 왔습니다. 패왕이 앞만 볼 때… 뒤를 치게 하십시오.", "low, leaning in, sharing the first good news in months", "压低声音凑近，说出数月来第一个好消息"),
+  "xy_g_lords": ("땅을 아끼지 마십시오. 그들이 와야… 이 싸움이 끝납니다.", "calm and frank, asking the king to give something up", "平静坦率，劝大王割爱"),
   "p2_three": ("영포, 팽월, 그리고 한신. 이 세 사람이면… 초를 깰 수 있습니다.", "in a ruined camp, three names set down like stones, serene certainty", "残营之中，三个名字如落子般一一道出，从容笃定"),
   "xy_suihe": ("구강왕이 흔들리면, 항왕은 남쪽에서 몇 달을 씁니다.", "tracing a map with one finger, soft and exact", "手指划过地图，轻声而精确"),
   "xy_chopsticks": ("젓가락을, 잠시 빌려 주십시오. 여덟 가지를, 짚어 보겠습니다.", "polite calm over a dinner table, danger underneath", "饭桌旁彬彬有礼的平静，暗藏紧迫"),

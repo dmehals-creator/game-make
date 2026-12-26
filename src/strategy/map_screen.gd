@@ -500,15 +500,32 @@ const GUIDE := [
 	["guide_month", "할 일 세 번은 다 쓰지 않아도 됩니다 · N 키나 오른쪽 위 단추"],
 	["guide_people", "오른쪽 창 아래 「인재 명부」 · 붉은 테는 지금 얻을 수 있는 사람"],
 ]
+## 형양: 장량이 패왕을 부리는 법을 짚어 준다. 앞의 셋은 첫 두 달, 뒤의 둘은 처음 쓸 수 있게 된 때 두 달 동안.
+const GUIDE_XY := [
+	["xy_g_mind", "오른쪽 창의 「그의 마음」 · 왜 그리로 가는지, 무엇이면 돌아서는지 적혀 있습니다"],
+	["xy_g_build", "우리 땅을 누르고 빈 칸(+)에 · 짓기는 할 일을 쓰지 않습니다"],
+	["xy_g_month", "위의 「지침」이 70을 넘으면 해하로 갈 수 있습니다 · N 키나 「달을 넘긴다」"],
+	["xy_g_raid", "오른쪽 창의 「팽월의 유격」 · 할 일을 쓰지 않고 패왕의 발길을 뒤로 돌립니다"],
+	["xy_g_lords", "오른쪽 창의 「제후에게」 · 땅을 약속하면 해하에 군사를 이끌고 옵니다"],
+]
 var _guide_node: Control = null
 var _guide_at := -1
+
+
+func _guide_who() -> String:
+	return "zhangliang" if str(w.scen.get("guide", "")) == "xingyang" else "xiaohe"
 
 
 ## 지금 알려 줄 것(-1 = 없음). 한 일은 세상(flags)에 적어 저장해도 이어진다.
 func _guide_step() -> int:
 	var st: Array = w.scen.get("start", [-206, 4])
 	var past := w.now() - World.key(int(st[0]), int(st[1]))
-	if not w.scen.get("guide", false) or past > 1 or w.ended != "" or not w.chars.has("xiaohe") or w.chars["xiaohe"].get("faction", "") != w.player:
+	var who := _guide_who()
+	if not w.scen.has("guide") or w.ended != "" or not w.chars.has(who) or w.chars[who].get("faction", "") != w.player:
+		return -1
+	if who == "zhangliang":
+		return _guide_xy(past)
+	if past > 1:
 		return -1
 	var g := int(w.flags.get("guide", 0))
 	if past == 1:
@@ -523,6 +540,35 @@ func _guide_step() -> int:
 	return mini(g, 2)
 
 
+## 형양: 마음 읽기 → 짓기 → 달 넘기기, 그 뒤로 팽월과 손잡은 때와 땅을 약속할 수 있게 된 때 한 번씩
+func _guide_xy(past: int) -> int:
+	var f := w.flags
+	if past <= 1:
+		if not f.has("g_mind"):
+			return 0
+		for pid in w.provs_of(w.player):
+			if not (w.provs[pid].project as Dictionary).is_empty():
+				f["g_build"] = 1
+		if not f.has("g_build"):
+			return 1
+		if past == 0:
+			return 2
+	if f.has("pengyue_ally") and int(w.stats.get("raids", 0)) == 0 and _guide_fresh("g_raid"):
+		return 3
+	if not f.has("g_lords"):
+		for cid in Hegemon.cfg(w).get("fiefs", {}):
+			if Hegemon.can_promise(w, cid) == "" and _guide_fresh("g_lords_at"):
+				return 4
+	return -1
+
+
+## 처음 알려 준 달과 그다음 달까지만
+func _guide_fresh(key: String) -> bool:
+	if not w.flags.has(key):
+		w.flags[key] = w.now()
+	return w.now() - int(w.flags[key]) <= 1
+
+
 func _guide() -> void:
 	if quiet:
 		return
@@ -535,7 +581,13 @@ func _guide() -> void:
 	_guide_node = null
 	if k < 0:
 		return
-	_guide_node = _say_panel("xiaohe", Game.voice_text("xiaohe", GUIDE[k][0]), GUIDE[k][1])
+	var who := _guide_who()
+	var g: Array = (GUIDE_XY if who == "zhangliang" else GUIDE)[k]
+	var said := Game.voice_text(who, g[0])
+	if said.length() > 34:
+		said = said.replace(". ", ".\n")        # 긴 말은 두 줄로 — 우리 땅을 덜 가리게
+	_guide_node = _say_panel(who, said, g[1])
+	_guide_node.set_meta("say", [who, g[0]])
 	_guide_node.modulate.a = 0.0
 	_guide_node.set_meta("said", false)
 	add_child(_guide_node)
@@ -555,7 +607,8 @@ func _process(delta: float) -> void:
 	_guide_node.position = Vector2(size.x - SIDE_W - _guide_node.size.x - 24.0, size.y - CHRON_H - _guide_node.size.y - 24.0)
 	if on and _guide_node.modulate.a > 0.9 and not _guide_node.get_meta("said"):
 		_guide_node.set_meta("said", true)
-		Game.voice("xiaohe", GUIDE[_guide_at][0], 1)
+		var say: Array = _guide_node.get_meta("say")
+		Game.voice(say[0], say[1], 1)
 
 
 ## 내용이 적으면 그만큼만, 많으면 h까지 자라고 그 뒤로는 굴린다
@@ -1640,6 +1693,7 @@ func _close_dialog() -> void:
 		_say_now = []
 		_after_voice = Callable()
 		Game.voice_stop()
+		_guide()        # 길잡이가 시킨 창을 열어 보았으면 바로 다음 말로
 
 
 func _focus_first(v: Control) -> void:
@@ -2792,7 +2846,7 @@ func _roster_detail(box: VBoxContainer, cid: String) -> void:
 
 
 func _dlg_roster(focus: String = "") -> void:
-	if _guide_at == 3:
+	if _guide_at == 3 and _guide_who() == "xiaohe":
 		w.flags["guide"] = 4        # 길잡이의 마지막(명부를 열어 봄)
 	var v := _dialog("", 1600, _close_dialog)
 	var groups := {"ours": [], "near": [], "foe": [], "gone": []}
