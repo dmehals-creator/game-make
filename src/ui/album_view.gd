@@ -9,12 +9,27 @@ const Companion = preload("res://src/battle/companion.gd")
 const PAGE := 838.0
 
 var w: World                   # 이름과 제목을 읽을 처음 모습의 세상(지금 판이 아님)
+var era := ""                  # 펼친 갈피(시나리오 이름)
 var _tip: RichTextLabel
 var _first: Button
+var _worlds := {}
 
 
 func _ready() -> void:
-	w = World.new_game("hanzhong", 1)
+	if era == "":
+		era = String(Album.runs[0].get("scen", "hanzhong")) if not Album.runs.is_empty() else String(Eras.latest().get("id", "hanzhong"))
+	_open(era, false)
+
+
+## 한 시대의 갈피를 펼친다
+func _open(id: String, tab: bool) -> void:
+	era = id
+	if not _worlds.has(id):
+		_worlds[id] = World.new_game(id, 1)
+	w = _worlds[id]
+	for c in get_children():
+		remove_child(c)
+		c.queue_free()
 	custom_minimum_size = Vector2(1800, 0)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
@@ -23,6 +38,12 @@ func _ready() -> void:
 	head.add_theme_constant_override("separation", 22)
 	v.add_child(head)
 	head.add_child(_lbl("기록첩", 58, Game.INK, Game.font_brush))
+	var here: Button = null
+	for q in Eras.open_ids():
+		var b := _tab(q)
+		head.add_child(b)
+		if q == id:
+			here = b
 	var sub := _lbl("판이 끝나도 남는 것. 칸에 손을 대면 아래에 풀이가 나온다.", 22, Game.INK3)
 	sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sub.size_flags_vertical = Control.SIZE_SHRINK_END
@@ -66,7 +87,34 @@ func _ready() -> void:
 	_tip.add_theme_color_override("default_color", Game.INK2)
 	v.add_child(_tip)
 	_say_tip("")
-	_first.call_deferred("grab_focus")
+	(here if tab else _first).call_deferred("grab_focus")
+
+
+## 책 옆구리에 붙은 갈피: 시대의 이름
+func _tab(id: String) -> Button:
+	var e := Eras.info(id)
+	var on := id == era
+	var b := Button.new()
+	b.text = "%s년 %s" % [e.year, e.name]
+	b.custom_minimum_size = Vector2(190, 48)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.focus_mode = Control.FOCUS_ALL
+	b.add_theme_font_override("font", Game.font_bold)
+	b.add_theme_font_size_override("font_size", 23)
+	for c in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color"]:
+		b.add_theme_color_override(c, Game.PAPER if on else Game.INK2)
+	var bg := Game.HAN if on else Color(Game.PAPER.darkened(0.05), 1.0)
+	b.add_theme_stylebox_override("normal", _box(bg, Game.HAN if on else Color(Game.INK, 0.5), 2))
+	b.add_theme_stylebox_override("hover", _box(bg.lerp(Game.GOLD, 0.2), Game.GOLD, 2))
+	b.add_theme_stylebox_override("pressed", _box(bg.lerp(Game.GOLD, 0.35), Game.GOLD, 2))
+	b.add_theme_stylebox_override("hover_pressed", _box(bg.lerp(Game.GOLD, 0.35), Game.GOLD, 2))
+	b.add_theme_stylebox_override("focus", _box(Color(0, 0, 0, 0), Game.INK if on else Game.HAN, 4))
+	b.pressed.connect(func() -> void:
+		if id == era:
+			return
+		Game.sfx("ui_ok", -4.0)
+		_open(id, true))
+	return b
 
 
 func _page(book: HBoxContainer) -> VBoxContainer:
@@ -160,28 +208,30 @@ func _flow(p: Control, gap: int = 8) -> HFlowContainer:
 
 # ---------- 왼쪽 ----------
 func _people(p: Control) -> void:
-	_head(p, "함께한 사람", Album.count("people"), w.chars.size())
+	_head(p, "함께한 사람", w.chars.keys().filter(func(x): return Album.has("people", x)).size(), w.chars.size())
 	var fl := _flow(p, 6)
+	# 사람이 마흔을 넘는 시대는 한 줄에 열한 칸
+	var side := 78.0 if w.chars.size() <= 40 else 70.0
 	for cid in w.chars:
 		var who: String = cid
 		var c: Dictionary = w.chars[who]
 		var on := Album.has("people", who)
 		# 아직 만나지 못한 숨은 사람은 이름도 가린다
 		var hid: bool = not on and c.status in ["hidden", "wander", "offmap"]
-		var b := _cell(Vector2(78, 95), on, _person_tip(who, on, hid), func() -> void:
+		var b := _cell(Vector2(side, side + 17.0), on, _person_tip(who, on, hid), func() -> void:
 			if on:
 				for k in ["join2", "join", "hello", "enter"]:
 					if Game.voice_text(who, k) != "":
 						Game.voice(who, k, 3)
 						return)
-		var f := Portrait.make(who, Vector2(70, 70), Portrait.FACE, c.hanja)
+		var f := Portrait.make(who, Vector2(side - 8.0, side - 8.0), Portrait.FACE, c.hanja)
 		f.position = Vector2(4, 3)
 		f.shade = 0.0 if on else 1.0
 		f.modulate.a = 1.0 if on else 0.42
 		b.add_child(f)
 		var n := _lbl("？" if hid else c.name, 16, Game.INK if on else Game.INK4, Game.font_bold)
-		n.position = Vector2(0, 72)
-		n.size = Vector2(78, 22)
+		n.position = Vector2(0, side - 6.0)
+		n.size = Vector2(side, 22)
 		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		n.clip_text = true
 		n.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -234,9 +284,11 @@ func _relics(p: Control) -> void:
 
 
 func _duos(p: Control) -> void:
-	var ids := Companion.table().keys().filter(func(x): return Companion.info(x).has("duo"))
+	# 이끄는 영웅이 하나뿐인 시대에는 그 사람이 동료로 설 일이 없다
+	var lead := w.chars.keys().filter(func(x): return w.chars[x].get("hero", false))
+	var ids := Companion.table().keys().filter(func(x): return Companion.info(x).has("duo") and w.chars.has(x) and not (lead.size() == 1 and x == lead[0]))
 	var got := ids.filter(func(x): return Album.has("duos", x))
-	_head(p, "협공", got.size(), ids.size(), "동료의 필살기 바로 뒤에 한신의 필살기")
+	_head(p, "협공", got.size(), ids.size(), "동료의 필살기 바로 뒤에 %s의 필살기" % "·".join(PackedStringArray(lead.map(func(x): return w.chars[x].name))))
 	var fl := _flow(p, 6)
 	for id in ids:
 		var on: bool = id in got
@@ -250,9 +302,15 @@ func _duos(p: Control) -> void:
 func _ways(p: Control) -> void:
 	var evs: Array = w.scen.events.filter(func(e): return e.has("choices"))
 	var of := 0
+	var got := 0
 	for e in evs:
 		of += e.choices.size()
-	_head(p, "갈림길", Album.count("ways"), of, "● 가 본 길  ○ 가지 않은 길")
+		for i in e.choices.size():
+			got += 1 if Album.has("ways", "%s/%d" % [e.id, i]) else 0
+	_head(p, "갈림길", got, of, "● 가 본 길  ○ 가지 않은 길")
+	if evs.size() > 12:
+		_ways_small(p, evs)
+		return
 	var g := GridContainer.new()
 	g.columns = 2
 	g.add_theme_constant_override("h_separation", 12)
@@ -279,9 +337,24 @@ func _ways(p: Control) -> void:
 		g.add_child(b)
 
 
+## 갈림길이 많은 시대: 한 줄짜리 칸에 길마다 동그라미 하나, 풀이는 손을 대면
+func _ways_small(p: Control, evs: Array) -> void:
+	var fl := _flow(p, 6)
+	for e in evs:
+		var known := false
+		var marks := ""
+		var tip := ""
+		for i in e.choices.size():
+			var on := Album.has("ways", "%s/%d" % [e.id, i])
+			known = known or on
+			marks += "●" if on else "○"
+			tip += ("  ·  " if tip != "" else "") + ("[color=#B3261E]●[/color] [b]%s[/b] %s" if on else "○ [b]%s[/b] %s") % [e.choices[i].label, String(e.choices[i].get("hint", "")).replace("{spy_from}", "보낸")]
+		_chip(fl, "%s %s" % [marks, e.title] if known else "%s ？" % "○".repeat(e.choices.size()), 275, known, tip if known else "아직 이르지 못한 갈림길. 이야기가 흘러가면 만난다.", 17)
+
+
 func _meets(p: Control) -> void:
-	var all: Array = Encounters.data().get("meets", [])
-	_head(p, "기연", Album.count("meets"), all.size(), "길에서 만난 뜻밖의 사람들")
+	var all: Array = Encounters.data().get("meets", []).filter(func(m): return m.get("scen", era) == era)
+	_head(p, "기연", all.filter(func(m): return Album.has("meets", m.id)).size(), all.size(), "길에서 만난 뜻밖의 사람들")
 	var fl := _flow(p, 6)
 	for m in all:
 		var on := Album.has("meets", m.id)
@@ -289,18 +362,20 @@ func _meets(p: Control) -> void:
 
 
 func _names(p: Control) -> void:
-	_head(p, "판의 이름", Album.count("names"), Album.NAMES.size(), "어떻게 이겼는가")
+	var all := Album.names_for(era)
+	_head(p, "판의 이름", all.filter(func(n): return Album.has("names", n.id)).size(), all.size(), "어떻게 이겼는가")
 	var fl := _flow(p, 6)
-	for n in Album.NAMES:
+	for n in all:
 		var on := Album.has("names", n.id)
 		_chip(fl, n.name if on else "？", 134, on, ("[b]%s[/b] %s — %s  [color=#6B645B]%s[/color]" % [n.name, n.hanja, n.mean, n.how]) if on
 			else "아직 얻지 못한 이름 — %s." % n.how)
 
 
 func _runs(p: Control) -> void:
-	if Album.runs.is_empty():
+	var mine := Album.runs.filter(func(r): return r.get("scen", "hanzhong") == era)
+	if mine.is_empty():
 		return
 	_head(p, "지난 판", 0, 0)
-	for r in Album.runs.slice(0, 3):
+	for r in mine.slice(0, 3 if w.chars.size() < 39 else 2):
 		var n := Album.name_info(r.name)
 		p.add_child(_lbl("%s  ·  %d달  ·  사람 %d명  ·  「%s」 %s" % [r.date, int(r.months), int(r.people), n.get("name", ""), n.get("mean", "")], 19, Game.INK2))

@@ -8,9 +8,10 @@ signal to_select
 signal to_title
 signal resume
 signal quit_game
-signal campaign_new
-signal campaign_continue
-signal prologue                 # 서장 다시 보기
+signal campaign_new(id: String)            # 시대(시나리오) 이름
+signal campaign_continue(id: String)
+signal prologue(id: String)                 # 서장 다시 보기
+signal to_eras
 ## 지도에서 들어온 싸움이 끝나고 지도로(auto면 싸움을 맡김)
 signal to_map(auto: bool)
 
@@ -196,16 +197,11 @@ func show_title() -> void:
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 60)
 	box.add_child(gap)
-	var first := _button("천하 — 한중에서 (새 이야기)", func() -> void: campaign_new.emit(), 600)
-	var frow := HBoxContainer.new()
-	frow.add_theme_constant_override("separation", 10)
-	frow.add_child(first)
-	if Game.settings.get("seen_prologue", false):
-		frow.add_child(_button("서장 보기", func() -> void: prologue.emit(), 190))
-	box.add_child(frow)
-	var cont_date := _auto_save_date()
-	if cont_date != "":
-		var cont := _button("이어 하기 — " + cont_date, func() -> void: campaign_continue.emit(), 600)
+	var first := _button("천하 — 해를 골라 시작", func() -> void: to_eras.emit(), 600)
+	box.add_child(first)
+	var kept := Eras.latest()
+	if not kept.is_empty():
+		var cont := _button("이어 하기 — %s · %s" % [Eras.info(kept.id).name, kept.date], func() -> void: campaign_continue.emit(kept.id), 600)
 		box.add_child(cont)
 		first = cont
 	box.add_child(_button("열전 — 한신 · 항우 · 유방 · 우희", func() -> void: start_pressed.emit(), 600))
@@ -233,14 +229,157 @@ func show_title() -> void:
 	first.call_deferred("grab_focus")
 
 
-## 저절로 저장된 천하 지도가 있으면 그 날짜(없으면 빈 글자)
-func _auto_save_date() -> String:
-	if not FileAccess.file_exists(World.SAVE_DIR + "auto.sav"):
-		return ""
-	var w := World.load_slot("auto")
-	if w == null or w.ended != "":
-		return ""
-	return w.date_text()
+# ---------- 시대 고르기 ----------
+## 가로로 펼친 연표: 열린 해는 넓은 두루마리, 아직 열리지 않은 해는 좁은 먹빛 두루마리
+func show_eras() -> void:
+	clear()
+	var dim := ColorRect.new()
+	dim.color = Color(Game.PAPER, 0.62)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(dim)
+	var v := VBoxContainer.new()
+	v.position = Vector2(90, 34)
+	v.size = Vector2(1740, 1010)
+	v.add_theme_constant_override("separation", 10)
+	root.add_child(v)
+	var hd := HBoxContainer.new()
+	hd.add_theme_constant_override("separation", 26)
+	v.add_child(hd)
+	hd.add_child(_label("천하", 92, Game.INK, Game.font_brush, HORIZONTAL_ALIGNMENT_LEFT))
+	var hh := _label("天下", 44, Game.HAN, Game.font_title, HORIZONTAL_ALIGNMENT_LEFT)
+	hh.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hd.add_child(hh)
+	var ask := _label("어느 해에서 시작할 것인가.", 28, Game.INK2, Game.font_body, HORIZONTAL_ALIGNMENT_LEFT)
+	ask.size_flags_vertical = Control.SIZE_SHRINK_END
+	hd.add_child(ask)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 20)
+	v.add_child(row)
+	var late := Eras.latest()
+	var first: Button = null
+	for e in Eras.LIST:
+		var kept := Eras.saved(e.id) if e.open else {}
+		var card := _era_card(e, kept)
+		row.add_child(card)
+		# 하던 이야기가 있으면 거기, 서장을 본 사람에게는 새로 열린 해, 처음이면 한중
+		if e.open and (first == null or e.id == late.get("id", "xingyang" if Game.settings.get("seen_prologue", false) else "hanzhong")):
+			first = card
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 14)
+	v.add_child(foot)
+	foot.add_child(_button("돌아가기", func() -> void: to_title.emit(), 260))
+	if Game.settings.get("seen_prologue", false):
+		foot.add_child(_button("한중의 서장 다시 보기", func() -> void: prologue.emit("hanzhong"), 400))
+	first.call_deferred("grab_focus")
+
+
+func _era_card(e: Dictionary, kept: Dictionary) -> Button:
+	var on: bool = e.open
+	var wd := 520.0 if on else 206.0
+	var card := Button.new()
+	card.custom_minimum_size = Vector2(wd, 760)
+	card.focus_mode = Control.FOCUS_ALL if on else Control.FOCUS_NONE
+	card.disabled = not on
+	if not on:
+		var off := StyleBoxFlat.new()
+		off.bg_color = Color(Game.PAPER, 0.62)
+		off.border_color = Game.INK4
+		off.set_border_width_all(2)
+		card.add_theme_stylebox_override("disabled", off)
+	else:
+		# 손을 대도 글자가 읽히게 종이빛을 지킨다
+		card.add_theme_stylebox_override("hover", _sb(Color(Game.PAPER.lerp(Game.GOLD, 0.10), 0.97), Game.HAN, 4))
+		card.add_theme_stylebox_override("pressed", _sb(Color(Game.PAPER.lerp(Game.GOLD, 0.18), 0.97), Game.HAN, 4))
+		card.add_theme_stylebox_override("hover_pressed", _sb(Color(Game.PAPER.lerp(Game.GOLD, 0.18), 0.97), Game.HAN, 4))
+		card.add_theme_stylebox_override("normal", _sb(Color(Game.PAPER, 0.95), Game.INK, 2))
+	var inner := VBoxContainer.new()
+	inner.set_anchors_preset(Control.PRESET_FULL_RECT)
+	inner.offset_left = 10.0
+	inner.offset_top = 12.0
+	inner.offset_right = -10.0
+	inner.offset_bottom = -10.0
+	inner.add_theme_constant_override("separation", 6 if on else 8)
+	card.add_child(inner)
+	inner.add_child(_label("기원전 %s년" % e.year, 30 if on else 23, Game.HAN if on else Game.INK3, Game.font_bold))
+	# 마주 선 두 사람(닫힌 해는 먹빛 한 사람)
+	var pics := HBoxContainer.new()
+	pics.alignment = BoxContainer.ALIGNMENT_CENTER
+	pics.add_theme_constant_override("separation", 0)
+	inner.add_child(pics)
+	for k in e.who.size():
+		var pic := Portrait.make(e.who[k], Vector2(244, 317) if on else Vector2(184, 239), Portrait.BUST, "")
+		pic.on_paper = true
+		pic.edge = 0.09
+		pic.live = on
+		pic.flip = on and k == 1
+		if not on:
+			pic.gray = 1.0
+			pic.modulate = Color(1, 1, 1, 0.42)
+		pics.add_child(pic)
+	var nr := HBoxContainer.new()
+	nr.alignment = BoxContainer.ALIGNMENT_CENTER
+	nr.add_theme_constant_override("separation", 14)
+	inner.add_child(nr)
+	nr.add_child(_label(e.name, 84 if on else 46, Game.INK if on else Game.INK3, Game.font_brush))
+	var hz := _label(e.hanja, 40 if on else 22, Game.HAN if on else Game.INK4, Game.font_title)
+	hz.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	nr.add_child(hz)
+	inner.add_child(_label("「%s」" % e.line if on else e.line, 28 if on else 20, Game.INK if on else Game.INK3, Game.font_bold if on else Game.font_body, HORIZONTAL_ALIGNMENT_CENTER, wd - 30.0))
+	if on:
+		inner.add_child(_label(e.text, 22, Game.INK2, Game.font_body, HORIZONTAL_ALIGNMENT_CENTER, wd - 44.0))
+		inner.add_child(_label(e.taste, 20, Color(Game.CHU), Game.font_body, HORIZONTAL_ALIGNMENT_CENTER, wd - 44.0))
+		var gap := Control.new()
+		gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		inner.add_child(gap)
+		var tail := _label("하던 이야기 — %s" % kept.date if not kept.is_empty() else "뜻 — " + e.goal, 23, Game.HAN, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, wd - 44.0)
+		inner.add_child(tail)
+	else:
+		var gap2 := Control.new()
+		gap2.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		inner.add_child(gap2)
+		inner.add_child(_label("두루마리가 아직\n열리지 않았다", 18, Game.INK4, Game.font_body))
+	_ghost(inner)
+	var id: String = e.id
+	card.pressed.connect(func() -> void:
+		Game.sfx("ui_ok", -4.0)
+		if kept.is_empty():
+			campaign_new.emit(id)
+		else:
+			ask_era(id, kept))
+	card.focus_entered.connect(func() -> void: Game.sfx("ui_move", -10.0))
+	return card
+
+
+## 하던 이야기가 있는 해를 골랐을 때: 이어 할지, 처음부터 할지
+func ask_era(id: String, kept: Dictionary) -> void:
+	clear()
+	in_battles = true               # 뒤로 = 시대 고르기로
+	var e := Eras.info(id)
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(cc)
+	var pc := PanelContainer.new()
+	pc.custom_minimum_size = Vector2(1080, 0)
+	cc.add_child(pc)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 36)
+	pc.add_child(h)
+	var pic := Portrait.make(e.who[0], Vector2(300, 390), Portrait.BUST, "")
+	pic.on_paper = true
+	pic.live = true
+	pic.edge = 0.08
+	h.add_child(pic)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 14)
+	h.add_child(v)
+	v.add_child(_label("%s — 기원전 %s년" % [e.name, e.year], 56, Game.INK, Game.font_brush, HORIZONTAL_ALIGNMENT_LEFT))
+	var on := _button("이어 하기 — %s" % kept.get("date", ""), func() -> void: campaign_continue.emit(id), 620)
+	v.add_child(on)
+	v.add_child(_button("처음부터 (하던 이야기는 지워진다)", func() -> void: campaign_new.emit(id), 620))
+	v.add_child(_button("돌아가기", func() -> void: to_eras.emit(), 300))
+	on.call_deferred("grab_focus")
 
 
 # ---------- 영웅 고르기 ----------
@@ -884,7 +1023,7 @@ func _settings_grid(v: Control) -> void:
 
 
 ## 처음 화면의 「기록첩」: 판이 끝나도 남는 것(src/core/album.gd)
-func show_album() -> void:
+func show_album(era: String = "") -> void:
 	clear()
 	in_settings = true
 	var dim := ColorRect.new()
@@ -895,6 +1034,7 @@ func show_album() -> void:
 	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.add_child(cc)
 	var book := AlbumView.new()
+	book.era = era
 	book.add_theme_stylebox_override("panel", _paper_panel())
 	book.closed.connect(func() -> void: to_title.emit())
 	cc.add_child(book)

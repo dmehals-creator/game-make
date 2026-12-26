@@ -170,6 +170,15 @@ func _mend() -> void:
 			c.at = home
 
 
+## 저장 자리는 시대마다 따로: 한중은 옛 저장이 그대로 이어지게 옛 이름을 쓴다
+static func auto_slot(id: String) -> String:
+	return "auto" if id == "hanzhong" else "auto_" + id
+
+
+static func hand_slot(id: String) -> String:
+	return "save1" if id == "hanzhong" else "save1_" + id
+
+
 func save(slot: String) -> bool:
 	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
 	var f := FileAccess.open(SAVE_DIR + slot + ".sav", FileAccess.WRITE)

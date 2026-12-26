@@ -2,6 +2,8 @@
 ##   godot --headless --path . -- --autotest --dialogs
 ## 처음 나라(열한 명)와 다 모인 나라(서른여섯 명·긴 숫자·포로 넷) 두 벌로 본다.
 ## 나누어 함께 돌리기: --part 1/3 · 2/3 · 3/3 (명부 굴리기는 첫 묶음에서만)
+## 멈추는 창을 찾을 때는 --loud
+## 형양(205년): --scenario xingyang 을 함께 주면 그 시대의 창과 사건을 본다
 extends Node
 
 const BIG := ["--map-people", "36", "--map-nums", "112858,1170454,264000"]
@@ -15,13 +17,27 @@ const KINDS := [
 	["news", "--map-months", "2"], ["news", "--map-months", "5"], ["news", "--map-months", "8"], ["news", "--map-months", "13"],
 ]
 
+## 형양에만 있는 창: 패왕의 마음 · 제후에게 · 땅의 약속 · 해하 · 이름난 싸움 · 거짓 봉화 · 패왕이 쳐들어옴
+const KINDS_XY := [
+	["none"], ["attack"], ["move"], ["scheme"], ["scheme", "--kind", "beacon"], ["scheme", "--kind", "song"], ["scheme", "--kind", "bait"], ["scheme", "--kind", "discord"], ["scheme", "--kind", "flood"],
+	["recruit", "--join", "longju,xiangbo,jibu,weibao"], ["reward"], ["trade"], ["chronicle"], ["menu"], ["defend"], ["defend", "--by-lord"], ["build"], ["facility"], ["join"], ["found"], ["report"], ["roster"],
+	["mind"], ["mind", "--rich"], ["lords"], ["lords", "--rich"], ["fief", "--join", "hanxin", "--rich"], ["fief", "--join", "pengyue", "--rich"], ["fief", "--join", "yingbu", "--rich"], ["finale", "--rich"], ["raid", "--rich"],
+	["special", "--special", "anyi"], ["special", "--special", "jingxing"], ["special", "--special", "lixia"], ["special", "--special", "weishui"], ["special", "--special", "sishui"],
+	["end", "--map-months", "34"], ["end", "--map-months", "34", "--how", "defeat"], ["end", "--map-months", "34", "--how", "timeout"],
+	["news", "--map-months", "2"], ["news", "--map-months", "6"], ["news", "--map-months", "11"], ["news", "--map-months", "18"], ["news", "--map-months", "26"],
+]
+
 var main: Node
+var scen := "hanzhong"
+var seat := "nanzheng"         # 사람을 모아 둘 땅
 
 
 func run() -> void:
 	# 화면 없이(headless) 돌리면 창이 정사각이라 세로가 길게 잡힌다. 1920×1080으로 묶어야 넘치는 것이 잡힌다
 	get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 	var base := Game.args.duplicate()
+	scen = Game.arg_value("--scenario", scen)
+	seat = String({"xingyang": "xingyang"}.get(scen, seat))
 	var bad := 0
 	var n := 0
 	var empty := []
@@ -35,10 +51,10 @@ func run() -> void:
 	if Game.has_arg("--results-only"):
 		get_tree().quit(await _results())
 		return
-	var cases := KINDS.duplicate()
-	for e in World.read_scenario("hanzhong").get("events", []):
+	var cases := (KINDS_XY if scen == "xingyang" else KINDS).duplicate()
+	for e in World.read_scenario(scen).get("events", []):
 		cases.append(["event:" + String(e.id)])
-	for e in Encounters.data().get("meets", []):
+	for e in Encounters.data().get("meets", []).filter(func(m): return m.get("scen", scen) == scen):
 		cases.append(["meet", "--meet", e.id])
 		for i in e.choices.size():
 			cases.append(["met", "--meet", e.id, "--pick", str(i)])
@@ -48,7 +64,9 @@ func run() -> void:
 	cases = range(cases.size()).filter(func(i): return i % parts == k).map(func(i): return cases[i])
 	for big in [false, true]:
 		for c in cases:
-			Game.args = base + PackedStringArray(["--seed", "3", "--map-sel", "nanzheng", "--map-dlg"] + c + (BIG if big else []))
+			Game.args = base + PackedStringArray(["--seed", "3", "--map-sel", seat, "--map-dlg"] + c + (BIG if big else []))
+			if Game.has_arg("--loud"):          # 어느 창에서 멈췄는지 찾을 때
+				print("[창] 여는 중: %s%s" % [" ".join(PackedStringArray(c)), " (큰 나라)" if big else ""])
 			main.start_campaign(false)
 			var m: Control = main.map_ui
 			for i in 6:
@@ -84,14 +102,17 @@ func run() -> void:
 ## 처음 화면의 기록첩: 다 채운 것·조금 채운 것이 화면 안에 드는가
 func _album() -> int:
 	var bad := 0
-	for full in [false, true]:
+	for q in [["hanzhong", false], ["hanzhong", true], ["xingyang", false], ["xingyang", true]]:
+		var full: bool = q[1]
 		Album.live = false
-		Album.demo(World.new_game("hanzhong", 1), full)
-		main.screens.show_album()
+		Album.demo(World.new_game(q[0], 1), full)
+		for r in Album.runs:
+			r["scen"] = q[0]
+		main.screens.show_album(q[0])
 		for i in 6:
 			await get_tree().process_frame
 		var pc: Control = main.screens.root.find_children("*", "PanelContainer", true, false)[0]
-		print("[창] 기록첩(%s): %d×%d" % ["다 채움" if full else "조금", pc.size.x, pc.size.y])
+		print("[창] 기록첩(%s, %s): %d×%d" % [q[0], "다 채움" if full else "조금", pc.size.x, pc.size.y])
 		if pc.size.x > 1904.0 or pc.size.y > 1064.0:
 			bad += 1
 			print("[창] 화면을 넘침: 기록첩")
@@ -119,7 +140,7 @@ func _results() -> int:
 
 ## 인재 명부를 끝까지 내린 뒤 여러 사람 위로 마우스를 옮겨도 보던 자리가 그대로인가(12/23 운영자: 자꾸 위로 올라가서 볼 수 없다)
 func _roster_scroll(base: PackedStringArray) -> int:
-	Game.args = base + PackedStringArray(["--seed", "3", "--map-sel", "nanzheng", "--map-dlg", "roster"] + BIG)
+	Game.args = base + PackedStringArray(["--seed", "3", "--map-sel", seat, "--map-dlg", "roster"] + BIG)
 	main.start_campaign(false)
 	var m: Control = main.map_ui
 	for i in 8:

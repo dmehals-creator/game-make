@@ -735,6 +735,7 @@ static func finish_finale(w: World, f: Dictionary, result: Dictionary) -> Dictio
 	if result.get("win", false):
 		w.flags["gaixia_won"] = true
 		w.stats.won += 1
+		w.stats["tired_at"] = tired(w)
 		if String(result.get("grade", "")) != "":
 			w.stats["direct"] = int(w.stats.get("direct", 0)) + 1
 		w.say("해하에서 초를 꺾었다. 여덟 해의 싸움이 끝났다.", "win")
@@ -746,6 +747,7 @@ static func finish_finale(w: World, f: Dictionary, result: Dictionary) -> Dictio
 		h["stay_why"] = "해하의 에움을 뚫고 군사를 추스른다"
 		w.flags["gaixia_failed"] = true
 		w.stats.lost += 1
+		w.stats["gaixia_lost"] = int(w.stats.get("gaixia_lost", 0)) + 1
 		w.say("해하의 에움이 무너졌다. %s 길을 열고 빠져나갔다." % World.i_ga(lord_name(w)), "lose")
 	Events.check(w)
 	return {"ok": true, "msg": "이겼다" if result.get("win", false) else "졌다", "win": result.get("win", false)}

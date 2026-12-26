@@ -5,13 +5,16 @@ extends SceneTree
 ##   godot --headless --path . --fixed-fps 30 --script tests/press.gd -- --route pad_tale     (다 맞으면 종료 코드 0)
 ##   손으로 눌러 보기: -- --keys "1:pad_a,2:down,3:ok" --sec 5 [--jump map --seed 3 …]        (바뀔 때마다 상태를 적는다)
 ## 적는 법 "초:할 일" — 키 up down left right ok esc space tab, 게임패드 pad_a pad_b pad_x pad_y pad_up … pad_lb pad_rb pad_l3 pad_back pad_start,
-## 막대 ax1=-1(왼쪽 막대를 위로), 마우스 click960x540 · tap글(그 글이 적힌 단추를 마우스로) · foe(지휘 화면에서 지금 고른 꾀가 통하는 적 부대를 마우스로) · our0(우리 부대를), >글(그 글의 단추가 잡힐 때까지 pad_down), 확인 ?이름=값(같다) · ?이름~값(들어 있다) — 이름은 _state()의 것
+## 막대 ax1=-1(왼쪽 막대를 위로), to_title(화면을 처음 화면으로), 마우스 click960x540 · tap글(그 글이 적힌 단추를 마우스로) · foe(지휘 화면에서 지금 고른 꾀가 통하는 적 부대를 마우스로) · our0(우리 부대를), >글(그 글의 단추가 잡힐 때까지 pad_down), 확인 ?이름=값(같다) · ?이름~값(들어 있다) — 이름은 _state()의 것
 
 const ROUTES := {
 	# 게임패드: 처음 화면 → 열전 → 한신 → 유수 → 앞 이야기를 넘기고 → 작전 회의 → 하늘에서 명령 → 멈춤
 	"pad_tale": {"sec": 12.5, "keys": "0.8:?focus~천하,1:pad_down,1.3:?focus~열전,1.4:pad_a,2:?mode=select,2.2:pad_a,2.8:?focus~정형,3:pad_down,3.3:?focus~유수,3.5:pad_a,4.6:?story=weishui,4.6:?phase=intro,"
 		+ "5.4:pad_a,5.9:pad_a,6.4:pad_a,6.7:pad_a,6.9:?phase=council,7.4:pad_a,7.8:?phase=hold,8.4:pad_lb,8.7:?view=true,8.8:pad_rb,9:?unit=좌군,9.1:pad_down,9.4:?orders~0,9.5:pad_b,9.7:?unit=-,9.8:pad_lb,10.1:?view=false,"
 		+ "10.4:pad_start,10.8:?paused=true,11:pad_down,11.4:pad_start,11.9:?paused=false"},
+	# 게임패드: 처음 화면 → 천하 → 해를 고르고 → 지도 → 처음 화면에서 이어 하기 / 해를 다시 고르면 이을지 처음부터 할지 묻는다
+	"pad_era": {"sec": 12.0, "args": ["--seed", "3"], "keys": "0.8:?focus~천하,1:pad_a,1.6:?mode=eras,1.7:?focus~한중,1.8:pad_right,2.1:?focus~형양,2.3:pad_b,2.9:?mode=title,3:pad_a,3.6:pad_right,3.9:?focus~형양,4:pad_a,5.6:?mode=map,"
+		+ "5.8:to_title,6.6:?mode=title,6.7:?focus~이어 하기 — 형양,6.9:pad_up,7.2:?focus~천하,7.3:pad_a,7.9:?focus~형양,8:pad_a,8.5:?focus~이어 하기,8.6:pad_down,8.9:?focus~처음부터,9:pad_b,9.6:?mode=eras,9.7:pad_a,10.1:pad_a,11.4:?mode=map"},
 	# 키보드: 처음 화면 → 열전 → 뒤로 → 항우 → 거록
 	"key_tale": {"sec": 6.0, "keys": "0.8:?focus~천하,1:down,1.3:?focus~열전,1.4:ok,2:?mode=select,2.2:ok,2.8:?focus~정형,3:esc,3.5:?mode=select,3.6:right,3.9:ok,5.4:?story=julu"},
 	# 게임패드: 천하 지도 — 창을 넘기고, 땅을 고르고, 창을 열고 닫고, 달을 넘긴다
@@ -223,6 +226,8 @@ func _press(k: String) -> void:
 			e.button_index = PAD[k]
 			e.pressed = on
 			Input.parse_input_event(e)
+	elif k == "to_title":            # 단추가 아니라 화면을 바로 처음 화면으로(지도 메뉴를 거치지 않고)
+		m.show_title()
 	elif k.begins_with("ax"):
 		var q := k.trim_prefix("ax").split("=")
 		var a := InputEventJoypadMotion.new()

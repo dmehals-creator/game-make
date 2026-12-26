@@ -43,8 +43,9 @@ func _ready() -> void:
 	screens.resume.connect(func() -> void: _set_paused(false))
 	screens.quit_game.connect(func() -> void: Game.quit(0))
 	screens.campaign_new.connect(_new_story)
-	screens.prologue.connect(func() -> void: show_prologue(show_title))
-	screens.campaign_continue.connect(func() -> void: start_campaign(true))
+	screens.prologue.connect(func(_id: String) -> void: show_prologue(show_eras))
+	screens.campaign_continue.connect(func(id: String) -> void: start_campaign(true, id))
+	screens.to_eras.connect(func() -> void: show_eras())
 	screens.to_map.connect(_back_to_map)
 	# 소리 시험(--write-movie로 섞인 소리를 녹음할 때): 입체 그림을 끄면 훨씬 빠르다
 	if Game.has_arg("--no3d"):
@@ -100,6 +101,10 @@ func _ready() -> void:
 			"pause":
 				start_battle()
 				_set_paused.call_deferred(true)
+			"eras":
+				show_eras()
+				if Game.arg_value("--era", "") != "":
+					screens.ask_era(Game.arg_value("--era", ""), Eras.saved(Game.arg_value("--era", "")))
 			"select":
 				show_select()
 				if Game.arg_value("--who", "") != "":
@@ -110,7 +115,7 @@ func _ready() -> void:
 			"album":
 				show_title()
 				Album.demo(World.new_game(SCENARIO, 1))
-				screens.show_album()
+				screens.show_album(Game.arg_value("--era", ""))
 			"map":
 				start_campaign(false)
 			"special":
@@ -269,11 +274,22 @@ func show_title() -> void:
 
 # ---------- 서장 ----------
 ## 「새 이야기」: 처음 한 번은 서장을 보여 주고 지도로. 본 적이 있으면 바로 지도(처음 화면의 「서장 다시 보기」로 다시 볼 수 있음)
-func _new_story() -> void:
-	if Game.settings.get("seen_prologue", false):
-		start_campaign(false)
+func _new_story(id: String) -> void:
+	if id != "hanzhong" or Game.settings.get("seen_prologue", false):
+		start_campaign(false, id)
 		return
-	show_prologue(func() -> void: start_campaign(false))
+	show_prologue(func() -> void: start_campaign(false, id))
+
+
+## 천하: 어느 해에서 시작할 것인가
+func show_eras() -> void:
+	_battle_ctx = {}
+	Game.battle_setup = {}
+	if mode != "title":
+		_backdrop()
+	mode = "eras"
+	screens.show_eras()
+	Game.music("title", -6.5)
 
 
 func show_prologue(then: Callable, from: int = 0) -> void:
@@ -292,17 +308,19 @@ func show_prologue(then: Callable, from: int = 0) -> void:
 
 
 # ---------- 천하 지도 ----------
-func start_campaign(cont: bool) -> void:
+func start_campaign(cont: bool, id: String = "") -> void:
+	if id == "":
+		id = SCENARIO
 	var w: World = null
 	if cont:
-		w = World.load_slot(MapScreen.AUTO_SLOT)
+		w = World.load_slot(World.auto_slot(id))
 	if w == null:
 		var sd := int(Game.arg_value("--seed", "0"))
 		if sd == 0:
 			sd = randi()
-		w = World.new_game(SCENARIO, sd)
+		w = World.new_game(id, sd)
 		Turn.start(w)
-		w.save(MapScreen.AUTO_SLOT)
+		w.save(World.auto_slot(id))
 	Game.world = w
 	show_map()
 
@@ -322,7 +340,7 @@ func show_map(ctx: Dictionary = {}, result: Dictionary = {}) -> void:
 	map_ui = m
 	m.direct_battle.connect(_on_direct_battle)
 	m.to_title.connect(func() -> void: show_title())
-	m.restart.connect(func() -> void: start_campaign(false))
+	m.restart.connect(func() -> void: start_campaign(false, Game.world.scen_id))
 	m.to_album.connect(func() -> void:
 		show_title()
 		screens.show_album())
@@ -357,6 +375,10 @@ func _back_to_map(auto: bool) -> void:
 	var res := {}
 	if not r.is_empty():
 		res = {"win": r.get("win", false), "ally_left": r.get("ally_left", 0.5), "enemy_left": r.get("enemy_left", 0.5), "grade": r.get("grade", "")}
+		# 이름난 싸움을 직접 이긴 것은 기록첩이 본다(판의 이름)
+		var sp := String(Game.battle_setup.get("special", ""))
+		if sp != "" and res.win and Game.world != null:
+			Game.world.stats["sp_" + sp] = int(Game.world.stats.get("sp_" + sp, 0)) + 1
 	show_map(ctx, res)
 
 
@@ -531,6 +553,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif mode == "select" and screens.in_battles and event.is_action_pressed("ui_cancel"):
 		screens.show_select()
+	elif mode == "eras" and event.is_action_pressed("ui_cancel"):
+		if screens.in_battles:
+			screens.show_eras()
+		else:
+			show_title()
 	elif (mode == "select" or mode == "title" and screens.in_settings) and event.is_action_pressed("ui_cancel"):
 		show_title()
 

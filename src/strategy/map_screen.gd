@@ -19,8 +19,6 @@ const Heroes = preload("res://src/hero/heroes.gd")
 const TOP_H := 84.0
 const SIDE_W := 520.0
 const CHRON_H := 150.0
-const AUTO_SLOT := "auto"
-const SAVE_SLOT := "save1"
 ## 세력 기록 줄 색
 const KIND_COL := {"good": "#2F6F62", "win": "#B3261E", "lose": "#8E1B14", "betray": "#8E1B14", "warn": "#9A6B12",
 	"event": "#1E1C1A", "choice": "#3A3632", "end": "#B3261E", "world": "#6B645B", "econ": "#6B645B", "build": "#2F6F62", "meet": "#7A3B6B"}
@@ -559,6 +557,8 @@ func _process(delta: float) -> void:
 func _scroll(parent: Control, h: float) -> VBoxContainer:
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	# 막대 자리는 늘 비워 둔다: 높이가 경계에 걸리면 막대가 생기고(폭이 줄어 줄이 늘고) 사라지기를 끝없이 되풀이해 게임이 멈췄다(12/26)
+	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_RESERVE
 	parent.add_child(sc)
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -575,6 +575,7 @@ func _scroll(parent: Control, h: float) -> VBoxContainer:
 func _chip_area(parent: Control, h: float, key: String) -> HFlowContainer:
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_RESERVE     # 까닭은 _scroll과 같다
 	sc.follow_focus = true
 	parent.add_child(sc)
 	var f := HFlowContainer.new()
@@ -1715,7 +1716,7 @@ func _pump() -> void:
 		Turn.finish_month(w)
 		if w.ended == "":
 			Album.sync(w)
-			w.save(AUTO_SLOT)
+			w.save(World.auto_slot(w.scen_id))
 		_month_fx()
 		_show_banner()
 		_news_month = true
@@ -2889,8 +2890,20 @@ func _end_ways(parent: Control) -> void:
 	var g := GridContainer.new()
 	g.columns = 2
 	g.add_theme_constant_override("h_separation", 20)
-	g.add_theme_constant_override("v_separation", 8)
+	g.add_theme_constant_override("v_separation", 8 if ways.size() <= 9 else 3)
 	v.add_child(g)
+	if ways.size() > 9:
+		# 긴 이야기(형양): 갈림길마다 두 줄 — 이름과 고른 길. 가지 않은 길은 기록첩에서 본다
+		if ways.size() > 16:
+			t.text += " · 처음 %d곳은 기록첩에" % (ways.size() - 16)
+		for q in ways.slice(-16):
+			var c := VBoxContainer.new()
+			c.custom_minimum_size = Vector2(420, 0)
+			c.add_theme_constant_override("separation", -5)
+			g.add_child(c)
+			c.add_child(_lbl(q.title, 16, Game.INK3))
+			c.add_child(_lbl("● " + " → ".join(PackedStringArray(q.picks.map(func(i): return q.labels[i]))), 18, Game.HAN, Game.font_bold))
+		return
 	for q in ways:
 		var c := VBoxContainer.new()
 		c.custom_minimum_size = Vector2(420, 0)
@@ -3569,6 +3582,11 @@ func _demo_foe() -> Dictionary:
 			var cs := w.chars_at(q, o)
 			if o != w.player and w.at_war(w.player, o) and not cs.is_empty():
 				return {"faction": o, "from": q, "to": pid, "leader": cs[0], "road": w.road(pid, q).get("kind", "plain")}
+	# 장수가 하나도 없는 이웃뿐이면(사람을 다 모은 나라) 그 나라 임금을 세운다
+	for pid in w.provs_of(w.player):
+		for q in w.neighbors(pid):
+			if w.owner(q) != w.player and w.lord(w.owner(q)) != "":
+				return {"faction": w.owner(q), "from": q, "to": pid, "leader": w.lord(w.owner(q)), "road": w.road(pid, q).get("kind", "plain")}
 	return best
 
 
@@ -3724,7 +3742,7 @@ func demo(kind: String, pid: String) -> void:
 		"end":
 			Album.live = false
 			var how := Game.arg_value("--how", "victory")
-			Events.end_game(w, how, {"victory": "삼진을 평정했다.", "defeat": "남정이 떨어졌다."}.get(how, "때를 놓쳤다."))
+			Events.end_game(w, how, String(w.word("ends", {}).get(how, ["때를 놓쳤다"])[0]) + ".")
 			_pump()
 		"pick":
 			_start_pick("attack", at)
@@ -4469,12 +4487,12 @@ func _menu() -> void:
 	v.add_child(_btn("이어 하기", _close_dialog, 600))
 	v.add_child(_btn("인재 명부", func() -> void: _dlg_roster(), 600))
 	v.add_child(_btn("저장하기", func() -> void:
-		var ok := w.save(SAVE_SLOT)
+		var ok := w.save(World.hand_slot(w.scen_id))
 		_close_dialog()
 		_toast("저장했다 (%s)" % w.date_text() if ok else "저장하지 못했다", not ok), 600))
-	var has_save := FileAccess.file_exists(World.SAVE_DIR + SAVE_SLOT + ".sav")
+	var has_save := FileAccess.file_exists(World.SAVE_DIR + World.hand_slot(w.scen_id) + ".sav")
 	var go_load := func() -> void:
-		var nw := World.load_slot(SAVE_SLOT)
+		var nw := World.load_slot(World.hand_slot(w.scen_id))
 		_close_dialog()
 		if nw == null:
 			_toast("불러오지 못했다", true)
@@ -4487,7 +4505,7 @@ func _menu() -> void:
 		_toast("불러왔다 (%s)" % w.date_text())
 		_pump()
 	v.add_child(_btn("저장한 곳 불러오기", go_load, 600, "" if has_save else "저장한 것이 없다"))
-	var auto_ok := FileAccess.file_exists(World.SAVE_DIR + AUTO_SLOT + ".sav")
+	var auto_ok := FileAccess.file_exists(World.SAVE_DIR + World.auto_slot(w.scen_id) + ".sav")
 	v.add_child(_lbl("매달 처음에 저절로 저장한다(처음 화면의 '이어 하기')." if auto_ok else "", 21, Game.INK3))
 	var vh := GridContainer.new()
 	vh.columns = 2

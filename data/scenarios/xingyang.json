@@ -29,8 +29,8 @@
   "ends": {
    "victory": [
     "초를 꺾다",
-    "hanxin",
-    "ev_victory",
+    "liubang",
+    "xy_victory",
     " 역사에서도 기원전 203년 12월 해하에서 싸움이 끝났고, 두 달 뒤 유방이 황제의 자리에 올랐다."
    ],
    "defeat": [
@@ -41,8 +41,8 @@
    ],
    "timeout": [
     "둘로 굳은 천하",
-    "liubang",
-    "b_lose",
+    "zhangliang",
+    "xy_timeout",
     " 역사에서는 홍구를 경계로 천하를 나누기로 했다가, 유방이 그 맹세를 깨고 뒤를 쫓았다."
    ]
   },
@@ -4919,12 +4919,16 @@
     "goal": true
    },
    "order": 0,
-   "speaker": "hanxin",
+   "speaker": "liubang",
    "title": "초를 꺾다",
    "cast": [
     [
      "hanxin",
-     "ev_victory"
+     "xy_victory"
+    ],
+    [
+     "liubang",
+     "xy_victory"
     ]
    ],
    "notice": true,
@@ -4963,6 +4967,13 @@
     {
      "end": "timeout"
     }
+   ],
+   "speaker": "zhangliang",
+   "cast": [
+    [
+     "zhangliang",
+     "xy_timeout"
+    ]
    ]
   },
   {
