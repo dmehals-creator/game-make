@@ -1,6 +1,6 @@
 # game-make — 초한지 액션 시뮬레이션 RPG 인수인계
 
-기준일 2026-12-26(M4-1 「형양 — 버티는 자가 이긴다」: 여러 시대에서 시작, 지도 위를 걷는 항우, 실제 도시 열다섯, 해하 결전. M3-5는 아직 평가를 받지 못함 — 운영자가 시험할 수 없는 때라 형양부터 만들기로 함). Claude Code가 이 저장소에서 일을 시작할 때마다 읽습니다.
+기준일 2026-12-26(M4-1 「형양 — 버티는 자가 이긴다」: 여러 시대에서 시작, 지도 위를 걷는 항우, 실제 도시 열다섯, 해하 결전. 12/26 시험판 M4-1을 올림 = Releases `m4-1-build-27`. M3-5와 M4-1 모두 평가를 기다리는 중 — 운영자가 시험할 수 없는 때라 형양부터 만들기로 했음). Claude Code가 이 저장소에서 일을 시작할 때마다 읽습니다.
 
 ## 1. 무엇인가
 - 초한지(기원전 209~202년)를 배경으로 한 액션 시뮬레이션 RPG. 언젠가 스팀 출시. 가제 **배수진 (BACK TO THE RIVER)**.
@@ -37,7 +37,7 @@
 - 섞인 소리를 재려면 `xvfb-run ... godot --path . --fixed-fps 6 --write-movie 폴더/o.png -- --autotest --no3d ...` → `폴더/o.wav`(그림 파일은 지움). 12/22에 이 방법으로 소리 깨짐을 찾아 고침.
 - 뒤에서 여러 일을 함께 돌릴 때(12/25): `nice`는 `setsid`로 띄운 묶음끼리는 듣지 않음(리눅스 autogroup). 급한 일(녹음)에는 `echo -5 > /proc/<pid>/autogroup`, 시험에는 `echo 15 > …` — 이렇게 하니 녹음이 두 배로 빨라짐.
 - 소리 장치가 없어 ALSA 오류가 찍히는 것은 무시(`tools/bot_summary.py`도 이 줄은 빼고 셈).
-- 12/16 확인: Actions의 GITHUB_TOKEN(`contents: write`)으로 태그와 Releases를 만들 수 있음(빌드 3 → `m2-build-3`, 이 세션에서 직접은 막힘). 빌드 한 번 약 3분(봇 3판은 동시에). 같은 갈래에 새로 푸시하면 돌던 빌드는 취소됨. 내보내기 틀은 공식 .tpz에서 범위 요청으로 필요한 파일만 받음(약 10초).
+- 12/16 확인: Actions의 GITHUB_TOKEN(`contents: write`)으로 태그와 Releases를 만들 수 있음(빌드 3 → `m2-build-3`, 이 세션에서 직접은 막힘). 빌드 한 번 약 14분(시험까지, 12/26 빌드 27). 같은 갈래에 새로 푸시하면 돌던 빌드는 취소됨. 내보내기 틀은 공식 .tpz에서 범위 요청으로 필요한 파일만 받음(약 10초).
 
 ## 5. 코드 지도
 - `src/main.gd` 화면 전환(제목 → 천하 지도 ↔ 전투 → 결과, 또는 제목 → 영웅 고르기 → 정형 전투), 멈춤. 시험 옵션: `--jump title|settings|album|eras|select|battle|special|pause|results|map|prologue`(서장은 `--beat 말번호`), `--shot 경로 --shot-frames N`, `--autotest [--seed N] [--shots 폴더]`, 전투 안 `--phase hold|flags|chase`, `--cam x,y,z,tx,ty,tz`. 지도: `--seed N`(새 판), `--map-sel 땅id`, `--map-dlg event|event:<id>|attack|move|scheme|recruit|reward|chronicle|menu|defend|end|pick|cycle|pickcycle|build|facility|join|found|persuade|report|news|fx|roster|endmonth|visit|side`(`join`·`found`·`roster`·`persuade`는 `--join 사람id`, `persuade`는 `--won 0`·`--asker 사람id`도; `recruit`에 `--join id,id`를 주면 그 사람들이 포로로 나옴), `reward|trade|scheme|meet|met`도(계략 종류 `--kind counter|supply|song|bait|north|…`, 기연 `--meet <기연id> [--pick 번호 --won 1|0]`, 지도에 열린 기연 `--open 기연id,…`), 키운 도시 사진 `--map-sel 땅id --map-fac farm,farm,market… --map-wall N --map-pop N`, `--map-months N`, `--map-zoom N`, 커진 나라 `--map-people 명수 --map-nums 돈,곡식,병사`. 형양은 `--scenario xingyang`을 함께 주고 `--map-dlg mind|lords|fief|finale|raid|special|sight`(명물 `--sight 땅id`, 이름난 싸움 `--special anyi|jingxing|lixia|weishui|sishui|sishui_xy`, 무르익은 판 `--rich`). 이름난 싸움의 전투만 `--jump special --special anyi --scenario xingyang`. 전투 `--phase ult`(눈매 띠), `--phase council`(작전 회의), `--ratio N`(적 ÷ 우리 힘, 1이 맞수)·`--sung`(고향 노래를 들은 적)·`--trapped`(유인에 걸린 적)·`--sky clear|rain|mist|snow|sand|dusk`(날씨)·`--relics 사람id:보물id,…`, `--allies id,id`(함께 나갈 동료, `none`이면 혼자), `--phase ally --ally-k N --ally-t 초`(동료 필살기 사진). 지도 싸움 본보기 `--campaign field|siege|ambush|defend`(`--autotest`·`--jump battle`과 함께), 적장 `--leader 이름`, 그 땅의 이름·명물·지키던 나라로 `--at 땅id`(예: `--campaign siege --at chenggao --leader 항우`). 왕복 시험 `--autotest --trip --seed N [--merit N]`(공을 N으로 두고 성장 효과까지). 이긴 뒤 다시 하기 `--autotest --again N`. 입체 그림 끄기 `--no3d`(소리 녹음용). 봇 사진 하나만 `--shots 폴더 --shots-want 이름`(`07_melee --shots-after 초`는 그 뒤 처음으로 적에게 둘러싸여 크게 베는 순간).
