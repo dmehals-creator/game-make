@@ -39,6 +39,7 @@ const TIRED_WIN := 5.0
 const TIRED_LOSS := 10.0
 const TIRED_CUT := 8.0
 const TIRED_WINTER := 2.0
+const WEAR := [1.4, 1.0, 0.85]  # 난이도마다 지침이 쌓이는 빠르기(쉬움 · 보통 · 어려움)
 const REST_HOME := 7.0
 const REST_CITY := 4.0
 const HOME_FROM := 40.0         # 지침이 이보다 높아지면 도읍 생각이 난다
@@ -74,6 +75,11 @@ static func lord_name(w: World) -> String:
 
 static func tired(w: World) -> int:
 	return int(round(float(w.chu_army.get("tired", 0.0)))) if on(w) else 0
+
+
+## 쌓이는 지침에 난이도를 곱한다
+static func wear(n: float) -> float:
+	return n * float(WEAR[clampi(World.level, 0, 2)])
 
 
 ## 땅을 다 잃었는가(그래도 패왕의 군대는 남아 해하에서 끝을 본다)
@@ -386,7 +392,7 @@ static func act(w: World) -> void:
 		return
 	for q in pl.path:
 		h.at = q
-		h.tired = minf(100.0, float(h.tired) + TIRED_STEP)
+		h.tired = minf(100.0, float(h.tired) + wear(TIRED_STEP))
 		for cid in h.chars:
 			if w.active(cid) and w.chars[cid].faction == CHU:
 				w.chars[cid].at = q
@@ -437,7 +443,7 @@ static func after_battle(w: World, a: Dictionary, r: Dictionary) -> void:
 	for cid in h.chars:
 		if w.active(cid) and w.chars[cid].faction == CHU:
 			w.chars[cid].at = h.at
-	h.tired = minf(100.0, float(h.tired) + (TIRED_WIN if r.win else TIRED_LOSS))
+	h.tired = minf(100.0, float(h.tired) + wear(TIRED_WIN if r.win else TIRED_LOSS))
 
 
 ## 그가 머무는 땅을 우리가 쳤을 때 본군의 몫(성을 지키던 군사와 나눈다)
@@ -458,7 +464,7 @@ static func driven_off(w: World, pid: String, left: int) -> void:
 	h.stay = 1
 	h["stay_why"] = "싸움 뒤 군사를 추스른다"
 	h.goal = ""
-	h.tired = minf(100.0, float(h.tired) + TIRED_LOSS + 6.0)
+	h.tired = minf(100.0, float(h.tired) + wear(TIRED_LOSS + 6.0))
 	h.last = {"to": pid, "win": false, "t": w.now()}
 	for cid in h.chars:
 		if w.chars.has(cid) and w.chars[cid].faction == CHU and w.chars[cid].status in ["active", "captive"]:
@@ -475,14 +481,14 @@ static func month(w: World) -> void:
 	h.cut = cut
 	var t := float(h.tired)
 	if cut:
-		t += TIRED_CUT
-		w.say("초군의 양식 길이 끊겼다. %s의 군사가 굶주린다. (지침 +%d)" % [lord_name(w), int(TIRED_CUT)], "good")
+		t += wear(TIRED_CUT)
+		w.say("초군의 양식 길이 끊겼다. %s의 군사가 굶주린다. (지침 +%d)" % [lord_name(w), roundi(wear(TIRED_CUT))], "good")
 	elif h.did == "rest":
 		t -= REST_HOME
 	elif h.did == "hold":
 		t -= REST_CITY
 	if w.month in [12, 1, 2] and h.at != home(w):
-		t += TIRED_WINTER
+		t += wear(TIRED_WINTER)
 	h.tired = clampf(maxf(t, floor_of(w)), 0.0, 100.0)
 	if h.did in ["rest", "hold"] and not cut:
 		var add := int(REFILL * w.provs_of(CHU).size() * (1.0 if h.did == "rest" else REFILL_FIELD))

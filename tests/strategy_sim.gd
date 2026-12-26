@@ -1,5 +1,6 @@
 ## 천하 지도 자동 시험: 화면 없이 시나리오를 처음부터 끝까지 돌리고, 판마다 결과와 규칙 위반을 센다.
 ##   godot --headless --path . --script tests/strategy_sim.gd -- --bot history --seeds 1-20 [--verbose] [--save-test]
+##   ... -- --bot smart --scenario xingyang --level 0      난이도(0 쉬움 · 1 보통 · 2 어려움)마다 재기
 ##   ... -- --bot smart --saves res://tests/saves/     지난 시험판에서 저장한 판을 불러와 이어 한다(운영자의 '이어 하기'가 끊기지 않는지)
 ## 봇: history(역사대로 고르고 역사처럼 싸움) · smart(사건은 아무거나, 싸움은 영리하게) · random(아무 명령이나 — 규칙이 깨지는지)
 ## 끝나면 종료 코드 0(위반 없음) 또는 1.
@@ -47,6 +48,8 @@ func _init() -> void:
 				scenario = a[i + 1]
 			"--keep":
 				keep = int(a[i + 1])
+			"--level":
+				World.level = int(a[i + 1])
 	# 규칙 파일 하나라도 읽히지 않으면 그 규칙 없이 판이 흘러가 '위반 0'으로 끝나 버린다(12/24에 실제로 있었던 일)
 	for f in ["world", "rules", "battle_calc", "orders", "plots", "encounters", "events", "ai", "turn", "hegemon"]:
 		var code: GDScript = load("res://src/strategy/%s.gd" % f)

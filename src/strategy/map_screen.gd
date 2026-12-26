@@ -66,6 +66,7 @@ var heg: HegemonView
 
 func setup(world: World) -> void:
 	w = world
+	World.level = clampi(int(Game.settings.difficulty), 0, 2)
 	heg = HegemonView.new(self)
 
 
@@ -3049,6 +3050,8 @@ func _dlg_end() -> void:
 		23, Game.INK, Game.font_bold, 1160))
 	for s in Lessons.of(w):
 		v.add_child(_lbl("다음에는 — " + s, 22, Color("#2F6F62"), Game.font_bold, 1160))
+	if how != "victory" and World.level > 0 and Hegemon.on(w):
+		v.add_child(_lbl("벅차면 — Esc 메뉴에서 난이도를 「%s」으로 낮출 수 있습니다. 항우가 더 빨리 지칩니다." % Game.DIFFICULTY_NAMES[0], 22, Game.INK3, Game.font_body, 1160))
 	if how == "victory" and String(w.scen.get("next", "")) != "" and not Encounters.pack(w).is_empty():
 		v.add_child(_lbl("이어지는 이야기로 지니고 갈 보물 — " + Encounters.pack_text(w, Encounters.pack(w)), 22, Color("#7A3B6B"), Game.font_bold, 1160))
 	_hline(root_v)
@@ -4793,6 +4796,15 @@ func _menu() -> void:
 			back_to.emit(last), 600))
 	var auto_ok := FileAccess.file_exists(World.SAVE_DIR + World.auto_slot(w.scen_id) + ".sav")
 	v.add_child(_lbl("매달 처음에 저절로 저장한다(처음 화면의 '이어 하기')." if auto_ok else "", 21, Game.INK3))
+	# 난이도: 직접 싸움과, 형양에서는 패왕이 지치는 빠르기. 하던 판에도 바로 듣는다
+	var lv_b := _btn(_level_text(), func() -> void: pass, 600)
+	lv_b.pressed.connect(func() -> void:
+		Game.settings.difficulty = (int(Game.settings.difficulty) + 1) % 3
+		Game.save_settings()
+		World.level = int(Game.settings.difficulty)
+		lv_b.text = _level_text()
+		refresh())
+	v.add_child(lv_b)
 	var vh := GridContainer.new()
 	vh.columns = 2
 	vh.add_theme_constant_override("h_separation", 12)
@@ -4824,6 +4836,10 @@ func _menu() -> void:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_child(_btn("처음 화면으로", func() -> void: to_title.emit(), 600))
 	_focus_first(v)
+
+
+func _level_text() -> String:
+	return "난이도: %s (직접 싸움%s)" % [Game.DIFFICULTY_NAMES[int(Game.settings.difficulty)], " · 항우가 지치는 빠르기" if Hegemon.on(w) else ""]
 
 
 func _vol_text() -> String:

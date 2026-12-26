@@ -481,7 +481,7 @@ static func apply(w: World, a: Dictionary, r: Dictionary, def: Dictionary) -> vo
 		p.troops = int(int(r.def_left) * (1.0 - core))
 		if core > 0.0:
 			w.chu_army.troops = int(int(r.def_left) * core)
-			w.chu_army.tired = minf(100.0, float(w.chu_army.tired) + Hegemon.TIRED_WIN)
+			w.chu_army.tired = minf(100.0, float(w.chu_army.tired) + Hegemon.wear(Hegemon.TIRED_WIN))
 		if r.routed == "att":
 			var rescue := "rescue" in _skills(w, a)
 			for cid in party:

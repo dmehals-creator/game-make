@@ -9,6 +9,9 @@ const SCENARIOS := ["hanzhong", "xingyang"]
 const SCEN_DIR := "res://data/scenarios/"
 const SAVE_DIR := "user://saves/"
 
+## 난이도(0 쉬움 · 1 보통 · 2 어려움). 지도 화면이 설정에서 넣어 준다(규칙 파일은 Game을 부르지 않음). 판이 아니라 사람의 것이라 저장하지 않는다.
+static var level := 1
+
 var scen_id := ""
 ## 시나리오 원본(바뀌지 않음). 사건 글·특기·계략 설명을 여기서 읽는다.
 var scen: Dictionary = {}
