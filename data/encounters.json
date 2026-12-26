@@ -281,7 +281,7 @@
          "ok": {"text": "유방은 한참 말이 없더니 여인을 편히 지내게 했다. 방을 떠나던 날, 여인이 흰 비단 한 필을 남겼다.", "effects": [{"treasure": "white_silk"}]},
          "no": {"text": "여인이 고개를 저었다. “이름 없이 사는 편이 낫습니다.” 북소리가 다시 이어졌다.", "effects": [{"prov": "support", "delta": 8}]}},
         {"label": "군사들의 겨울옷을 부탁한다", "cost": 150,
-         "ok": {"text": "첫서리가 내리던 날, 솜을 둔 겨울옷 수천 벌이 군영에 닿았다.", "effects": [{"prov": "train", "delta": 6}, {"all_loyalty": 3}]}},
+         "ok": {"text": "첫서리가 내리던 날, 두툼한 겨울옷 수천 벌이 군영에 닿았다.", "effects": [{"prov": "train", "delta": 6}, {"all_loyalty": 3}]}},
         {"label": "위나라 사람들의 소식을 묻는다", "stat": "int", "need": 78,
          "ok": {"text": "여인이 이름 몇을 적어 주었다. 나라가 망하자 이름을 감춘 사람들이다.", "effects": [{"reveal": true}]},
          "no": {"text": "“모두 흩어졌습니다.” 여인은 더 말하지 않았다. 그 말만으로도 위나라 군사들이 고개를 숙였다.", "effects": [{"loyalty": 5}]}}

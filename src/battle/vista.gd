@@ -13,7 +13,7 @@ const PLACE := {
 	"siege": {"town": Vector3.INF, "ts": 1.0, "high": [Vector3(-56.0, 0, -132.0), 2.5, 0.2]},
 }
 ## 납작한 명물(못·샘·나루·다리·곳간)은 멀리 두면 안 보이므로 싸움터의 왼쪽 곁에 세운다(병사는 x -62까지만 간다)
-const LOW := ["saltlake", "springs", "bridge", "wharf", "barns", "ochang"]
+const LOW := ["saltlake", "springs", "bridge", "wharf", "barns", "ochang", "weir", "dike", "canal", "oilseep", "stargazer", "giants"]
 const BESIDE := [Vector3(-84.0, 0, -52.0), 1.42, 0.95]
 ## 해자(공성): 성벽 앞의 물. 가운데 길로만 건넌다
 const MOAT_Z := -78.2

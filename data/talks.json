@@ -25,5 +25,14 @@
  {"id": "debt", "who": ["xiangbo", "zhangliang"], "say": [["xiangbo", "t_debt"], ["zhangliang", "t_debt"]]},
  {"id": "poor", "who": ["zhonglimei", "hanxin"], "say": [["zhonglimei", "t_poor"], ["hanxin", "t_poor"]]},
  {"id": "sons", "who": ["liubang", "xiaohe"], "era": "xingyang", "far": 1, "say": [["liubang", "t_sons"], ["xiaohe", "t_sons"]]},
- {"id": "rice", "who": ["liubang", "zhanger"], "era": "xingyang", "say": [["liubang", "t_rice"], ["zhanger", "t_rice"]]}
+ {"id": "rice", "who": ["liubang", "zhanger"], "era": "xingyang", "say": [["liubang", "t_rice"], ["zhanger", "t_rice"]]},
+ {"id": "general", "who": ["fankuai", "zhoubo"], "era": "hanzhong", "say": [["fankuai", "t_general"], ["zhoubo", "t_general"], ["fankuai", "t_general2"]]},
+ {"id": "fourteen", "who": ["xiahouying", "hanxin"], "after": 2, "say": [["xiahouying", "t_fourteen"], ["hanxin", "t_fourteen"], ["xiahouying", "t_fourteen2"]]},
+ {"id": "songs", "who": ["caoshen", "hanxin"], "era": "hanzhong", "say": [["caoshen", "t_songs"], ["hanxin", "t_songs"]]},
+ {"id": "ledger", "who": ["zhangliang", "xiaohe"], "say": [["zhangliang", "t_ledger"], ["xiaohe", "t_ledger"]]},
+ {"id": "face", "who": ["jixin", "liubang"], "say": [["jixin", "t_face"], ["liubang", "t_face"], ["jixin", "t_face2"]]},
+ {"id": "snake", "who": ["fankuai", "liubang"], "say": [["fankuai", "t_snake"], ["liubang", "t_snake"], ["fankuai", "t_snake2"]]},
+ {"id": "ghosts", "who": ["zhanghan", "simaxin"], "era": "hanzhong", "say": [["zhanghan", "t_ghosts"], ["simaxin", "t_ghosts"], ["zhanghan", "t_ghosts2"]]},
+ {"id": "dance", "who": ["fankuai", "fanmu"], "era": "hanzhong", "say": [["fankuai", "t_dance"], ["fanmu", "t_dance"], ["fankuai", "t_dance2"]]},
+ {"id": "hat", "who": ["luwan", "liubang"], "say": [["luwan", "t_hat"], ["liubang", "t_hat"]]}
 ]

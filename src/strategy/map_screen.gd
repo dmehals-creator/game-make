@@ -1024,7 +1024,7 @@ func _side_province(pid: String) -> void:
 	var sub := [f.name, TERRAIN_NAMES.get(p.terrain, p.terrain)]
 	if p.capital:
 		sub.append("도읍")
-	if p.riverside:
+	if p.riverside and p.terrain != "river":
 		sub.append("강가")
 	sub.append("인구 %d만" % int(p.pop))
 	side.add_child(_lbl(" · ".join(PackedStringArray(sub)), 22, Game.INK3))

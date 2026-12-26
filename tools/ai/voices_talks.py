@@ -133,6 +133,48 @@ TALKS = [
   ("liubang", "옛날 외황에서, 그대 집 밥을 몇 달이나 먹었지.", "warm nostalgia, patting his belly", "温暖地怀旧，拍着肚子"),
   ("zhanger", "그때는 몰랐소. 밥값을… 나라로 갚을 사람일 줄은.", "an old man's dry chuckle, honest wonder", "老人干笑，由衷感叹"),
  ]),
+ ("general", {"era": "hanzhong"}, [
+  ("fankuai", "대장의 단을 쌓는다기에, 난 줄 알고… 목욕까지 했지.", "sheepish confession over a cup, gruff and funny", "端着酒碗难为情地坦白，粗声而逗趣"),
+  ("zhoubo", "…나도, 했네.", "after a long pause, flat deadpan, utterly serious", "停顿许久，一本正经，面无表情"),
+  ("fankuai", "하하, 그날은 온 군영이 깨끗했겠구먼!", "bursting into a big laugh from the belly", "忍不住从肚子里爆发出大笑"),
+ ]),
+ ("fourteen", {"after": 2}, [
+  ("xiahouying", "그날 제가 조금만 늦었어도… 장군이, 열네 번째였습니다.", "a plain man still shaken by the thought, low", "朴实的人想起来仍心有余悸，低声"),
+  ("hanxin", "세고 있었소. 열셋까지.", "flat and cold, a memory he does not let go", "冷淡平静，从未忘记的记忆"),
+  ("xiahouying", "목숨을 비는 눈이, 아니었지요. 그래서, 멈췄습니다.", "quiet conviction, warm at the end", "平静而笃定，末尾带着温暖"),
+ ]),
+ ("songs", {"era": "hanzhong"}, [
+  ("caoshen", "군사들이, 밤마다 고향 노래를 부릅니다. 말릴까요?", "a veteran by the night fires, lowered voice, uneasy", "老兵在夜里的篝火旁压低声音，有些不安"),
+  ("hanxin", "두시오. 그 노래가… 우리 선봉이오.", "calm certainty, eyes on the dark mountains, quiet fire", "平静笃定，望着黑暗的群山，暗藏火焰"),
+ ]),
+ ("ledger", {}, [
+  ("zhangliang", "모두 금을 나를 때, 승상은 문서를 지고 나오셨다지요.", "soft admiration, one planner to another", "轻声赞叹，谋士之间的敬意"),
+  ("xiaohe", "금은 한 사람을 먹이고… 장부는, 한 나라를 먹이지.", "an old clerk's dry certainty, slow and hoarse", "老书吏干涩而笃定，缓慢沙哑"),
+ ]),
+ ("face", {}, [
+  ("jixin", "저자에서 저를 대왕으로 알고, 모두 절을 하더이다.", "dry amusement, a soldier telling a small story", "干巴巴的好笑，老兵讲一件小事"),
+  ("liubang", "허허, 그래서… 절값은 받았나?", "roguish, tickled, leaning in", "狡黠地凑近，觉得有趣"),
+  ("jixin", "받았습니다. 언젠가… 그 값을, 하겠습니다.", "light at first, then something solemn beneath the words", "先是轻松，随后话里透出庄重"),
+ ]),
+ ("snake", {}, [
+  ("fankuai", "대왕, 그 흰 뱀 말이오. 정말… 길을 막을 만큼 컸소?", "bursting with curiosity, rough and childlike", "满心好奇，粗豪又像孩子"),
+  ("liubang", "취했었네. 사실은… 두 마리로 보였지.", "conspiratorial whisper, trying not to laugh", "神秘地压低声音，憋着笑"),
+  ("fankuai", "하하, 그럼 한 마리는, 아직 살아 있겠소!", "a booming, delighted laugh", "声如洪钟，开怀大笑"),
+ ]),
+ ("ghosts", {"era": "hanzhong"}, [
+  ("zhanghan", "꿈에… 아직도, 그들이 줄을 맞춰 서 있소.", "an old commander haunted, hollow, barely above a whisper", "被亡魂缠绕的老将，空洞，几乎是耳语"),
+  ("simaxin", "저는 이름을 부르다, 깹니다. 이십만을… 다 부르지 못하고.", "shaking, guilt choking him", "颤抖，愧疚哽在喉咙"),
+  ("zhanghan", "…부르시오. 우리가 아니면, 부를 사람도 없소.", "long silence, then grim duty, very low", "长久沉默，随后是沉重的责任，声音极低"),
+ ]),
+ ("dance", {"era": "hanzhong"}, [
+  ("fankuai", "그대 사람들은, 춤을 추면서 싸운다며?", "curious, leaning in, delighted", "好奇地凑近，觉得有趣"),
+  ("fanmu", "춤이 먼저고, 싸움이 뒤요. 발이 맞아야… 칼도, 맞으니까.", "a mountain chief, grounded and proud, slow as a drumbeat", "山中首领，沉稳自豪，像鼓点一样缓慢"),
+  ("fankuai", "하하, 그 춤, 나도 가르쳐 주시오!", "eager and booming", "迫不及待，声如洪钟"),
+ ]),
+ ("hat", {}, [
+  ("luwan", "형님, 그 대나무 갓은… 언제까지 쓰시렵니까?", "teasing old friend, a little embarrassed for him", "老友打趣，替他有点难为情"),
+  ("liubang", "왕이 되어도, 머리는 하나 아닌가. 이게… 제일 가벼워.", "easy charm, patting his old hat", "随和而有魅力，拍拍旧帽子"),
+ ]),
 ]
 
 
