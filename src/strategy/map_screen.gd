@@ -783,10 +783,7 @@ func _chronicle() -> void:
 	for i in range(maxi(0, n - left), n):
 		var e: Dictionary = w.chronicle[i]
 		var col: String = KIND_COL.get(e.get("kind", ""), "#3A3632")
-		var r := _rich("[color=#6B645B]%s[/color]  [color=%s]%s[/color]" % [World.key_text(int(e.t)).replace("기원전 ", ""), col, _esc(e.text)], 22)
-		r.autowrap_mode = TextServer.AUTOWRAP_OFF
-		r.clip_contents = true
-		rv.add_child(r)
+		rv.add_child(_strip("[color=#6B645B]%s[/color]  [color=%s]%s[/color]" % [World.key_text(int(e.t)).replace("기원전 ", ""), col, _esc(e.text)]))
 
 
 ## 다음 달에 일어날 일 한 줄(연대기 맨 위): 한 달 더 넘겨 보고 싶어지게
@@ -823,12 +820,20 @@ func _ahead_line(parent: Control) -> bool:
 	tag.add_theme_stylebox_override("normal", _flat(Game.INK2, Game.INK2, 0, 10, 0))
 	tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(tag)
-	var r := _rich("[b]%s[/b]" % "   ·   ".join(PackedStringArray(parts)), 22)
-	r.autowrap_mode = TextServer.AUTOWRAP_OFF
-	r.clip_contents = true
+	var r := _strip("[b]%s[/b]" % "   ·   ".join(PackedStringArray(parts)))
 	r.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(r)
 	return true
+
+
+## 한 줄로만 보이는 글: 길어도 칸을 밀어 넓히지 않고 끝에서 잘린다(밀어 넓히면 아래 띠가 오른쪽 칸을 덮는다)
+func _strip(text: String, size_px: int = 22) -> RichTextLabel:
+	var r := _rich(text, size_px)
+	r.fit_content = false
+	r.autowrap_mode = TextServer.AUTOWRAP_OFF
+	r.clip_contents = true
+	r.custom_minimum_size = Vector2(0, ceilf(Game.font_bold.get_height(size_px)))
+	return r
 
 
 static func _esc(s: String) -> String:
@@ -3520,7 +3525,8 @@ func _scene_setup(a: Dictionary, defending: bool, hero: String = "") -> Dictiona
 		"them_wit": wit.wit, "them_wit_id": wit.id, "them_wit_name": wit.name,
 		"odds": (1.0 - float(s.odds)) if defending else float(s.odds),
 		"ratio": 1.0 / maxf(float(s.ratio), 0.05) if defending else float(s.ratio),
-		"hero_id": hero if Heroes.TABLE.has(hero) else "hanxin", "hero": w.cname(hero) if hero != "" else "한신", "vigor": float(a.get("vigor", 1.0))}
+		"hero_id": hero if Heroes.TABLE.has(hero) else "hanxin", "hero": w.cname(hero) if hero != "" else "한신",
+		"foe_vigor": float(s.att_vigor if defending else s.def_vigor)}
 	var sp := Special.find(w, a, defending, hero)
 	var tale := String(sp.get("battle", ""))
 	return Special.dress(sp, cfg, Story.cfg_of(tale) if Story.CFG.has(tale) else {}, "기원전 %d년 %d월" % [-w.year, w.month])

@@ -27,6 +27,9 @@ const LONE_EDGE := 0.35
 const RAM_GAP := 1.0             # 적 기병의 부딪침(crowd.gd의 ram_gap · ram_top · trot)
 const RAM_TOP := 1.5
 const TROT := 0.5
+const WEARY_FEAR := 26.0       # 지친 만큼 적의 사기가 낮게 시작한다
+const WEARY_PACE := 0.35       # 걸음도 느려진다
+const WEARY_SEEN := 0.08       # 이보다 지쳤으면 화면에 알린다
 
 ## 진형: 송곳 > 기러기 > 둥근 > 송곳
 const FORMS := {
@@ -86,6 +89,7 @@ var _arr := {}                 # 자리 옮기는 중 {t, from}
 var _hint_t := 0.0
 var tips := {}
 var rescues := 1               # 한신이 쓰러져도 호위병이 구해 내는 횟수
+var weary := 0.0               # 지도에서 끌려다닌 적의 지친 만큼(0~0.5, 패왕의 지침)
 var alone := 0.0               # 우리 부대와 떨어져 적에게 둘러싸인 정도(0~1): 더 아프고 기세가 더디 찬다
 var alone_sec := 0.0           # 그렇게 싸운 시간(복기에 씀)
 var gift = null                # 영웅이 타고난 것(gift.gd)
@@ -155,6 +159,10 @@ func spawn() -> void:
 	var m_em: float = 58.0 + float(cfg.get("them_train", 50.0)) * 0.4 + [-6.0, 0.0, 6.0][lv]
 	if cfg.get("sung", false):
 		m_em -= 13.0            # 밤마다 고향 노래를 들었다
+	# 지도에서 이리저리 뛰게 한 군대(패왕의 지침): 수와 힘은 ratio에 이미 들어 있고, 여기서는 사기와 걸음에 드러난다
+	weary = clampf(1.0 - float(cfg.get("foe_vigor", 1.0)), 0.0, 0.5) if battle.story == null else 0.0
+	m_em -= weary * WEARY_FEAR
+	army.haste[1] = float(army.haste[1]) * (1.0 - weary * WEARY_PACE)
 	if battle.any_perk("awe"):
 		m_em -= 6.0             # 흰 호랑이 가죽
 	if battle.any_perk("cheer"):
@@ -406,6 +414,9 @@ func begin() -> void:
 		for u in army.alive_units(1):
 			army.shock(u, 5.0, 14.0, "고향 노래")
 		battle.hud.pop("적병들이 고향 노래에 고개를 떨군다", true)
+	if weary >= WEARY_SEEN:
+		army.add_tide(weary * 24.0)
+		battle.hud.pop("적은 먼 길에 지쳤다 — 걸음이 무겁다", true)
 	if Battlefield.layout == "ambush":
 		army.add_tide(16.0)
 		for u in army.alive_units(1):

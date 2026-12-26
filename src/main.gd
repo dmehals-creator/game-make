@@ -195,7 +195,7 @@ static func sample_setup(kind: String) -> Dictionary:
 	return {"place": "진창", "prov": "chencang", "kind": "ambush" if kind == "ambush" else ("siege" if kind == "siege" else "field"),
 		"terrain": "pass", "defending": kind == "defend", "us_troops": 15000, "them_troops": 12000, "us_train": 50.0,
 		"them_train": 55.0, "wall": 60.0 if kind == "siege" else 45.0, "ratio": float(Game.arg_value("--ratio", "1.0")), "surprise": kind == "ambush", "them_name": "옹", "them_color": "#2b2927",
-		"sung": Game.has_arg("--sung"), "trapped": Game.has_arg("--trapped"), "relics": _test_relics(), "river": Game.has_arg("--bed"),
+		"foe_vigor": float(Game.arg_value("--foe-vigor", "1.0")), "sung": Game.has_arg("--sung"), "trapped": Game.has_arg("--trapped"), "relics": _test_relics(), "river": Game.has_arg("--bed"),
 		"them_seal": "雍", "them_leader": Game.arg_value("--leader", "조분"), "them_id": _id_of(Game.arg_value("--leader", "조분")), "odds": 0.5, "hero": "한신",
 		"them_wit": _wit_of(Game.arg_value("--leader", "조분")), "them_wit_id": _id_of(Game.arg_value("--leader", "조분")), "them_wit_name": Game.arg_value("--leader", "조분"),
 		"allies": Array(Game.arg_value("--allies", "fankuai,zhangliang").split(",", false))}
@@ -277,6 +277,12 @@ func show_title() -> void:
 
 # ---------- 서장 ----------
 const PROLOGUES := {"hanzhong": Prologue, "xingyang": ProlXy}
+const TUNES := {"xingyang": "xingyang"}          # 시나리오 → 지도의 곡(없으면 「천하」)
+
+
+static func tune_of(id: String) -> String:
+	return String(TUNES.get(id, "map"))
+
 
 
 ## 그 시대의 서장을 본 적이 있는지 적어 두는 설정의 이름(한중은 예전 이름 그대로)
@@ -315,7 +321,7 @@ func show_prologue(then: Callable, from: int = 0, id: String = "hanzhong") -> vo
 		Game.save_settings()
 		then.call(), CONNECT_ONE_SHOT)
 	_swap(p)
-	Game.music("map", -13.0)
+	Game.music(tune_of(id), -13.0)
 
 
 # ---------- 천하 지도 ----------
@@ -355,7 +361,7 @@ func show_map(ctx: Dictionary = {}, result: Dictionary = {}) -> void:
 	m.to_album.connect(func() -> void:
 		show_title()
 		screens.show_album())
-	Game.music("map", -6.5)
+	Game.music(tune_of(Game.world.scen_id), -6.5)
 	if not ctx.is_empty():
 		m.resume_battle(ctx, result)
 		return
@@ -535,7 +541,7 @@ func _on_battle_finished(result: Dictionary) -> void:
 		result["campaign"] = true
 		result["cfg"] = Game.battle_setup
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		Game.music("victory" if result.get("win", false) else "map", -9.5, not result.get("win", false))
+		Game.music("victory" if result.get("win", false) else tune_of(Game.world.scen_id if Game.world != null else ""), -9.5, not result.get("win", false))
 		screens.show_results(result)
 		return
 	mode = "results"

@@ -726,6 +726,8 @@ func _campaign_intro_sub() -> String:
 	var lead := String(cfg.get("them_leader", ""))
 	var who := "%s군 %s명" % [enemy_name, Rules.fmt(int(cfg.get("them_troops", 0)))]
 	var tail := (" · 대장 " + lead) if lead != "" else ""
+	if war != null and war.weary >= war.WEARY_SEEN:
+		tail += " · 먼 길에 지쳐 있다"
 	if cfg.get("trapped", false):
 		return "매복 — %s 골짜기에 들어섰다%s" % [World.i_ga(who), tail]
 	if cfg.get("defending", false):

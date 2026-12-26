@@ -313,7 +313,7 @@ static func prepare_direct(w: World, a: Dictionary, lv: int = 1) -> Dictionary:
 		kind = "ambush"
 	return {"sung": def.sung, "trapped": a.get("trapped", false), "sky": sky(w, a.to), "kind": kind, "terrain": p.terrain, "prov": a.to, "att_troops": int(a.troops), "def_troops": int(def.troops),
 		"att_train": float(a.train), "def_train": float(def.train), "enemy_leader": def.leader, "enemy_lieuts": def.lieuts,
-		"att_wit": sharpest(w, att), "def_wit": sharpest(w, def),
+		"att_wit": sharpest(w, att), "def_wit": sharpest(w, def), "att_vigor": float(att.get("vigor", 1.0)), "def_vigor": float(def.get("vigor", 1.0)),
 		"ground": ground(w, a.to) if kind != "ambush" else "", "foe_grand": foe_grand(w, a.to, def.leader, lv) if kind != "ambush" else "",
 		"ratio": ratio, "odds": odds(w, a)}
 

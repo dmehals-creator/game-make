@@ -32,7 +32,7 @@ const CFG := {
 	"hanxia": {"story": "hanxia", "hero_id": "hanxin", "hero": "한신", "place": "해하", "prov": "", "kind": "field", "terrain": "plain", "defending": false,
 		"us_name": "한", "us_seal": "漢", "us_troops": 300000, "us_train": 76.0, "them_name": "초", "them_seal": "楚", "them_color": "#2f6f62",
 		"them_troops": 100000, "them_train": 86.0, "them_leader": "항우", "them_id": "xiangyu", "ratio": 1.2, "wall": 0.0, "surprise": false,
-		"allies": ["caoshen", "guanying"], "guests": ["pengyue", "yingbu"], "vigor": 0.7, "sky": "clear", "odds": 0.5},
+		"allies": ["caoshen", "guanying"], "guests": ["pengyue", "yingbu"], "vigor": 0.7, "sky": "clear", "odds": 0.5, "music": "hanxia"},
 }
 
 const CARD_SEC := 3.4          # 앞 이야기 한 장면

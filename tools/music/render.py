@@ -23,7 +23,7 @@ SF = "/usr/share/sounds/sf3/MuseScore_General_Full.sf3"
 SR = 48000
 
 # 곡마다: 되풀이 시작 마디(None이면 되풀이 없음), 목표 크기(LUFS)
-LOOP = {"map": (0, -18.0), "battle": (4, -15.0), "victory": (None, -15.0), "song_w": (0, -20.0), "song_e": (0, -20.0), "song_n": (0, -20.0)}
+LOOP = {"map": (0, -18.0), "battle": (4, -15.0), "victory": (None, -15.0), "xingyang": (0, -18.0), "hanxia": (4, -15.0), "song_w": (0, -20.0), "song_e": (0, -20.0), "song_n": (0, -20.0)}
 # 되풀이 한 바퀴만 남길 곡(처음부터 앞 바퀴의 울림이 깔려도 되는 것) — 함께 트는 노래는 길이가 표본 하나까지 같아야 한다
 ONE_LAP = ("song_w", "song_e", "song_n")
 

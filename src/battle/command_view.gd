@@ -425,6 +425,8 @@ func _build_council() -> void:
 		var ours := int(war.wits.our_wit())
 		v.add_child(_lab("적의 꾀 — %s 거짓 명령과 뜬소문을 부린다(지%d). %s" % [World.i_ga(war.wits.foe_name), int(war.wits.foe_wit),
 			"우리 책사가 지켜본다(지%d)." % ours if war.wits.our_wise() != null else "걸린 부대에는 곧바로 다시 명령하자."], 20, Color("#23435c"), Game.font_bold, W))
+	if war.weary >= war.WEARY_SEEN:
+		v.add_child(_lab("지친 군사 — 먼 길을 끌려다녀 힘이 %d%% 빠졌다. 걸음이 느리고 쉽게 겁먹는다." % roundi(war.weary * 100.0), 20, Game.HAN, Game.font_bold, W))
 	var sky: String = battle.weather.line(battle.weather.id)
 	if sky != "":
 		v.add_child(_lab(sky, 20, Game.INK, Game.font_bold, W))
