@@ -10,7 +10,7 @@
 | Universal Animation Library [Standard] (`assets/models/ual/UAL1_Standard.glb`) — 사람 마네킹과 동작 | Quaternius | https://opengameart.org/content/universal-animation-library | CC0 1.0 (`assets/models/ual/License.txt`) | 파일 이름만 바꿈. 게임 안에서 옷·갑옷·관·무기를 코드로 입히고(`src/render/mannequin.gd`), 병사용은 다각형을 줄이고 동작을 그림으로 구워 씀 |
 | Universal Animation Library 2 [Standard] (`assets/models/ual/UAL2_Standard.glb`) — 방패 들기·베기·날아가기 동작 | Quaternius | https://opengameart.org/content/universal-animation-library-2 | CC0 1.0 | 파일 이름만 바꿈. 뼈 이름을 첫 묶음에 맞춰 동작만 씀 |
 | Farm Animals pack 가운데 말 한 마리(`assets/models/horse/horse.fbx`) — 기병의 말과 달리기·서기·쓰러지기 동작 | Quaternius | https://opengameart.org/content/lowpoly-animated-farm-animal-pack | CC0 1.0 (`assets/models/horse/LICENSE.txt`) | 파일 이름만 바꿈. 게임 안에서 크기를 맞추고 면을 부드럽게 하고, 안장 천과 탄 사람을 코드로 얹음(`src/render/mannequin.gd`) |
-| 음원 MuseScore General (SoundFont) — 음악을 연주한 악기 소리 | S. Christian Collins(편집), Fluid R3: Frank Wen·Michael Cowgill 외, VSCO·VCSL: Sam Gossner 외 | https://musescore.org/en/handbook/3/soundfonts-and-sfz-files#gm_soundfonts (Debian/Ubuntu 패키지 `musescore-general-soundfont`) | MIT(일부 CC0·퍼블릭 도메인) — 전문 `assets/audio/music/LICENSE-MuseScore_General.txt` | 음원 파일은 게임에 넣지 않음. 직접 쓴 악보를 이 음원으로 연주해 녹음한 결과만 씀 |
+| 음원 MuseScore General (SoundFont) — 음악을 연주한 악기 소리 | S. Christian Collins(편집), Fluid R3: Frank Wen·Michael Cowgill 외, VSCO·VCSL: Sam Gossner 외 | https://musescore.org/en/handbook/3/soundfonts-and-sfz-files#gm_soundfonts (Debian/Ubuntu 패키지 `musescore-general-soundfont`) | MIT(일부 CC0·퍼블릭 도메인) — 전문 `assets/audio/music/LICENSE-MuseScore_General.txt` | 음원 파일은 게임에 넣지 않음. 우리 악보를 이 음원으로 연주해 녹음한 결과만 씀 |
 | 37 hits/punches — 칼과 주먹이 살·갑옷에 부딪는 소리(`hit_*`·`hit_heavy_*`) | Independent.nu | https://opengameart.org/content/37-hitspunches | CC0 1.0 | 잘라서 높낮이를 바꾸고 다른 녹음·합성한 낮은 울림과 섞음(`tools/mix_sfx.py`, 아래 여섯 묶음도 같음) |
 | 20 Sword Sound Effects (Attacks and Clashes) — 칼 휘두르는 바람과 쇳소리 | StarNinjas | https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes | CC0 1.0 | 위와 같음 |
 | RPG Sound Pack — 칼·방패 소리 | artisticdude | https://opengameart.org/content/rpg-sound-pack | CC0 1.0 | 위와 같음 |
@@ -21,11 +21,11 @@
 | 땅 사진 질감 4종(`assets/textures/ground/`): withered_grass, grass_ground, dry_mud_field_001, brown_mud_02 — 색·법선 1k | Poly Haven | https://polyhaven.com/a/withered_grass · /a/grass_ground · /a/dry_mud_field_001 · /a/brown_mud_02 | CC0 1.0 | 없음(셰이더에서 섞고 밝기를 맞춤) |
 | 얼굴 틀(canonical_face_model.obj — 얼굴 점 468개와 잇는 순서). 전장 영웅의 입체 얼굴(`data/faces3d.json`)의 뼈대 | Google (MediaPipe) | https://github.com/google-ai-edge/mediapipe/blob/master/mediapipe/modules/face_geometry/data/canonical_face_model.obj | Apache License 2.0 (전문 `assets/faces/LICENSE-MediaPipe.txt`) | 점을 초상마다의 얼굴 모양으로 옮기고 크기를 맞춤 |
 
-## 직접 만든 것
+## 직접 만든 것 (코드와 악보는 Claude가 씀 — docs/AI_DISCLOSURE.md)
 
-- **효과음** (`assets/audio/sfx/`): 싸움 소리(베기·막기·함성·화살·쓰러짐·큰 북·전장 소음 `din.ogg`)는 위의 CC0 녹음과 MuseScore General의 큰 북을 `tools/mix_sfx.py`가 섞어 만들었습니다. 회피·징·먹기·단추·말발굽·동전·비·바람·큰 바람·나무 꺾임·술독·뿔나팔·강물·불길 소리는 외부 소리 없이 `tools/gen_audio.py`가 수식으로 합성했습니다. 생성형 AI는 쓰지 않았습니다.
-- **음악** (`assets/audio/music/`): 「천하」(지도·제목), 「대치」(형양의 지도), 「출진」(전투), 「해하」(해하 결전), 「큰 바람」(형양의 끝맺음), 「개선」(승리), 「초의 노래」. 악보를 코드로 직접 썼고(`tools/music/pieces.py`), 위 음원으로 연주해 녹음했습니다(`tools/music/render.py`). 12/16 운영자가 듣기 페이지에서 공개 곡 8개와 함께 듣고 이 세 곡을 골랐습니다. 생성형 AI는 쓰지 않았습니다.
-- **그림·모델·화풍**: 사람 몸은 위 마네킹(CC0)이고, 옷·찰갑·관·무기·방패·풀·바위·나무·깃발·진영·산은 코드로 만든 도형과 셰이더(`src/render/`, `src/battle/battlefield.gd`)입니다. 도시·지도·전장·병사 그림에는 생성형 AI를 쓰지 않았습니다(천하 지도의 땅과 도시도 `src/map3d/`의 코드가 만든 도형입니다).
+- **효과음** (`assets/audio/sfx/`): 싸움 소리(베기·막기·함성·화살·쓰러짐·큰 북·전장 소음 `din.ogg`)는 위의 CC0 녹음과 MuseScore General의 큰 북을 `tools/mix_sfx.py`가 섞어 만들었습니다. 회피·징·먹기·단추·말발굽·동전·비·바람·큰 바람·나무 꺾임·술독·뿔나팔·강물·불길 소리는 외부 소리 없이 `tools/gen_audio.py`가 수식으로 합성했습니다. 소리를 만들어 내는 AI는 쓰지 않았습니다.
+- **음악** (`assets/audio/music/`): 「천하」(지도·제목), 「대치」(형양의 지도), 「출진」(전투), 「해하」(해하 결전), 「큰 바람」(형양의 끝맺음), 「개선」(승리), 「초의 노래」. 악보를 코드로 썼고(`tools/music/pieces.py`, Claude 작성), 위 음원으로 연주해 녹음했습니다(`tools/music/render.py`). 12/16 운영자가 듣기 페이지에서 공개 곡 8개와 함께 듣고 이 세 곡을 골랐습니다(「천하」·「출진」·「개선」). 소리를 바로 만들어 내는 음악 AI는 쓰지 않았습니다.
+- **그림·모델·화풍**: 사람 몸은 위 마네킹(CC0)이고, 옷·찰갑·관·무기·방패·풀·바위·나무·깃발·진영·산은 코드로 만든 도형과 셰이더(`src/render/`, `src/battle/battlefield.gd`)입니다. 도시·지도·전장·병사 그림에는 그림을 만들어 내는 AI를 쓰지 않았습니다(천하 지도의 땅과 도시도 `src/map3d/`의 코드가 만든 도형입니다).
 
 ## 생성형 AI로 만든 것 (운영자 승인 12/22, 자세한 기록은 docs/AI_DISCLOSURE.md)
 

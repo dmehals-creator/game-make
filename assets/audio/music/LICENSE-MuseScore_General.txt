@@ -1,4 +1,4 @@
-배수진의 음악(map.ogg · battle.ogg · victory.ogg)은 직접 쓴 악보(tools/music/pieces.py)를
+배수진의 음악(assets/audio/music의 모든 곡)은 이 저장소에서 쓴 악보(tools/music/pieces.py)를
 FluidSynth와 아래 음원(SoundFont)으로 연주해 녹음한 것입니다. 음원의 사용 허락 문구를 그대로 옮깁니다.
 
 MuseScore_General SoundFont (MIT, parts PD or CC0)

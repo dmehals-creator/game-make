@@ -26,7 +26,7 @@
   - 고증 메모: [docs/history.md](docs/history.md)
   - 개발 지시서: [docs/DEV_PROMPT.md](docs/DEV_PROMPT.md)
 - 실행 파일은 GitHub Actions가 만들어 Releases에 올립니다. Godot 편집기 없이 압축만 풀면 바로 실행됩니다.
-- 인물의 얼굴 그림과 목소리는 생성형 AI로 만들었습니다: [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md). 그 밖의 재료 출처는 [CREDITS.md](CREDITS.md).
+- 인물의 얼굴 그림과 목소리는 생성형 AI로 만들었고, 글과 코드, 음악의 악보도 AI(Claude)가 썼습니다: [docs/AI_DISCLOSURE.md](docs/AI_DISCLOSURE.md). 그 밖의 재료 출처는 [CREDITS.md](CREDITS.md).
 
 ## 지난 시험판
 

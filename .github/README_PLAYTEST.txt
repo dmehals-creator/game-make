@@ -170,6 +170,7 @@
 글꼴: Noto Serif KR, 나눔손글씨 붓 (SIL Open Font License, licenses 폴더).
 사람 모델: Quaternius Universal Animation Library (CC0). 땅 질감: Poly Haven (CC0).
 인물 얼굴 그림과 목소리: 생성형 AI로 새로 만들었습니다(실제 사람을 흉내 내지 않음). 싸움터의 얼굴도 그 그림에서 옮겼습니다.
-효과음은 공개된 실제 녹음(CC0)을 섞은 것과 직접 합성한 것이고, 음악은 직접 쓴 악보를 MuseScore General 음원(MIT, licenses 폴더)으로 연주했습니다.
+게임의 글과 코드, 음악의 악보: AI(Claude)가 썼습니다. 음악은 그 악보를 MuseScore General 음원(MIT, licenses 폴더)으로 연주한 것입니다.
+효과음: 공개된 실제 녹음(CC0)을 섞은 것과 코드로 합성한 것입니다.
 게임 엔진: Godot Engine (MIT, licenses 폴더). 싸움터 얼굴의 틀: MediaPipe (Apache License 2.0, licenses 폴더).
 자세한 출처는 CREDITS.md에 있습니다.
