@@ -244,6 +244,7 @@ LINES = {
   "p2_end": ("여기가 형양일세. 이제 더는 물러설 데가 없네. 자… 버텨 보세.", "quiet stubborn fire, standing up again, speaking to every man on the wall", "平静而倔强的火焰，重新站起来，对城上每个人说"),
  }),
  "xiahouying": (None, {
+  "duo_liubang": ("대왕 대신 맞은 매가, 수백 대입니다! 갑시다!", "an old friend laughing at an old scar, then a charge shout, warm and rough", "老友笑谈旧伤，随即豪情万丈地高喊冲锋，粗哑而温暖"),
   "p2_cart": ("아무리 급해도… 아이들을 어찌 버립니까!", "driving a cart at full gallop, scooping up two children, angry and tender, low hoarse shout", "驾车狂奔，一把抱起两个孩子，又气又疼，低沉沙哑地大喊"),
   "xy_yongdao": ("담길이 뚫렸습니다! 곡식이, 들어옵니다!", "running in with good news, glad and hoarse", "奔来报喜，高兴得声音沙哑"),
   "xy_road_cut": ("담길이 끊겼습니다! 솥이, 비었습니다!", "breathless bad news, worried", "气喘吁吁地报忧，焦急"),
@@ -268,17 +269,20 @@ LINES = {
   "xy_timeout": ("범을… 기르셨습니다. 그 근심은, 우리에게 남을 것입니다.", "sorrow without reproach, a long breath", "悲伤而不责备，长叹一声"),
  }),
  "xiaohe": (None, {
+  "duo_liubang": ("패현에서부터, 모셔 온 보람이 있습니다!", "laughing and weeping at once, an old man hoarse with pride", "又哭又笑的老人，激动自豪，声音嘶哑低沉"),
   "p4_book": ("타지 않은 것도, 있습니다. 그날 제가 거둔… 이 땅의 지도와, 호적입니다.", "an old minister holding out a bundle of bamboo scrolls, hoarse and humble, a quiet pride shining through", "老丞相捧出一捆竹简，沙哑谦逊，暗含自豪"),
   "xy_gather": ("관중에서 모을 수 있는 사람은… 이제, 다 모았습니다.", "an old minister ashamed to send boys and old men, heavy sigh", "老丞相为送来老弱少年而愧疚，沉重叹息"),
   "xy_xiaohe": ("아들도, 조카도… 창을 들 만한 아이는, 모두 보내게.", "an old man hiding his heartbreak behind an order", "老人把心痛藏在命令之后"),
  }),
  "fankuai": (None, {
+  "duo_liubang": ("대왕! 이 번쾌와, 한 줄에 서 주시겠소!", "roaring joyfully to his king in the thick of battle, huge and low from the belly", "在厮杀中热血沸腾地朝大王放声大吼，又喜又狂，从丹田里发声"),
   "xy_sishui": ("야, 조구! 성문 뒤에 숨어서, 밥이 넘어가느냐!", "street brawler's insult, huge rough laugh, loud and low from the belly", "市井骂阵，粗野大笑，从丹田里低沉地吼"),
  }),
  "guanying": (None, {
   "xy_jingsuo": ("초나라 기병도, 말에서 떨어지면 사람이더군요!", "flushed with his first great victory, proud laugh, firm chest voice", "初获大捷，意气风发，骄傲地笑"),
  }),
  "liyiji": (None, {
+  "duo_liubang": ("혀는, 제가 놀렸습니다! 칼은, 대왕이 놀리십시오!", "drunken old rogue roaring gleefully over the battle, urging his king on, hoarse and low", "醉醺醺的老书生用苍老粗哑的嗓子得意大吼，催促大王挥刀"),
   "xy_weibao": ("혀로 안 되는 사람도, 더러 있지요.", "clicking his tongue, wry, unhurried", "咂着嘴，自嘲而慢条斯理"),
   "xy_qi_talk": ("일흔 성을, 술 몇 잔에 얻었소이다!", "drunk on his own triumph, theatrical boast, hoarse old chuckle", "沉醉于得意之中，夸张地吹嘘，沙哑地笑"),
   "xy_liyiji_back": ("젖내 나는 아이더이다. 대장군이, 가시면 됩니다.", "contemptuous amusement, waving a sleeve", "轻蔑一笑，挥挥袖子"),
@@ -298,8 +302,18 @@ LINES = {
  }),
  # 유방과 맞설 때의 첫마디(먼저 있던 "enter"는 한신에게 하는 말이다)
  "zhonglimei": (None, {
+  "duo_liubang": ("대왕, 등 뒤는… 제 활이 맡겠습니다.", "deep quiet loyalty in the middle of battle, resolute", "在厮杀中低沉而坚定，沉静的忠诚"),
   "enter_liubang": ("종리매다. 한왕의 목을… 받으러 왔다.", "a calm loyal archer stating his errand, low, cold and sincere", "沉静忠诚的神射手陈述来意，低沉、冷静而诚恳"),
   "fall_liubang": ("내가, 졌소. 하나… 패왕은, 아직 지지 않으셨소.", "wounded and calm, loyal to the last breath, low and steady", "负伤却平静，至死忠诚，低沉而坚定"),
+ }),
+ "caoshen": (None, {
+  "duo_liubang": ("벽은 제가 오르겠습니다! 길은, 대왕께서 여십시오!", "rough battlefield shout to his king, fired up, deep from the chest", "在箭雨中朝大王粗野地大吼，豪气冲天，从胸腔里发声"),
+ }),
+ "lishang": (None, {
+  "duo_liubang": ("대왕과 사천 형제면, 못 뚫을 데가 없습니다!", "proud fired-up shout to his king, rough and low", "自豪地朝大王仰头大吼，粗犷低沉，气势如虹"),
+ }),
+ "foe_a": (None, {
+  "m_hunt_liubang": ("한왕만 잡으면 끝난다! 모두, 저 늙은이에게!", "bloodthirsty bellow, all on one man, deep and gravelly from the chest", "杀气腾腾地咆哮，全军扑向一人，从胸腔里粗声怒吼"),
  }),
  "longju": (None, {
   "enter_liubang": ("하하! 외상술 마시던 유방이냐! 목을 내놓아라!", "loud mocking laugh, then a gravelly bellow from the chest, never shrill", "放声嘲笑，随后从胸腔里粗声大吼，不拔高"),

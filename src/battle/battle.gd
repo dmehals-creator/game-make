@@ -666,7 +666,14 @@ func battle_unit_broken(_u) -> void:
 
 
 func foe_say(key: String) -> void:
-	say(_foe_who(key), key, 3, 0.1)
+	var who := _foe_who(key)
+	say(who, _to_hero(who, key), 3, 0.1)
+
+
+## 맞서는 영웅에게 따로 하는 말(<말>_<영웅 id>)이 있으면 그 말 이름을, 없으면 늘 하는 말을
+func _to_hero(who: String, key: String) -> String:
+	var k := key + "_" + hero_id
+	return k if Game.voice_text(who, k) != "" else key
 
 
 ## 의병(疑兵): 우리 뒤쪽 멀리에 깃발 숲이 솟았다가 몇 초 뒤 내려간다
@@ -1124,11 +1131,11 @@ func _spawn_officer() -> void:
 ## 적장이 나타나는 장면: 종이 띠에 큰 얼굴과 한마디, 그동안 싸움은 아주 느리게 흐른다
 func _officer_enter(name: String, side: String, tip: String) -> void:
 	# 첫마디: 정해 둔 말(enter_word) → 맞서는 영웅에게 따로 하는 말 → 늘 하는 말
-	var key := enter_word if enter_word != "" else "enter_" + hero_id
+	var who := _foe_who("enter" if enter_word == "" else enter_word)
+	var key := _to_hero(who, "enter")
+	if enter_word != "" and Game.voice_text(who, enter_word) != "":
+		key = enter_word
 	enter_word = ""
-	if foe_id == "" or Game.voice_text(foe_id, key) == "":
-		key = "enter"
-	var who := _foe_who(key)
 	hud.foe_face.set_who(foe_id if Portrait.has_pic(foe_id) else "")
 	var line := Game.voice(who, key, 5)
 	var sec := maxf(2.6, Game.voice_len() + 0.5 if Game.voice_who == who else 0.0)
@@ -1523,10 +1530,7 @@ func strike(src, shape: String, rng: float, half: float, dmg: float, knock: floa
 				Game.slowmo(0.2, 1.0)
 				var fell: Array = ["적장을 베었다", officer.title] if story == null else story.officer_fell(officer)
 				hud.banner(String(fell[0]), String(fell[1]), true, 2.4)
-				var last := "fall_" + hero_id          # 맞서던 영웅에게 따로 남기는 말이 있으면 그것을
-				if foe_id == "" or Game.voice_text(foe_id, last) == "":
-					last = "fall"
-				say(_foe_who(last), last, 5, 0.15)
+				say(_foe_who("fall"), _to_hero(_foe_who("fall"), "fall"), 5, 0.15)
 	if shape == "ring":
 		fx.ring(src.global_position, rng, name == "ult")
 		if name == "h3" or name == "ult":
@@ -1941,7 +1945,7 @@ func _duo() -> void:
 	# 벗이나 은인이면 고사에서 온 이름이 따로 있다(data/skills.json의 duo)
 	var d2: Dictionary = Companion.info(_ally_who).get("duo", {})
 	hud.faces.duo_cut(hero_id, _ally_who, String(d2.get("name", "협공")), String(d2.get("hanja", "挾 攻")), String(d2.get("mean", "")))
-	say(_ally_who, "duo", 5, 1.15)
+	say(_ally_who, _to_hero(_ally_who, "duo"), 5, 1.15)
 	hit_stats["duo"] = int(hit_stats.get("duo", 0)) + 1
 	Game.slowmo(0.22, 1.0)
 	Game.add_shake(0.8)

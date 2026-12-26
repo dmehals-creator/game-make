@@ -98,7 +98,8 @@ def body(x, sr, k=1.0):
 
 def shape(who, key, text):
     """그 말의 마무리: 감정 갈래와 (크기, 문턱, 비, 쉼), 가슴소리"""
-    battle = key.startswith(("b_", "o_", "c_", "s_", "m_")) or key in ("enter", "taunt", "fall", "sally", "skill", "duo")
+    base = key.removesuffix("_liubang").removesuffix("_hanxin")          # 맞서는·함께하는 영웅에 따라 다른 말도 싸움터의 말
+    battle = base.startswith(("b_", "o_", "c_", "s_", "m_", "x_hanxia")) or base in ("enter", "taunt", "fall", "sally", "skill", "duo", "xy_rear", "xy_stag")
     m = feeling(A, who, key, text); v = A.SAME.get(who, who)
     k = BODY.get(A.CAST[v][1], 1.0) if v in A.CAST else 0.5
     return m, (FIELD if battle else MOOD)[m], k if m != "s" or k < 0 else k * 0.5       # 힘없는 말에는 가슴소리를 반만
