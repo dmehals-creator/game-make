@@ -118,6 +118,7 @@ const THRUST_W := 0.85
 const THRUST_DMG := 14.0
 ## 이름 없는 적장의 목소리 둘 가운데 하나
 var foe_voice := "foe_a"
+var enter_word := ""             # 다음에 나타나는 적장의 첫마디를 정해 둠(king.gd)
 ## 적장의 인물 이름(그림·목소리). 이름 없는 장수면 foe_voice
 var foe_id := ""
 var _low_said := false
@@ -1122,9 +1123,14 @@ func _spawn_officer() -> void:
 
 ## 적장이 나타나는 장면: 종이 띠에 큰 얼굴과 한마디, 그동안 싸움은 아주 느리게 흐른다
 func _officer_enter(name: String, side: String, tip: String) -> void:
-	var who := _foe_who("enter")
+	# 첫마디: 정해 둔 말(enter_word) → 맞서는 영웅에게 따로 하는 말 → 늘 하는 말
+	var key := enter_word if enter_word != "" else "enter_" + hero_id
+	enter_word = ""
+	if foe_id == "" or Game.voice_text(foe_id, key) == "":
+		key = "enter"
+	var who := _foe_who(key)
 	hud.foe_face.set_who(foe_id if Portrait.has_pic(foe_id) else "")
-	var line := Game.voice(who, "enter", 5)
+	var line := Game.voice(who, key, 5)
 	var sec := maxf(2.6, Game.voice_len() + 0.5 if Game.voice_who == who else 0.0)
 	# 싸움 한가운데에서는 띠가 눈앞을 오래 가리지 않게 짧게, 그동안 싸움은 거의 멈춘다(말은 이어서 들린다)
 	var mid: bool = phase == "hold"
@@ -1136,7 +1142,11 @@ func _officer_enter(name: String, side: String, tip: String) -> void:
 	if Game.voice_who != who:
 		Game.sfx("officer_shout", 0.0)
 	Game.sfx("gong", -6.0, 0.8)
-	say(hero_id, "c_hunt" if officer != null and officer.unbeaten else "b_duel", 3, sec + 0.3)      # 맞설 수 없는 적장 앞에서는 큰소리치지 않는다
+	# 맞설 수 없는 적장 앞에서는 큰소리치지 않는다. 지치게 해서 물리칠 수 있는 항우라면 그 길을 말한다
+	var back := "b_duel"
+	if officer != null and officer.unbeaten:
+		back = "b_duel_xy" if officer.bar_text.begins_with("벨 수 없다") and Game.voice_text(hero_id, "b_duel_xy") != "" else "c_hunt"
+	say(hero_id, back, 3, sec + 0.3)
 
 
 func _finish(win: bool) -> void:
@@ -1513,7 +1523,10 @@ func strike(src, shape: String, rng: float, half: float, dmg: float, knock: floa
 				Game.slowmo(0.2, 1.0)
 				var fell: Array = ["적장을 베었다", officer.title] if story == null else story.officer_fell(officer)
 				hud.banner(String(fell[0]), String(fell[1]), true, 2.4)
-				say(_foe_who("fall"), "fall", 5, 0.15)
+				var last := "fall_" + hero_id          # 맞서던 영웅에게 따로 남기는 말이 있으면 그것을
+				if foe_id == "" or Game.voice_text(foe_id, last) == "":
+					last = "fall"
+				say(_foe_who(last), last, 5, 0.15)
 	if shape == "ring":
 		fx.ring(src.global_position, rng, name == "ult")
 		if name == "h3" or name == "ult":

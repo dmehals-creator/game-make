@@ -232,7 +232,8 @@ static func _sample(kind: String) -> Dictionary:
 		"terrain": "pass", "defending": kind == "defend", "us_troops": 15000, "them_troops": 12000, "us_train": 50.0,
 		"them_train": 55.0, "wall": 60.0 if kind == "siege" else 45.0, "ratio": float(Game.arg_value("--ratio", "1.0")), "surprise": kind == "ambush", "them_name": "옹", "them_color": "#2b2927",
 		"foe_vigor": float(Game.arg_value("--foe-vigor", "1.0")), "sung": Game.has_arg("--sung"), "trapped": Game.has_arg("--trapped"), "relics": _test_relics(), "river": Game.has_arg("--bed"),
-		"them_seal": "雍", "them_leader": Game.arg_value("--leader", "조분"), "them_id": _id_of(Game.arg_value("--leader", "조분")), "odds": 0.5, "hero": "한신",
+		"them_seal": "雍", "them_leader": Game.arg_value("--leader", "조분"), "them_id": _id_of(Game.arg_value("--leader", "조분")), "odds": 0.5,
+		"hero_id": Game.arg_value("--hero", "hanxin"), "hero": String(World.sample_char(Game.arg_value("--hero", "hanxin")).get("name", "한신")),
 		"them_wit": _wit_of(Game.arg_value("--leader", "조분")), "them_wit_id": _id_of(Game.arg_value("--leader", "조분")), "them_wit_name": Game.arg_value("--leader", "조분"),
 		"allies": Array(Game.arg_value("--allies", "fankuai,zhangliang").split(",", false))}
 

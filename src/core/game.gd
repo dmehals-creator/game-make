@@ -686,6 +686,8 @@ func voice_table() -> Dictionary:
 ## 말하기. rank가 지금 말하는 대사보다 낮으면 끼어들지 않는다. 대사 글을 돌려준다(없으면 "").
 func voice(who: String, key: String, rank: int = 1, vol_db: float = 0.0) -> String:
 	var t := voice_text(who, key)
+	if t != "" and has_arg("--log-voice"):
+		print("[말] %s %s %s" % [who, key, t])
 	if t == "" or _voice == null:
 		return t
 	if _voice.playing and rank < _voice_rank:

@@ -3490,6 +3490,8 @@ func _dlg_battle_report(r: Dictionary) -> void:
 	# 말하는 사람: 이기면 진 적장, 지면 이긴 적장
 	var foe: String = r.get("def_leader" if mine_att else "att_leader", "")
 	var foe_key := "fall" if good else "enter"
+	if good and Game.voice_text(foe, "fall_liubang") != "" and not "hanxin" in r.get("ours", []):
+		foe_key = "fall_liubang"          # 한신에게 하던 마지막 말은 한신이 싸운 싸움에서만
 	if foe != "" and w.chars.has(foe):
 		row.add_child(_bust_named(foe, 300, 390, false, w.fname(r.get("def_faction" if mine_att else "att_faction", ""))))
 	v.add_child(_lbl(("이겼다" if good else "졌다") + " — " + w.pname(r.get("to", "")), 60, Game.HAN if good else Game.INK, Game.font_brush))
@@ -3503,7 +3505,10 @@ func _dlg_battle_report(r: Dictionary) -> void:
 		v.add_child(_rich("[b][color=#7A5A12]명물 「%s」[/color][/b]  %s" % [got_s.name, Rules.sight_line(w, r.to)], 24, 660))
 	if good and String(r.get("feat_text", "")) != "":
 		v.add_child(_rich("[b][color=#B3261E]전공 「%s」[/color][/b]  %s" % [r.feat, r.feat_text], 24, 660))
-	if foe != "" and Game.voice_text(foe, foe_key) != "" and good:
+	# 패왕은 지고도 다음 달에 또 온다: 마지막 말(fall)은 아껴 두고 군사를 물리는 말을. 싸움터에서 이미 했으면 말이 없다
+	if good and foe == "xiangyu" and w.chars.has(foe) and w.chars[foe].status == "active":
+		foe_key = "" if r.get("king", 0) > 0 else "xy_home"
+	if foe != "" and foe_key != "" and Game.voice_text(foe, foe_key) != "" and good:
 		_quote(v, foe, foe_key, 26, 660)
 		_say_all([[foe, foe_key]], 0.6)
 	var fates := HFlowContainer.new()
@@ -3547,7 +3552,7 @@ func _dlg_defend(i: int) -> void:
 	var by_lord: bool = a.get("chu_army", false) and Hegemon.on(w)
 	v.add_child(_lbl("패왕이 몸소 왔다" if by_lord else "적이 쳐들어온다", 60, Game.HAN, Game.font_brush))
 	# 패왕이 몸소 올 때는 두 가지 말을 번갈아(같은 달에 창을 다시 열면 같은 말)
-	var foe_word := "enter"
+	var foe_word := _enter_word(foe, w.chars_at(to, w.player))
 	if by_lord and Game.voice_text(foe, "xy_come") != "":
 		var said: Dictionary = w.chu_army.get("said", {})
 		var gone := w.now() - int(said.get("xy_come", Plots.NEVER))
@@ -3614,6 +3619,17 @@ func _dlg_defend(i: int) -> void:
 			direct_battle.emit(s, {"kind": "defend", "i": i}), 320))
 	_focus_first(h)
 	Game.sfx("drum_2", -6.0)
+
+
+## 적장의 첫마디: 우리 쪽에 누가 있느냐에 따라(그냥 "enter"는 한신에게 하는 말인 사람이 있다)
+func _enter_word(foe: String, ours: Array) -> String:
+	for hid in ["hanxin", "liubang"]:
+		if hid in ours:
+			if Game.voice_text(foe, "enter_" + hid) != "":
+				return "enter_" + hid
+			if hid == "hanxin":
+				return "enter"
+	return "enter_liubang" if foe != "xiangyu" and Game.voice_text(foe, "enter_liubang") != "" else "enter"
 
 
 ## 전투 장면이 끝난 뒤 main이 부른다. result = {win, ally_left, enemy_left}(우리 쪽 기준). 비어 있으면 맡긴다.

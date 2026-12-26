@@ -61,7 +61,7 @@ MEET = {
 
 # 감정 갈래의 짐작이 틀리는 대사(acting.py의 MOOD와 같은 꼴)
 MOOD = {q: m for m, qs in {
-    "c": "xiangyu.p4_turn hanxin.p4_edge liubang.p4_east xiaohe.p4_book hanxin.p4_toes pengyue.hello yingbu.hello yingbu.xy_huainan chenping.xy_gold e_ferryman.meet liubang.p2_feast liubang.b_start_ambush lvzhi.xy_honggou xiangyu.xy_home chenyu.refuse",
+    "c": "xiangyu.p4_turn hanxin.p4_edge liubang.p4_east xiaohe.p4_book hanxin.p4_toes pengyue.hello yingbu.hello yingbu.xy_huainan chenping.xy_gold e_ferryman.meet liubang.p2_feast liubang.b_start_ambush lvzhi.xy_honggou xiangyu.xy_home chenyu.refuse zhonglimei.enter_liubang zhonglimei.fall_liubang",
     "s": "liubang.s_flood2 liubang.p2_dawn liubang.p2_saddle liubang.p4_ash liubang.p4_home tianguang.fall xiaohe.xy_xiaohe zhanger.xy_zhao_fall",
     "e": "liubang.s_lure fankuai.xy_sishui liubang.ev_victory",
     "j": "liubang.p4_book",
@@ -190,6 +190,7 @@ LINES = {
   "skill": ("의로운 군대다! 꾀는… 쓰지 않는다!", "resounding righteous shout", "义正辞严地高声大喊"),
  }),
  "hanxin": (None, {
+  "b_duel_xy": ("저자는, 벨 수 없다! 붙들어라… 지치게 만들어라!", "commanding over the din of battle, tense, cold calculation under the shout", "在喧嚣中沉着地大声下令，紧绷而冷静"),
   "p4_toes": ("병사들이, 밤마다 언덕에 오릅니다. 잠도… 자지 않고.", "low, watching silent men in the dark, moved but controlled", "低声，望着黑暗中沉默的士兵，心有所动却克制"),
   "p4_edge": ("그 그리움이, 칼날입니다. 무뎌지기 전에… 지금, 쓰셔야 합니다!", "leaning in, a gripping whisper that rises into fierce resolve", "凑近，压低嗓门，步步紧逼，最后坚决有力"),
   "skill": ("군사는 많을수록 좋다! 모두, 나를 따르라!", "blazing confidence, commanding a sea of soldiers, low chest shout", "意气风发，号令千军，从胸腔里高喊"),
@@ -206,6 +207,7 @@ LINES = {
   "xy_victory": ("대왕께서는… 군사는 못 거느리셔도, 장수를 거느리십니다.", "a rare honest bow to his king, dry warmth", "难得真心低头，语带诙谐的温暖"),
  }),
  "liubang": (None, {
+  "b_duel_xy": ("힘으로는 못 당하네! 나는… 꾀로 싸우지!", "laughing off his own terror, sly bravado, a half shout", "笑着掩饰恐惧，狡黠地壮着胆子喊"),
   "p4_ash": ("석 달을 탔다더군. 내가… 손끝 하나 대지 않고, 두고 나온 궁궐일세.", "an old rogue walking through a burnt palace, the smile gone, hollow and low, almost a whisper", "走过被烧成灰的宫殿，笑意全无，空洞低沉，几近低语"),
   "p4_book": ("허허… 남들은 금을 지고 나올 때, 자네는, 장부를 지고 나왔지.", "a warm hoarse chuckle, deeply grateful to his oldest friend", "沙哑温暖地轻笑，对老友满怀感激"),
   "p4_home": ("고향 쪽을, 보는 걸세. 발돋움을 하고서. …나도 그렇네.", "soft and homesick, the king gone and only an aging man from Pei left", "轻柔而思乡，不再是王，只是一个沛县的老汉"),
@@ -294,6 +296,17 @@ LINES = {
   "xy_fanzeng_leaves": ("천하의 일은 정해졌으니, 왕께서 스스로 하십시오!", "an old man's heart breaking into fury, trembling, coughing", "老人心碎成怒，颤抖着咳喘"),
   "xy_advise": ("봉화라…? 속지 마십시오. 거기에는… 아무도 없습니다.", "contempt for a cheap trick, hoarse and sharp", "对拙劣伎俩嗤之以鼻，沙哑而锐利"),
  }),
+ # 유방과 맞설 때의 첫마디(먼저 있던 "enter"는 한신에게 하는 말이다)
+ "zhonglimei": (None, {
+  "enter_liubang": ("종리매다. 한왕의 목을… 받으러 왔다.", "a calm loyal archer stating his errand, low, cold and sincere", "沉静忠诚的神射手陈述来意，低沉、冷静而诚恳"),
+  "fall_liubang": ("내가, 졌소. 하나… 패왕은, 아직 지지 않으셨소.", "wounded and calm, loyal to the last breath, low and steady", "负伤却平静，至死忠诚，低沉而坚定"),
+ }),
+ "longju": (None, {
+  "enter_liubang": ("하하! 외상술 마시던 유방이냐! 목을 내놓아라!", "loud mocking laugh, then a gravelly bellow from the chest, never shrill", "放声嘲笑，随后从胸腔里粗声大吼，不拔高"),
+ }),
+ "baizhi": (None, {
+  "enter_liubang": ("하! 늙은이가 별거냐! 내가 상대해 주마!", "cocky young braggart showing off, husky shout from the chest", "嚣张的年轻小将，粗着嗓子炫耀叫阵"),
+ }),
  "xiangyu": (None, {
   "p4_turn": ("유방이… 내 집에, 들어갔다고? …홍문에서, 베었어야 했다.", "a giant going very still, a deep growl from the chest, rage held behind the teeth", "巨人突然静止，从胸腔里发出低吼，怒火咬在牙缝里"),
   "p3_none": ("강동의 젊은이 팔천과, 함께 건넜다. 지금… 돌아가는 사람은, 하나도 없구나.", "an exhausted giant looking back across the river, deep and quiet, no anger left", "筋疲力尽的巨人回望大江，低沉平静，已无怒气"),
@@ -303,6 +316,10 @@ LINES = {
   "xy_raided": ("그 늙은 도적이, 또 내 곡식을!", "teeth grinding, rage at a pest he cannot catch", "咬牙切齿，对抓不住的老贼暴怒"),
   "xy_fooled": ("팽월은 어디 있느냐! 또 속았단 말이냐!", "arriving at an empty field, bewildered fury", "赶到却空无一人，又惊又怒"),
   "xy_home": ("군사를… 물린다. 지친 것이 아니다. 물리는 것뿐이다!", "exhausted pride refusing to admit it, low and heavy", "疲惫却不肯承认，低沉而倔强"),
+  "enter_hanxin": ("한신! 내 막사에서 창이나 들던 놈이… 많이 컸구나!", "a giant recognizing his old halberd guard, contempt with a flicker of respect, deep and gravelly from the chest", "巨人认出昔日帐前执戟的小卒，轻蔑中带一丝欣赏，胸腔里发出低沉粗犷的声音"),
+  "enter_liubang": ("유방! 오늘은… 도망칠 데가 없다!", "a hunter who has finally cornered his prey, savage joy, deep roar from the chest", "终于堵住猎物的猛兽，狂喜而凶狠，低沉地咆哮"),
+  "xy_rear": ("먼저 가라! 뒤는… 내가 막는다!", "turning back alone to cover his beaten men, a commanding roar with one beat of tenderness", "独自回马断后，吼着命令部下先走，话里有一丝柔情"),
+  "xy_stag": ("하하! 제법이구나. 더… 와 보아라!", "breathing hard, grinning at a worthy blow, daring the enemy, deep and rough", "喘着粗气，挨了重击反而咧嘴一笑，粗声挑衅"),
   "x_hanxia_shut": ("날개였구나…! 뭉쳐라! 길은, 내가 연다!", "realizing the trap, fearless savage roar", "识破圈套，毫无惧色，狂暴怒吼"),
   "x_hanxia_break": ("나를 따르라! 여기를… 뚫는다!", "bloodied, unstoppable, deep raw battle roar", "浑身是血，势不可挡，低沉粗犷的战吼"),
   "x_hanxia_back": ("물러난다! 진을, 닫아라!", "the first retreat order of his life, choking on it", "一生第一次下令后退，如鲠在喉"),

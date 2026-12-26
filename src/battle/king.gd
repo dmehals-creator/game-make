@@ -70,6 +70,8 @@ func _enter(cover := false) -> void:
 		at = battle.clamp_hero(h + battle.hero.forward2() * 13.0)
 	var look: Dictionary = Heroes.look("xiangyu")
 	look["cloth"] = Color("#27564d")
+	if cover:
+		battle.enter_word = "xy_rear"
 	battle.spawn_champion("항우", "서초패왕 — 벨 수 없다", "fierce", at, float(BOOK.hp[lv]) * (1.0 - war.weary), at,
 		{"look": look, "weapon": "ji", "size": 1.32, "run": float(BOOK.run[lv]) * (1.0 - war.weary * 0.4), "might": float(BOOK.might[lv]), "unbeaten": true, "killer": "항우", "face": true,
 		"bar_text": "벨 수 없다 — 지치면 군사를 물린다",
@@ -123,7 +125,7 @@ func _count() -> void:
 		_go_home()
 		return
 	battle.hud.banner("항우가 비틀거린다", "%s — 군사를 물릴 것이다" % COUNT[clampi(need - reeled, 0, 3)], true, 2.4)
-	battle.say("xiangyu", "b_low", 6, 0.2)
+	battle.say("xiangyu", "b_low" if reeled == 1 else "xy_stag", 6, 0.2)
 	Game.sfx("gong", -4.0, 0.9)
 	war.army.add_tide(8.0)
 	for u in war.army.alive_units(1):
@@ -171,6 +173,7 @@ func chase(delta: float) -> void:
 	if not _cover:
 		_cover_up()
 		battle.hud.banner("항우가 홀로 뒤를 막는다", "한 번 더 비틀거리면 물러난다", false, 2.6)
+		battle.say("xiangyu", "xy_rear", 6, 0.3)
 	_count()
 	if gone:
 		return
