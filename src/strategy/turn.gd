@@ -18,14 +18,6 @@ static func end_month(w: World) -> void:
 	AI.run_all(w)
 
 
-## 쳐들어온 싸움의 전장 설정(직접 싸우기 화면에 넘김): 우리가 지키는 쪽
-static func defend_setup(w: World, i: int = 0) -> Dictionary:
-	var a: Dictionary = w.incoming[i]
-	var s := BattleCalc.prepare_direct(w, a)
-	s["defending"] = true
-	return s
-
-
 ## 쳐들어온 싸움 하나를 끝낸다. result가 비면 맡김, 있으면 직접 싸운 결과({win: 우리가 지켰나, ally_left, enemy_left}).
 static func defend(w: World, i: int = 0, result: Dictionary = {}) -> Dictionary:
 	if i < 0 or i >= w.incoming.size():

@@ -97,14 +97,6 @@ func close() -> void:
 		battle._set_phase("hold")
 
 
-func toggle() -> void:
-	if on:
-		if not council:
-			close()
-	elif battle.phase == "hold":
-		open()
-
-
 ## 살아 있는 부대가 다 들어오게 카메라 거리를 맞춘다
 func _fit() -> void:
 	var lo := Vector2(1e9, 1e9)

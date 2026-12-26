@@ -592,12 +592,6 @@ func pop_site(pid: String) -> void:
 	queue_redraw()
 
 
-func clear_fx() -> void:
-	_notes.clear()
-	_stamps.clear()
-	queue_redraw()
-
-
 ## 땅 하나가 화면에서 차지하는 자리(도시와 이름표)
 func _footprint(pid: String) -> Rect2:
 	var c := prov_px(pid)

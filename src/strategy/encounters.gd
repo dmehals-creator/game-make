@@ -92,16 +92,6 @@ static func _owned(w: World, m: Dictionary) -> bool:
 	return false
 
 
-## 그 사람이 지닌 보물이 직접 싸움에서 내는 힘들
-static func perks_of(w: World, cid: String) -> Array:
-	var out := []
-	for r in relics_of(w, cid):
-		var p: String = relic(r).get("perk", "")
-		if p != "":
-			out.append(p)
-	return out
-
-
 ## 지금 열려 있는 기연(땅마다 하나까지): [{id, at, until}]
 static func open_at(w: World, pid: String) -> Dictionary:
 	for m in w.meets:

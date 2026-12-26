@@ -540,10 +540,6 @@ const GUARD := {"arm_r": Vector3(-0.42, 0, -0.12), "elbow_r": Vector3(-0.62, 0, 
 	"arm_l": Vector3(0.05, 0, 0.14), "elbow_l": Vector3(-0.15, 0, 0)}
 
 
-func _pose(id: String, p: Dictionary, rate: float, delta: float) -> void:
-	men[id].apply(p, rate, delta)
-
-
 ## 걷는 다리를 자세에 얹는다. v = 걸음 빠르기(0이면 섬)
 func _walk(p: Dictionary, t: float, v: float) -> Dictionary:
 	var o := p.duplicate()

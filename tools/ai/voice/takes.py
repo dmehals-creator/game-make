@@ -84,6 +84,15 @@ def score(c, m, x, e, k, same):
             - 5 * max(0, (.5 if m == "s" else .62) - e["voi"]))      # 목소리 없이 쉰 숨소리만 남은 것
 
 
+# 흠의 무게: 연기가 조금 작은 것보다 여자처럼 들리는 남자, 딴 사람 같은 소리, 글이 틀린 것이 훨씬 나쁘다(12/26: 연기가 크다고 그런 것이 뽑히던 일)
+HEAVY = {"여자처럼": 3.5, "닮음": 2.5, "높이": 2.5, "틀림": 2.5, "울림": 2.5, "자연": 1.2}
+
+
+def weigh(why, mos):
+    """흠들이 깎는 점수. 잡음이 심한 것(자연 1.6 아래)은 더 깎는다"""
+    return sum(HEAVY.get(w.split(" ")[0], 1.0) for w in why) + (2.0 if mos < 1.6 else 0.0)
+
+
 def faults(c, m, x, e, k, same):
     """이대로 쓰면 안 되는 까닭들(없으면 빈 목록)"""
     why = []
@@ -113,7 +122,7 @@ def listen(ref, dirs, heard=True):
             m = feeling(A, c, k, V[c][1][k]); v = A.SAME.get(c, c)
             same = float(np.array(e["vec"]) @ vp[v]) if v in vp else .7
             # 흠이 있는 녹음은 점수가 높아도 흠 없는 것에 자리를 내준다(크게 질렀지만 딴 사람 같은 것이 뽑히던 일)
-            sc = score(c, m, X[i], e, K[i], same) - 1.0 * len(faults(c, m, X[i], e, K[i], same))
+            sc = score(c, m, X[i], e, K[i], same) - weigh(faults(c, m, X[i], e, K[i], same), K[i]["mos"])
             if c not in WOMEN: sc -= .8 * max(0, K[i].get("fem", -9) + 1.0)      # 남자는 남자답게 들리는 쪽으로
             best.setdefault((c, k), []).append((round(sc, 2), f"{d}/{i}.wav", round(same, 2), K[i], e, X[i], m))
     for r in best.values(): r.sort(key=lambda q: -q[0])

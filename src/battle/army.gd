@@ -204,19 +204,6 @@ func nearest_foe(u: Unit, prefer: Array = [1.0, 1.0, 1.0]) -> Unit:
 	return best
 
 
-func unit_at(p: Vector2, team: int = -1, r: float = 12.0) -> Unit:
-	var best: Unit = null
-	var bd := r
-	for v in units:
-		if v.broken or (team >= 0 and v.team != team):
-			continue
-		var d: float = v.pos.distance_to(p)
-		if d < bd:
-			bd = d
-			best = v
-	return best
-
-
 ## 이 부대가 저 적을 치면 어떤가: 화면에 보여 줄 한마디와 유리함(+1·0·-1)
 func outlook(u: Unit, v: Unit) -> Array:
 	var from: Vector2 = (u.pos - v.pos).normalized()

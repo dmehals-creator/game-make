@@ -1161,6 +1161,9 @@ MOOD = {q: m for m, qs in {
     "j": "liyiji.w_guard longju.x_chase liubang.b_duel liubang.b_felled liubang.b_win_pengcheng liubang.b_win liubang.c_hunt liubang.s_feint2 liubang.s_decoy",
 }.items() for q in qs.split()}
 
+# 낮게 뿜는 외침(BIG["g"]): '목이 찢어지게'를 시키면 여자처럼 높아지는 남자 대사
+GROWL: set = set()
+
 # 형양(205년)에서 더한 사람과 대사(글과 지시를 한자리에 적은 voices_xingyang.py)
 def _xingyang() -> None:
     import os
@@ -1171,6 +1174,7 @@ def _xingyang() -> None:
     ZH.update(xy.ZH)
     FEMALE.update(xy.FEMALE)
     MOOD.update(xy.MOOD)
+    GROWL.update(xy.GROWL)
     for c, ks in xy.MEET.items():
         ACT.setdefault(c, {}).update({k: t[0] for k, t in ks.items()})
         ACT_ZH.setdefault(c, {}).update({k: t[1] for k, t in ks.items()})
@@ -1196,12 +1200,18 @@ _talks()
 BIG = {"c": "Stage-actor delivery: strong emphasis, meaningful pauses, audible breaths",
        "e": "Huge theatrical delivery, from the gut, voice cracking with emotion, gasping between phrases",
        "s": "Deeply emotional, choking up, trembling voice, long aching pauses, words fading away",
-       "j": "Laughter bubbling through the words, lively exaggerated ups and downs"}
+       "j": "Laughter bubbling through the words, lively exaggerated ups and downs",
+       "g": "Huge theatrical delivery, a gravelly roar kept low in the belly, pitch never rising, never screaming"}
 # 중국어 지시에 덧붙이는 말. 운영자가 좋다고 한 녹음 여럿이 "话剧式的夸张表演"(무대 연극처럼 크게)이라는 말을 넣은 것이었다(12/24)
 BIG_ZH = {"c": "话剧式的夸张表演，抑扬顿挫，停顿分明",
           "e": "话剧式的夸张表演，用尽全身力气，声嘶力竭，句间大口喘气",
           "s": "话剧式的夸张表演，哽咽颤抖，停顿很长，几乎说不下去",
-          "j": "话剧式的夸张表演，边笑边说，忽高忽低"}
+          "j": "话剧式的夸张表演，边笑边说，忽高忽低",
+          "g": "话剧式的夸张表演，压低嗓门，从丹田里发出低沉沙哑的吼声，绝不尖叫，不拔高"}
+
+
+def _big(who: str, key: str, mood: str) -> str:
+    return "g" if f"{who}.{key}" in GROWL else mood
 
 
 # 슬픈 대사에서는 사람됨에서 기세("격정에 찬", "호탕한", "거만한")를 빼고 나이와 소리결만 남긴다 — 넣어 두면 배고픈 이야기도 씩씩하게 한다(12/24)
@@ -1220,12 +1230,12 @@ def persona(who: str, zh: bool, mood: str = "") -> str:
 
 def style_zh(who: str, key: str, mood: str = "") -> str:
     """중국어 연기 지시 한 줄: 누구인가 + 이 대사를 어떻게 + (감정 갈래를 주면) 무대처럼 크게"""
-    return "，".join(x for x in (persona(who, True, mood), ACT_ZH[who][key], BIG_ZH.get(mood, "")) if x)
+    return "，".join(x for x in (persona(who, True, mood), ACT_ZH[who][key], BIG_ZH.get(_big(who, key, mood), "")) if x)
 
 
 def style(who: str, key: str, mood: str = "") -> str:
     """영어 연기 지시 한 줄: 누구인가 + 이 대사를 어떻게 + (감정 갈래를 주면) 몸으로 드러나는 것"""
-    return ". ".join(x[0].upper() + x[1:] for x in (persona(who, False, mood), ACT[who][key], BIG.get(mood, "")) if x)
+    return ". ".join(x[0].upper() + x[1:] for x in (persona(who, False, mood), ACT[who][key], BIG.get(_big(who, key, mood), "")) if x)
 
 
 if __name__ == "__main__":

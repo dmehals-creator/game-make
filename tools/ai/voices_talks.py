@@ -140,7 +140,7 @@ TALKS = [
  ]),
  ("fourteen", {"after": 2}, [
   ("xiahouying", "그날 제가 조금만 늦었어도… 장군이, 열네 번째였습니다.", "a plain man still shaken by the thought, low", "朴实的人想起来仍心有余悸，低声"),
-  ("hanxin", "세고 있었소. 열셋까지.", "flat and cold, a memory he does not let go", "冷淡平静，从未忘记的记忆"),
+  ("hanxin", "세고 있었소. 열셋까지.", "low and flat, almost under his breath, a memory he does not let go", "压低嗓门，低沉冷淡，从未忘记的记忆"),
   ("xiahouying", "목숨을 비는 눈이, 아니었지요. 그래서, 멈췄습니다.", "quiet conviction, warm at the end", "平静而笃定，末尾带着温暖"),
  ]),
  ("songs", {"era": "hanzhong"}, [
