@@ -427,9 +427,9 @@ func apply_volume() -> void:
 ## 그림 품질: 입체 그림을 그리는 크기의 몫(FSR로 키움) · 구석 그늘 · 그림자 결 · 풀. 글과 단추는 언제나 화면 크기 그대로 또렷하게 그린다.
 const QUALITY_NAMES := ["알아서", "높음", "보통", "낮음"]
 const QUALITY := [
-	{"scale": 1.0, "ssao": true, "shadow": 2048, "grass": 1.0},
-	{"scale": 0.8, "ssao": true, "shadow": 2048, "grass": 0.65},
-	{"scale": 0.64, "ssao": false, "shadow": 1024, "grass": 0.4}]
+	{"scale": 1.0, "ssao": true, "shadow": 2048, "grass": 1.0, "near": 26.0},      # near = 이 거리(미터) 안의 병사는 자세한 모델
+	{"scale": 0.8, "ssao": true, "shadow": 2048, "grass": 0.65, "near": 21.0},
+	{"scale": 0.64, "ssao": false, "shadow": 1024, "grass": 0.4, "near": 16.0}]
 const SMOOTH_FPS := 42.0        # 이보다 느린 때가 5초쯤 이어지면 '알아서'가 한 단계 낮춘다
 signal quality_changed
 var _watch: Node = null         # 지금 입체 그림을 그리는 장면(전투·천하 지도). 없으면 재지 않는다
@@ -631,6 +631,8 @@ func quit(code: int = 0) -> void:
 	await get_tree().process_frame
 	# 사람 모델 원본 자료(정적 캐시)를 비워 끝낼 때 '남은 자원' 경고가 나오지 않게 한다
 	preload("res://src/render/mannequin.gd").clear()
+	preload("res://src/render/banner.gd").clear()
+	preload("res://src/render/ribbon.gd").clear()
 	preload("res://src/map3d/city.gd").clear()
 	get_tree().quit(code)
 

@@ -5,8 +5,9 @@ extends Node3D
 
 const Mannequin = preload("res://src/render/mannequin.gd")
 const Battlefield = preload("res://src/battle/battlefield.gd")
-## 카메라에서 이 거리 안의 병사는 얼굴·손까지 보이는 모델로 그린다
-const NEAR_DIST := 26.0
+const Banner = preload("res://src/render/banner.gd")
+## 카메라에서 이 거리 안의 병사는 얼굴·손까지 보이는 모델로 그린다(그림 품질마다 다르다 — Game.QUALITY의 near)
+var near_dist := 26.0
 
 enum { S_IDLE, S_WALK, S_ATTACK, S_HIT, S_DEAD, S_ROUT, S_FLY, S_SWEPT }
 enum { M_HOLD, M_ADVANCE, M_CHARGE, M_ROUT, M_FOLLOW }
@@ -148,6 +149,7 @@ var run_stride := 5.5
 var run_min_rate := 0.64
 var kind_members: Array = []
 var flag_cloth: MultiMeshInstance3D
+var _flag_mat: ShaderMaterial
 ## 적 깃발 색(지도에서 들어온 싸움은 그 세력 색)
 var zhao_flag_col := Color("#F4F1E8")
 var sq_flag := {}                      # 깃발 빛이 다른 분대(제후의 군사): 분대 → 색
@@ -235,11 +237,11 @@ func add_squad(t: int, k: int, center: Vector2, facing: float, cols: int, rows: 
 	return s
 
 
-## 분대 앞에 부대장 한 사람을 세운다(자리가 모자라면 -1)
-func add_captain(s: int, h: float) -> int:
+## 분대 앞에 부대장 한 사람을 세운다(자리가 모자라면 -1). at = 분대 안의 자리(옆, 앞)
+func add_captain(s: int, h: float, at := Vector2(0, 1.9)) -> int:
 	if mm_counts.size() < 3 or mm_counts[2] >= mm_caps[2]:
 		return -1
-	var i := _add_soldier(sq_team[s], 2, sq_anchor[s] + _rot(Vector2(0, 1.9), sq_face[s]), sq_face[s], s, Vector2(0, 1.9), h)
+	var i := _add_soldier(sq_team[s], 2, sq_anchor[s] + _rot(at, sq_face[s]), sq_face[s], s, at, h)
 	sq_captain[s] = i
 	sq_alive[s] += 1
 	sq_size[s] += 1
@@ -285,41 +287,28 @@ func _add_soldier(t: int, k: int, p: Vector2, f: float, s: int, local: Vector2, 
 
 func make_flags() -> void:
 	var n := sq_team.size()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.035
-	cm.bottom_radius = 0.045
-	cm.height = 3.6
-	cm.radial_segments = 5
 	var poles := MultiMesh.new()
 	poles.transform_format = MultiMesh.TRANSFORM_3D
-	poles.mesh = cm
+	poles.mesh = Banner.mast(3.6)
 	poles.instance_count = n
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(1.3, 0.85)
-	pm.subdivide_width = 8
-	pm.orientation = PlaneMesh.FACE_Z
-	pm.center_offset = Vector3(0.65, 0, 0)
 	var cloth := MultiMesh.new()
 	cloth.transform_format = MultiMesh.TRANSFORM_3D
 	cloth.use_colors = true
 	cloth.use_custom_data = true
-	cloth.mesh = pm
+	cloth.mesh = Banner.cloth(1.36, 0.88)
 	cloth.instance_count = n
 	for s in n:
 		cloth.set_instance_color(s, sq_flag.get(s, Game.ours if sq_team[s] == HAN else zhao_flag_col))
-		cloth.set_instance_custom_data(s, Color(randf(), randf_range(-0.3, 0.3), 0, 0))
+		cloth.set_instance_custom_data(s, Color(randf(), randf_range(-0.3, 0.3), Banner.OURS if sq_team[s] == HAN else Banner.THEIRS, 0))
 	flag_poles = MultiMeshInstance3D.new()
 	flag_poles.multimesh = poles
-	var wm := StandardMaterial3D.new()
-	wm.albedo_color = Color("#4a3a2a")
-	wm.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-	flag_poles.material_override = wm
+	flag_poles.material_override = Banner.wood()
 	add_child(flag_poles)
 	flag_cloth = MultiMeshInstance3D.new()
 	flag_cloth.multimesh = cloth
-	var fm := ShaderMaterial.new()
-	fm.shader = load("res://src/render/flag.gdshader")
-	flag_cloth.material_override = fm
+	if _flag_mat == null:
+		_flag_mat = Banner.material(self, Battlefield.seals)
+	flag_cloth.material_override = _flag_mat
 	add_child(flag_cloth)
 
 
@@ -1268,7 +1257,7 @@ func _write_buffers() -> void:
 		var f2 := Vector2(-g.basis.z.x, -g.basis.z.z)
 		if f2.length_squared() > 0.0001:
 			cf = f2.normalized()
-	var near2 := NEAR_DIST * NEAR_DIST
+	var near2 := near_dist * near_dist
 	for k in mm_nodes.size():
 		if mm_counts[k] == 0:
 			continue

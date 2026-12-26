@@ -106,7 +106,7 @@ func _leave(delta: float) -> void:
 	doll.rotation.y = yaw
 	_ph = fmod(_ph + delta * 2.7, 1.0)
 	doll.apply(Hero.run_in(_st, _ph, 0.85), 30.0, delta)
-	doll.set_cape(0.0, 1.0)
+	doll.set_cape(1.0)
 	gone = to.length() < 1.6 or _leave_t > 7.0
 
 
@@ -186,7 +186,7 @@ func tick(delta: float, hero) -> void:
 	global_position = Vector3(np.x, battle.ground_y(np), np.y)
 	doll.rotation.y = yaw + (TAU * clampf((t - 0.55) / 0.35, 0.0, 1.0) if state == "attack" and _pattern == "sweep" else 0.0)
 	doll.apply(pose, 30.0, delta)
-	doll.set_cape(0.0, _move.length() / 6.0)
+	doll.set_cape(_move.length() / 6.0)
 
 
 ## 다음 공격 고르기(버릇마다 다르다)

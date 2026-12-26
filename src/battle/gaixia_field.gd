@@ -170,7 +170,7 @@ func _home() -> void:
 	var pts := []
 	for x in [-33.0, -25.0, -16.5, -2.5, 8.0, 16.0, 23.0, 32.0]:
 		pts.append(Vector3(x, 0.0, 14.8 + 0.5 * absf(sin(x))))
-	field.make_flags(pts, Game.CHU, 5.6)
+	field.make_flags(pts, Game.CHU, 5.6, Battlefield.Banner.OURS)
 	# 목책 몇 토막
 	for x in range(-44, 45, 4):
 		if absi(x) < 7:
@@ -634,7 +634,7 @@ func _ride_pose(ph: float) -> void:
 		"arm_r": Vector3(lerpf(-1.05, -2.75, up), 0.0, -0.25), "elbow_r": Vector3(-0.15, 0, 0), "wrist_r": Vector3(lerpf(1.25, 0.9, up), 0, 0),
 		"arm_l": Vector3(-0.75, 0, 0.22), "elbow_l": Vector3(-0.8, 0, 0),
 		"leg_r": Vector3(-1.15, 0, -0.62), "knee_r": Vector3(1.35, 0, 0), "leg_l": Vector3(-1.15, 0, 0.62), "knee_l": Vector3(1.35, 0, 0)}, 0.0, 0.0)
-	_king_doll.set_cape(0.0, 1.3 if ride_t >= 0.0 else 0.2)
+	_king_doll.set_cape(1.3 if ride_t >= 0.0 else 0.2)
 
 
 ## 내달린다. 장면이 바뀌는 때라 항우 바로 뒤에 쐐기꼴로 다시 세운다

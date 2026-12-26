@@ -3,6 +3,7 @@ extends Node3D
 ## 『사기』 「항우본기」: "皆沉船，破釜甑，燒廬舍，持三日糧" · "諸將皆從壁上觀" · 「장이진여열전」: "築甬道屬河，餉王離"
 
 ## 용도: 서쪽 벽 x0, 동쪽 벽 x1, 북쪽 끝 z0(진의 목책), 남쪽 끝 z1(강 나루), 문이 열린 곳 gate(z)
+const Banner = preload("res://src/render/banner.gd")
 const ROAD := {"x0": 38.0, "x1": 45.0, "z0": -51.5, "z1": 16.0, "gate": Vector2(-24.5, -15.5)}
 const WALL_H := 2.5
 const CARTS := 7
@@ -367,7 +368,7 @@ func _forts() -> void:
 		var pts := []
 		for k in 7:
 			pts.append(Vector3(-69.0 - (k % 2) * 1.5, 4.2, z - 8.4 + k * 2.8))
-		field.make_flags(pts, col, 5.4)
+		field.make_flags(pts, col, 5.4, Banner.PLAIN)
 		_watchers(z, col)
 	_pose_watch(0.0)
 

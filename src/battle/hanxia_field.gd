@@ -347,7 +347,7 @@ func _banner(b: Dictionary, pts: Array, col: Color) -> void:
 	for q in pts:
 		at.append(Vector3(b.from.x + q.x, 0.0, b.from.y + q.y))
 	var before: int = field.get_child_count()
-	var cloth: MultiMeshInstance3D = field.make_flags(at, col, 5.4)
+	var cloth: MultiMeshInstance3D = field.make_flags(at, col, 5.4, Battlefield.Banner.OURS)
 	var poles: MultiMesh = (field.get_child(before) as MultiMeshInstance3D).multimesh
 	var c0 := []
 	var p0 := []

@@ -1,8 +1,11 @@
 extends RefCounted
 ## 초상에 나온 사람마다의 머리와 옷깃: 입체 얼굴(face3d.gd)을 붙이는 영웅·동료·적장이 초상과 같은 사람으로 보이게 한다.
-## 병사와 이름 없는 장수는 예전 모습(mannequin.gd의 _add_head) 그대로다.
+## 병사의 머리와 투구는 garb.gd, 이름 없는 장수의 투구와 관은 regalia.gd가 씌운다.
+## mail: 갑옷의 짜임(scale 비늘 · plate 찰갑) · tone 옻칠한 빛 · bulk 어깨 갑옷의 품 · sash 허리띠(regalia.gd)
 ## top: bun 상투 · crown 작은 금관 · pony 높이 묶어 늘어뜨림 · cap 두건(뒤로 끈 둘) · guan 문관의 관 · helm 투구 · band 이마띠 · diadem 항우의 머리띠와 관
 ## tie 상투 끈 · pin 비녀 · feather 꿩 깃 · ribbon 상투 끈의 긴 자락(길이) · down 등으로 내린 머리 · wild 흩날리는 머리 · hair 머리 빛 · beard [길이, 너비] · jaw 볼수염 굵기 · collar 옷깃 · fur 털 깃
+
+const Garb = preload("res://src/render/garb.gd")
 
 const BLACK := "#1d1b1c"
 const DARK := "#454243"
@@ -13,14 +16,14 @@ const GOLD := "#c39a3b"
 const INK := "#17161a"
 
 const T := {
-	"hanxin": {"top": "bun", "tie": RED, "ribbon": 0.40, "beard": [0.016, 0.009], "collar": "#7d1f25"},
-	"xiangyu": {"top": "diadem", "tie": "#6b4b2a", "wild": true, "beard": [0.050, 0.019], "jaw": 0.008, "collar": INK},
-	"liubang": {"top": "bun", "tie": RED, "pin": "#dcd6c4", "beard": [0.046, 0.029], "jaw": 0.012, "collar": "#8f1d22"},
+	"hanxin": {"top": "bun", "tie": RED, "ribbon": 0.40, "beard": [0.016, 0.009], "collar": "#7d1f25", "mail": "scale"},
+	"xiangyu": {"top": "diadem", "tie": "#6b4b2a", "wild": true, "beard": [0.050, 0.019], "jaw": 0.008, "collar": INK, "sash": "#7a1a16", "mail": "scale", "bulk": 0.014},
+	"liubang": {"top": "bun", "tie": RED, "pin": "#dcd6c4", "beard": [0.046, 0.029], "jaw": 0.012, "collar": "#8f1d22", "mail": "plate"},
 	"yuji": {},
 	"baizhi": {"top": "bun", "tie": "#5b4a86", "collar": "#6a5390"},
 	"caoshen": {"top": "cap", "cap": INK, "hair": DARK, "beard": [0.050, 0.029], "jaw": 0.010, "collar": "#5a2228"},
 	"pengyue": {"top": "band", "band": "#6f9a6c", "tie": "#5f8a5c", "hair": GREY, "beard": [0.070, 0.036], "jaw": 0.012, "collar": "#5f7d52"},
-	"yingbu": {"top": "bun", "tie": GOLD, "beard": [0.060, 0.040], "jaw": 0.018, "collar": "#4d4470", "size": 1.05},
+	"yingbu": {"top": "bun", "tie": GOLD, "beard": [0.060, 0.040], "jaw": 0.018, "collar": "#4d4470", "size": 1.05, "mail": "scale", "tone": "#31241a", "bulk": 0.008},
 	"suihe": {"top": "bun", "tie": "#d9d8d2", "beard": [0.028, 0.012], "collar": "#2e4568", "robe": "#3a5580"},
 	"kuaitong": {"top": "bun", "tie": INK, "beard": [0.034, 0.014], "collar": "#55565a", "robe": "#74757a"},
 	"zhouke": {"top": "guan", "cap": INK, "hair": GREY, "beard": [0.100, 0.030], "jaw": 0.010, "collar": "#7a2631"},
@@ -30,7 +33,7 @@ const T := {
 	"chenping": {"top": "guan", "cap": INK, "knot": true, "collar": "#2f5244", "robe": "#d9d8d2"},
 	"chenyu": {"top": "crown", "tie": GOLD, "beard": [0.032, 0.012], "collar": "#5a7d9c"},
 	"dongyi": {"top": "bun", "tie": INK, "pin": GOLD, "down": true, "collar": "#c9a23a"},
-	"fankuai": {"top": "helm", "down": true, "beard": [0.100, 0.044], "jaw": 0.018, "collar": "#8f2a2a", "size": 1.07},
+	"fankuai": {"top": "helm", "down": true, "beard": [0.100, 0.044], "jaw": 0.018, "collar": "#8f2a2a", "size": 1.07, "mail": "plate", "tone": "#3b3a3a", "bulk": 0.012},
 	"fanmu": {"top": "bun", "tie": INK, "beard": [0.018, 0.013], "collar": "#cfc6b4", "fur": true},
 	"fanzeng": {"top": "guan", "cap": "#26272b", "hair": WHITE, "beard": [0.220, 0.040], "jaw": 0.014, "collar": "#2b2523", "robe": "#3a302c"},
 	"fengjing": {"top": "bun", "tie": INK, "beard": [0.034, 0.013], "collar": "#6b5491"},
@@ -41,7 +44,7 @@ const T := {
 	"lishang": {"top": "cap", "cap": "#343a40", "hair": DARK, "collar": "#6a7d62"},
 	"liyiji": {"top": "bun", "tie": "#5f8a5f", "pin": "#8a5a34", "hair": WHITE, "beard": [0.130, 0.021], "collar": "#5f7a5a", "robe": "#7c9273", "size": 1.03},
 	"lizuoche": {"top": "cap", "cap": "#6d6f72", "hair": DARK, "beard": [0.150, 0.031], "jaw": 0.012, "collar": "#6c7c8e"},
-	"longju": {"top": "bun", "tie": RED, "wild": true, "beard": [0.100, 0.043], "jaw": 0.020, "collar": "#c7a035", "size": 1.08},
+	"longju": {"top": "bun", "tie": RED, "wild": true, "beard": [0.100, 0.043], "jaw": 0.020, "collar": "#c7a035", "size": 1.08, "mail": "plate", "tone": "#2c1512", "bulk": 0.012},
 	"lujia": {"top": "guan", "cap": INK, "knot": true, "beard": [0.020, 0.009], "collar": "#b9d3c2", "robe": "#a9c6b4"},
 	"luojia": {"top": "pony", "tie": RED, "beard": [0.022, 0.012], "collar": "#7c5a44"},
 	"luwan": {"top": "cap", "cap": INK, "beard": [0.024, 0.022], "collar": "#335b4b"},
@@ -169,11 +172,9 @@ static func add_head(M, out: Dictionary, look: Dictionary) -> void:
 		M._sphere(out, Vector3(0, 1.752, -0.128), 0.020, cap, 0.0, HW)
 		_tails(M, out, cap, 1.752, 0.15)
 	if top == "guan":
-		var up: float = float(w.get("tall", 0.0))
-		M._tube(out, [[1.884 + up, 0.004, 0.004, -0.016], [1.884 + up, 0.092, 0.104, -0.016], [1.878 + up, 0.0965, 0.110, -0.014], [1.800, 0.0930, 0.1150, -0.005], [1.744, 0.0930, 0.1205, -0.001]], 22, cap, 0.0, P_BARE, _head, true)
-		M._tube(out, [[1.770, 0.0950, 0.1220, -0.002], [1.742, 0.0950, 0.1225, -0.001]], 22, cap.lightened(0.10), 0.0, P_BARE, _head, true)
+		guan(M, out, look, cap, Color("#5b4a34"), float(w.get("tall", 0.0)))
 		if w.get("knot", false):
-			M._sphere(out, Vector3(0, 1.838, -0.122), 0.034, hair, 0.0, HW)
+			M._sphere(out, Vector3(0, 1.812, -0.138), 0.026, hair, 0.0, HW)
 			_repat(out, 54, P_HAIR)
 		if w.get("tails", false):
 			_tails(M, out, cap, 1.752, 0.15)
@@ -194,6 +195,34 @@ static func add_head(M, out: Dictionary, look: Dictionary) -> void:
 		_fur(M, out, look)
 
 
+## 진현관: 머리를 감싼 검은 건 위에 앞이 높고 뒤가 낮은 비스듬한 관을 얹는다. 위에는 세 줄의 대(梁), 비녀로 꿰고 귀 앞으로 끈을 내린다
+static func guan(M, out: Dictionary, look: Dictionary, col: Color, line: Color, up := 0.0) -> void:
+	var g := Garb.new(M, out, look, 2)
+	var hf := func(_p, _a, _r): return HW
+	g.loft(Garb.fine([Garb.hoop(1.742, -0.001, 0.0925, 0.1205, 0.1190, 0.8), Garb.hoop(1.772, -0.003, 0.0955, 0.1200, 0.1230), Garb.hoop(1.806, -0.010, 0.0915, 0.1070, 0.1180), Garb.hoop(1.834, -0.020, 0.0750, 0.0840, 0.0980, 1.1),
+		Garb.hoop(1.850, -0.026, 0.0440, 0.0500, 0.0580, 1.15), Garb.hoop(1.855, -0.028, 0.0010, 0.0010, 0.0010, 1.15)]), 26, {"col": col, "pat": Garb.P_CLOTH, "w": hf, "us": 0.66})
+	g.loft([Garb.hoop(1.772, -0.002, 0.0935, 0.1200, 0.1190, 0.7), Garb.hoop(1.770, -0.002, 0.0985, 0.1250, 0.1255), Garb.hoop(1.738, -0.001, 0.0980, 0.1255, 0.1240), Garb.hoop(1.735, -0.001, 0.0925, 0.1200, 0.1180, 0.6)], 26,
+		{"col": col.lightened(0.10), "pat": Garb.P_SILK, "w": hf, "us": 0.66})
+	# 앞에서 뒤로 [z, 너비의 반, 밑, 위, 밝기]
+	var way := [[0.1310, 0.030, 1.800, 1.905, 0.7], [0.1300, 0.056, 1.790, 1.918, 0.9], [0.1040, 0.062, 1.784, 1.922, 1.0], [0.0550, 0.063, 1.806, 1.906, 1.0], [-0.0050, 0.062, 1.826, 1.884, 1.0], [-0.0650, 0.060, 1.816, 1.861, 1.0], [-0.1180, 0.056, 1.786, 1.838, 0.95], [-0.1330, 0.050, 1.782, 1.826, 0.8], [-0.1340, 0.020, 1.795, 1.812, 0.6]]
+	var rings := []
+	for e in way:
+		var top: float = float(e[3]) + up * smoothstep(-0.13, 0.05, float(e[0]))
+		var mid: float = (float(e[2]) + top) * 0.5
+		rings.append([Vector3(0, mid, e[0]), Vector3(e[1], 0, 0), Vector3(0, top - mid, 0), Vector3(0, float(e[2]) - mid, 0), e[4]])
+	g.loft(rings, 20, {"col": col, "pat": Garb.P_CLOTH, "w": hf, "n": 5.0, "us": 0.3})
+	for x in [-0.036, 0.0, 0.036]:
+		var bar := []
+		for e in way.slice(1, 8):
+			var top: float = float(e[3]) + up * smoothstep(-0.13, 0.05, float(e[0]))
+			bar.append([Vector3(x, top, e[0]), Vector3(0.0052, 0, 0), Vector3(0, 0.0052, 0), Vector3(0, -0.0052, 0), 1.0])
+		g.loft(bar, 6, {"col": line, "pat": Garb.P_GILT, "w": hf})
+	M._box(out, Vector3(0, 1.806, -0.036), Vector3(0.215, 0.010, 0.010), Basis(), line.lightened(0.25), 0.0, 5.0, HW)
+	for sx in [-1.0, 1.0]:
+		rope(M, out, [[Vector3(sx * 0.0985, 1.800, -0.036), 0.004, 0.003], [Vector3(sx * 0.1000, 1.735, -0.012), 0.004, 0.003], [Vector3(sx * 0.0990, 1.640, 0.004), 0.004, 0.003], [Vector3(sx * 0.0920, 1.560, 0.030), 0.004, 0.003], [Vector3(sx * 0.0800, 1.470, 0.085), 0.006, 0.003], [Vector3(sx * 0.0780, 1.400, 0.140), 0.007, 0.003]],
+			line.darkened(0.2), P_BARE, func(k): return _nape(clampf((k - 1) / 3.0, 0.0, 1.0)), 6)
+
+
 ## 마지막에 더한 정점 n개의 무늬를 바꾼다
 static func _repat(out: Dictionary, n: int, pat: float) -> void:
 	var sz: int = (out["p"] as Array).size()
@@ -201,10 +230,10 @@ static func _repat(out: Dictionary, n: int, pat: float) -> void:
 		out["p"][i] = pat
 
 
-static func _ear(M, out: Dictionary, sx: float, skin: Color, big := 1.0) -> void:
+static func _ear(M, out: Dictionary, sx: float, skin: Color, big := 1.0, root := 0.92) -> void:
 	var c := Vector3(0, 1.668, -0.004)
 	# [바깥 자리, 크기, 어둡기]
-	var rings := [[0.066, 0.92, 0.10], [0.0925, 1.0, 0.0], [0.0965, 0.86, 0.0], [0.0930, 0.62, 0.22], [0.0900, 0.05, 0.36]]
+	var rings := [[0.066, root, 0.10], [0.0925, 1.0, 0.0], [0.0965, 0.86, 0.0], [0.0930, 0.62, 0.22], [0.0900, 0.05, 0.36]]
 	var seg := 12
 	var start: int = (out["v"] as Array).size()
 	for r in rings.size():

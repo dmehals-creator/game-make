@@ -389,6 +389,7 @@ static func info(id: String) -> Dictionary:
 static func look(id: String) -> Dictionary:
 	var l := _look(id)
 	l.merge(Wardrobe.of(id), true)          # 초상의 얼굴과 머리
+	l["main"] = true                        # 망토를 가장 곱게
 	return l
 
 
@@ -399,6 +400,6 @@ static func _look(id: String) -> Dictionary:
 		return {"cloth": Color("#7d1d18"), "armor": Color(0.075, 0.066, 0.06), "trim": Color("#c9962f"), "cape": Color("#9c1f1a"), "head": "bun",
 			"band": Color("#a3211b"), "beard": 1, "weapon": "sword"}
 	if id == "yuji":
-		return {"cloth": Color("#7c1836"), "armor": Color(0.1, 0.09, 0.08), "trim": Color("#3b3a40"), "cape": null, "armored": false, "lady": true, "head": "tail",
-			"inner": Color("#d8d1c2"), "sash": Color("#a9b2b3"), "ribbon": Color("#b8312c"), "jade": Color("#7fb493"), "skin": Color("#e6cbb4"), "weapon": "twin"}
+		return {"cloth": Color("#7c1836"), "trim": Color("#b5914c"), "cape": null, "armored": false, "lady": true, "hem": Color("#2b2830"), "hair": Color("#1a1719"),
+			"inner": Color("#d8d1c2"), "sash": Color("#6f9c88"), "ribbon": Color("#b8312c"), "jade": Color("#7fb493"), "skin": Color("#e6cbb4"), "weapon": "twin"}
 	return {"cloth": Game.HAN, "armor": Color(0.09, 0.08, 0.07), "trim": Game.GOLD, "cape": Game.HAN, "cap": true, "weapon": "sword"}

@@ -1,0 +1,101 @@
+// 망토: 몸을 따라 끌려온 점(cape.gd의 pts, 줄 rows × 가닥 cols) 사이를 부드러운 곡면으로 잇고, 위에서 모은 천의 깊은 주름을 더한다.
+// UV = (가닥 0~1: 오른쪽 → 왼쪽, 길이 0~1: 위 → 아래). 자리는 마디(node)의 원점에서 잰 값
+shader_type spatial;
+render_mode cull_disabled, diffuse_lambert_wrap, specular_disabled;
+
+#include "res://src/render/garb_pattern.gdshaderinc"
+
+uniform vec3 pts[63];
+uniform int cols = 7;
+uniform int rows = 9;
+uniform float len = 1.17;                 // 목두리에서 끝단까지(미터)
+uniform float size = 1.0;                 // 몸의 크기
+uniform float seed = 0.0;
+uniform vec4 col : source_color = vec4(0.7, 0.15, 0.12, 1.0);
+uniform vec4 line : source_color = vec4(0.66, 0.49, 0.22, 1.0);
+uniform vec4 lining : source_color = vec4(0.16, 0.10, 0.09, 1.0);
+uniform float flash = 0.0;
+
+varying float v_fold;
+varying float v_half;
+
+vec3 at(int c, int r) {
+	return pts[clamp(r, 0, rows - 1) * cols + clamp(c, 0, cols - 1)];
+}
+
+vec4 cr(float t) {
+	float t2 = t * t;
+	float t3 = t2 * t;
+	return vec4(-0.5 * t3 + t2 - 0.5 * t, 1.5 * t3 - 2.5 * t2 + 1.0, -1.5 * t3 + 2.0 * t2 + 0.5 * t, 0.5 * t3 - 0.5 * t2);
+}
+
+vec4 cd(float t) {
+	float t2 = t * t;
+	return vec4(-1.5 * t2 + 2.0 * t - 0.5, 4.5 * t2 - 5.0 * t, -4.5 * t2 + 4.0 * t + 0.5, 1.5 * t2 - t);
+}
+
+// 주름: 둥근 등과 좁은 골. 너비와 자리가 고르지 않다
+float crease(float u, float v) {
+	float w = u + 0.028 * sin(u * 11.0 + 1.3 + seed) + 0.012 * sin(u * 27.0 + seed * 2.0) + 0.010 * sin(v * 5.0 + u * 6.0 + TIME * 1.1);
+	float big = 2.0 * pow(abs(sin(w * 3.14159265 * 7.0)), 0.80) - 1.0;
+	float small = sin(w * 6.2831853 * 17.0 + v * 2.0);
+	return big * mix(0.72, 1.0, sin(u * 17.0 + seed) * 0.5 + 0.5) + small * 0.12;
+}
+
+void vertex() {
+	float fu = UV.x * float(cols - 1);
+	float fv = UV.y * float(rows - 1);
+	int c0 = min(int(fu), cols - 2);
+	int r0 = min(int(fv), rows - 2);
+	vec4 wu = cr(fu - float(c0));
+	vec4 wv = cr(fv - float(r0));
+	vec4 du = cd(fu - float(c0));
+	vec4 dv = cd(fv - float(r0));
+	vec3 p = vec3(0.0);
+	vec3 tu = vec3(0.0);
+	vec3 tv = vec3(0.0);
+	for (int i = 0; i < 4; i++) {
+		for (int j = 0; j < 4; j++) {
+			vec3 q = at(c0 + i - 1, r0 + j - 1);
+			p += q * wu[i] * wv[j];
+			tu += q * du[i] * wv[j];
+			tv += q * wu[i] * dv[j];
+		}
+	}
+	tu *= float(cols - 1);
+	vec3 n = normalize(cross(tu, tv));
+	float deep = mix(0.010, 0.036, smoothstep(0.0, 0.75, UV.y)) * size;
+	float f = crease(UV.x, UV.y);
+	float e = 0.004;
+	float slope = (crease(UV.x + e, UV.y) - crease(UV.x - e, UV.y)) / (2.0 * e);
+	v_fold = f;
+	v_half = length(tu) * 0.5 / size;
+	VERTEX = p + n * deep * f;
+	NORMAL = normalize(cross(tu + n * deep * slope, tv));
+}
+
+void fragment() {
+
+	vec2 m = vec2((UV.x - 0.5) * 2.0 * v_half, UV.y * len);      // 미터
+	vec3 c = gp_cloth(col.rgb, vec2(UV.x * 1.4 + seed, m.y * 0.8));
+	c *= mix(0.52, 1.10, smoothstep(-0.95, 0.25, v_fold));
+	c *= mix(0.62, 1.0, smoothstep(0.0, 0.16, UV.y));             // 목두리 밑의 그늘
+	// 끝단: 짙은 띠에 구름무늬와 금실 두 줄. 옆 가장자리에도 가는 선
+	float low = len - m.y;
+	float side = min(UV.x, 1.0 - UV.x) * 2.0 * v_half;
+	float hem = min(low, side + 0.062);
+	vec3 band = col.rgb * 0.30;
+	float cell = 0.118;
+	vec2 g = vec2(mod(m.x + 0.5 * cell, cell) - 0.5 * cell, low - 0.056);
+	float curl = gp_curl(g, 0.036, mod(floor((m.x + 0.5 * cell) / cell), 2.0) > 0.5 ? 1.0 : -1.0) * (1.0 - gp_fade(m * 40.0, 0.5, 1.1));
+	band = mix(band, line.rgb * 0.62, curl * step(low, 0.100));
+	c = mix(c, band * mix(0.75, 1.1, smoothstep(-0.9, 0.3, v_fold)), step(hem, 0.108));
+	float thread = max(1.0 - smoothstep(0.0030, 0.0050, abs(hem - 0.108)), 1.0 - smoothstep(0.0024, 0.0040, abs(hem - 0.012)));
+	c = mix(c, line.rgb, thread * 0.9);
+	if (!FRONT_FACING) {
+		c = lining.rgb * mix(0.55, 1.05, smoothstep(-0.9, 0.6, -v_fold));
+	}
+	ALBEDO = mix(c, vec3(1.0, 0.96, 0.88), flash * 0.4);
+	EMISSION = vec3(1.0, 0.95, 0.85) * flash * 0.5;
+	ROUGHNESS = 0.8;
+}

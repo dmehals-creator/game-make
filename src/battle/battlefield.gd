@@ -53,6 +53,8 @@ const DRY := ["ambush", "hanxia"]      # 등 뒤에 강이 없는 전장
 var extra: Node3D = null
 ## 싸우는 땅의 모습(지도의 싸움): {"model": 명물 모형, "flag": 성의 깃발 색, "seed": 땅마다 다른 마을}. 비어 있으면 없음
 const Vista = preload("res://src/battle/vista.gd")
+const Banner = preload("res://src/render/banner.gd")
+static var seals := ["漢", "趙"]       # 깃발에 물들일 글자: 우리 · 적(battle.gd가 정한다)
 static var scape := {}
 static var moat := false              # 성벽 앞에 해자가 있다(외황) — 가운데 길로만 건넌다
 const MOAT_GAP := 8.0
@@ -67,6 +69,7 @@ var sun_disc: MeshInstance3D       # 하늘의 붉은 해
 var _grass_mat: ShaderMaterial
 var grass: MultiMesh          # 그림 품질에 따라 보이는 수를 줄인다(심은 차례가 뒤섞여 있어 고르게 성겨진다)
 var _flag_mesh: Mesh
+var _flag_mat: ShaderMaterial
 
 
 func _ready() -> void:
@@ -594,34 +597,22 @@ func toon(c: Color) -> StandardMaterial3D:
 	return m
 
 
-func flag_mesh() -> Mesh:
-	if _flag_mesh == null:
-		var pm := PlaneMesh.new()
-		pm.size = Vector2(1.7, 1.05)
-		pm.subdivide_width = 10
-		pm.subdivide_depth = 2
-		pm.orientation = PlaneMesh.FACE_Z
-		pm.center_offset = Vector3(0.85, 0, 0)
-		_flag_mesh = pm
-	return _flag_mesh
-
-
-## 깃발 묶음(장대 + 천). 돌려줌: 천의 MultiMeshInstance3D
-func make_flags(points: Array, color: Color, pole_h: float = 5.0) -> MultiMeshInstance3D:
+## 깃발 묶음(깃대 + 천). mark = 물들인 글자(Banner.OURS · THEIRS · PLAIN). 돌려줌: 천의 MultiMeshInstance3D(깃대는 바로 앞의 자식)
+func make_flags(points: Array, color: Color, pole_h: float = 5.0, mark := -1.0) -> MultiMeshInstance3D:
+	if mark < 0.0:
+		mark = Banner.OURS if color.is_equal_approx(Game.ours) else Banner.THEIRS
 	var poles := MultiMesh.new()
 	poles.transform_format = MultiMesh.TRANSFORM_3D
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.05
-	cm.bottom_radius = 0.07
-	cm.height = pole_h
-	cm.radial_segments = 6
-	poles.mesh = cm
+	poles.mesh = Banner.mast(pole_h)
 	poles.instance_count = points.size()
 	var cloth := MultiMesh.new()
 	cloth.transform_format = MultiMesh.TRANSFORM_3D
 	cloth.use_colors = true
 	cloth.use_custom_data = true
-	cloth.mesh = flag_mesh()
+	if _flag_mesh == null:
+		_flag_mesh = Banner.cloth(1.7, 1.05)
+		_flag_mat = Banner.material(self, seals)
+	cloth.mesh = _flag_mesh
 	cloth.instance_count = points.size()
 	for i in points.size():
 		var p: Vector3 = points[i]
@@ -629,18 +620,23 @@ func make_flags(points: Array, color: Color, pole_h: float = 5.0) -> MultiMeshIn
 		var b := Basis(Vector3.UP, randf_range(-0.5, 0.5) + PI * 0.15)
 		cloth.set_instance_transform(i, Transform3D(b, p + Vector3(0, pole_h - 0.6, 0)))
 		cloth.set_instance_color(i, color)
-		cloth.set_instance_custom_data(i, Color(randf(), randf_range(-0.4, 0.4), 0, 0))
+		cloth.set_instance_custom_data(i, Color(randf(), randf_range(-0.4, 0.4), mark, 0))
 	var pi := MultiMeshInstance3D.new()
 	pi.multimesh = poles
-	pi.material_override = toon(Color("#4a3a2a"))
+	pi.material_override = Banner.wood()
 	add_child(pi)
 	var ci := MultiMeshInstance3D.new()
 	ci.multimesh = cloth
-	var fm := ShaderMaterial.new()
-	fm.shader = load("res://src/render/flag.gdshader")
-	ci.material_override = fm
+	ci.material_override = _flag_mat
 	add_child(ci)
 	return ci
+
+
+## 선 깃발을 다른 군대의 것으로 바꾼다(정형: 조나라의 성벽에 한의 붉은 깃발)
+static func turn_flag(cloth: MultiMesh, i: int, color: Color, mark: float) -> void:
+	var c := cloth.get_instance_custom_data(i)
+	cloth.set_instance_color(i, color)
+	cloth.set_instance_custom_data(i, Color(c.r, c.g, mark, 0))
 
 
 func _tent(pos: Vector3, r: float, h: float, c: Color) -> void:

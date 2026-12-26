@@ -7,6 +7,13 @@ extends Node3D
 const Mannequin = preload("res://src/render/mannequin.gd")
 const Face3D = preload("res://src/render/face3d.gd")
 const Ribbon = preload("res://src/render/ribbon.gd")
+const Cape = preload("res://src/render/cape.gd")
+const Drape = preload("res://src/render/drape.gd")
+const Lady = preload("res://src/render/lady.gd")
+const Regalia = preload("res://src/render/regalia.gd")
+const Garb = preload("res://src/render/garb.gd")
+const Gear = preload("res://src/render/gear.gd")
+const Banner = preload("res://src/render/banner.gd")
 
 const PALM := Vector3(-0.022, 0.07, 0.0)   # 손목에서 주먹 한가운데까지(손 뼈 기준)
 const JOINTS := ["hips", "torso", "head", "arm_r", "elbow_r", "wrist_r", "arm_l", "elbow_l", "wrist_l", "leg_r", "knee_r", "leg_l", "knee_l"]
@@ -14,16 +21,16 @@ const JOINTS := ["hips", "torso", "head", "arm_r", "elbow_r", "wrist_r", "arm_l"
 var j := {}
 var hips_base := 0.95
 var hips_y := 0.0
-var cape: MeshInstance3D
-var cape_mat: ShaderMaterial
+var cape: MeshInstance3D = null       # 망토(cape.gd). 몸을 따라 끌려오며 나부낀다
 var sword_tip: Node3D
 var sword_base: Node3D
 var left_tip: Node3D = null    # 쌍검의 왼손 칼
 var left_base: Node3D = null
 var ribbons: Array = []
+var drape: Drape = null                # 긴 치마와 넓은 소매(책사 · 우희)
 var flag: MeshInstance3D = null       # 책사의 명령 깃발(천). 자루가 기울어도 바람 쪽으로 날린다
-var body_mats: Array = []
 var body_mat: ShaderMaterial
+var arms_mat: ShaderMaterial          # 손에 쥔 무기의 재질
 var skel: Skeleton3D
 var _cur := {}
 var _flash := 0.0
@@ -61,14 +68,33 @@ func build(look: Dictionary) -> void:
 		var sx := -1.0 if side == "r" else 1.0
 		var leg := _joint("leg_" + side, hips, Vector3(sx * 0.12, -0.04, 0))
 		_joint("knee_" + side, leg, Vector3(0, -0.43, 0))
-	_make_body(cloth, armor, trim, look)
 	var cape_col = look.get("cape", cloth)
-	if cape_col != null:
-		_make_cape(torso, cape_col)
+	_make_body(cloth, armor, trim, look, cape_col)
+	if cape_col != null and look.has("mesh"):
+		# 그림자극의 인형: 드리운 모양 그대로(재질을 통째로 바꿔 칠하므로 나부끼지 않는다)
+		cape = MeshInstance3D.new()
+		cape.mesh = Cape.still()
+		torso.add_child(cape)
+		cape.position = Vector3(0, -(hips_base + 0.04), 0)
+	elif cape_col != null:
+		cape = Cape.new()
+		add_child(cape)
+		cape.setup(skel, cape_col, trim, look.get("main", false))
+	if not look.has("mesh") and DisplayServer.get_name() != "headless" and (look.get("lady", false) or look.get("long", false)):
+		drape = Drape.new()
+		if look.get("lady", false):
+			drape.setup(skel, body_mat, Lady.CUT, Lady.SHANKS)
+		else:
+			drape.setup(skel, body_mat, Regalia.GOWN, Regalia.LEGS)
 	if look.get("lady", false):
-		# 허리띠 자락 둘과 칼에 맨 붉은 술
+		# 허리 뒤의 띠 자락 둘, 묶어 내린 머리와 머리끈, 칼에 맨 붉은 술
+		var waist := _pin("DEF-hips", Lady.BACK_KNOT)
 		for sx in [-1.0, 1.0]:
-			_ribbon(hips, look["sash"], 1.25 if sx < 0.0 else 1.05, 0.13, {"off": Vector3(sx * 0.045, 0.17, -0.17), "body": hips})
+			_ribbon(waist, look["sash"], 0.94 if sx < 0.0 else 0.78, 0.105, {"off": Vector3(sx * 0.020, -0.004, -0.006), "wall": drape})
+		var nape := _pin("DEF-head", Lady.NAPE)
+		_ribbon(nape, look["hair"], 0.66, 0.040, {"off": Vector3(0, -0.010, -0.004), "back": torso, "hug": 0.020, "n": 10, "hair": true, "fall": 7.5, "airy": 0.35, "tie": look["ribbon"]})
+		for sx in [-1.0, 1.0]:
+			_ribbon(nape, look["ribbon"], 0.46 if sx < 0.0 else 0.38, 0.030, {"off": Vector3(sx * 0.020, 0.0, -0.030), "back": torso, "hug": 0.074, "n": 8, "taper": 1.3})
 		for b in [sword_base, left_base]:
 			_ribbon(b, Color("#a5202a"), 0.55, 0.045, {"off": Vector3(0, 0, -0.12), "n": 8, "taper": 1.5, "airy": 0.6})
 	for jn in JOINTS:
@@ -90,7 +116,7 @@ func _joint(name: String, parent: Node3D, at: Vector3) -> Node3D:
 	return n
 
 
-func _make_body(cloth: Color, armor: Color, trim: Color, look: Dictionary) -> void:
+func _make_body(cloth: Color, armor: Color, trim: Color, look: Dictionary, cape_col) -> void:
 	var face_id := String(look.get("face", ""))
 	skel = Mannequin.make_skeleton()
 	add_child(skel)
@@ -100,11 +126,11 @@ func _make_body(cloth: Color, armor: Color, trim: Color, look: Dictionary) -> vo
 		mi.mesh = look["mesh"]
 	else:
 		var bl := look.duplicate()
-		bl.merge({"cloth": cloth, "armor": armor, "trim": trim, "tint": 0.0, "armored": true,
-			"head": "crest" if look.get("cap", true) else "bun", "robe": 1.0})
+		bl.merge({"cloth": cloth, "armor": armor, "trim": trim, "tint": 0.0, "armored": true, "cape": cape_col,
+			"scabbard": look.get("weapon", "sword") == "sword", "head": "crest" if look.get("cap", true) else "bun", "robe": 1.0})
 		if Face3D.has(face_id):
 			bl["face3d"] = true
-			bl["skin"] = Face3D.skin(face_id) * Face3D.TONE
+			bl["skin"] = Face3D.skin(face_id)
 			bl["chin"] = Face3D.chin(face_id)
 		mi.mesh = Mannequin.body_mesh(bl)
 	mi.skin = Mannequin.skin()
@@ -116,12 +142,9 @@ func _make_body(cloth: Color, armor: Color, trim: Color, look: Dictionary) -> vo
 	if look.has("hair"):
 		body_mat.set_shader_parameter("hair_col", look["hair"])
 	if Face3D.has(face_id):
-		body_mat.set_shader_parameter("skin_col", Face3D.skin(face_id) * Face3D.TONE)
-	if look.has("wear"):
-		if look.get("armored", true):
-			body_mat.set_shader_parameter("armor_col", Vector3(armor.srgb_to_linear().r, armor.srgb_to_linear().g, armor.srgb_to_linear().b))
-			body_mat.set_shader_parameter("cord_col", trim)
-		body_mat.set_shader_parameter("collar_col", Color(String(look["wear"].get("collar", "#7d1f25"))))
+		body_mat.set_shader_parameter("skin_col", Face3D.skin(face_id))
+	body_mat.set_shader_parameter("cord_col", trim)
+	body_mat.set_shader_parameter("collar_col", look.get("hem", Color(String((look.get("wear", {}) as Dictionary).get("collar", "#7d1f25")))))
 	mi.material_override = body_mat
 	var grest: Array = Mannequin.data()["grest"]
 	if Face3D.has(face_id) and not look.has("mesh"):
@@ -140,7 +163,7 @@ func _make_body(cloth: Color, armor: Color, trim: Color, look: Dictionary) -> vo
 		# 어깨가 좁은 만큼 팔을 안으로 들인다
 		for side in ["R", "L"]:
 			var i: int = _b["DEF-upper_arm." + side]
-			var inward := Vector3(Mannequin.SLIM_ARM * (1.0 if side == "R" else -1.0), 0, 0)
+			var inward := Vector3(Lady.SLIM_ARM * (1.0 if side == "R" else -1.0), 0, 0)
 			skel.set_bone_pose_position(i, skel.get_bone_rest(i).origin + (grest[skel.get_bone_parent(i)] as Transform3D).basis.inverse() * inward)
 	_hips_rest = skel.get_bone_rest(_b["DEF-hips"]).origin
 	_root_basis = (grest[_b["root"]] as Transform3D).basis
@@ -170,6 +193,17 @@ func _make_body(cloth: Color, armor: Color, trim: Color, look: Dictionary) -> vo
 		sword_tip = rt
 
 
+## 뼈를 따라다니는 자리. rest = 쉬는 자세의 자리
+func _pin(bone: String, rest: Vector3) -> Node3D:
+	var ba := BoneAttachment3D.new()
+	ba.bone_name = bone
+	skel.add_child(ba)
+	var n := Node3D.new()
+	n.transform = (Mannequin.data()["grest"][Mannequin.bone(bone)] as Transform3D).affine_inverse() * Transform3D(Basis(), rest)
+	ba.add_child(n)
+	return n
+
+
 ## 비단 띠를 단다: at = 매단 관절
 func _ribbon(at: Node3D, col: Color, len_m: float, width_m: float, more := {}) -> void:
 	var r := Ribbon.new()
@@ -196,67 +230,41 @@ func _make_fists() -> void:
 				skel.set_bone_pose_rotation(i, local.get_rotation_quaternion())
 
 
-func _box(parent: Node3D, at: Vector3, size: Vector3, c: Color) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = size
-	mi.mesh = bm
-	var m := StandardMaterial3D.new()
-	m.albedo_color = c
-	m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	m.roughness = 1.0
-	m.emission_enabled = true
-	m.emission = Color(1, 0.95, 0.85)
-	m.emission_energy_multiplier = 0.0
-	mi.material_override = m
-	mi.position = at
-	parent.add_child(mi)
-	body_mats.append(m)
-	return mi
-
-
+## 무기: +Z가 날 쪽, 손아귀가 원점. sword_base · sword_tip은 칼 궤적과 맞는 자리가 읽는다
 func _weapon(grip: Node3D, kind: String, trim: Color) -> void:
 	sword_base = Node3D.new()
 	grip.add_child(sword_base)
-	var steel := Color(0.78, 0.78, 0.76)
-	var wood := Color(0.3, 0.22, 0.15)
-	if kind == "ji":
-		_box(sword_base, Vector3(0, 0, 0.5), Vector3(0.04, 0.04, 2.6), wood)
-		_box(sword_base, Vector3(0, 0, 1.85), Vector3(0.025, 0.07, 0.4), steel)
-		_box(sword_base, Vector3(0, 0.12, 1.72), Vector3(0.02, 0.24, 0.06), steel)
-		_box(sword_base, Vector3(0, 0, 1.6), Vector3(0.08, 0.08, 0.12), Game.HAN)
-		sword_tip = Node3D.new()
-		sword_base.add_child(sword_tip)
-		sword_tip.position = Vector3(0, 0, 2.05)
-	elif kind == "flag":
-		# 명령 깃발: 옻칠한 자루, 청동 창끝, 붉은 술
-		_box(sword_base, Vector3(0, 0, 0.55), Vector3(0.036, 0.036, 3.1), Color("#33241a"))
-		_box(sword_base, Vector3(0, 0, 2.17), Vector3(0.03, 0.075, 0.2), trim.lerp(Game.GOLD, 0.6))
-		_box(sword_base, Vector3(0, 0, 2.05), Vector3(0.085, 0.085, 0.07), Color("#8c1f1a"))
-		_box(sword_base, Vector3(0, 0, -0.98), Vector3(0.05, 0.05, 0.1), trim.lerp(Game.GOLD, 0.6))
-		sword_tip = Node3D.new()
-		sword_base.add_child(sword_tip)
-		sword_tip.position = Vector3(0, 0, 2.2)
-	elif kind == "twin":
-		# 가늘고 가벼운 쌍검: 옥으로 마감한 손잡이와 붉은 술
-		_box(sword_base, Vector3(0, 0, 0.0), Vector3(0.026, 0.030, 0.17), Color(0.13, 0.10, 0.11))
-		_box(sword_base, Vector3(0, 0, -0.10), Vector3(0.040, 0.040, 0.032), Color("#6fa287"))
-		_box(sword_base, Vector3(0, 0, 0.095), Vector3(0.024, 0.105, 0.026), trim)
-		_box(sword_base, Vector3(0, 0, 0.50), Vector3(0.014, 0.034, 0.80), steel)
-		_box(sword_base, Vector3(0, 0, 0.925), Vector3(0.010, 0.020, 0.07), steel)
-		sword_tip = Node3D.new()
-		sword_base.add_child(sword_tip)
-		sword_tip.position = Vector3(0, 0, 0.95)
-	else:
-		# 한나라 환수도·검 느낌: 손잡이, 코등이(청동), 곧은 날
-		_box(sword_base, Vector3(0, 0, -0.02), Vector3(0.035, 0.035, 0.2), wood)
-		_box(sword_base, Vector3(0, 0, -0.13), Vector3(0.05, 0.05, 0.04), trim)
-		_box(sword_base, Vector3(0, 0, 0.1), Vector3(0.13, 0.04, 0.05), trim)
-		_box(sword_base, Vector3(0, 0, 0.62), Vector3(0.025, 0.06, 0.98), steel)
-		sword_tip = Node3D.new()
-		sword_base.add_child(sword_tip)
-		sword_tip.position = Vector3(0, 0, 1.1)
+	sword_tip = Node3D.new()
+	sword_base.add_child(sword_tip)
+	if kind == "none":
+		sword_tip.position = Vector3(0, 0, 0.3)
+		return
+	var o := {"v": [], "n": [], "c": [], "p": [], "b": [], "w": [], "i": []}
+	var garb := Garb.new(Mannequin.new(), o, {}, 2)
+	var tall := Transform3D(Basis.from_scale(Vector3(1.3, 1.22, 1.0)), Vector3.ZERO)      # 긴 자루는 멀리서도 보이게 조금 굵다
+	var none := [["root", 1.0]]
+	match kind:
+		"ji":
+			Gear.new(garb, tall, none).halberd(Game.HAN, 0.0, 1.63, 0.86)
+			sword_tip.position = Vector3(0, 0, 2.05)
+		"flag":
+			Gear.new(garb, tall, none).pole(trim.lerp(Game.GOLD, 0.6), Color("#8c1f1a"))
+			sword_tip.position = Vector3(0, 0, 2.2)
+		"twin":
+			# 가늘고 가벼운 쌍검: 옥으로 마감한 손잡이
+			Gear.new(garb, Transform3D(), none).sword(0.87, 0.019, trim, Color(0.13, 0.10, 0.11), Color("#6fa287"))
+			sword_tip.position = Vector3(0, 0, 0.95)
+		_:
+			Gear.new(garb, Transform3D(), none).sword(1.02, 0.030, trim)
+			sword_tip.position = Vector3(0, 0, 1.1)
+	if arms_mat == null:
+		arms_mat = ShaderMaterial.new()
+		arms_mat.shader = load("res://src/render/body.gdshader")
+		arms_mat.set_shader_parameter("cord_col", trim)
+	var mi := MeshInstance3D.new()
+	mi.mesh = Mannequin.solid(o)
+	mi.material_override = arms_mat
+	sword_base.add_child(mi)
 
 
 const FLAG_W := 1.02
@@ -274,24 +282,7 @@ func _make_flag(glyph: String, c: Color) -> void:
 	var m := ShaderMaterial.new()
 	m.shader = load("res://src/render/wit_flag.gdshader")
 	m.set_shader_parameter("col", c)
-	# 글자는 한 번만 그려 천에 물들인다
-	var vp := SubViewport.new()
-	vp.size = Vector2i(160, 160)
-	vp.transparent_bg = true
-	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
-	var l := Label.new()
-	l.text = glyph
-	l.size = Vector2(160, 160)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	# 화면 없는 그림 시험(--script)에는 Game이 없으므로 이름으로 찾아본다
-	var g: Node = Engine.get_main_loop().root.get_node_or_null("Game")
-	l.add_theme_font_override("font", g.font_title if g != null else load("res://assets/fonts/NotoSerifKR-VF.ttf"))
-	l.add_theme_font_size_override("font_size", 122)
-	l.add_theme_color_override("font_color", Color.WHITE)
-	vp.add_child(l)
-	add_child(vp)
-	m.set_shader_parameter("glyph", vp.get_texture())
+	m.set_shader_parameter("glyph", Banner.glyph(self, glyph))
 	flag.material_override = m
 	flag.top_level = true
 	add_child(flag)
@@ -308,60 +299,6 @@ func _flag_tick() -> void:
 	out = (out - up * out.dot(up)).normalized()
 	var k := b.basis.get_scale().x
 	flag.global_transform = Transform3D(Basis(out, up, out.cross(up)).scaled(Vector3.ONE * k), b * Vector3(0, 0, 1.62))
-
-
-func _make_cape(torso: Node3D, c: Color) -> void:
-	cape = MeshInstance3D.new()
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(0.56, 1.1)
-	pm.subdivide_width = 11
-	pm.subdivide_depth = 12
-	pm.orientation = PlaneMesh.FACE_Z
-	pm.center_offset = Vector3(0, -0.55, 0)
-	cape.mesh = pm
-	cape_mat = ShaderMaterial.new()
-	var sh := Shader.new()
-	sh.code = """
-shader_type spatial;
-render_mode cull_disabled, diffuse_lambert_wrap, specular_disabled;
-uniform vec4 col : source_color = vec4(0.7, 0.15, 0.12, 1.0);
-uniform float swing = 0.0;
-uniform float speed = 0.0;
-varying float fold;
-float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float vn(vec2 p) {
-	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y);
-}
-void vertex() {
-	float d = clamp(-VERTEX.y / 1.1, 0.0, 1.0);
-	// 세로 주름: 아래로 갈수록 깊다
-	float ph = VERTEX.x * 24.0 + sin(d * 2.4 + TIME * 1.7) * 0.9;
-	fold = sin(ph);
-	VERTEX.z += fold * 0.030 * (0.25 + d);
-	NORMAL = normalize(vec3(-cos(ph) * 0.62 * (0.25 + d), 0.0, 1.0));
-	VERTEX.z -= d * d * (0.25 + speed * 0.5) + sin(TIME * 6.0 + d * 4.0) * 0.05 * d * (0.3 + speed);
-	VERTEX.x += sin(TIME * 4.3 + d * 3.0) * 0.03 * d + swing * d * d * 0.4;
-	VERTEX.x *= 1.0 + d * 0.35;
-	// 아래 끝은 고르지 않게
-	VERTEX.y += (h(vec2(floor(VERTEX.x * 9.0), 1.0)) - 0.5) * 0.05 * step(0.96, d);
-}
-void fragment() {
-	float wash = vn(vec2(UV.x * 7.0, UV.y * 3.0)) * 0.6 + vn(vec2(UV.x * 19.0, UV.y * 9.0)) * 0.4;
-	vec3 c = col.rgb * mix(0.55, 1.06, smoothstep(-0.9, 0.7, fold)) * mix(0.82, 1.08, wash);
-	c *= mix(1.0, 0.72, smoothstep(0.55, 1.0, UV.y));
-	// 끝단: 짙은 띠와 금실 한 줄
-	c = mix(c, col.rgb * 0.30, smoothstep(0.925, 0.935, UV.y));
-	c = mix(c, vec3(0.62, 0.43, 0.12), smoothstep(0.006, 0.002, abs(UV.y - 0.925)));
-	ALBEDO = c;
-	ROUGHNESS = 0.8;
-}
-"""
-	cape_mat.shader = sh
-	cape_mat.set_shader_parameter("col", c)
-	cape.material_override = cape_mat
-	torso.add_child(cape)
-	cape.position = Vector3(0, 0.56, -0.2)
 
 
 ## 자세 적용: pose는 관절 이름 → Vector3(라디안), "hips_y"는 높이. rate가 0이면 바로.
@@ -385,6 +322,8 @@ func apply(pose: Dictionary, rate: float, delta: float) -> void:
 	hips_y = lerpf(hips_y, hy, k)
 	(j["hips"] as Node3D).position.y = hips_base + hips_y
 	_drive()
+	if drape != null:
+		drape.tick(delta)
 	_flag_tick()
 
 
@@ -518,14 +457,18 @@ func set_flash(v: float) -> void:
 		body_mat.set_shader_parameter("flash", v)
 	if face_mat != null:
 		face_mat.set_shader_parameter("flash", v)
-	for m in body_mats:
-		(m as StandardMaterial3D).emission_energy_multiplier = v * 1.5
+	if arms_mat != null:
+		arms_mat.set_shader_parameter("flash", v)
+	if cape is Cape:
+		cape.mat.set_shader_parameter("flash", v)
+	for r in ribbons:
+		r.mat.set_shader_parameter("flash", v)
 
 
-func set_cape(swing: float, speed: float) -> void:
-	if cape_mat != null:
-		cape_mat.set_shader_parameter("swing", swing)
-		cape_mat.set_shader_parameter("speed", speed)
+## 망토의 나부낌: speed = 달리는 빠르기(1이 한껏)
+func set_cape(speed: float) -> void:
+	if cape is Cape:
+		cape.gust = speed
 
 
 # ---------- 자세 모음 ----------

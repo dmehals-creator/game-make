@@ -193,6 +193,7 @@ func _ready() -> void:
 	var sight := Game.arg_value("--vista", String(cfg.get("sight", "")))
 	Battlefield.scape = {"model": sight, "seed": absi(hash(String(cfg.get("place", "")))),
 		"flag": Game.HAN if cfg.get("defending", false) else enemy_color()} if campaign and story == null else {}
+	Battlefield.seals = [our_seal, enemy_seal]
 	field = Battlefield.new()
 	add_child(field)
 	crowd = Crowd.new()
@@ -1010,7 +1011,7 @@ func _phase_tick(delta: float) -> void:
 			var due := int(clampf((phase_t - 0.9) / 3.4, 0.0, 1.0) * flag_order.size())
 			while flags_done < due:
 				var fi: int = flag_order[flags_done]
-				field.zhao_flags.multimesh.set_instance_color(fi, Game.HAN)
+				Battlefield.turn_flag(field.zhao_flags.multimesh, fi, Game.HAN, Battlefield.Banner.OURS)
 				flags_done += 1
 				if flags_done % 6 == 0:
 					Game.sfx("drum", -4.0, randf_range(0.9, 1.1))
@@ -1387,6 +1388,7 @@ func _kick_tick(real: float) -> void:
 ## 그림 품질(멈춤 화면·'알아서')이 바뀌거나 창 크기가 바뀔 때
 func _fit_quality() -> void:
 	Game.fit_view(get_viewport(), float(get_window().size.y), field.env, field.grass)
+	crowd.near_dist = float(Game.QUALITY[Game.quality_level()].near)
 
 
 ## 화면 전체를 덮는 수묵 후처리 사각형을 카메라에 붙인다

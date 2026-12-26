@@ -511,7 +511,7 @@ func _animate(delta: float) -> void:
 		pose = _run(run_phase, sp)
 	doll.apply(pose, rate, delta)
 	doll.rotation.y = yaw + spin
-	doll.set_cape(-sin(spin) * 0.5, clampf(vel.length() / SPEED, 0.0, 1.5))
+	doll.set_cape(clampf(vel.length() / SPEED, 0.0, 1.5))
 	doll.set_flash(maxf(0.0, inv_t * 2.0) if state == "action" and act.get("name", "") == "dodge" else (hit_glow if hit_t > 0.0 else 0.0))
 	hit_t = maxf(0.0, hit_t - delta)
 

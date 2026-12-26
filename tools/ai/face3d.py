@@ -2,6 +2,8 @@
 
   python face3d.py [인물,… | 없으면 wardrobe.gd의 표에 있는 모두]     → assets/faces/<인물>.webp(256×256) · data/faces3d.json(모양·살빛·머리 빛)
 
+  python face3d.py --brow yuji     → 다 만든 얼굴 그림의 이마만 다시(MediaPipe 없이 됨)
+
 하는 일: 초상(3/4쪽을 보는 얼굴)에서 얼굴 점 468개를 찾고 → 고개를 바로 돌린 모양을 셈하고 → 그림을 얼굴 틀에 편다.
 가까운 쪽 얼굴은 그대로, 가려진 먼 쪽 볼은 가까운 쪽을 뒤집어 쓴다. 두 눈은 같은 곳을 보도록 제 눈을 그대로 쓴다.
 게임에서는 src/render/face3d.gd가 이것을 머리뼈에 붙인다. 병사의 얼굴은 건드리지 않는다.
@@ -118,6 +120,15 @@ def edge(o, ok, M, skin, hair, bare):
     s = ((1 - soft(1, 12, d)) * (1 - top) * (1.0 if bare else .35))[..., None]; return np.clip(o * (1 - s) + np.float32(skin) * s, 0, 1)
 
 
+BARE = {"yuji"}          # 가르마를 타 이마가 드러난 사람: 그 위의 이마와 머리채는 src/render/lady.gd가 입체로 짓는다
+
+
+def brow(o, M):
+    """이마 가운데의 머리카락 획을 걷고 바로 아래의 살빛을 잇는다"""
+    x, y = np.abs(M[..., 5]), M[..., 6]; m = (x < 3.0) & (y > 5.4) & (y < 6.4)
+    k = (soft(6.2, 6.9, y) * (1 - soft(4.6, 6.0, x)))[..., None]; return o * (1 - k) + np.median(o[m], 0) * k
+
+
 def grow(o, ok, n=14):
     """얼굴 밖을 가장자리 빛으로 채운다(작게 줄여 볼 때 테두리가 번지지 않게)"""
     o = o.copy(); m = ok.astype(np.float32)
@@ -141,6 +152,7 @@ def main(who):
             o, ok, sym, M = bake(im.astype(np.float32) / 255, P); skin, hair, far = colors(o, ok, M)
             wear = WEAR.get(w, ""); hc = re.search(r'"hair": ("#\w+"|\w+)', wear); hc = hc.group(1).strip('"') if hc else "BLACK"; hc = hc if hc[0] == "#" else TONE[hc]
             o = edge(o, ok, M, skin, [int(hc[i:i + 2], 16) / 255 for i in (5, 3, 1)], "jaw" not in wear)
+            if w in BARE: o = brow(o, M)
             cv2.imwrite(os.path.join(DST, w + ".webp"), (grow(o, ok) * 255 + .5).astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 90])
             keep = 1 - soft(-1.0, 1.5, C[:, 1]) * (1 - soft(0.0, 2.6, RIMD))                               # 머리선 쪽 테두리는 모두 같은 자리
             off = np.clip(np.round((sym - C) * keep[:, None] * OWN * CM * 10000), -32000, 32000).astype("<i2")          # 틀에서 벗어난 만큼(0.1mm)
@@ -149,5 +161,13 @@ def main(who):
     json.dump(D, open(OUT, "w"), ensure_ascii=False, separators=(",", ":")); print("사람", len(D["people"]), os.path.getsize(OUT) // 1024, "KB")
 
 
+def brow_only(who):
+    M = spread(np.hstack([np.zeros((468, 5)), C[:, :2]])); ok = ~np.isnan(M[..., 5]); M = np.nan_to_num(M, nan=-99.0)
+    for w in who:
+        f = os.path.join(DST, w + ".webp"); o = cv2.imread(f).astype(np.float32) / 255
+        cv2.imwrite(f, (grow(brow(o, M), ok) * 255 + .5).astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 92])
+
+
 if __name__ == "__main__":
+    if len(sys.argv) > 2 and sys.argv[1] == "--brow": brow_only(sys.argv[2].split(",")); sys.exit()
     main(sys.argv[1].split(",") if len(sys.argv) > 1 else sorted(WEAR))

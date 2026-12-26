@@ -255,7 +255,7 @@ func tick(delta: float, hero) -> void:
 	global_position = Vector3(p.x, battle.ground_y(p) + float(o.lift), p.y)
 	doll.rotation.y = yaw + float(o.spin)
 	doll.apply(o.pose, float(o.rate), delta)
-	doll.set_cape(-sin(float(o.spin)) * 0.5, clampf(_vel.length() / SPEED, 0.0, 1.5))
+	doll.set_cape(clampf(_vel.length() / SPEED, 0.0, 1.5))
 	doll.set_flash((0.35 if fmod(t, 0.4) < 0.1 else 0.0) if state == "taunt" else 0.0)
 	# 맞지 않고 몇 초가 지나면 천천히 숨을 고른다
 	_calm += delta
