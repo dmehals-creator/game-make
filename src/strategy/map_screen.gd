@@ -7,6 +7,7 @@ signal direct_battle(setup: Dictionary, ctx: Dictionary)
 signal to_title
 signal restart
 signal to_album            # 판이 끝난 창의 「기록첩」
+signal epilogue(id: String)   # 이긴 판의 끝맺음 그림자극(시나리오 자료의 epilogue)
 
 const Story = preload("res://src/battle/story.gd")
 const MapView = preload("res://src/strategy/map_view.gd")
@@ -1773,6 +1774,10 @@ func _pump() -> void:
 			return
 		w.queue.clear()
 	if w.ended != "":
+		if w.ended == "victory" and w.scen.has("epilogue") and not quiet and not w.flags.get("epilogue", false):
+			w.flags["epilogue"] = true
+			epilogue.emit(String(w.scen.epilogue))
+			return
 		_dlg_end()
 		return
 	if phase == "defend":
@@ -3044,7 +3049,8 @@ func _dlg_end() -> void:
 	h.add_child(_btn("처음 화면", func() -> void: to_title.emit(), 240))
 	h.add_child(_btn("지도 보기", _close_dialog, 220))
 	_focus_first(h)
-	Game.music("victory" if how == "victory" else "title", -9.5, how != "victory")
+	if not w.flags.get("epilogue", false):          # 끝맺음을 본 판은 그 곡이 이어진다
+		Game.music("victory" if how == "victory" else "title", -9.5, how != "victory")
 
 
 ## 이 판의 이름: 붉은 도장(한자)과 뜻. 함께 맞은 이름은 작게

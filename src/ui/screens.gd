@@ -272,6 +272,8 @@ func show_eras() -> void:
 		foot.add_child(_button("한중의 서장 다시 보기", func() -> void: prologue.emit("hanzhong"), 400))
 	if Game.settings.get("seen_prologue_xingyang", false):
 		foot.add_child(_button("형양의 서장 다시 보기", func() -> void: prologue.emit("xingyang"), 400))
+	if Game.settings.get("seen_prologue_xingyang_end", false):
+		foot.add_child(_button("형양의 끝맺음 다시 보기", func() -> void: prologue.emit("xingyang_end"), 430))
 	first.call_deferred("grab_focus")
 
 

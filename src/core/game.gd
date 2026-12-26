@@ -26,7 +26,7 @@ var font_title: FontVariation
 var font_brush: FontFile
 
 var args := PackedStringArray()
-var settings := {"blood": true, "shake": true, "volume": 0.8, "voice": 1.0, "difficulty": 1, "seen_prologue": false, "seen_prologue_xingyang": false,
+var settings := {"blood": true, "shake": true, "volume": 0.8, "voice": 1.0, "difficulty": 1, "seen_prologue": false, "seen_prologue_xingyang": false, "seen_prologue_xingyang_end": false,
 	"fullscreen": true, "quality": 0, "auto_quality": 0, "auto_told": 0, "look": 2, "zoom": 8.0, "knows": {}}
 const DIFFICULTY_NAMES := ["쉬움", "보통", "어려움"]
 const SETTINGS_PATH := "user://settings.cfg"
@@ -55,6 +55,7 @@ var _sfx: Dictionary = {}
 var _players: Array = []
 var _music: AudioStreamPlayer
 var _music_name := ""
+var _music_vol := 0.0
 ## F3: 화면 속도(초당 그리는 장수) 표시. 운영자 PC에서 끊김을 잴 때 쓴다.
 var _fps_label: Label
 var _fps_acc := 0.0
@@ -887,10 +888,18 @@ func _music_loop_offset(file: String) -> float:
 ## 음악. loop가 참이면 곡마다 정해 둔 되풀이 시작점(loops.json)으로 돌아가며 이어진다.
 func music(name: String, vol_db: float = -6.0, loop: bool = true) -> void:
 	if name == _music_name and _music.playing:
+		# 같은 곡이 이어진다: 크기만 맞춘다(말소리 아래 낮춰 둔 서장의 곡이 지도에서 제 크기로)
+		if not is_equal_approx(vol_db, _music_vol):
+			_music_vol = vol_db
+			if _fade_tw != null and _fade_tw.is_valid():
+				_fade_tw.kill()
+			_fade_tw = create_tween().set_ignore_time_scale(true)
+			_fade_tw.tween_property(_music, "volume_db", vol_db, 1.5)
 		return
 	if _fade_tw != null and _fade_tw.is_valid():
 		_fade_tw.kill()
 	_music_name = name
+	_music_vol = vol_db
 	if name == "":
 		_music.stop()
 		_music_file = ""

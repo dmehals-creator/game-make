@@ -1,7 +1,7 @@
 """배수진 음악 — 악보를 코드로 적고 MuseScore General(MIT) 음원으로 소리를 낸다.
 
 곡: map(천하, 지도), battle(출진, 싸움), victory(개선, 이김),
-    xingyang(대치, 형양의 지도), hanxia(해하, 마지막 결전),
+    xingyang(대치, 형양의 지도), hanxia(해하, 마지막 결전), bigwind(큰 바람, 형양의 끝맺음),
     song_w · song_e · song_n(초의 노래 — 해하의 밤, 세 진영이 나눠 부르는 한 가락. 길이가 같아 함께 틀면 하나의 노래가 된다)
 선율은 오음 음계(궁·상·각·치·우)로 직접 지었고, 화성은 영화 음악처럼 단조 진행을 받친다.
 """
@@ -734,6 +734,93 @@ def hanxia_theme():
     return s, n_bars
 
 
-PIECES = {"map": map_theme, "battle": battle_theme, "victory": victory_theme,
+# ------------------------------------------------------------------ 큰 바람(형양의 끝맺음)
+def bigwind_theme():
+    """큰 바람 — 형양을 이긴 뒤의 그림자극. A 우조(羽調, A C D E G), 58박, 20마디 ≈ 1분 23초, 처음으로 돌아가 이어짐.
+    0-5 오강: 낮게 깔린 두 음 위의 퉁소 하나 · 6-9 남궁: 따뜻한 현과 피리 · 10-17 큰 바람의 노래: 해하의 밤에 들리던 「초의 노래」 가락을
+    모두 함께 부른다(유방도 초의 패 사람이다) · 18-19 다시 퉁소 하나."""
+    s = Score(58, seed=31)
+    KO, SH, FI, VL, VA, CE, BA, FL, HO, CH, BD, TK, BE = 0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13
+    setup(s, KO, KOTO, vol=92, pan=44, rev=84)
+    setup(s, SH, SHAKU, vol=106, pan=74, rev=108, expr=80)
+    setup(s, FI, FIDDLE, vol=104, pan=56, rev=90, expr=80)
+    setup(s, VL, VLN_SLOW, vol=76, pan=46, rev=100, expr=60)
+    setup(s, VA, VLA_SLOW, vol=76, pan=80, rev=100, expr=60)
+    setup(s, CE, CEL_SLOW, vol=86, pan=70, rev=95, expr=60)
+    setup(s, BA, BAS_SLOW, vol=86, pan=64, rev=90, expr=60)
+    setup(s, FL, FLUTE, vol=88, pan=88, rev=90, expr=70)
+    setup(s, HO, HORNS, vol=80, pan=54, rev=95, expr=60)
+    setup(s, CH, CHOIR, vol=92, pan=64, rev=116, expr=60)
+    setup(s, BD, CONCERT_BD, vol=92, pan=64, rev=96)
+    setup(s, TK, TAIKO, vol=74, pan=66, rev=90)
+    setup(s, BE, TUBULAR, vol=78, pan=36, rev=116)
+    V = {
+        "Am": ("A1", ["A2", "E3"], ["C4"], ["E4", "A4"]),
+        "C": ("C2", ["C3", "G3"], ["E4"], ["G4", "C5"]),
+        "F": ("F1", ["F2", "C3"], ["A3"], ["C4", "F4"]),
+        "G": ("G1", ["G2", "D3"], ["B3"], ["D4", "G4"]),
+        "Dm": ("D2", ["D3", "A3"], ["F4"], ["A4", "D5"]),
+        "Em": ("E2", ["E3", "B3"], ["G4"], ["B4", "E5"]),
+        "A5": ("A1", ["A2", "E3"], ["A3"], ["E4", "A4"]),            # 셋째 음이 없는 빈 화음
+    }
+    prog = ["A5"] * 6 + ["C", "Am", "F", "G"] + ["Am", "G", "C", "Am", "F", "C", "Dm", "Em"] + ["A5"] * 2
+    # 오강: 낮은 두 음과 퉁소
+    solo = ("r:1 /E5:1.5 D5:.5 C5:1 | //A4:4 | r:1 C5:1 D5:1 E5:1 | //G5:2.5 E5:1.5 | A5:1.5 G5:.5 E5:1 D5:1 | //E5:4")
+    s.line(SH, s.bar(0), solo, vel=88, legato=1.0, jitter=0.02, slide_beats=0.3)
+    phrase_swells(s, SH, s.bar(0), solo, lo=54, hi=106, vib=50)
+    for i, c in enumerate(prog):
+        lowp, cel, vla, vln = V[c]
+        b = s.bar(i)
+        if i < 6: lo, hi = 30, 58
+        elif i < 10: lo, hi = 50, 86
+        elif i < 14: lo, hi = 60, 100
+        elif i < 18: lo, hi = 70, 114
+        else: lo, hi = 32, 62
+        if i >= 1: s.note(BA, b, 4, lowp, vel=70, jitter=0.02, legato=1.0)
+        s.chord(CE, b, 4, cel, vel=66, jitter=0.02, legato=1.0)
+        if 6 <= i < 18:
+            s.chord(VA, b, 4, vla, vel=64, jitter=0.02, legato=1.0)
+            s.chord(VL, b, 4, vln, vel=62, jitter=0.02, legato=1.0)
+        for ch in (BA, CE, VA, VL):
+            s.swell(ch, b, b + 2, lo, hi, steps=6)
+            s.swell(ch, b + 2, b + 4, hi, lo + 8, steps=6)
+    # 남궁: 피리와 거문고
+    warm = "E5:1.5 G5:.5 A5:1 G5:1 | E5:2 D5:1 C5:1 | D5:1 E5:1 G5:1 A5:1 | //G5:3 E5:1"
+    s.line(FL, s.bar(6), warm, vel=84)
+    phrase_swells(s, FL, s.bar(6), warm, lo=58, hi=104, vib=28)
+    fig = {"C": ["C4", "E4", "G4", "C5", "G4", "E4"], "Am": ["A3", "C4", "E4", "A4", "E4", "C4"], "F": ["F3", "A3", "C4", "F4", "C4", "A3"], "G": ["G3", "B3", "D4", "G4", "D4", "B3"],
+           "Dm": ["D4", "F4", "A4", "D5", "A4", "F4"], "Em": ["E4", "G4", "B4", "E5", "B4", "G4"]}
+    for i in range(6, 18):
+        b = s.bar(i)
+        s.note(KO, b, 3.0, pitch(V[prog[i]][0]) + 12, vel=72, jitter=0.01, legato=1.2)
+        for k, n in enumerate(fig[prog[i]]):
+            s.note(KO, b + 0.5 + k * 0.5, 1.0, n, vel=52 + (8 if k in (1, 3) else 0), jitter=0.015, legato=1.0)
+    # 큰 바람의 노래: 「초의 노래」의 여덟 마디를 그대로, 끝만 열어 둔다
+    song = ("A4:1.5 C5:.5 D5:1 E5:1 | D5:1 C5:.5 A4:.5 G4:2 | A4:1 C5:1 E5:1.5 D5:.5 | C5:1 D5:.5 C5:.5 A4:2 | "
+            "//E5:1.5 G5:.5 E5:1 D5:1 | C5:1 D5:1 E5:2 | D5:1 C5:1 A4:1 G4:1 | B4:2 E5:2")
+    s.line(FI, s.bar(10), song, vel=96)
+    phrase_swells(s, FI, s.bar(10), song, lo=66, hi=118, vib=54)
+    s.line(SH, s.bar(10), song, vel=88)
+    phrase_swells(s, SH, s.bar(10), song, lo=58, hi=108, vib=44)
+    s.line(CH, s.bar(10), song, vel=84, transpose=-12, legato=1.02, jitter=0.03, slide_beats=0.2)
+    phrase_swells(s, CH, s.bar(10), song, lo=62, hi=108)
+    pad(s, HO, 14, [V[c][1] for c in prog[14:18]], vel=68, lo=50, hi=100)
+    for i in range(10, 18):
+        b = s.bar(i)
+        s.note(BD, b, 2, "C2", vel=90 if i % 2 == 0 else 74, jitter=0.0)
+        if i >= 12:
+            s.note(TK, b + 2.0, 0.6, "C2", vel=66, jitter=0.006); s.note(TK, b + 3.0, 0.5, "G2", vel=54, jitter=0.006)
+    # 먼 북
+    for i in (1, 3, 5, 19):
+        s.note(BD, s.bar(i) + 2, 2, "C2", vel=52, jitter=0.0)
+    last = "r:1 E5:1 D5:1 C5:1 | //A4:4"
+    s.line(SH, s.bar(18), last, vel=80, legato=1.0, jitter=0.02, slide_beats=0.3)
+    phrase_swells(s, SH, s.bar(18), last, lo=48, hi=92, vib=50)
+    for bar_, n, v in ((0, "A3", 62), (6, "C4", 56), (10, "A3", 74)):
+        s.note(BE, s.bar(bar_), 6, n, vel=v, jitter=0.0)
+    return s, 20
+
+
+PIECES = {"bigwind": bigwind_theme, "map": map_theme, "battle": battle_theme, "victory": victory_theme,
           "xingyang": xingyang_theme, "hanxia": hanxia_theme,
           "song_w": lambda: chu_song("w"), "song_e": lambda: chu_song("e"), "song_n": lambda: chu_song("n")}

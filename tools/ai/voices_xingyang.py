@@ -203,6 +203,9 @@ LINES = {
   "xy_victory": ("대왕께서는… 군사는 못 거느리셔도, 장수를 거느리십니다.", "a rare honest bow to his king, dry warmth", "难得真心低头，语带诙谐的温暖"),
  }),
  "liubang": (None, {
+  "p3_boat": ("오강에… 배 한 척이, 기다리고 있었다더군.", "an old king telling how his great enemy ended, quiet, almost respectful", "老去的王讲述对手的结局，低声，近乎敬意"),
+  "p3_song1": ("큰 바람 일어나… 구름은, 높이 나네. 온 천하에 떨치고… 고향에, 돌아왔네.", "an old king chanting his own song at a hometown feast, slow and swaying, proud, thick with wine", "老王在故乡的酒席上吟唱自己作的歌，缓慢摇曳，自豪，带着酒意"),
+  "p3_song2": ("어디서, 굳센 사람을 얻어… 이 사방을… 지키게 할까.", "the last line of his song, the pride draining away, tears running, barely above a whisper", "歌的最后一句，豪气散尽，泪流满面，几近低语"),
   "spy": ("허허, 밤손님이 오셨구먼. 술이라도 한잔 주게.", "chuckling at a captured spy, friendly and frightening", "笑呵呵地看着被抓的探子，和气却让人发毛"),
   "b_start": ("자, 다들! 밥값은 해야지! 가세!", "rolling up his sleeves, hearty hoarse shout to his brothers", "撸起袖子，沙哑豪爽地招呼弟兄们"),
   "b_start_defend": ("버티면 이기는 걸세! 문을 닫고, 버티게!", "hoarse, stubborn, planting his feet", "沙哑而倔强，站稳脚跟大喊"),
@@ -238,6 +241,7 @@ LINES = {
   "xy_xiuwu": ("쉿. 대장군은, 아직 주무십니다.", "a mischievous dawn whisper", "黎明时分调皮地低语"),
  }),
  "zhangliang": (None, {
+  "xy_end": ("세 치 혀로, 임금의 스승이 되었습니다. 저는… 이것으로 넉넉합니다.", "a slight man at the end of his work, serene, a faint smile in the voice, slow and soft", "功成身退的谋士，平静，声音里带一丝笑意，缓慢轻柔"),
   "xy_g_mind": ("패왕의 다음 걸음은, 미리 읽을 수 있습니다. 싸우기 전에… 그의 마음부터 보십시오.", "a quiet lesson over the map, unhurried, one finger resting on the enemy king's camp", "对着地图轻声指点，不紧不慢，手指停在敌王的营地上"),
   "xy_g_build": ("빈 터부터 채우십시오. 버티는 힘은… 창고에서 나옵니다.", "gentle practical advice, soft and sure", "温和而务实的建议，轻柔笃定"),
   "xy_g_month": ("서두르지 마십시오. 버틴 달만큼… 그가 지칩니다.", "patient, a faint smile, a plan that needs only time", "耐心地微微一笑，此计只需时日"),
@@ -282,6 +286,8 @@ LINES = {
   "xy_advise": ("봉화라…? 속지 마십시오. 거기에는… 아무도 없습니다.", "contempt for a cheap trick, hoarse and sharp", "对拙劣伎俩嗤之以鼻，沙哑而锐利"),
  }),
  "xiangyu": (None, {
+  "p3_none": ("강동의 젊은이 팔천과, 함께 건넜다. 지금… 돌아가는 사람은, 하나도 없구나.", "an exhausted giant looking back across the river, deep and quiet, no anger left", "筋疲力尽的巨人回望大江，低沉平静，已无怒气"),
+  "p3_horse": ("이 말은… 그대가 데려가시오.", "gentle for once, a hand on the horse's neck, the deep voice about to break", "难得的温柔，手抚马颈，低沉的声音几乎哽住"),
   "xy_guangwu": ("어서 내려오지 않으면, 네 아비를 삶겠다!", "monstrous threat across a ravine, deep raw roar", "隔着山涧发出骇人的威胁，低沉粗犷地咆哮"),
   "xy_come": ("유방! 이번에는… 성벽째 부숴 주마!", "marching on the city, savage promise, deep from the chest", "挥师压境，凶狠的誓言，从胸腔深处发出"),
   "xy_raided": ("그 늙은 도적이, 또 내 곡식을!", "teeth grinding, rage at a pest he cannot catch", "咬牙切齿，对抓不住的老贼暴怒"),

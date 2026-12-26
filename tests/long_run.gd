@@ -59,6 +59,9 @@ func _process(delta: float) -> bool:
 		since = t
 		clicks = 0
 		acts = 0 if calm else rng.randi_range(0, 6)
+	if w.ended != "" and mu._dlg == null and t - since < 150.0:
+		# 이긴 판: 끝맺음 그림자극이 흐르는 동안 기다린다(기록 창이 열려야 끝)
+		return false
 	if w.ended != "" or log_clicks.size() >= stop:
 		return _done(w)
 	if t - since > 90.0:

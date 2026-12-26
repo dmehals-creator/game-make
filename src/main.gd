@@ -16,6 +16,7 @@ const DialogCheck = preload("res://tests/dialog_check.gd")
 const MapScreen = preload("res://src/strategy/map_screen.gd")
 const Prologue = preload("res://src/story/prologue.gd")
 const ProlXy = preload("res://src/story/xingyang.gd")
+const ProlEnd = preload("res://src/story/bigwind.gd")
 ## 어느 시대에서 시작하나(시험 옵션 --scenario)
 var SCENARIO: String:
 	get:
@@ -293,8 +294,8 @@ func show_title() -> void:
 
 
 # ---------- 서장 ----------
-const PROLOGUES := {"hanzhong": Prologue, "xingyang": ProlXy}
-const TUNES := {"xingyang": "xingyang"}          # 시나리오 → 지도의 곡(없으면 「천하」)
+const PROLOGUES := {"hanzhong": Prologue, "xingyang": ProlXy, "xingyang_end": ProlEnd}          # _end = 이긴 판의 끝맺음
+const TUNES := {"xingyang": "xingyang", "xingyang_end": "bigwind"}          # 시나리오 → 지도의 곡(없으면 「천하」)
 
 
 static func tune_of(id: String) -> String:
@@ -375,10 +376,14 @@ func show_map(ctx: Dictionary = {}, result: Dictionary = {}) -> void:
 	m.direct_battle.connect(_on_direct_battle)
 	m.to_title.connect(func() -> void: show_title())
 	m.restart.connect(func() -> void: start_campaign(false, Game.world.scen_id))
+	# 이긴 판: 끝맺음 그림자극을 보여 준 뒤 지도로 돌아와 기록 창을 연다
+	m.epilogue.connect(func(id: String) -> void: show_prologue(func() -> void: show_map(), 0, id))
 	m.to_album.connect(func() -> void:
 		show_title()
 		screens.show_album())
-	Game.music(tune_of(Game.world.scen_id), -6.5)
+	# 끝맺음을 보고 돌아왔으면 그 곡을 그대로 이어 기록 창까지 간다
+	var fin: bool = Game.world.ended != "" and Game.world.flags.get("epilogue", false)
+	Game.music(tune_of(String(Game.world.scen.get("epilogue", ""))) if fin else tune_of(Game.world.scen_id), -6.5)
 	if not ctx.is_empty():
 		m.resume_battle(ctx, result)
 		return
@@ -511,7 +516,27 @@ func _trip_finale(result: Dictionary) -> void:
 	_back_to_map(false)
 	for i in 30:
 		await get_tree().process_frame
-	var ok := map_ui != null and is_instance_valid(map_ui)
+	# 이긴 판이면 소식 한 장을 넘긴 뒤 끝맺음 그림자극이 흐르고, 기록 창이 열린다
+	for i in 6:
+		if w.ended == "" or mode == "prologue" or map_ui == null or map_ui._dlg == null:
+			break
+		for bt in map_ui._dlg.find_children("*", "Button", true, false):
+			if bt.is_visible_in_tree() and not bt.disabled:
+				print("[왕복] 창의 단추 「%s」" % bt.text)
+				bt.pressed.emit()
+				break
+		for k in 40:
+			await get_tree().process_frame
+	var shown := mode == "prologue"
+	var fr := 0
+	while mode == "prologue" and fr < 9000:
+		await get_tree().process_frame
+		fr += 1
+	for i in 30:
+		await get_tree().process_frame
+	if shown:
+		print("[왕복] 끝맺음: %.0f초 흐른 뒤 기록 창 %s" % [fr / 60.0, "열림" if map_ui != null and map_ui._dlg != null else "안 열림"])
+	var ok := map_ui != null and is_instance_valid(map_ui) and shown == win and (not win or map_ui._dlg != null)
 	ok = ok and bool(w.flags.get("gaixia_won", false)) == win and bool(w.flags.get("gaixia_failed", false)) == not win
 	ok = ok and (w.ended == "victory") == win
 	for x in f.from:
