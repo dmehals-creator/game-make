@@ -61,10 +61,10 @@ MEET = {
 
 # 감정 갈래의 짐작이 틀리는 대사(acting.py의 MOOD와 같은 꼴)
 MOOD = {q: m for m, qs in {
-    "c": "xiangyu.p4_turn hanxin.p4_edge liubang.p4_east xiaohe.p4_book hanxin.p4_toes pengyue.hello yingbu.hello yingbu.xy_huainan chenping.xy_gold e_ferryman.meet liubang.p2_feast liubang.b_start_ambush lvzhi.xy_honggou xiangyu.xy_home chenyu.refuse zhonglimei.enter_liubang zhonglimei.fall_liubang",
+    "c": "xiangyu.p4_turn hanxin.p4_edge liubang.p4_east xiaohe.p4_book hanxin.p4_toes pengyue.hello yingbu.hello yingbu.xy_huainan chenping.xy_gold e_ferryman.meet liubang.p2_feast liubang.b_start_ambush lvzhi.xy_honggou xiangyu.xy_home chenyu.refuse zhonglimei.enter_liubang zhonglimei.fall_liubang guanying.t_riders2",
     "s": "liubang.s_flood2 liubang.p2_dawn liubang.p2_saddle liubang.p4_ash liubang.p4_home tianguang.fall xiaohe.xy_xiaohe zhanger.xy_zhao_fall",
     "e": "liubang.s_lure fankuai.xy_sishui liubang.ev_victory",
-    "j": "liubang.p4_book",
+    "j": "liubang.p4_book fankuai.t_crotch",
 }.items() for q in qs.split()}
 
 LINES = {

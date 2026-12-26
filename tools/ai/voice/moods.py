@@ -5,7 +5,7 @@
 """
 import re
 
-SHOUT = re.compile(r"shout|roar|bellow|battle cry|booming|thunder|loud|calling across|explosive|full-throated|barking|barked|yell|scream|rally|rage|fury|furious|outrag|indignant", re.I)
+SHOUT = re.compile(r"shout|roar|bellow|battle cry|booming|thunder|(?<![a-z])loud|calling across|explosive|full-throated|barking|barked|yell|scream|rally|rage|fury|furious|outrag|indignant", re.I)
 GRIEF = re.compile(r"grief|griev|sorrow|\bsob\b|sobbing|tears|weep|broken|regret|sigh|asham|shame|despair|haunted|lonely|mourn|anguish|dying|tragic|fading|heartbroken|melanchol|exhaust|defeated|disbelief|horrif|worried|heavy-hearted|wounded", re.I)
 LAUGH = re.compile(r"laugh|chuckl|cackl|jolly|merry|delight|tipsy|glee|warm satisfaction", re.I)
 FEEL = {

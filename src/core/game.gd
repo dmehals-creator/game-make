@@ -333,7 +333,7 @@ func _load_sfx() -> void:
 # ---------- 설정: 바꾸면 바로 저장하고, 다음에 켤 때 불러온다 ----------
 func load_settings() -> void:
 	var cf := ConfigFile.new()
-	if cf.load(SETTINGS_PATH) == OK:
+	if cf.load(SETTINGS_PATH) == OK or cf.load(SETTINGS_PATH + ".tmp") == OK:      # .tmp: 제자리에 앉히다 꺼진 것
 		for k in settings.keys():
 			var v = cf.get_value("settings", k, settings[k])
 			if typeof(v) == typeof(settings[k]):

@@ -47,7 +47,7 @@ static func open() -> void:
 	for k in KINDS:
 		_d[k] = {}
 	var cf := ConfigFile.new()
-	if cf.load(PATH) != OK:
+	if cf.load(PATH) != OK and cf.load(PATH + ".tmp") != OK:      # .tmp: 제자리에 앉히다 꺼진 것
 		return
 	for k in KINDS:
 		var v = cf.get_value("album", k, {})
