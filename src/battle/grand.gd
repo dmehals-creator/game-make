@@ -81,6 +81,7 @@ var _told := false
 var _said := {}
 var _away := {}                   # 상류에 가 있는 부대 {name, men, morale, hp}
 var _hero_hit := false
+var _king_hit := false           # 몸소 나온 항우(war.king)도 물과 불에 한 번 휩쓸린다
 var _lure_t := -1.0
 ## 열전의 싸움이 고쳐 쓰는 것: 둑이 버티는 초 · 물이 길을 막는 초 · 흐르는 쪽(0이면 적이 몰린 곳을 보고 정한다)
 var hold_sec := HOLD_SEC
@@ -410,6 +411,7 @@ func _release() -> void:
 	_cine_t = 0.0
 	_told = false
 	_hero_hit = false
+	_king_hit = false
 	_seen.clear()
 	battle.hero.inv_t = 9.0
 	battle.hero.control = false
@@ -663,6 +665,7 @@ func _spring() -> void:
 	_spring_t = 0.0
 	_seen.clear()
 	_hero_hit = false
+	_king_hit = false
 	battle.hud.banners.clear()
 	Game.sfx("horn", -2.0, 0.85)
 	if id == "blaze":
@@ -759,6 +762,9 @@ func _scorch(delta: float) -> void:
 			battle.hud.note("%s 불길을 뚫고 빠져나왔다" % World.i_ga(battle.hero_name), false)
 		elif not showing():
 			h.hp = maxf(1.0, h.hp - 26.0 * delta)
+	if not _king_hit and war.king != null and war.king.here() and blaze.hot(war.king.man.pos2()) == 1:
+		_king_hit = true
+		war.king.swept(Vector2(war.king.man.pos2().x, Battlefield.REED_C - Battlefield.REED_HALF - 3.0), "항우가 불길에 그을려 물러섰다")
 	for a in battle.allies:
 		if a.up() and blaze.hot(a.pos2()) == 1:
 			a.position = battle.gpos(Vector2(a.pos2().x, Battlefield.REED_C + Battlefield.REED_HALF + 3.0), 0.0)
@@ -823,6 +829,12 @@ func _sweep() -> void:
 			_wash_out(battle.hero)
 			battle.hero.hp = maxf(1.0, battle.hero.hp - battle.hero.max_hp * 0.4)
 			battle.hud.note("%s 물살에 휩쓸려 강둑으로 밀려났다" % World.i_ga(battle.hero_name), false)
+	if not _king_hit and war.king != null and war.king.here():
+		var kp: Vector2 = war.king.man.pos2()
+		if Battlefield.in_bed(kp, 0.95) and (flood.front - kp.x) * d > -1.0:
+			_king_hit = true
+			var kx := kp.x + d * 5.0
+			war.king.swept(Vector2(kx, Battlefield.bed_z(kx) - Battlefield.BED_HALF - 2.4), "항우가 물살에 휩쓸려 건너편 둑으로 밀려났다")
 	for a in battle.allies:
 		if a.up() and Battlefield.in_bed(a.pos2(), 0.95) and (flood.front - a.pos2().x) * d > -1.0:
 			_wash_out(a)

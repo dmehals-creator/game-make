@@ -71,6 +71,9 @@ func _ready() -> void:
 	print("[봇] 시작")
 
 
+var _king_said := ""
+
+
 func note(s: String) -> void:
 	print("[봇 %6.1f초] %s" % [t, s])
 
@@ -93,6 +96,12 @@ func _physics_process(delta: float) -> void:
 		_last_lesson = String(battle.war.lesson.get("id", ""))
 		if _last_lesson != "":
 			note("귀띔 「%s」 %s" % [_last_lesson, battle.war.lesson.text])
+	if battle.war != null and battle.war.king != null:
+		var kg = battle.war.king
+		var ks := "나옴" if kg.came and kg.reeled == 0 and not kg.gone else ("물러남" if kg.gone else ("비틀거림 %d번" % kg.reeled if kg.came else ""))
+		if ks != _king_said:
+			_king_said = ks
+			note("패왕: %s · 짓밟힌 우리 병사 %d · 체력 %d · 단계 %s" % [ks, int(battle.crowd.kill_log[0].get("항우", 0)), int(h.hp), battle.phase])
 	_shots()
 	var press := []
 	var hold := []

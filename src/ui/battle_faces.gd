@@ -106,12 +106,15 @@ func hide_speech() -> void:
 func officer_cut(who: String, name: String, side: String, text: String, tip: String, seal: String, col: Color, sec: float = 2.7) -> void:
 	_new_cut("officer", 0.17, 400.0, sec, col)
 	var S := size
+	var px := S.x * 0.50
 	if Portrait.has_pic(who):
-		var p := Portrait.make(who, Vector2(860, 372), Portrait.BUST)
+		var pw := Portrait.talk_width(who, 372.0)
+		var p := Portrait.make(who, Vector2(pw, 372), Portrait.BUST)
 		p.on_paper = true
 		p.live = true
 		p.edge = 0.05
 		_cut_pic = p
+		px = S.x * 0.71 - pw * 0.5
 	else:
 		var l := Label.new()
 		l.text = seal
@@ -123,17 +126,20 @@ func officer_cut(who: String, name: String, side: String, text: String, tip: Str
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		_cut_pic = l
 	cut.add_child(_cut_pic)
-	_cut_pic.set_meta("x", S.x * 0.50)
-	_cut_pic.position = Vector2(S.x * 0.50, 14)
+	_cut_pic.set_meta("x", px)
+	_cut_pic.position = Vector2(px, 14)
 	_cut_txt = VBoxContainer.new()
 	_cut_txt.set_meta("x", S.x * 0.12)
-	_cut_txt.position = Vector2(S.x * 0.12, 44)
+	_cut_txt.position = Vector2(S.x * 0.12, 44.0 if text.length() < 29 else 30.0)          # 두 줄이 되는 말이면 조금 위에서
 	(_cut_txt as VBoxContainer).add_theme_constant_override("separation", 2)
 	cut.add_child(_cut_txt)
 	_label(_cut_txt, 28, Game.INK3, Game.font_bold).text = side
 	_label(_cut_txt, 128, Game.INK, Game.font_brush).text = name
 	if text != "":
-		_label(_cut_txt, 36, Game.HAN, Game.font_bold).text = "“%s”" % text
+		var tl := _label(_cut_txt, 36, Game.HAN, Game.font_bold)
+		tl.custom_minimum_size.x = S.x * 0.455          # 얼굴 앞에서 줄을 바꾼다
+		tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		tl.text = "“%s”" % text
 	if tip != "":
 		_label(_cut_txt, 24, Game.INK2, Game.font_bold).text = tip
 

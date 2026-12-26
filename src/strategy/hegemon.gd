@@ -37,6 +37,7 @@ const RAID_GRAIN := 3000
 const TIRED_STEP := 4.0
 const TIRED_WIN := 5.0
 const TIRED_LOSS := 10.0
+const TIRED_FACE := 5.0              # 직접 싸움에 몸소 나섰다가 물러났을 때(이기고 지는 것과 따로)
 const TIRED_CUT := 8.0
 const TIRED_WINTER := 2.0
 const WEAR := [1.4, 1.0, 0.85]  # 난이도마다 지침이 쌓이는 빠르기(쉬움 · 보통 · 어려움)
@@ -471,6 +472,14 @@ static func driven_off(w: World, pid: String, left: int) -> void:
 			w.chars[cid].status = "active"
 			w.chars[cid].captor = ""
 			w.chars[cid].at = h.at
+
+
+## 직접 싸움에서 몸소 나온 패왕을 물러나게 했다(king.gd): 싸움에 졌더라도 그는 지쳤다
+static func faced(w: World) -> void:
+	if w.chu_army.is_empty():
+		return
+	w.chu_army.tired = minf(100.0, float(w.chu_army.tired) + wear(TIRED_FACE))
+	w.say("몸소 나섰던 %s 싸움터에서 말머리를 돌렸다. (지침 +%d)" % [World.i_ga(lord_name(w)), roundi(wear(TIRED_FACE))], "good")
 
 
 ## 달이 끝날 때: 쉰 만큼 풀리고, 굶은 만큼 쌓이고, 지친 병사가 흩어진다

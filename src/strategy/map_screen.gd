@@ -3587,6 +3587,8 @@ func _dlg_defend(i: int) -> void:
 		if sp.get("note", "") != "":
 			v.add_child(_rich("[color=#B3261E][b]%s 직접 싸우면[/b] — %s[/color]" % [World.i_ga(w.cname(hid)), sp.note], 24, 920))
 			break
+	if foe == "xiangyu" and not there.is_empty():
+		v.add_child(_rich("직접 막으면 [b]항우가 몸소 나선다[/b] — 벨 수는 없지만, 붙들어 지치게 하면 물러난다%s." % (" (지침 +%d)" % roundi(Hegemon.wear(Hegemon.TIRED_FACE)) if by_lord else ""), 24, 920))
 	v.add_child(_rich("맡기면 지켜 낼 가능성 [b][color=%s]약 %s[/color][/b]" % [col, _pct(o)], 30, 920))
 	var h := _hbox(v, 14)
 	var go_auto := func() -> void:

@@ -1032,10 +1032,13 @@ func _phase_tick(delta: float) -> void:
 		"chase":
 			if story != null and officer != null and officer == story.champ:
 				officer = null
-			if officer == null and phase_t > (6.0 if story == null else 4.0):
-				_spawn_officer()
-			if officer != null and officer.dead:
-				_set_phase("victory")
+			if war != null and war.king != null:
+				war.king.chase(delta)          # 벨 수 없는 항우: 뒤를 막다가 군사를 물린다
+			else:
+				if officer == null and phase_t > (6.0 if story == null else 4.0):
+					_spawn_officer()
+				if officer != null and officer.dead:
+					_set_phase("victory")
 		"victory" when story != null:
 			if phase_t > 3.0 and _end_tw != null and _end_tw.is_valid() and skip_pressed():
 				_end_tw.set_speed_scale(60.0)
@@ -1123,9 +1126,12 @@ func _officer_enter(name: String, side: String, tip: String) -> void:
 	hud.foe_face.set_who(foe_id if Portrait.has_pic(foe_id) else "")
 	var line := Game.voice(who, "enter", 5)
 	var sec := maxf(2.6, Game.voice_len() + 0.5 if Game.voice_who == who else 0.0)
+	# 싸움 한가운데에서는 띠가 눈앞을 오래 가리지 않게 짧게, 그동안 싸움은 거의 멈춘다(말은 이어서 들린다)
+	var mid: bool = phase == "hold"
+	var band := minf(sec, 3.6) if mid else sec
 	hud.faces.hide_speech()
-	hud.faces.officer_cut(foe_id, name, side, line, tip, enemy_seal, enemy_color().darkened(0.25) if campaign else Game.INK3, sec)
-	Game.slowmo(0.12, minf(sec - 0.5, 2.2))
+	hud.faces.officer_cut(foe_id, name, side, line, tip, enemy_seal, enemy_color().darkened(0.25) if campaign else Game.INK3, band)
+	Game.slowmo(0.12, minf(band - 0.4, 3.2 if mid else 2.2))
 	Game.add_shake(0.5)
 	if Game.voice_who != who:
 		Game.sfx("officer_shout", 0.0)
@@ -1164,6 +1170,8 @@ func _finish(win: bool) -> void:
 		result["tide"] = war.army.tide
 		result["broken"] = war.army.log.broken
 		result["review"] = war.review(win)
+		if war.king != null and war.king.gone:
+			result["king"] = war.king.reeled          # 몸소 나온 항우를 물러나게 했다(지도에서도 그만큼 지친다)
 		if story == null and win:
 			result["honors"] = war.honors()
 			result["grade"] = result.honors.grade

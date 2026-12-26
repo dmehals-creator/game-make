@@ -139,6 +139,21 @@ func _apply() -> void:
 	queue_redraw()
 
 
+## 입 바로 아래(그림 높이의 비율)
+static func _chin(inf: Dictionary) -> float:
+	return float(inf.mouth[1]) + float(inf.mouth[3]) * 0.5 + 0.035
+
+
+## 높이 h인 가로로 긴 칸에 관부터 입까지 다 담기는 너비(적장이 나타나는 띠)
+static func talk_width(id: String, h: float) -> float:
+	_ensure()
+	var inf: Dictionary = _info.get(id, {})
+	if not inf.has("mouth"):
+		return h * 1.7
+	var need := _chin(inf) - maxf(0.0, float(inf.get("top", 0.04)) - 0.012)
+	return h * PIC.x / (clampf(need, 0.36, 0.50) * PIC.y)
+
+
 static func _v4(a: Array) -> Vector4:
 	return Vector4(float(a[0]), float(a[1]), float(a[2]), float(a[3]))
 
@@ -177,6 +192,9 @@ func _layout() -> void:
 		# 갓·상투가 잘리지 않게(얼굴이 너무 내려가지 않는 데까지)
 		if inf.has("top"):
 			cy = minf(cy, maxf(0.0, float(inf.top) * PIC.y - 10.0))
+		# 말하는 얼굴이면 입까지 보이게(관이 조금 잘리더라도)
+		if live and inf.has("mouth"):
+			cy = clampf(maxf(cy, _chin(inf) * PIC.y - sz.y), 0.0, PIC.y - sz.y)
 		r = Rect2(Vector2(cx - sz.x * 0.5, cy), sz)
 	_mat.set_shader_parameter("crop", Vector4(r.position.x / PIC.x, r.position.y / PIC.y, r.size.x / PIC.x, r.size.y / PIC.y))
 

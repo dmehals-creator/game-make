@@ -344,6 +344,8 @@ static func apply_direct(w: World, a: Dictionary, result: Dictionary) -> Diction
 				_merit(w, cid, 2)        # 한신 곁에서 함께 싸운 동료
 	if bool(r.win) == ours:
 		_feat(w, a, def if not ours else a, String(result.get("grade", "")), r)
+	if int(result.get("king", 0)) > 0 and Hegemon.on(w):
+		Hegemon.faced(w)
 	return r
 
 

@@ -396,7 +396,7 @@ func _king_in() -> void:
 	look["cloth"] = Color("#27564d")
 	var at := Vector2(clampf(h.x + 5.0, -30.0, 30.0), minf(h.y - 17.0, -38.0))
 	battle.spawn_champion("항우", "서초패왕 — 벨 수 없다", "fierce", at, float(BOOK.hp[lv()]), at,
-		{"look": look, "weapon": "ji", "size": 1.32, "run": float(BOOK.run[lv()]), "might": float(BOOK.might[lv()]), "unbeaten": true, "killer": "항우",
+		{"look": look, "weapon": "ji", "size": 1.32, "run": float(BOOK.run[lv()]), "might": float(BOOK.might[lv()]), "unbeaten": true, "killer": "항우", "bar_text": "벨 수 없다 — 몸으로 붙들어라",
 		"face": true, "tip": "붙들어 두고, 부대를 물려 꾀어 들여라"})
 	champ = battle.officer
 	_prey_cd = 0.0

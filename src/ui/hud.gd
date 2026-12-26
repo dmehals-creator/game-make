@@ -525,6 +525,8 @@ func _draw_hud() -> void:
 		var b: Dictionary = banners[0]
 		var a2 := minf(1.0, minf(b.t / 0.25, (b.life - b.t) / 0.5))
 		var by := S.y * 0.3
+		if battle.war != null and not battle.war.plan_now.is_empty() and battle.phase == "hold" and _officer_on():
+			by = maxf(by, _plan_y() + 88.0 + 122.0)          # 적장 칸과 작전 칸이 함께 떠 있으면 그 아래로
 		var col: Color = red if b.red else ink
 		_brush(Vector2(0, by), b.title, 120, Color(col.r, col.g, col.b, a2), HORIZONTAL_ALIGNMENT_CENTER, S.x, 14)
 		if b.sub != "":
@@ -1083,7 +1085,7 @@ func _draw_officer(S: Vector2) -> void:
 	_t(Vector2(x + fw + 18, y + (38.0 if fw > 0.0 else 32.0)), o.title, 26, Game.INK, Game.font_bold)
 	if o.unbeaten:
 		# 쓰러뜨릴 수 없는 적장: 체력 대신 얼마나 지치게 했는지(다 차면 비틀거린다)
-		_t(Vector2(x, y + (38.0 if fw > 0.0 else 32.0)), "맞서지 말고 달아나라", 21, Game.HAN, Game.font_bold, HORIZONTAL_ALIGNMENT_RIGHT, w - 18.0)
+		_t(Vector2(x, y + (38.0 if fw > 0.0 else 32.0)), o.bar_text, 21, Game.HAN, Game.font_bold, HORIZONTAL_ALIGNMENT_RIGHT, w - 18.0)
 		_bar(Rect2(x + fw + 18, y + (52.0 if fw > 0.0 else 42.0), w - fw - 36, 15), o.weary, Color("#b07a2c"))
 	else:
 		_bar(Rect2(x + fw + 18, y + (52.0 if fw > 0.0 else 42.0), w - fw - 36, 15), o.hp / o.max_hp, Color(0.55, 0.13, 0.1))
