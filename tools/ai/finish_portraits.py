@@ -64,6 +64,16 @@ def face_box(det, gray, fx, cid):
     return [150, 145, 240, 240]
 
 
+def strokes_out(u8, spots):
+    """옷 위에 남은 낙서 같은 자국(가늘고 어두운 획)만 둘레 색으로 메운다. spots = [[x, y, 너비, 높이], …] — 흰 바탕의 낙관은 blank로"""
+    for x, y, w, h in spots:
+        dark = cv2.cvtColor(cv2.medianBlur(u8, 31), cv2.COLOR_BGR2GRAY).astype(np.int16) - cv2.cvtColor(u8, cv2.COLOR_BGR2GRAY)
+        m = np.zeros(u8.shape[:2], np.uint8)
+        m[y:y + h, x:x + w] = (dark[y:y + h, x:x + w] > 3) * 255
+        u8 = cv2.inpaint(u8, cv2.dilate(m, np.ones((5, 5), np.uint8)), 4, cv2.INPAINT_TELEA)
+    return u8
+
+
 def main(src, alt, haar):
     out = os.path.join(ROOT, "assets", "portraits")
     os.makedirs(out, exist_ok=True)
@@ -88,7 +98,7 @@ def main(src, alt, haar):
         lift = np.clip((g - 0.86) / 0.10, 0, 1)          # 바탕의 종이 얼룩은 흰색으로
         white = g + (1.0 - g) * lift
         g = g * (1 - soft) + white * soft
-        cv2.imwrite(os.path.join(out, cid + ".webp"), np.uint8(np.clip(g, 0, 1) * 255 + 0.5), [cv2.IMWRITE_WEBP_QUALITY, 90])
+        cv2.imwrite(os.path.join(out, cid + ".webp"), strokes_out(np.uint8(np.clip(g, 0, 1) * 255 + 0.5), fx.get("ink", [])), [cv2.IMWRITE_WEBP_QUALITY, 90])
         gray = cv2.cvtColor(im, cv2.COLOR_BGR2GRAY)
         x, y, w, h = box
         es = eye.detectMultiScale(gray[y:y + int(h * .6), x:x + w], 1.03, 3, minSize=(int(w * .14),) * 2, maxSize=(int(w * .36),) * 2)

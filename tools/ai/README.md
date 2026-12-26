@@ -5,7 +5,7 @@
 | 파일 | 하는 일 |
 | --- | --- |
 | `portraits.py` | 인물마다 그림 주문(얼굴 생김·옷·머리). 고증 근거는 `docs/history.md` 12절 |
-| `portrait_fix.json` | 원본에 멋대로 그려진 낙관·글씨를 지울 자리 |
+| `portrait_fix.json` | 원본에 멋대로 그려진 낙관·글씨를 지울 자리. 흰 바탕은 `blank`, 옷 위에 남은 낙서 같은 획은 `ink`(둘레 색으로 메움) |
 | `alt_jobs.py` | 초상의 얼굴 자리를 잘라 본으로 주고 '눈 감고 입 벌린 같은 얼굴' 주문을 만듦(눈 깜박임과 말할 때 입). 수염 없는 사람은 `BARE`, 콧수염만 있는 사람은 `LIP`에 적어야 없던 수염이 생기지 않음. 결과 PNG는 `finish_portraits.py`의 둘째 인자 폴더에 |
 | `finish_portraits.py` | 원본 PNG → `assets/portraits/<인물>.webp`(흰 바탕) + 눈·입 조각 `<인물>_t.webp` + `data/portraits.json`(얼굴·눈·입 자리 — 눈·입은 원본과 달라진 곳을 찾아 정함). 조각의 살빛을 원본에 맞춤. 폴더에 없는 인물의 자리는 그대로 둠 |
 | `mouth_marks.py` | 입술의 가운데·위·아래·너비·다문 금(`"lips"`)과 웃어서 이가 보이는 사람(`"grin"`)을 찾아 `data/portraits.json`에 적음(finish_portraits.py가 끝에 부름). 못 찾는 사람은 `portrait_fix.json`에 직접 |
@@ -57,3 +57,4 @@
 1. `godot --headless --path . --import`
 2. 작은 칸에서도 고르게 보이게 밉맵을 켭니다: `sed -i 's/mipmaps\/generate=false/mipmaps\/generate=true/' assets/portraits/*.import`
 3. 다시 `--import`
+4. 서명·낙관·글씨처럼 보이는 자국이 없는지 봅니다: 그림 아래쪽 4분의 1의 대비를 키워 한 장에 모아 눈으로 확인(12/26에 조구·전광·이좌거에서 하나씩 찾아 지움 — 줄여 놓으면 안 보임).
