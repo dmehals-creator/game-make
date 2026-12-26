@@ -141,6 +141,7 @@ static func ahead(w: World) -> Array:
 ## 충성은 '그 군주 밑에서 있을 만한 자리'(군주 인덕·의리)로 한 달에 조금씩 다가간다.
 ## 야심 큰 장수는 놀면 줄고, 초의 경계가 높으면 첩자 때문에 준다.
 static func _loyalty(w: World) -> void:
+	var cheer := Rules.sight_sum(w, "loyalty")
 	for cid in w.chars:
 		var c: Dictionary = w.chars[cid]
 		if c.status != "active" or c.faction == "" or w.is_lord(cid):
@@ -157,6 +158,8 @@ static func _loyalty(w: World) -> void:
 			l -= 1.5
 		if c.faction == w.player and w.chu >= 60 and int(c.amb) > 60:
 			l -= 1.0
+		if c.faction == w.player:
+			l += cheer
 		if World.steadfast(c):
 			l = maxf(l, 90.0)
 		c.loyalty = clampi(int(round(l)), 0, 100)

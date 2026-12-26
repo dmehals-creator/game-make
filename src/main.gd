@@ -1,7 +1,7 @@
 extends Node
 ## 화면 흐름: 처음 화면 → 천하 지도(한중) ⇄ 직접 싸우는 전투, 또는 전장 연습(정형) → 결과. 멈춤(Esc·Start).
 ## 시험 옵션: --jump title|settings|album|select|battle|pause|results|map|prologue, --shot 경로, --autotest
-##   서장: --jump prologue [--beat 말번호] — 끝나면 지도로
+##   서장: --jump prologue [--era xingyang] [--beat 말번호] — 끝나면 지도로
 ##   지도: --seed N(새 게임 주사위), --map-sel 땅id(그 땅을 골라 둠), --map-dlg attack|scheme|recruit|event|defend|end(그 창을 열어 둠)
 ##   지도 싸움 본보기: --campaign field|siege|ambush|defend (--autotest나 --jump battle과 함께)
 ##   열전의 싸움: --story julu (항우 · 거록)
@@ -15,6 +15,7 @@ const Autotest = preload("res://tests/autotest.gd")
 const DialogCheck = preload("res://tests/dialog_check.gd")
 const MapScreen = preload("res://src/strategy/map_screen.gd")
 const Prologue = preload("res://src/story/prologue.gd")
+const ProlXy = preload("res://src/story/xingyang.gd")
 ## 어느 시대에서 시작하나(시험 옵션 --scenario)
 var SCENARIO: String:
 	get:
@@ -43,7 +44,7 @@ func _ready() -> void:
 	screens.resume.connect(func() -> void: _set_paused(false))
 	screens.quit_game.connect(func() -> void: Game.quit(0))
 	screens.campaign_new.connect(_new_story)
-	screens.prologue.connect(func(_id: String) -> void: show_prologue(show_eras))
+	screens.prologue.connect(func(id: String) -> void: show_prologue(show_eras, 0, id))
 	screens.campaign_continue.connect(func(id: String) -> void: start_campaign(true, id))
 	screens.to_eras.connect(func() -> void: show_eras())
 	screens.to_map.connect(_back_to_map)
@@ -68,9 +69,10 @@ func _ready() -> void:
 			# 내보낸 실행 파일에서도 돌려, 얼굴과 목소리가 빠짐없이 들어 있는지 함께 본다
 			var t0 := Time.get_ticks_msec()
 			var lost := _lost_files()
+			var pid := Game.arg_value("--era", "hanzhong")
 			show_prologue(func() -> void:
 				print("[서장] 끝까지 흘렀음 · 게임 시간 %.0f초 · 실제 %.0f초 · 빠진 얼굴·목소리 %d" % [get_tree().get_frame() / 60.0, (Time.get_ticks_msec() - t0) / 1000.0, lost])
-				Game.quit(0 if lost == 0 else 1))
+				Game.quit(0 if lost == 0 else 1), 0, pid)
 		elif Game.has_arg("--dialogs"):
 			var dc := DialogCheck.new()
 			dc.main = self
@@ -123,7 +125,8 @@ func _ready() -> void:
 				start_campaign(false)
 				map_ui.trip_special(Game.arg_value("--special", ""))
 			"prologue":
-				show_prologue(func() -> void: start_campaign(false), int(Game.arg_value("--beat", "0")))
+				var pe := Game.arg_value("--era", SCENARIO)
+				show_prologue(func() -> void: start_campaign(false, pe), int(Game.arg_value("--beat", "0")), pe)
 			"results":
 				show_title()
 				screens.show_results(sample_result(Game.arg_value("--story", ""), camp, Game.has_arg("--lose")))
@@ -273,12 +276,20 @@ func show_title() -> void:
 
 
 # ---------- 서장 ----------
+const PROLOGUES := {"hanzhong": Prologue, "xingyang": ProlXy}
+
+
+## 그 시대의 서장을 본 적이 있는지 적어 두는 설정의 이름(한중은 예전 이름 그대로)
+static func seen_key(id: String) -> String:
+	return "seen_prologue" if id == "hanzhong" else "seen_prologue_" + id
+
+
 ## 「새 이야기」: 처음 한 번은 서장을 보여 주고 지도로. 본 적이 있으면 바로 지도(처음 화면의 「서장 다시 보기」로 다시 볼 수 있음)
 func _new_story(id: String) -> void:
-	if id != "hanzhong" or Game.settings.get("seen_prologue", false):
+	if not PROLOGUES.has(id) or Game.settings.get(seen_key(id), false):
 		start_campaign(false, id)
 		return
-	show_prologue(func() -> void: start_campaign(false, id))
+	show_prologue(func() -> void: start_campaign(false, id), 0, id)
 
 
 ## 천하: 어느 해에서 시작할 것인가
@@ -292,15 +303,15 @@ func show_eras() -> void:
 	Game.music("title", -6.5)
 
 
-func show_prologue(then: Callable, from: int = 0) -> void:
+func show_prologue(then: Callable, from: int = 0, id: String = "hanzhong") -> void:
 	mode = "prologue"
 	screens.clear()
 	map_ui = null
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	var p := Prologue.new()
+	var p: Node3D = PROLOGUES.get(id, Prologue).new()
 	p.start_beat = from
 	p.done.connect(func() -> void:
-		Game.settings["seen_prologue"] = true
+		Game.settings[seen_key(id)] = true
 		Game.save_settings()
 		then.call(), CONNECT_ONE_SHOT)
 	_swap(p)

@@ -7,6 +7,7 @@ signal province_clicked(pid: String)
 ## 가까이 본 우리 도시의 빈 터·지은 터를 눌렀을 때
 signal lot_clicked(pid: String, idx: int)
 signal meet_clicked(id: String)
+signal sight_clicked(pid: String)
 ## 오른쪽 단추: 물러나기
 signal back_clicked
 
@@ -26,6 +27,8 @@ var selected := ""
 var targets: Array = []
 var hover := ""
 var hover_lot := -1
+var hover_sight := false
+var _sight_r := Rect2()            # 명물 이름표가 그려진 자리(누르기)
 var hover_meet := ""
 ## 달이 바뀐 뒤 땅마다 뜨는 쪽지: [{pid, lines:[[글, 색]], t0, pos(왼쪽 위), size}]
 var _notes: Array = []
@@ -250,6 +253,15 @@ func focus(pid: String) -> void:
 	_tour.clear()
 	goal_t = cities[pid].position + Vector3(0, 0.4, 0.9)
 	goal_d = city_d
+
+
+## 명물을 가까이 들여다본다(화면 아래의 설명 창에 가리지 않게 조금 위로 잡는다)
+func look_sight(pid: String) -> void:
+	if not _built or not cities.has(pid) or not cities[pid].has_sight():
+		return
+	_tour.clear()
+	goal_t = cities[pid].sight_eye() + Vector3(0, 0, 2.3)
+	goal_d = NEAR_D * 0.52
 
 
 func overview() -> void:
@@ -670,11 +682,15 @@ func _gui_input(event: InputEvent) -> void:
 		var h := _pick(event.position)
 		var l := _pick_lot(event.position)
 		var mt := _pick_meet(event.position)
-		if h != hover or l != hover_lot or mt != hover_meet:
+		var st := _pick_sight(event.position)
+		if st:
+			l = -1
+		if h != hover or l != hover_lot or mt != hover_meet or st != hover_sight:
 			hover = h
 			hover_lot = l
 			hover_meet = mt
-			mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if h != "" or l >= 0 or mt != "" else Control.CURSOR_ARROW
+			hover_sight = st
+			mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if h != "" or l >= 0 or mt != "" or st else Control.CURSOR_ARROW
 			queue_redraw()
 	elif event is InputEventMouseButton:
 		if event.pressed:
@@ -713,6 +729,10 @@ func _click(pos: Vector2) -> void:
 	if mt != "":
 		Game.sfx("ui_ok", -6.0)
 		meet_clicked.emit(mt)
+		return
+	if _pick_sight(pos):
+		Game.sfx("ui_ok", -6.0)
+		sight_clicked.emit(selected)
 		return
 	var l := _pick_lot(pos)
 	if l >= 0:
@@ -763,6 +783,11 @@ func _pick(pos: Vector2) -> String:
 	return best
 
 
+## 가까이 본 도시의 명물 이름표 위인가(우리 땅이 아니어도 볼 수 있다)
+func _pick_sight(pos: Vector2) -> bool:
+	return selected != "" and far_k() <= 0.12 and targets.is_empty() and _sight_r.has_point(pos)
+
+
 ## 가까이 본 도시의 터 번호(없으면 −1). 우리 땅만.
 func _pick_lot(pos: Vector2) -> int:
 	if selected == "" or far_k() > 0.12 or not cities.has(selected) or not targets.is_empty():
@@ -791,6 +816,8 @@ func _get_tooltip(at_position: Vector2) -> String:
 	if mt != "":
 		var d := Encounters.meet(mt)
 		return "기연 「%s」 — %s\n%d달 안에 떠난다. 할 일을 쓰지 않는다." % [d.get("title", ""), d.get("sign", ""), Encounters.left(w, Encounters.find_open(w, mt))]
+	if _pick_sight(at_position):
+		return "명물 「%s」 — 눌러서 들여다본다" % Rules.sight(w, selected).get("name", "")
 	var l := _pick_lot(at_position)
 	if l < 0:
 		return ""
@@ -818,6 +845,7 @@ func _draw() -> void:
 			_draw_label(pid)
 	if selected != "" and fk <= 0.12:
 		_draw_lots(selected)
+		_draw_sight(selected)
 		_draw_city_title(selected)
 	_draw_burns()
 	if fk > 0.2:
@@ -1080,6 +1108,31 @@ func _draw_lots(pid: String) -> void:
 			draw_string(f, r.position + Vector2(22 + gs.x + ts.x, 24.0), extra[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 19, extra[1] if not on else Game.PAPER)
 
 
+## 명물의 이름표: 쇠붙이 빛 바탕에 한자 도장과 이름
+func _draw_sight(pid: String) -> void:
+	_sight_r = Rect2()
+	if not cities[pid].has_sight():
+		return
+	var s := Rules.sight(w, pid)
+	var f: Font = Game.font_bold
+	var c: Vector2 = px(cities[pid].sight_top())
+	var glyph := String(s.get("seal", "名"))
+	var name := String(s.get("name", ""))
+	var ts := f.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 22)
+	var gs := Game.font_title.get_string_size(glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, 24)
+	var wd := gs.x + ts.x + 30.0
+	c.x = clampf(c.x, wd * 0.5 + 8.0, size.x - wd * 0.5 - 8.0)
+	_sight_r = Rect2(c - Vector2(wd * 0.5, 19.0), Vector2(wd, 38.0))
+	_plate.bg_color = Game.HAN if hover_sight else Color(0.36, 0.27, 0.11, 0.94)
+	_plate.border_color = Game.GOLD
+	_plate.set_border_width_all(2)
+	_plate.set_corner_radius_all(4)
+	_plate.shadow_size = 4
+	draw_style_box(_plate, _sight_r)
+	draw_string(Game.font_title, _sight_r.position + Vector2(9, 28.0), glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color("#F0D58A"))
+	draw_string(f, _sight_r.position + Vector2(17 + gs.x, 27.0), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Game.PAPER)
+
+
 ## 왼쪽 위 이름판: 도시 이름과 크기, 물러나는 법
 func _draw_city_title(pid: String) -> void:
 	var p: Dictionary = w.provs[pid]
@@ -1194,6 +1247,8 @@ func _lord_px() -> Vector2:
 func _lord_rest(at: String) -> Vector2:
 	var r := _city_px(at)
 	var c := prov_px(at) + Vector2(r.x + 26.0, r.y * 0.35 + 6.0)
+	# 가까이 들여다볼 때는 성문 앞에(오른쪽 앞의 명물을 가리지 않게)
+	c = c.lerp(px(cities[at].position + Vector3(0, 0.6, 5.0)), 1.0 - clampf(far_k() / 0.2, 0.0, 1.0))
 	return Vector2(minf(c.x, size.x - 62.0), minf(c.y, size.y - 66.0))
 
 

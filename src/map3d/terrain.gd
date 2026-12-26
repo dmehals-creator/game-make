@@ -79,6 +79,8 @@ func _prepare_lines() -> void:
 		for p in r.pts:
 			pts.append(_xz(p))
 		_rivers.append({"pts": _smooth(pts, 2.0), "w": float(r.get("w", 1.0)), "name": r.get("name", "")})
+	for r in _rivers:
+		r["ws"] = _widths(r)
 	_roads_px.clear()
 	for i in w.roads.size():
 		var r: Dictionary = w.roads[i]
@@ -96,6 +98,52 @@ func _prepare_lines() -> void:
 			pts.append(_xz(q))
 		pts.append(b)
 		_roads_px.append({"i": i, "kind": r.kind, "pts": _smooth(pts, 1.0)})
+
+
+## 강의 점마다의 너비: 샘에서 시작하는 강은 가늘게 태어나 넓어지고, 들에서 끝나는 강은 가늘어지며 스러진다.
+## 다른 강에서 갈라지거나 다른 강으로 드는 끝, 지도 밖으로 나가는 끝은 그대로 둔다.
+func _widths(r: Dictionary) -> PackedFloat32Array:
+	var pts: PackedVector2Array = r.pts
+	var out := PackedFloat32Array()
+	var len := 0.0
+	var at := PackedFloat32Array()
+	for i in pts.size():
+		if i > 0:
+			len += pts[i].distance_to(pts[i - 1])
+		at.append(len)
+	var head := not _river_open(r, pts[0])
+	var tail := not _river_open(r, pts[-1])
+	for i in pts.size():
+		var k := 1.0
+		if head:
+			k = minf(k, lerpf(0.0, 1.0, smoothstep(0.0, 13.0, at[i])))
+		if tail:
+			k = minf(k, lerpf(0.0, 1.0, smoothstep(0.0, 9.0, len - at[i])))
+		# 너비 0에서는 강바닥(w)도 물도 없다: −0.9이면 _make_height의 파는 깊이가 0
+		out.append(lerpf(-1.0, r.w, k))
+	return out
+
+
+func _river_open(r: Dictionary, p: Vector2) -> bool:
+	if absf(p.x) > W * 0.5 - 5.0 or absf(p.y) > H * 0.5 - 5.0:
+		return true
+	for o in _rivers:
+		if o != r and _dist_line(p, o.pts) < float(o.w) + 1.6:
+			return true
+	return false
+
+
+## 점에서 강가까지(강 안이면 음수)
+static func _gap_river(p: Vector2, pts: PackedVector2Array, ws: PackedFloat32Array) -> float:
+	var best := 1e9
+	for i in pts.size() - 1:
+		var a := pts[i]
+		var ab := pts[i + 1] - a
+		var t := clampf((p - a).dot(ab) / maxf(0.0001, ab.length_squared()), 0.0, 1.0)
+		var d := p.distance_to(a + ab * t) - lerpf(ws[i], ws[i + 1], t)
+		if d < best:
+			best = d
+	return best
 
 
 static func _dist_line(p: Vector2, pts: PackedVector2Array) -> float:
@@ -138,7 +186,12 @@ func _make_height() -> void:
 		lanes.append(_smooth(Array(r.pts), 4.0) if r.pts.size() < 6 else _thin(r.pts, 4))
 	var rivers := []
 	for r in _rivers:
-		rivers.append({"pts": _thin(r.pts, 2), "w": r.w})
+		var tw := PackedFloat32Array()
+		for i in range(0, r.ws.size(), 2):
+			tw.append(r.ws[i])
+		if (r.ws.size() - 1) % 2 != 0:
+			tw.append(r.ws[-1])
+		rivers.append({"pts": _thin(r.pts, 2), "ws": tw})
 	# 성긴 틀(1/2 간격)
 	var cx := (GX + 1) / 2
 	var cz := (GZ + 1) / 2
@@ -146,8 +199,10 @@ func _make_height() -> void:
 	var flat := PackedFloat32Array()
 	var rv := PackedFloat32Array()
 	var rgh := PackedFloat32Array()
+	var near := PackedInt32Array()          # 가장 가까운 강의 번호
 	for a in [amp, flat, rv, rgh]:
 		a.resize(cx * cz)
+	near.resize(cx * cz)
 	for j in cz:
 		for i in cx:
 			var p := Vector2(-W * 0.5 + W * (i * 2) / (GX - 1.0), -H * 0.5 + H * (j * 2) / (GZ - 1.0))
@@ -166,8 +221,13 @@ func _make_height() -> void:
 			for l in lanes:
 				f = minf(f, 0.30 + 0.70 * smoothstep(0.4, 4.2, _dist_line(p, l)))
 			var dr := 1e9
-			for r in rivers:
-				dr = minf(dr, _dist_line(p, r.pts) - float(r.w))
+			var who := 0
+			for q in rivers.size():
+				var dq := _gap_river(p, rivers[q].pts, rivers[q].ws)
+				if dq < dr:
+					dr = dq
+					who = q
+			near[j * cx + i] = who
 			f = minf(f, smoothstep(0.6, 6.0, dr))
 			var id := j * cx + i
 			amp[id] = a
@@ -189,6 +249,15 @@ func _make_height() -> void:
 			var dr := lerpf(lerpf(rv[q], rv[q + 1], fx), lerpf(rv[q + cx], rv[q + cx + 1], fx), fz)
 			var x := -W * 0.5 + W * i / (GX - 1.0)
 			var z := -H * 0.5 + H * j / (GZ - 1.0)
+			# 가는 강은 성긴 틀 사이로 빠져 끊겨 보인다: 강가의 점은 가까운 강까지 제대로 잰다
+			if dr < 2.6 and not rivers.is_empty():
+				dr = 1e9
+				var done := -1
+				for e in [q, q + 1, q + cx, q + cx + 1]:
+					var who: int = near[e]
+					if who != done:
+						done = who
+						dr = minf(dr, _gap_river(Vector2(x, z), rivers[who].pts, rivers[who].ws))
 			var rd := clampf(0.5 + 0.5 * n.get_noise_2d(x, z), 0.0, 1.0)
 			var m := a * f * (0.18 + 0.95 * pow(rd, 1.7))
 			var h := 0.32 + 0.30 * f * (0.5 + 0.5 * soft.get_noise_2d(x, z)) + m
@@ -282,9 +351,11 @@ func _make_mesh() -> void:
 func _make_water() -> void:
 	water_mat = ShaderMaterial.new()
 	water_mat.shader = load("res://src/map3d/water.gdshader")
+	var level := WATER_Y
 	for r in _rivers:
+		# 물길이 만나는 곳에서 두 물이 같은 높이로 겹치면 가로줄이 번쩍인다: 자료에 먼저 적힌 큰 강이 위로 가게 조금씩 낮춘다
+		level -= 0.006
 		var pts: PackedVector2Array = r.pts
-		var hw: float = r.w + 1.0
 		var vs := PackedVector3Array()
 		var uv := PackedVector2Array()
 		var ix := PackedInt32Array()
@@ -294,8 +365,9 @@ func _make_water() -> void:
 			var nn := d.orthogonal()
 			if i > 0:
 				run += pts[i].distance_to(pts[i - 1])
-			vs.append(Vector3(pts[i].x + nn.x * hw, WATER_Y, pts[i].y + nn.y * hw))
-			vs.append(Vector3(pts[i].x - nn.x * hw, WATER_Y, pts[i].y - nn.y * hw))
+			var hw: float = r.ws[i] + 1.0
+			vs.append(Vector3(pts[i].x + nn.x * hw, level, pts[i].y + nn.y * hw))
+			vs.append(Vector3(pts[i].x - nn.x * hw, level, pts[i].y - nn.y * hw))
 			uv.append(Vector2(0.0, run))
 			uv.append(Vector2(1.0, run))
 			if i > 0:
@@ -544,8 +616,13 @@ func _make_trees() -> void:
 	var pine := []
 	var leaf := []
 	var cities := []
+	var sights := []                # 명물이 선 땅(지도 자리로)
 	for pid in w.provs:
-		cities.append(_xz(prov_pos(w, pid)))
+		var c0 := _xz(prov_pos(w, pid))
+		cities.append(c0)
+		for r in Sight.blocks(Sight.model_of(w, pid), Sight.spot(w, pid)):
+			# 앞쪽(보는 쪽)은 나무가 명물을 가리지 않게 더 비운다
+			sights.append(Rect2(c0 + r.position * CityModel.SC, r.size * CityModel.SC + Vector2(0, 2.0)).grow(0.8))
 	var tries := 0
 	while pine.size() + leaf.size() < 3400 and tries < 26000:
 		tries += 1
@@ -564,6 +641,10 @@ func _make_trees() -> void:
 		var ok := true
 		for c in cities:
 			if c.distance_squared_to(Vector2(x, z)) < 62.0:
+				ok = false
+				break
+		for r in sights:
+			if (r as Rect2).has_point(Vector2(x, z)):
 				ok = false
 				break
 		if not ok or _sample(wet, x, z) > 0.75:

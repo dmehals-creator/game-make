@@ -270,6 +270,8 @@ func show_eras() -> void:
 	foot.add_child(_button("돌아가기", func() -> void: to_title.emit(), 260))
 	if Game.settings.get("seen_prologue", false):
 		foot.add_child(_button("한중의 서장 다시 보기", func() -> void: prologue.emit("hanzhong"), 400))
+	if Game.settings.get("seen_prologue_xingyang", false):
+		foot.add_child(_button("형양의 서장 다시 보기", func() -> void: prologue.emit("xingyang"), 400))
 	first.call_deferred("grab_focus")
 
 

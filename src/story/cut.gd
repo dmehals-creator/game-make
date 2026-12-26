@@ -153,16 +153,95 @@ func horse(c: Vector2, step: float = 0.0) -> void:
 
 ## 일산을 세운 수레(말은 왼쪽에)
 func chariot(c: Vector2) -> void:
-	ring(c + Vector2(0, 0.62), 0.62, 0.075)
-	for i in 12:
-		var a := Vector2.RIGHT.rotated(TAU * i / 12.0)
-		stroke([c + Vector2(0, 0.62), c + Vector2(0, 0.62) + a * 0.58], 0.03, 0.03, 0.0, 1)
-	disc(c + Vector2(0, 0.62), 0.1, 0.1)
+	wheel(c + Vector2(0, 0.62), 0.62)
 	poly(PackedVector2Array([c + Vector2(-0.72, 0.72), c + Vector2(0.62, 0.72), c + Vector2(0.7, 1.28), c + Vector2(0.58, 1.3), c + Vector2(0.5, 0.95),
 		c + Vector2(-0.6, 0.95), c + Vector2(-0.66, 1.42), c + Vector2(-0.8, 1.42)]))
 	stroke([c + Vector2(-0.6, 0.78), c + Vector2(-1.5, 0.86), c + Vector2(-2.5, 1.2)], 0.09, 0.06)
 	stroke([c + Vector2(0.42, 0.9), c + Vector2(0.4, 3.0)], 0.045, 0.045, 0.0, 1)
 	poly(PackedVector2Array([c + Vector2(-0.85, 2.72), c + Vector2(-0.45, 2.98), c + Vector2(0.4, 3.12), c + Vector2(1.2, 2.98), c + Vector2(1.6, 2.72), c + Vector2(0.4, 2.86)]))
+
+
+## 살 열둘의 바퀴. c는 굴대
+func wheel(c: Vector2, r: float) -> void:
+	ring(c, r, r * 0.12)
+	for i in 12:
+		var a := Vector2.RIGHT.rotated(TAU * i / 12.0)
+		stroke([c, c + a * r * 0.935], 0.03, 0.03, 0.0, 1)
+	disc(c, 0.1, 0.1)
+
+
+## 바퀴를 뺀 긴 수레(난간만 있고 일산이 없다). c는 바퀴가 땅에 닿는 자리, 끌채는 왼쪽
+func wagon(c: Vector2) -> void:
+	rect(c.x - 1.15, c.y + 0.72, 2.25, 0.10)
+	stroke([c + Vector2(-1.1, 0.78), c + Vector2(-1.8, 0.84), c + Vector2(-2.7, 1.18)], 0.09, 0.06)
+	for x in [-1.12, -0.72, -0.3, 0.16, 0.6]:
+		rect(c.x + x, c.y + 0.8, 0.045, 0.42)
+	rect(c.x - 1.14, c.y + 1.18, 1.82, 0.055)
+	stroke([c + Vector2(-1.12, 1.2), c + Vector2(-1.26, 1.44)], 0.06, 0.04, 0.0, 1)
+
+
+## 왼쪽으로 내닫는 말. f = 네 박자(0 활짝 뻗음 · 1 앞발 디딤 · 2 모음 · 3 뒷발로 참)
+func gallop(c: Vector2, f: int) -> void:
+	var up: float = [0.10, 0.0, 0.06, -0.02][f]
+	var b := c + Vector2(0, up)
+	disc(b + Vector2(0.02, 1.15), 0.80, 0.30)
+	disc(b + Vector2(-0.58, 1.19), 0.33, 0.33)
+	disc(b + Vector2(0.58, 1.19), 0.36, 0.35)
+	stroke([b + Vector2(-0.68, 1.22), b + Vector2(-1.10, 1.52), b + Vector2(-1.38, 1.76)], 0.48, 0.24)
+	stroke([b + Vector2(-1.32, 1.80), b + Vector2(-1.58, 1.62), b + Vector2(-1.82, 1.42)], 0.25, 0.13)
+	tri(b + Vector2(-1.32, 1.84), b + Vector2(-1.22, 1.84), b + Vector2(-1.24, 2.03))
+	for i in 8:
+		var m := b + Vector2(lerpf(-1.26, -0.6, i / 7.0), lerpf(1.88, 1.46, i / 7.0))
+		tri(m + Vector2(-0.06, 0.02), m + Vector2(0.02, -0.08), m + Vector2(0.34, 0.10 - 0.05 * (i % 2)))
+	stroke([b + Vector2(0.90, 1.34), b + Vector2(1.26, 1.40), b + Vector2(1.72, 1.22 + 0.06 * (f % 2))], 0.15, 0.03)
+	# 다리: 넙다리 → 무릎 → 발
+	var legs: Array = [
+		[[-0.66, -0.52, -0.22, -1.08, -0.34], [-0.52, -0.36, -0.30, -0.86, -0.56], [0.62, 0.40, -0.26, 0.98, -0.44], [0.78, 0.44, -0.20, 1.12, -0.30]],
+		[[-0.66, -0.30, -0.42, -0.42, -1.08], [-0.52, 0.02, -0.46, 0.18, -0.86], [0.62, 0.06, -0.46, 0.46, -0.72], [0.78, 0.20, -0.40, 0.66, -0.56]],
+		[[-0.66, -0.20, -0.44, 0.20, -0.66], [-0.52, -0.06, -0.48, 0.36, -0.74], [0.62, -0.30, -0.40, -0.52, -0.86], [0.78, -0.22, -0.44, -0.34, -0.96]],
+		[[-0.66, -0.44, -0.26, -0.30, -0.70], [-0.52, -0.36, -0.36, -0.14, -0.78], [0.62, -0.12, -0.48, -0.02, -1.06], [0.78, 0.0, -0.48, 0.24, -1.04]],
+	][f]
+	for q in legs:
+		var h := b + Vector2(q[0], 1.12)
+		stroke([h, h + Vector2(q[1], q[2]), h + Vector2(q[3], q[4])], 0.21, 0.075, 0.0, 4)
+		disc(h + Vector2(q[3], q[4]), 0.07, 0.055)
+
+
+## 말 위에 엎드린 병사(왼쪽으로 달림). spear가 참이면 창, 아니면 깃발
+func rider(c: Vector2, spear: bool = true) -> void:
+	stroke([c + Vector2(0.16, 1.44), c + Vector2(0.02, 1.80), c + Vector2(-0.16, 2.06)], 0.36, 0.26)
+	disc(c + Vector2(-0.26, 2.27), 0.125, 0.145)
+	tri(c + Vector2(-0.20, 2.34), c + Vector2(-0.10, 2.42), c + Vector2(0.14, 2.30))
+	stroke([c + Vector2(0.12, 1.50), c + Vector2(-0.22, 1.28), c + Vector2(-0.10, 0.92)], 0.20, 0.11)
+	stroke([c + Vector2(-0.10, 1.96), c + Vector2(-0.42, 1.84), c + Vector2(-0.66, 1.80)], 0.12, 0.08)
+	if spear:
+		stroke([c + Vector2(0.70, 1.62), c + Vector2(-1.95, 1.98)], 0.045, 0.035, 0.0, 1)
+		tri(c + Vector2(-1.90, 1.92), c + Vector2(-1.90, 2.04), c + Vector2(-2.28, 2.02))
+	else:
+		stroke([c + Vector2(-0.52, 1.30), c + Vector2(-0.44, 3.30)], 0.05, 0.04, 0.0, 1)
+		poly(PackedVector2Array([c + Vector2(-0.44, 3.26), c + Vector2(0.10, 3.34), c + Vector2(0.66, 3.16), c + Vector2(1.02, 3.22), c + Vector2(0.78, 2.92), c + Vector2(0.98, 2.64), c + Vector2(0.36, 2.62), c + Vector2(-0.44, 2.52)]))
+
+
+## 아이. c는 발, 왼쪽을 보는 납작한 인형. girl이면 머리를 뒤로 땋아 내렸고, 아니면 정수리에 한 줌 묶었다
+func child(c: Vector2, h: float, girl: bool = false) -> void:
+	poly(PackedVector2Array([c + Vector2(-0.22 * h, 0.03), c + Vector2(0.24 * h, 0.03), c + Vector2(0.13 * h, 0.62 * h), c + Vector2(-0.12 * h, 0.62 * h)]))
+	rect(c.x - 0.13 * h, c.y, 0.08 * h, 0.08)
+	rect(c.x + 0.05 * h, c.y, 0.08 * h, 0.08)
+	disc(c + Vector2(0, 0.78 * h), 0.165 * h, 0.175 * h)
+	disc(c + Vector2(-0.16 * h, 0.75 * h), 0.03 * h, 0.03 * h)
+	if girl:
+		stroke([c + Vector2(0.10 * h, 0.86 * h), c + Vector2(0.24 * h, 0.72 * h), c + Vector2(0.22 * h, 0.46 * h)], 0.11 * h, 0.05 * h)
+	else:
+		stroke([c + Vector2(0.02 * h, 0.92 * h), c + Vector2(0.03 * h, 1.02 * h)], 0.05 * h, 0.05 * h, 0.0, 1)
+		stroke([c + Vector2(0.03 * h, 1.02 * h), c + Vector2(0.12 * h, 1.05 * h)], 0.07 * h, 0.03 * h, 0.0, 2)
+	stroke([c + Vector2(-0.10 * h, 0.55 * h), c + Vector2(-0.26 * h, 0.40 * h)], 0.13 * h, 0.09 * h, 0.0, 1)
+	stroke([c + Vector2(0.10 * h, 0.55 * h), c + Vector2(0.27 * h, 0.42 * h)], 0.13 * h, 0.09 * h, 0.0, 1)
+
+
+## 군막 하나
+func tent(c: Vector2, w: float, h: float) -> void:
+	poly(PackedVector2Array([c + Vector2(-w, 0), c + Vector2(w, 0), c + Vector2(w * 0.62, h * 0.58), c + Vector2(0.10, h), c + Vector2(-0.10, h), c + Vector2(-w * 0.62, h * 0.58)]))
+	rect(c.x - 0.02, c.y + h - 0.05, 0.04, 0.3)
 
 
 ## 옛집 한 채의 옆모습: 휜 처마와 용마루, 문·창은 뚫어 둔다. x는 왼쪽 끝, w 벽 너비, h 벽 높이

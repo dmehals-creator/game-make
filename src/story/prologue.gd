@@ -38,6 +38,13 @@ const BOTTOM := 196.0           # 아래 자막 자리(px)
 const PALE := Color(0.95, 0.90, 0.79)
 const CAP_AT := {"river": Vector2(800, 92), "block": Vector2(108, 66), "lamp": Vector2(400, 150), "cliff": Vector2(690, 96)}   # 장면 제목 자리(없으면 왼쪽 위)
 
+## 이 서장의 말 순서·장면 제목·이름. 다른 시나리오의 서장(xingyang.gd)은 이 파일을 이어받아 이것만 바꾸고 장면을 더한다
+var beats: Array = BEATS
+var captions: Dictionary = CAPTION
+var names: Dictionary = NAMES
+var seals: Dictionary = SEALS
+var cap_at: Dictionary = CAP_AT
+var cap_pale: Array = []        # 제목을 밝은 글씨로 쓰는 장면(뒤가 어두운 곳)
 var start_beat := 0
 var beat := -1
 var beat_t := 0.0
@@ -177,8 +184,9 @@ func _label(t: String, size: int, col: Color, font: Font) -> Label:
 func _caption(id: String) -> void:
 	for c in _cap.get_children():
 		c.queue_free()
-	_cap.position = CAP_AT.get(id, Vector2(108, 84))
-	var a := _label(String(CAPTION[id][0]), 92, Color(0.11, 0.10, 0.09), Game.font_brush)
+	_cap.position = cap_at.get(id, Vector2(108, 84))
+	var pale := id in cap_pale
+	var a := _label(String(captions[id][0]), 92, Color(0.96, 0.88, 0.72) if pale else Color(0.11, 0.10, 0.09), Game.font_brush)
 	_cap.add_child(a)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
@@ -187,7 +195,7 @@ func _caption(id: String) -> void:
 	bar.custom_minimum_size = Vector2(10, 36)
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(bar)
-	row.add_child(_label(String(CAPTION[id][1]), 34, Game.HAN, Game.font_title))
+	row.add_child(_label(String(captions[id][1]), 34, Color(0.98, 0.52, 0.38) if pale else Game.HAN, Game.font_title))
 	_cap.add_child(row)
 	_cap.modulate.a = 0.0
 	var tw := create_tween()
@@ -197,7 +205,7 @@ func _caption(id: String) -> void:
 
 # ---------- 흐름 ----------
 func _go(k: int) -> void:
-	if k >= BEATS.size():
+	if k >= beats.size():
 		finish()
 		return
 	beat = k
@@ -207,10 +215,10 @@ func _go(k: int) -> void:
 	Game.voice_stop()
 	# 어느 장면의 몇 번째 말인지
 	var i := k
-	while not BEATS[i].has("scene"):
+	while not beats[i].has("scene"):
 		i -= 1
 	scene_beat = k - i
-	var sc: String = BEATS[i].scene
+	var sc: String = beats[i].scene
 	if sc != scene_id:
 		_next_scene = sc
 		_wipe_to = 1.0
@@ -223,13 +231,13 @@ func _go(k: int) -> void:
 
 func _say() -> void:
 	_spoken = true
-	var b: Dictionary = BEATS[beat]
+	var b: Dictionary = beats[beat]
 	var who: String = b.who
 	var t := Game.voice(who, b.key, 9)
 	var tell: bool = b.get("tell", false)
 	_line.text = _fold(t if tell else "“%s”" % t, 40, 1230.0)
 	_line.add_theme_color_override("font_color", Color(0.90, 0.80, 0.62) if tell else PALE)
-	_name.text = String(NAMES.get(who, ""))
+	_name.text = String(names.get(who, ""))
 	_set_face(who)
 	beat_len = 1.6 + t.length() * 0.095
 	if Game.voice_who == who:
@@ -273,7 +281,7 @@ func _set_face(who: String) -> void:
 		sb.border_color = Color(0.86, 0.68, 0.36, 0.7)
 		sb.set_border_width_all(2)
 		sq.add_theme_stylebox_override("panel", sb)
-		var g: String = SEALS.get(who, "")
+		var g: String = seals.get(who, "")
 		var l := _label(g, 62 if g.length() > 1 else 84, PALE, Game.font_title)
 		l.set_anchors_preset(Control.PRESET_FULL_RECT)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -474,10 +482,10 @@ func _put(id: String, c: Cut, at: Vector3, haze: float = 0.0) -> MeshInstance3D:
 	return mi
 
 
-func _glyph(parent: Node3D, t: String, at: Vector3, size: float, col: Color) -> void:
+func _glyph(parent: Node3D, t: String, at: Vector3, size: float, col: Color, font: Font = null) -> void:
 	var l := Label3D.new()
 	l.text = t
-	l.font = Game.font_title
+	l.font = font if font != null else Game.font_title
 	l.font_size = 128
 	l.pixel_size = size / 128.0
 	l.modulate = col
@@ -572,6 +580,11 @@ func _hand(id: String, side: String = "r") -> Vector3:
 
 
 # ---------- 장면 ----------
+## 멀리 있는 것이 묻히는 종이빛
+func _air_of(id: String) -> Color:
+	return Color(0.62, 0.60, 0.56) if id == "tent" else Color(0.80, 0.69, 0.52)
+
+
 func _open_scene(id: String) -> void:
 	scene_id = id
 	scene_t = 0.0
@@ -582,7 +595,7 @@ func _open_scene(id: String) -> void:
 		stage.queue_free()
 	stage = Node3D.new()
 	add_child(stage)
-	_air = Color(0.62, 0.60, 0.56) if id == "tent" else Color(0.80, 0.69, 0.52)
+	_air = _air_of(id)
 	call("_set_" + id)
 	_caption(id)
 	Game.sfx("drum", -13.0, 0.62)

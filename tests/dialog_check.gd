@@ -25,6 +25,9 @@ const KINDS_XY := [
 	["special", "--special", "anyi"], ["special", "--special", "jingxing"], ["special", "--special", "lixia"], ["special", "--special", "weishui"], ["special", "--special", "sishui"],
 	["end", "--map-months", "34"], ["end", "--map-months", "34", "--how", "defeat"], ["end", "--map-months", "34", "--how", "timeout"],
 	["news", "--map-months", "2"], ["news", "--map-months", "6"], ["news", "--map-months", "11"], ["news", "--map-months", "18"], ["news", "--map-months", "26"],
+	["sight", "--sight", "xingyang"], ["sight", "--sight", "chenggao"], ["sight", "--sight", "luoyang"], ["sight", "--sight", "wan"], ["sight", "--sight", "anyi"],
+	["sight", "--sight", "jingxing"], ["sight", "--sight", "handan"], ["sight", "--sight", "lixia"], ["sight", "--sight", "linzi"], ["sight", "--sight", "waihuang"],
+	["sight", "--sight", "dingtao"], ["sight", "--sight", "suiyang"], ["sight", "--sight", "chen"], ["sight", "--sight", "pengcheng"], ["sight", "--sight", "xiapi"],
 ]
 
 var main: Node

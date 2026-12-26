@@ -521,8 +521,14 @@ static func scheme_skill(kind: String, sk: String) -> bool:
 		"north": ["divine", "persuade"], "plank": ["divine"], "flood": ["divine"]}.get(kind, [])
 
 
-## 계략의 성공 가능성(화면 표시와 판정에 같이 씀)
+## 계략의 성공 가능성(화면 표시와 판정에 같이 씀). 하비의 이교를 쥐면 어느 계략이나 조금 더 잘 통한다
 static func scheme_chance(w: World, kind: String, cid: String, target: String) -> float:
+	var p := _scheme_base(w, kind, cid, target)
+	var more := Rules.sight_sum(w, "scheme")
+	return clampf(p + more, 0.0, maxf(p, 0.97)) if p > 0.0 and more > 0.0 else p
+
+
+static func _scheme_base(w: World, kind: String, cid: String, target: String) -> float:
 	var c: Dictionary = w.chars[cid]
 	var ci := float(c["int"])
 	var bonus := 0.2 if c.skill == "divine" else 0.0

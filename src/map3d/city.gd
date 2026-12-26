@@ -13,6 +13,7 @@ const LOTS := [Vector3(-15.6, 0, 9.6), Vector3(15.6, 0, 9.6), Vector3(-15.6, 0, 
 ## 논밭 터(성 밖)
 const FIELDS := [Vector3(-16.0, 0, 30.5), Vector3(16.0, 0, 30.5), Vector3(-36.0, 0, 6.0), Vector3(36.0, 0, 6.0),
 	Vector3(-33.0, 0, 21.0), Vector3(33.0, 0, 21.0), Vector3(-30.5, 0, 35.0), Vector3(30.5, 0, 35.0)]
+const FIELDS_MORE := [Vector3(-16.0, 0, 42.6), Vector3(16.0, 0, 42.6)]      # 명물이 앞자리를 차지했을 때
 ## 민가 자리(성 안 골목): 앞뒤 두 줄 골목과 관아 옆, 성 밖 길가
 const FOLK_ROBES := [Color(0.72, 0.62, 0.46), Color(0.42, 0.44, 0.48), Color(0.58, 0.34, 0.22), Color(0.36, 0.45, 0.40), Color(0.82, 0.77, 0.66), Color(0.30, 0.36, 0.50)]
 
@@ -28,9 +29,15 @@ var _fires: Array = []
 var _smokes: Array = []
 var _site: Node3D
 var _houses := 0
+var _sight: Node3D                # 명물
+var _sight_id := ""
+var _sight_at := Vector3.ZERO
+var _key_sight := ""
+var _blocks: Array = []           # 명물이 차지한 땅
+var _fields: Array = FIELDS
 
 
-static func place_of(p: Dictionary, idx: int) -> Vector3:
+func place_of(p: Dictionary, idx: int) -> Vector3:
 	## 칸 번호 → 터. 논밭은 성 밖 자리를, 나머지는 성 안 자리를 차례로 쓴다(짓는 중인 것도 같은 규칙)
 	var kinds: Array = (p.builds as Array).duplicate()
 	if not p.project.is_empty() and p.project.kind != "expand":
@@ -40,7 +47,7 @@ static func place_of(p: Dictionary, idx: int) -> Vector3:
 	for i in kinds.size():
 		if kinds[i] == "farm":
 			if i == idx:
-				return FIELDS[f % FIELDS.size()]
+				return _fields[f % _fields.size()]
 			f += 1
 		else:
 			if i == idx:
@@ -54,6 +61,11 @@ func setup(world: World, province: String) -> void:
 	w = world
 	pid = province
 	scale = Vector3(SC, SC, SC)
+	_sight_id = Sight.model_of(w, pid)
+	_sight_at = Sight.spot(w, pid)
+	_blocks = Sight.blocks(_sight_id, _sight_at)
+	if not _blocks.is_empty():
+		_fields = (FIELDS + FIELDS_MORE).filter(func(q): return not Sight.hits(_blocks, q, 5.4, 4.6))
 	rebuild()
 
 
@@ -107,6 +119,13 @@ func rebuild() -> void:
 		_base = Node3D.new()
 		add_child(_base)
 		_build_base(p, hc)
+	if _sight_id != "" and p.owner != _key_sight:
+		_key_sight = p.owner
+		if _sight != null:
+			_sight.queue_free()
+		_sight = Node3D.new()
+		add_child(_sight)
+		Sight.build(_sight_id, _sight, _sight_at, _flag())
 	var kinds: Array = p.builds
 	var free := maxi(0, Rules.free_slots(p)) if p.owner == w.player else 0
 	var want := {}
@@ -223,6 +242,8 @@ func _house_spots(rng: RandomNumberGenerator) -> Array:
 			out.append([Vector3(sx * (29.0 + (i % 2) * 5.4), 0, -3.0 - i * 4.4), -sx * PI * 0.5 + rng.randf_range(-0.2, 0.2), 0.68])
 	for i in out.size():
 		out[i][0] = out[i][0] + Vector3(rng.randf_range(-0.3, 0.3), 0, rng.randf_range(-0.3, 0.3))
+	if not _blocks.is_empty():
+		out = out.filter(func(s): return not Sight.hits(_blocks, s[0], 2.4, 2.4))
 	return out
 
 
@@ -306,6 +327,20 @@ func slot_top(i: int) -> Vector3:
 
 func slot_center(i: int) -> Vector3:
 	return to_global(place_of(prov(), i))
+
+
+func has_sight() -> bool:
+	return _sight_id != ""
+
+
+## 명물을 들여다볼 때 바라볼 곳
+func sight_eye() -> Vector3:
+	return to_global(Sight.eye(_sight_id, _sight_at) if _sight_id != "" else Vector3.ZERO)
+
+
+## 명물의 이름표를 띄울 자리(없으면 한가운데)
+func sight_top() -> Vector3:
+	return to_global(Sight.top(_sight_id, _sight_at) if _sight_id != "" else Vector3.ZERO)
 
 
 # ------------------------------------------------------------------ 완공: 비계가 걷히고 집이 솟는다
@@ -417,6 +452,19 @@ func _people(p: Dictionary) -> void:
 		var c2 := place_of(p, kinds.size())
 		for k in 7:
 			sets[0].append([Transform3D(Basis(Vector3.UP, rng.randf() * TAU), c2 + Vector3(rng.randf_range(-5.0, 5.0), 0.5, rng.randf_range(-3.4, 5.4))), Color(0.66, 0.52, 0.34), Color(0, 1, rng.randf(), 0.0)])
+	# 명물 곁의 사람들
+	for q in Sight.folk(_sight_id, _sight_at, rng):
+		var robe := _flag().darkened(0.05) if int(q[0]) == 2 else (Color.WHITE if int(q[0]) == 3 else _robe(rng))
+		sets[int(q[0])].append([Transform3D(Basis(Vector3.UP, q[2]), q[1]), robe, Color(q[3], q[4], rng.randf(), float(q[5]))])
+	for q in Sight.smokes(_sight_id, _sight_at):
+		_smoke(q[0], q[1])
+	for q in Sight.lights(_sight_id, _sight_at):
+		var sl := OmniLight3D.new()
+		sl.light_color = Color(1.0, 0.55, 0.22)
+		sl.light_energy = q[1]
+		sl.omni_range = 8.0 * SC
+		sl.position = q[0]
+		_folk.add_child(sl)
 	# 성문과 성벽의 병사
 	for sx in [-1.0, 1.0]:
 		sets[2].append([Transform3D(Basis(), Vector3(sx * 2.6, 0.12, IN_Z + 2.8)), _flag().darkened(0.05), Color(0, 0, 0, 1.0)])
@@ -527,5 +575,6 @@ static func clear() -> void:
 	_folk_mat = null
 	_gmat = null
 	_puff_tex = null
+	Sight.clear()
 	MapTerrain._kit_mat = null
 	MapTerrain.clear()

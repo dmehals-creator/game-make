@@ -105,7 +105,7 @@ static func build_cost(w: World, pid: String, kind: String) -> int:
 ## 시설 하나가 한 달에 내는 양(태수·민심 반영)
 static func farm_unit(w: World, pid: String) -> float:
 	var p: Dictionary = w.provs[pid]
-	return FARM_GRAIN * gov_mult(w, pid, "farm") * support_factor(p) * (1.25 if gov_has(w, pid, "supply") else 1.0)
+	return FARM_GRAIN * gov_mult(w, pid, "farm") * support_factor(p) * (1.25 if gov_has(w, pid, "supply") else 1.0) * (1.0 + sight_v(w, pid, "farm"))
 
 
 static func market_unit(w: World, pid: String) -> float:
@@ -134,10 +134,70 @@ static func fac_effect(w: World, pid: String, kind: String) -> String:
 	return ""
 
 
+# ---------- 명물(도시마다 하나: 시나리오 자료 provinces.<땅>.sight) ----------
+## {name, seal, model, text, quote, effect{…}, line}. 명물이 없는 땅은 빈 사전
+static func sight(w: World, pid: String) -> Dictionary:
+	return w.scen.get("provinces", {}).get(pid, {}).get("sight", {})
+
+
+## 그 땅의 명물에서 우리가 보는 덕. 우리 땅일 때만 센다(적의 살림은 그대로)
+static func sight_v(w: World, pid: String, key: String) -> float:
+	if not w.is_mine(pid):
+		return 0.0
+	return float(sight(w, pid).get("effect", {}).get(key, 0.0))
+
+
+## 우리가 쥔 명물 모두에서 그 덕을 더한 것(온 나라에 미치는 것들)
+static func sight_sum(w: World, key: String) -> float:
+	var v := 0.0
+	for pid in w.provs_of(w.player):
+		v += sight_v(w, pid, key)
+	return v
+
+
+## 명물의 덕을 한 줄로
+static func sight_line(w: World, pid: String) -> String:
+	var s := sight(w, pid)
+	if s.is_empty():
+		return ""
+	if s.has("line"):
+		return s.line
+	var e: Dictionary = s.get("effect", {})
+	var out := PackedStringArray()
+	for k in e:
+		var v := float(e[k])
+		match k:
+			"gold":
+				out.append("돈 +%d/달" % int(v))
+			"grain":
+				out.append("곡식 +%s/달" % fmt(int(v)))
+			"troops":
+				out.append("병사 +%s/달" % fmt(int(v)))
+			"farm":
+				out.append("이 땅 논밭의 곡식 +%d%%" % roundi(v * 100.0))
+			"train":
+				out.append("이 땅의 훈련 +%d/달" % int(v))
+			"train_all":
+				out.append("우리 모든 땅의 훈련 +%d/달" % int(v))
+			"loyalty":
+				out.append("우리 장수 모두 충성 +%d/달" % int(v))
+			"draft":
+				out.append("어디서나 징병 +%d%%" % roundi(v * 100.0))
+			"scheme":
+				out.append("계략이 통할 가능성 +%d%%" % roundi(v * 100.0))
+			"defend":
+				out.append("지킬 때 우리 힘 +%d%%" % roundi(v * 100.0))
+			"trade":
+				out.append("곡식 거래 +%s석/달" % fmt(int(v)))
+			"haggle":
+				out.append("값 %d%% 좋게" % roundi(v * 100.0))
+	return " · ".join(out)
+
+
 # ---------- 한 달 들어오는 것 ----------
 static func gold_income(w: World, pid: String) -> int:
 	var p: Dictionary = w.provs[pid]
-	return int((float(p.pop) * BASE_GOLD * support_factor(p) + count(p, "market") * market_unit(w, pid)) * Hegemon.tax(w, pid)) + int(p.get("well", 0))
+	return int((float(p.pop) * BASE_GOLD * support_factor(p) + count(p, "market") * market_unit(w, pid)) * Hegemon.tax(w, pid)) + int(p.get("well", 0)) + int(sight_v(w, pid, "gold"))
 
 
 static func grain_income(w: World, pid: String, harvest: bool = false) -> int:
@@ -146,14 +206,14 @@ static func grain_income(w: World, pid: String, harvest: bool = false) -> int:
 	var g := float(p.pop) * BASE_GRAIN * support_factor(p) + farms
 	if harvest:
 		g += farms * HARVEST_X
-	return int(g * Hegemon.tax(w, pid))
+	return int(g * Hegemon.tax(w, pid)) + int(sight_v(w, pid, "grain"))
 
 
 static func troop_income(w: World, pid: String) -> int:
 	var p: Dictionary = w.provs[pid]
 	if float(p.support) < 20.0 or float(p.pop) <= 1.0:
 		return 0
-	return int(round(count(p, "barracks") * barracks_unit(w, pid) / 100.0) * 100)
+	return int(round(count(p, "barracks") * barracks_unit(w, pid) / 100.0) * 100) + int(sight_v(w, pid, "troops"))
 
 
 static func grain_use(w: World, fid: String) -> int:
@@ -188,7 +248,8 @@ static func troop_income_of(w: World, fid: String) -> int:
 ## 징병 한 번에 모이는 병사(100 단위)와 값
 static func draft_amount(w: World, pid: String) -> int:
 	var p: Dictionary = w.provs[pid]
-	return int(round(float(p.pop) * DRAFT_PER_POP * gov_mult(w, pid, "draft") / 100.0) * 100)
+	var more := 1.0 + (sight_sum(w, "draft") if p.owner == w.player else 0.0)
+	return int(round(float(p.pop) * DRAFT_PER_POP * gov_mult(w, pid, "draft") * more / 100.0) * 100)
 
 
 static func draft_price(n: int) -> int:
@@ -230,11 +291,11 @@ static func trader(w: World) -> String:
 
 ## n석(1,000 단위)을 살 때 내는 돈·팔 때 받는 돈
 static func grain_cost(w: World, n: int) -> int:
-	return int(ceil(grain_price(w) * (GRAIN_BUY - (GRAIN_HAGGLE if trader(w) != "" else 0.0)) * n / 1000.0))
+	return int(ceil(grain_price(w) * (GRAIN_BUY - (GRAIN_HAGGLE if trader(w) != "" else 0.0) - sight_sum(w, "haggle")) * n / 1000.0))
 
 
 static func grain_worth(w: World, n: int) -> int:
-	return int(grain_price(w) * (GRAIN_SELL + (GRAIN_HAGGLE if trader(w) != "" else 0.0)) * n / 1000.0)
+	return int(grain_price(w) * (GRAIN_SELL + (GRAIN_HAGGLE if trader(w) != "" else 0.0) + sight_sum(w, "haggle")) * n / 1000.0)
 
 
 ## 한 달에 사고팔 수 있는 양: 시장이 많을수록 많다
@@ -242,7 +303,7 @@ static func trade_cap(w: World) -> int:
 	var n := 0
 	for pid in w.provs_of(w.player):
 		n += count(w.provs[pid], "market")
-	return TRADE_BASE + TRADE_MARKET * n
+	return TRADE_BASE + TRADE_MARKET * n + int(sight_sum(w, "trade"))
 
 
 static func trade_left(w: World) -> int:
@@ -288,6 +349,7 @@ static func month_economy(w: World) -> void:
 			if fid == w.player:
 				rep.starve = true
 				w.say("곡식이 떨어졌다! 병사들이 굶주려 훈련과 민심이 떨어지고 도망치는 자가 나온다. 논밭을 늘려라.", "warn")
+	var drill := sight_sum(w, "train_all")
 	for pid in w.provs:
 		var p: Dictionary = w.provs[pid]
 		if p.offmap:
@@ -303,6 +365,8 @@ static func month_economy(w: World) -> void:
 		var tg := count(p, "barracks") * BARRACKS_TRAIN + count(p, "forge") * FORGE_TRAIN
 		if float(p.train) < TRAIN_SELF_CAP:
 			tg += TRAIN_SELF
+		if p.owner == w.player:
+			tg += drill + sight_v(w, pid, "train")
 		if tg > 0.0 and float(p.train) < TRAIN_CAP:
 			p.train = minf(TRAIN_CAP, float(p.train) + tg)
 		if count(p, "wall") > 0:

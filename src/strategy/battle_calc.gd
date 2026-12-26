@@ -102,6 +102,7 @@ static func power(w: World, side: Dictionary, troops: float) -> float:
 			m *= 0.7
 		else:
 			m *= 1.0 + float(side.get("wall", 0.0)) / 100.0
+			m *= 1.0 + float(side.get("sight", 0.0))        # 험한 명물(성고의 벼랑 …)
 			m *= float(TERRAIN_DEF.get(terrain, 1.0))
 	elif not side.get("surprise", false):
 		m *= float(ROAD_ATTACK.get(side.get("road", ""), 1.0))
@@ -187,7 +188,7 @@ static func defender_side(w: World, pid: String, surprise: bool = false) -> Dict
 	rest.sort_custom(func(a, b): return might(w.chars[a]) > might(w.chars[b]))
 	var side := {"faction": p.owner, "troops": int(p.troops), "train": float(p.train), "leader": leader,
 		"lieuts": rest.slice(0, MAX_LIEUTS), "attacking": false, "terrain": p.terrain, "wall": float(p.wall),
-		"surprise": surprise, "forge": Rules.count(p, "forge") > 0, "sung": p.owner != w.player and Plots.sung(w, pid)}
+		"surprise": surprise, "forge": Rules.count(p, "forge") > 0, "sight": Rules.sight_v(w, pid, "defend"), "sung": p.owner != w.player and Plots.sung(w, pid)}
 	if Hegemon.here(w, pid):
 		# 항우의 본군이 머무는 성: 지키던 군사에 본군이 더해지고, 패왕이 몸소 이끈다
 		var k := Hegemon.share(w, pid)
@@ -558,6 +559,8 @@ static func change_owner(w: World, pid: String, fid: String) -> void:
 	p.project = {}
 	# 새로 얻은 땅은 태수에게 맡긴 채로 시작하는 시나리오가 있다(땅이 많은 형양 — 손이 덜 가게)
 	p.auto = fid == w.player and bool(w.scen.get("auto_new", false))
+	if fid == w.player and not Rules.sight(w, pid).is_empty():
+		w.say("%s의 명물 「%s」 — %s" % [p.name, Rules.sight(w, pid).name, Rules.sight_line(w, pid)], "good")
 	for cid in w.chars:
 		var c: Dictionary = w.chars[cid]
 		if c.status == "captive" and c.at == pid and c.faction == fid:

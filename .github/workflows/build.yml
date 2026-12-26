@@ -76,15 +76,17 @@ jobs:
           t=tools/run_test.sh          # 종료 코드가 0이어도 스크립트 오류가 있으면 실패
           $t 120 "목소리|초상|시나리오|문제" "$GODOT" --headless --path . --script tests/people_check.gd
           $t 300 "서장" "$GODOT" --headless --path . --fixed-fps 60 -- --autotest --prologue
+          $t 300 "서장" "$GODOT" --headless --path . --fixed-fps 60 -- --autotest --prologue --era xingyang
           $t 600 "다시|끝" "$GODOT" --headless --path . --fixed-fps 60 -- --autotest --seed 4 --campaign field --allies guanying,fankuai --again 1
           # 지도 창을 하나씩 다 열어 화면을 넘치는 것이 없는지(작은 나라와 큰 나라)
           $t 400 "창\]" "$GODOT" --headless --path . --fixed-fps 60 -- --autotest --dialogs
+          $t 500 "창\]" "$GODOT" --headless --path . --fixed-fps 60 -- --autotest --dialogs --scenario xingyang
 
       - name: 단추를 진짜로 눌러 보는 시험 (키보드·게임패드)
         run: |
           # 봇은 함수를 바로 부르므로, 단추가 안 먹는 것은 이 시험만 안다
           # 앞 시험이 남긴 저장이 있으면 처음 화면의 첫 단추가 「이어 하기」로 바뀌므로, 갈래마다 빈 자리에서 시작한다
-          for r in pad_tale key_tale pad_map pad_end pad_tour key_wits pad_wits mouse_wits; do
+          for r in pad_tale key_tale pad_era pad_map pad_end pad_tour key_wits pad_wits mouse_wits; do
             XDG_DATA_HOME="$(mktemp -d)" tools/run_test.sh 240 "단추 길|어긋남" "$GODOT" --headless --path . --fixed-fps 30 --script tests/press.gd -- --route "$r"
           done
           # 글꼴에 없는 글자가 없는지
@@ -119,6 +121,7 @@ jobs:
           timeout 1200 build/linux/BackToTheRiver.x86_64 --headless --fixed-fps 60 -- --autotest --seed 7 2>&1 | tee build/exported_run.log | grep -E "봇|결과|승리"
           # 서장을 끝까지 틀면서, 내보낸 파일 안에 얼굴과 목소리가 빠짐없이 들어 있는지
           timeout 300 build/linux/BackToTheRiver.x86_64 --headless --fixed-fps 60 -- --autotest --prologue 2>&1 | tee -a build/exported_run.log | grep "서장"
+          timeout 300 build/linux/BackToTheRiver.x86_64 --headless --fixed-fps 60 -- --autotest --prologue --era xingyang 2>&1 | tee -a build/exported_run.log | grep "서장"
 
       - name: 묶기
         run: |

@@ -28,6 +28,7 @@ run() { # 이름 제한초 옵션...
 
 bad=0
 run prologue 90 --headless --fixed-fps 60 -- --autotest --prologue || bad=1
+run prologue2 90 --headless --fixed-fps 60 -- --autotest --prologue --era xingyang || bad=1
 run trip 240 --headless --fixed-fps 60 -- --autotest --trip --seed 1 & trip=$!
 run title 150 --resolution 1280x720 --fixed-fps 10 -- --jump title --shot 'C:\title.png' --shot-frames 40 || bad=1
 wait $trip || bad=1

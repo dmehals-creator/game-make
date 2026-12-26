@@ -89,6 +89,9 @@ func _ready() -> void:
 	view.meet_clicked.connect(func(id: String) -> void:
 		if _dlg == null and pick_mode == "" and phase == "orders":
 			_dlg_meet(id))
+	view.sight_clicked.connect(func(pid: String) -> void:
+		if _dlg == null and pick_mode == "":
+			_dlg_sight(pid))
 	add_child(view)
 	# 위 띠
 	var tp := PanelContainer.new()
@@ -962,6 +965,8 @@ func _side_province(pid: String) -> void:
 		sub.append("강가")
 	sub.append("인구 %d만" % int(p.pop))
 	side.add_child(_lbl(" · ".join(PackedStringArray(sub)), 22, Game.INK3))
+	if not Rules.sight(w, pid).is_empty():
+		side.add_child(_sight_btn(pid))
 	if p.offmap:
 		side.add_child(_lbl("멀리 동쪽 — 이번 이야기에서는 칠 수 없다.", 22, Game.INK3, null, SIDE_W - 60))
 	_hline(side)
@@ -2151,6 +2156,86 @@ func _dlg_found(hid: String) -> void:
 
 # ---------- 기연과 보물 ----------
 ## 옆 칸에 뜨는 기연 단추
+## 옆 칸의 명물: 한자 도장 · 이름 · 무슨 덕을 보는가. 누르면 들여다본다
+func _sight_btn(pid: String) -> Button:
+	var s := Rules.sight(w, pid)
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(SIDE_W - 60, 72)
+	b.tooltip_text = String(s.get("text", ""))
+	b.add_theme_stylebox_override("normal", _flat(Color(Game.GOLD, 0.14), Color(Game.GOLD, 0.9), 2, 10, 4))
+	b.add_theme_stylebox_override("hover", _flat(Color(Game.GOLD, 0.34), Game.GOLD, 2, 10, 4))
+	b.add_theme_stylebox_override("pressed", _flat(Color(Game.GOLD, 0.5), Game.GOLD, 2, 10, 4))
+	b.add_theme_stylebox_override("focus", _flat(Color(0, 0, 0, 0), Game.HAN, 3, 10, 4))
+	var h := HBoxContainer.new()
+	h.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	h.offset_left = 12.0
+	h.offset_right = -8.0
+	h.add_theme_constant_override("separation", 12)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(h)
+	var g := _lbl(String(s.get("seal", "名")), 40, Color("#7A5A12"), Game.font_title)
+	g.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(g)
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", -2)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(v)
+	for q in [_lbl("명물 「%s」" % s.get("name", ""), 23, Game.INK, Game.font_bold),
+			_lbl(("" if w.is_mine(pid) else "얻으면 ") + Rules.sight_line(w, pid), 20, Color("#2F6F62") if w.is_mine(pid) else Color("#7A5A12"), Game.font_bold)]:
+		q.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(q)
+	b.pressed.connect(func() -> void:
+		Game.sfx("ui_ok", -6.0)
+		if _dlg == null and pick_mode == "":
+			_dlg_sight(pid))
+	return b
+
+
+## 명물 들여다보기: 화면은 그곳으로 다가가고, 아래에 이야기와 원전의 글귀
+func _dlg_sight(pid: String) -> void:
+	var s := Rules.sight(w, pid)
+	if s.is_empty():
+		return
+	view.look_sight(pid)
+	var done := func() -> void:
+		_close_dialog()
+		if sel != "":
+			view.focus(sel)
+		else:
+			view.overview()
+	var v := _dialog("", 1180, done)
+	# 가운데를 가리지 않게 아래로 내리고 어둡게 덮지 않는다
+	(_dlg.get_child(0) as ColorRect).color.a = 0.0
+	var cc: Control = _dlg.get_child(1)
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	cc.anchor_top = 0.60
+	cc.offset_right = -SIDE_W
+	var row := _hbox(v, 26)
+	var seal := _lbl(String(s.get("seal", "名")), 104, Color("#7A5A12"), Game.font_title)
+	seal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(seal)
+	var tv := VBoxContainer.new()
+	tv.add_theme_constant_override("separation", 6)
+	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(tv)
+	tv.add_child(_lbl("%s — %s" % [w.pname(pid), s.get("name", "")], 48, Game.INK, Game.font_brush))
+	tv.add_child(_lbl(String(s.get("text", "")), 26, Game.INK, null, 980))
+	var q: Array = s.get("quote", [])
+	if q.size() == 3:
+		tv.add_child(_lbl(q[0], 26, Color("#7A5A12"), Game.font_title, 980))
+		tv.add_child(_lbl("%s  (%s)" % [q[1], q[2]], 21, Game.INK3, null, 980))
+	var foot := _hbox(tv, 20)
+	var got := _lbl(("우리가 쥐고 있다: " if w.is_mine(pid) else "얻으면: ") + Rules.sight_line(w, pid), 26, Color("#2F6F62") if w.is_mine(pid) else Game.HAN, Game.font_bold)
+	got.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	got.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	foot.add_child(got)
+	var ok := _btn("돌아가기", done, 200)
+	foot.add_child(ok)
+	ok.call_deferred("grab_focus")
+
+
 func _meet_btn(m: Dictionary) -> Button:
 	var d := Encounters.meet(m.id)
 	var id: String = m.id
@@ -3043,12 +3128,20 @@ func _attack_build(from: String, to: String, st: Dictionary, maxt: int) -> void:
 	st["foe_shown"] = true
 	v.add_child(_lbl("출병", 56, Game.INK, Game.font_brush))
 	var who := w.fname(to_p.owner)
-	v.add_child(_rich("[b]%s[/b] → [b][color=#B3261E]%s[/color][/b] (%s, %s%s)" % [w.pname(from), to_p.name, who,
-		r.get("name", "") if r.get("name", "") != "" else ROAD_NAMES.get(rk, rk), "" if r.get("name", "") == "" else ""], 28))
+	var prize := Rules.sight(w, to)
+	v.add_child(_rich("[b]%s[/b] → [b][color=#B3261E]%s[/color][/b] (%s, %s)%s" % [w.pname(from), to_p.name, who,
+		r.get("name", "") if r.get("name", "") != "" else ROAD_NAMES.get(rk, rk),
+		"" if prize.is_empty() else "    [font_size=23][color=#7A5A12]얻으면 명물 「%s」 — %s[/color][/font_size]" % [prize.name, Rules.sight_line(w, to)]], 28))
+	# 이름난 싸움이면 알릴 말이 많으니 사람 칸을 조금 낮춘다
+	var chip_h := 196.0
+	for hid in _heroes_all():
+		if not Special.find(w, Orders.make_attack(w, from, to, hid, [], 1000), false, hid).is_empty():
+			chip_h = 130.0
+			break
 	var ready := _ready_chars_at(from)
 	v.add_child(_lbl("대장", 22, Game.INK3))
 	# 잘 이끄는 사람부터(대장), 힘이나 꾀가 뛰어난 사람부터(부장)
-	var lf := _chip_area(v, 196.0, "lead")
+	var lf := _chip_area(v, chip_h, "lead")
 	ready.sort_custom(func(a, b): return BattleCalc.lead(w.chars[a]) > BattleCalc.lead(w.chars[b]))
 	for cid in ready:
 		var c: String = cid
@@ -3058,7 +3151,7 @@ func _attack_build(from: String, to: String, st: Dictionary, maxt: int) -> void:
 			st.lieuts = st.lieuts.filter(func(x): return x != c)
 			_attack_build(from, to, st, maxt), why))
 	v.add_child(_lbl("부장 (둘까지)", 22, Game.INK3))
-	var pf := _chip_area(v, 196.0, "lieut")
+	var pf := _chip_area(v, chip_h, "lieut")
 	ready.sort_custom(func(a, b): return BattleCalc.might(w.chars[a]) > BattleCalc.might(w.chars[b]))
 	for cid in ready:
 		if cid == st.leader or _king_leads(cid):
@@ -3247,6 +3340,9 @@ func _dlg_battle_report(r: Dictionary) -> void:
 	var en_s := int(r.def_start) if mine_att else int(r.att_start)
 	var en_l := int(r.def_left) if mine_att else int(r.att_left)
 	v.add_child(_lbl("우리 %s → %s   ·   적 %s → %s" % [Rules.fmt(us_s), Rules.fmt(us_l), Rules.fmt(en_s), Rules.fmt(en_l)], 28, Game.INK, Game.font_bold))
+	var got_s := Rules.sight(w, r.get("to", ""))
+	if good and mine_att and not got_s.is_empty():
+		v.add_child(_rich("[b][color=#7A5A12]명물 「%s」[/color][/b]  %s" % [got_s.name, Rules.sight_line(w, r.to)], 24, 660))
 	if good and String(r.get("feat_text", "")) != "":
 		v.add_child(_rich("[b][color=#B3261E]전공 「%s」[/color][/b]  %s" % [r.feat, r.feat_text], 24, 660))
 	if foe != "" and Game.voice_text(foe, foe_key) != "" and good:
@@ -3633,13 +3729,14 @@ func demo(kind: String, pid: String) -> void:
 			w.provs[pid].slots = clampi(w.provs[pid].builds.size() + 1, 5, Rules.SLOTS_MAX)
 			w.provs[pid].wall = float(Game.arg_value("--map-wall", str(w.provs[pid].wall)))
 			w.provs[pid].pop = float(Game.arg_value("--map-pop", str(w.provs[pid].pop)))
-	# 사진용: 사람이 많이 모인 나라(--map-people 명수, 남정에 모아 둠)
+	# 사진용: 사람이 많이 모인 나라(--map-people 명수, 도읍에 모아 둠)
+	var seat := Events.capital(w, w.player)
 	var many := int(Game.arg_value("--map-people", "0"))
 	for cid in w.chars:
 		if w.chars_of(w.player).size() >= many:
 			break
 		if w.chars[cid].faction != w.player and not w.is_lord(cid):
-			w.chars[cid].merge({"faction": w.player, "status": "active", "at": "nanzheng", "acted": false, "loyalty": 70, "captor": ""}, true)
+			w.chars[cid].merge({"faction": w.player, "status": "active", "at": seat, "acted": false, "loyalty": 70, "captor": ""}, true)
 	# 사진용: 커진 나라의 숫자(--map-nums 돈,곡식,병사)
 	var nums := Game.arg_value("--map-nums", "").split_floats(",", false)
 	if nums.size() == 3:
@@ -3664,6 +3761,13 @@ func demo(kind: String, pid: String) -> void:
 	var cap := Events.capital(w, w.player)
 	var at := sel if sel != "" and w.is_mine(sel) else cap
 	var foe := _demo_foe()
+	if kind == "sight":
+		# 명물 들여다보기(--sight 땅)
+		var sp := Game.arg_value("--sight", sel if sel != "" else cap)
+		_select(sp)
+		_dlg_sight(sp)
+		view.snap()
+		return
 	if kind == "special":
 		# 이름난 싸움의 창(--special 이름)
 		var q := _set_special(Game.arg_value("--special", "anyi"))
