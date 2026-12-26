@@ -1824,6 +1824,12 @@ func _dlg_news() -> void:
 			says.append(c)
 	var who := "xiaohe" if w.chars.has("xiaohe") and w.chars.xiaohe.status == "active" and w.chars.xiaohe.faction == w.player else w.lord(w.player)
 	var opener := _news_opener(lines)
+	# 초 쪽에서 들려온 한마디(헛걸음한 항우, 말리는 범증)
+	var word: Array = w.chu_army.get("word", []) if month_start and Hegemon.on(w) else []
+	if word.size() == 2 and Game.voice_text(word[0], word[1]) != "":
+		says.append(word)
+	else:
+		word = []
 	if month_start and who == "xiaohe" and says.is_empty():
 		says.append([who, opener])
 	var face: String = says[0][0] if not says.is_empty() else who
@@ -1840,6 +1846,8 @@ func _dlg_news() -> void:
 	var sv := _scroll(lv, 610)
 	if says.size() == 1 and says[0][0] == who and infos.is_empty():
 		_quote(sv, who, opener, 26, 800)
+	if not word.is_empty():
+		_quote(sv, word[0], word[1], 26, 800)
 	if month_start and _report_text() != "":
 		sv.add_child(_rich(_report_text(), 24, 800))
 	for q in infos:
@@ -1854,6 +1862,7 @@ func _dlg_news() -> void:
 	var shut_news := func() -> void:
 		for q in infos:
 			Events.ack(w, q.id)
+		w.chu_army.erase("word")
 		_chron_mark = w.chronicle.size()
 		_close_dialog()
 		_pump()
@@ -2297,7 +2306,7 @@ func _dlg_meet(id: String, cid: String = "") -> void:
 		first.call_deferred("grab_focus")
 	if fresh:
 		Game.sfx("gong", -14.0)
-		_say_all([[d.get("person", ""), "meet"]], 0.7)
+		_say_all([[d.get("person", ""), d.get("key", "meet")]], 0.7)
 
 
 func _meet_go(id: String, cid: String, idx: int) -> void:
@@ -3283,9 +3292,18 @@ func _dlg_defend(i: int) -> void:
 	row.add_child(v)
 	var by_lord: bool = a.get("chu_army", false) and Hegemon.on(w)
 	v.add_child(_lbl("패왕이 몸소 왔다" if by_lord else "적이 쳐들어온다", 60, Game.HAN, Game.font_brush))
-	if foe != "" and Game.voice_text(foe, "enter") != "":
-		_quote(v, foe, "enter", 28, 940)
-		_say_all([[foe, "enter"]], 0.5)
+	# 패왕이 몸소 올 때는 두 가지 말을 번갈아(같은 달에 창을 다시 열면 같은 말)
+	var foe_word := "enter"
+	if by_lord and Game.voice_text(foe, "xy_come") != "":
+		var said: Dictionary = w.chu_army.get("said", {})
+		var gone := w.now() - int(said.get("xy_come", Plots.NEVER))
+		if gone == 0 or gone > 3:
+			foe_word = "xy_come"
+			said["xy_come"] = w.now()
+			w.chu_army["said"] = said
+	if foe != "" and Game.voice_text(foe, foe_word) != "":
+		_quote(v, foe, foe_word, 28, 940)
+		_say_all([[foe, foe_word]], 0.5)
 	var lname := w.cname(a.get("leader", "")) if a.get("leader", "") != "" else w.fname(a.faction) + "군"
 	var src := (" " + w.pname(a.from) + "에서") if a.get("from", "") != "" else ""
 	v.add_child(_rich("[b]%s[/b]의 %s — 병사 [b]%s[/b](훈련 %d).%s [b][color=#B3261E]%s[/color][/b] 친다." % [w.fname(a.faction), lname, Rules.fmt(int(a.troops)), int(a.train), src, World.eul(w.pname(to))], 28, 920))
@@ -3758,7 +3776,8 @@ func demo(kind: String, pid: String) -> void:
 		"roster":
 			_dlg_roster(Game.arg_value("--join", ""))
 		"found":
-			var cid := Game.arg_value("--join", "fanmu")
+			var hid := w.chars.keys().filter(func(x): return w.chars[x].status == "wander")
+			var cid := Game.arg_value("--join", "fanmu" if w.chars.has("fanmu") or hid.is_empty() else String(hid[0]))
 			if w.chars.has(cid):
 				w.chars[cid].status = "free"
 				if not w.is_mine(w.chars[cid].at):

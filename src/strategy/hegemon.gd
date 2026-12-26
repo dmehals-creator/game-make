@@ -357,6 +357,16 @@ static func start(w: World) -> void:
 		"pulls": [], "last": {}, "raids": [], "goal": "", "cut": false}
 
 
+## 그쪽 사람의 한마디: 다음 '이번 달 소식'에 얼굴과 함께 나온다. 같은 말은 넉 달에 한 번까지
+static func speak(w: World, who: String, key: String) -> void:
+	var said: Dictionary = w.chu_army.get("said", {})
+	if w.now() - int(said.get(key, Plots.NEVER)) < 4 or not w.active(who):
+		return
+	said[key] = w.now()
+	w.chu_army["said"] = said
+	w.chu_army["word"] = [who, key]
+
+
 ## 그의 차례(적 가운데 가장 먼저 움직인다 — 그래야 보여 준 걸음이 그대로 된다)
 static func act(w: World) -> void:
 	var h := w.chu_army
@@ -391,6 +401,7 @@ static func _arrive(w: World, pl: Dictionary) -> void:
 		if x.to == at and x.get("kind", "") in ["raid", "lie"]:
 			h.pulls.erase(x)
 			h.stay = 1
+			speak(w, w.lord(CHU), "xy_fooled")
 			if x.kind == "raid":
 				h["stay_why"] = "양 땅을 되찾는다"
 				w.say("%s 군사를 돌려 %s에 닿았다. 팽월은 벌써 물가로 사라지고 없다." % [World.i_ga(lord_name(w)), w.pname(at)], "good")
@@ -399,6 +410,7 @@ static func _arrive(w: World, pl: Dictionary) -> void:
 				w.say("%s %s까지 달려왔으나 아무도 없다. 거짓 봉화였다." % [World.i_ga(lord_name(w)), w.pname(at)], "good")
 			return
 	if at == home(w):
+		speak(w, w.lord(CHU), "xy_home")
 		w.say("%s %s 돌아가 군사를 쉬게 한다." % [World.i_ga(lord_name(w)), World.ro(w.pname(at))], "good")
 	else:
 		w.say("%s의 군대 %s명이 %s에 이르렀다." % [lord_name(w), Rules.fmt(int(h.troops)), w.pname(at)], "warn")

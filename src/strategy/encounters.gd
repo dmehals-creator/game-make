@@ -31,6 +31,20 @@ static func meet(id: String) -> Dictionary:
 	return {}
 
 
+## 그 시대의 기연에서 얻을 수 있는 보물들(기록첩)
+static func treasures_in(scen: String) -> Array:
+	var got := {}
+	for m in data().get("meets", []):
+		if m.get("scen", scen) != scen:
+			continue
+		for ch in m.choices:
+			for side in ["ok", "no"]:
+				for ef in ch.get(side, {}).get("effects", []):
+					if ef.has("treasure"):
+						got[ef.treasure] = true
+	return data().get("treasures", {}).keys().filter(func(x): return got.has(x))
+
+
 static func relic(id: String) -> Dictionary:
 	return data().get("treasures", {}).get(id, {})
 
@@ -93,6 +107,11 @@ static func _arrive(w: World) -> void:
 	var total := 0.0
 	for m in data().get("meets", []):
 		if w.met.has(m.id) or not find_open(w, m.id).is_empty():
+			continue
+		if m.get("scen", w.scen_id) != w.scen_id:
+			continue
+		var gone: String = m.get("gone", "")          # 그 나라가 무너진 뒤에만
+		if gone != "" and w.factions.has(gone) and w.factions[gone].alive:
 			continue
 		var fr: Array = m.get("from", [])
 		if fr.size() == 2 and w.now() < World.key(int(fr[0]), int(fr[1])):
@@ -202,7 +221,7 @@ static func hopes(ch: Dictionary) -> String:
 		elif ef.has("grain"):
 			t = "곡식"
 		elif ef.has("chu"):
-			t = "초의 경계 낮추기"
+			t = "초를 흔들기"
 		elif ef.has("reveal") or ef.has("reveal_at"):
 			t = "숨은 사람"
 		elif ef.has("flag"):
@@ -320,6 +339,11 @@ static func apply(w: World, pid: String, cid: String, effects: Array, got: Dicti
 		elif ef.has("grain"):
 			f.grain = maxi(0, int(f.grain) + int(ef.grain))
 			out.append("곡식 +%s" % Rules.fmt(int(ef.grain)))
+		elif ef.has("chu") and Hegemon.on(w):
+			# 패왕의 군대가 움직이는 시대(형양)에는 경계가 아니라 지침으로
+			var up := absi(int(ef.chu)) / 2
+			w.chu_army.tired = clampf(maxf(float(w.chu_army.tired) + up, Hegemon.floor_of(w)), 0.0, 100.0)
+			out.append("패왕의 지침 +%d" % up)
 		elif ef.has("chu"):
 			w.chu = clampi(w.chu + int(ef.chu), 0, 100)
 			out.append("초의 경계 %s%d" % ["+" if int(ef.chu) > 0 else "−", absi(int(ef.chu))])

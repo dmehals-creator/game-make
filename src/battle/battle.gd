@@ -471,6 +471,10 @@ func _apply_perks() -> void:
 		hero.max_hp *= 1.15
 	if any_perk("volley"):
 		perk_volley *= 0.75
+	if any_perk("arrow") and war != null:
+		for u in war.army.units:
+			if u.team == 0 and u.kind == Army.BOW:
+				u.pow *= 1.15
 	hero.hp = hero.max_hp
 	var treasures := _relic_names()
 	if not treasures.is_empty():
@@ -2165,6 +2169,8 @@ func _spawn_allies() -> void:
 		if relic_perk(String(id), "salve"):
 			a.max_hp *= 1.15
 			a.hp = a.max_hp
+		if a.wise and any_perk("wit"):
+			a.fill_k = 1.2
 		add_child(a)
 		a.place(hero.pos2() + [Vector2(-3.0, 1.2), Vector2(3.0, 1.2), Vector2(6.0, 2.4)][allies.size()], hero.yaw)
 		allies.append(a)

@@ -258,16 +258,19 @@ func _person_tip(cid: String, on: bool, hid: bool) -> String:
 
 
 func _relics(p: Control) -> void:
-	var all: Dictionary = Encounters.data().get("treasures", {})
-	_head(p, "보물", Album.count("relics"), all.size(), "기연에서 얻는다")
+	var data: Dictionary = Encounters.data().get("treasures", {})
+	# 그 시대의 기연에서 얻을 수 있는 것만(이미 얻었으면 어느 시대의 것이든)
+	var all := Encounters.treasures_in(era)
+	_head(p, "보물", all.filter(func(x): return Album.has("relics", x)).size(), all.size(), "기연에서 얻는다")
 	var fl := _flow(p, 8)
+	var cw := minf(97.0, floorf((PAGE - 8.0 * (all.size() - 1)) / maxf(1.0, all.size())))
 	for id in all:
 		var on := Album.has("relics", id)
-		var r: Dictionary = all[id]
-		var b := _cell(Vector2(97, 98), on, ("[b]%s[/b] — %s" % [r.name, r.desc]) if on else "아직 손에 넣지 못한 보물. 천하 어딘가의 기연에 있다.")
+		var r: Dictionary = data[id]
+		var b := _cell(Vector2(cw, 98), on, ("[b]%s[/b] — %s" % [r.name, r.desc]) if on else "아직 손에 넣지 못한 보물. 천하 어딘가의 기연에 있다.")
 		if on:
 			var a: Control = RelicArt.make(r.pic, 56.0, false)
-			a.position = Vector2(20, 3)
+			a.position = Vector2(cw * 0.5 - 28.0, 3)
 			a.size = Vector2(56, 56)
 			b.add_child(a)
 		# 이름이 길면 두 줄로
@@ -275,7 +278,7 @@ func _relics(p: Control) -> void:
 		n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		n.add_theme_constant_override("line_spacing", -5)
 		n.position = Vector2(4, 57 if on else 29)
-		n.size = Vector2(89, 40)
+		n.size = Vector2(cw - 8.0, 40)
 		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		n.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		n.mouse_filter = Control.MOUSE_FILTER_IGNORE

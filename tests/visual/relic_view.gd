@@ -16,14 +16,13 @@ func _initialize() -> void:
 	await process_frame
 	var art = load("res://src/ui/relic_art.gd")
 	var g := GridContainer.new()
-	g.columns = 4
+	g.columns = 5
 	g.position = Vector2(20, 20)
 	g.add_theme_constant_override("h_separation", 16)
 	g.add_theme_constant_override("v_separation", 16)
 	root.add_child(g)
-	for p in ["sword", "horse", "scroll", "bow", "gourd", "hide", "rice"]:
+	for p in ["sword", "horse", "scroll", "bow", "gourd", "hide", "rice", "shoes", "rods", "horn", "silk", "stone"]:
 		g.add_child(art.make(p, 200.0))
-	g.add_child(art.make("sword", 64.0))
 	for i in 4:
 		await process_frame
 	root.get_texture().get_image().save_png(out + "/relics.png")

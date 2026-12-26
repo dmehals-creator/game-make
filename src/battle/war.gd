@@ -157,6 +157,8 @@ func spawn() -> void:
 		m_em -= 13.0            # 밤마다 고향 노래를 들었다
 	if battle.any_perk("awe"):
 		m_em -= 6.0             # 흰 호랑이 가죽
+	if battle.any_perk("cheer"):
+		m_us += 7.0             # 직실의 흰 비단
 	plot_left = 2 if battle.any_perk("plot") else 1
 	var siege: bool = Battlefield.layout == "siege"
 	# 우리: 좌군·중군·우군·쇠뇌대·기병대(병력이 넉넉하면 예비대도)

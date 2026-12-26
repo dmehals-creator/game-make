@@ -8,11 +8,16 @@
     "salve": {"name": "떠돌이 의원의 고약", "glyph": "藥", "pic": "gourd", "stats": {"cha": 2}, "perk": "salve", "desc": "칼 상처에 바르면 이튿날 말을 탄다. 직접 싸울 때 체력 +15%."},
     "wall_books": {"name": "벽 속의 책", "glyph": "籍", "pic": "scroll", "stats": {"pol": 7}, "perk": "", "desc": "불길을 피해 벽 속에 숨겼던 옛 법률과 노래. 태수로 있으면 고을이 더 잘 다스려진다."},
     "tiger_skin": {"name": "흰 호랑이 가죽", "glyph": "虎", "pic": "hide", "stats": {"str": 3, "cha": 4}, "perk": "awe", "desc": "이 가죽을 두른 사람이 나서면 적이 움찔한다. 직접 싸울 때 적의 첫 사기가 낮다."},
-    "rice_ball": {"name": "식지 않는 주먹밥", "glyph": "飯", "pic": "rice", "stats": {"cha": 5}, "perk": "breath", "desc": "빨래터의 그 밥을 싸던 잎. 직접 싸울 때 부대 곁에서 숨을 고르면 두 배로 빨리 낫는다."}
+    "rice_ball": {"name": "식지 않는 주먹밥", "glyph": "飯", "pic": "rice", "stats": {"cha": 5}, "perk": "breath", "desc": "빨래터의 그 밥을 싸던 잎. 직접 싸울 때 부대 곁에서 숨을 고르면 두 배로 빨리 낫는다."},
+    "handan_shoes": {"name": "한단의 신", "glyph": "履", "pic": "shoes", "stats": {"cha": 4, "int": 2}, "perk": "horse", "desc": "제 걸음을 잃지 않은 사람에게만 맞는 신. 직접 싸울 때 더 빨리 달린다(+12%)."},
+    "counting_rods": {"name": "도주공의 산가지", "glyph": "算", "pic": "rods", "stats": {"pol": 6, "cha": 2}, "perk": "", "desc": "천금을 세 번 모아 세 번 나눠 준 사람의 셈대. 태수로 있으면 고을이 더 잘 다스려진다."},
+    "horn_bow": {"name": "누번의 뿔활", "glyph": "弓", "pic": "horn", "stats": {"str": 5}, "perk": "arrow", "desc": "소뿔을 덧대어 짧고 센 활. 직접 싸울 때 우리 쇠뇌대의 살이 더 매섭다(+15%)."},
+    "white_silk": {"name": "직실의 흰 비단", "glyph": "帛", "pic": "silk", "stats": {"cha": 5, "pol": 2}, "perk": "cheer", "desc": "이름 없는 여인이 밤새 짠 비단. 깃발에 매고 나서면 우리 군의 첫 사기가 높다."},
+    "yellow_stone": {"name": "누런 돌", "glyph": "石", "pic": "stone", "stats": {"int": 3, "gi": 4}, "perk": "wit", "desc": "곡성산 아래에서 기다리던 돌. 직접 싸울 때 책사들의 기운이 더 빨리 찬다(+20%)."}
   },
   "meets": [
     {
-      "id": "shoe", "title": "다리 위의 노인", "person": "e_oldman", "name": "다리 위의 노인", "glyph": "翁", "at": ["nanzheng", "chengdu"], "weight": 3,
+      "id": "shoe", "scen": "hanzhong", "title": "다리 위의 노인", "person": "e_oldman", "name": "다리 위의 노인", "glyph": "翁", "at": ["nanzheng", "chengdu"], "weight": 3,
       "sign": "다리 위에서 낯선 노인이 지나가는 사람마다 붙들고 신을 주워 달라 한다고 한다.",
       "text": "{place} 개울의 흙다리. 노인 하나가 {who}의 얼굴을 물끄러미 보더니 신 한 짝을 다리 아래로 툭 떨어뜨린다.\n\n“젊은이, 내려가서 신을 주워 오게.”\n\n발을 쭉 내민다. 신겨 달라는 것이다.",
       "choices": [
@@ -39,7 +44,7 @@
       ]
     },
     {
-      "id": "horse", "title": "주인을 고르는 말", "person": "e_herder", "name": "말 치는 사람", "glyph": "牧", "at": ["nanzheng", "haozhi", "gaonu", "chencang"], "weight": 3,
+      "id": "horse", "scen": "hanzhong", "title": "주인을 고르는 말", "person": "e_herder", "name": "말 치는 사람", "glyph": "牧", "at": ["nanzheng", "haozhi", "gaonu", "chencang"], "weight": 3,
       "sign": "아무도 태우지 않는 먹빛 말이 산기슭에 나타났다. 벌써 열두 사람이 떨어졌다고 한다.",
       "text": "말 치는 사람이 고개를 젓는다. “고삐를 잡으면 물고, 올라타면 던집니다. 그런데도 달아나지는 않아요. 누굴 기다리는 것처럼.”\n\n먹빛 말이 {who} 쪽으로 귀를 세운다.",
       "choices": [
@@ -52,7 +57,7 @@
       ]
     },
     {
-      "id": "hermits", "title": "버섯 캐는 네 노인", "person": "e_hermit", "name": "네 노인", "glyph": "隱", "at": ["xianyang", "haozhi", "yueyang", "nanzheng"], "weight": 2,
+      "id": "hermits", "scen": "hanzhong", "title": "버섯 캐는 네 노인", "person": "e_hermit", "name": "네 노인", "glyph": "隱", "at": ["xianyang", "haozhi", "yueyang", "nanzheng"], "weight": 2,
       "sign": "산에 숨어 사는 네 노인이 천하의 인물을 손바닥처럼 꿰고 있다고 한다.",
       "text": "눈썹까지 흰 노인 넷이 버섯 바구니를 내려놓는다. 진나라 때 벼슬을 버리고 산에 들어온 사람들이라 한다.\n\n“한왕은 선비 갓에 오줌을 눈다던데, 그런 사람이 무얼 물으러 왔나?”",
       "choices": [
@@ -107,7 +112,7 @@
       ]
     },
     {
-      "id": "merchant", "title": "쫓기는 상인", "person": "e_merchant", "name": "소금 상인", "glyph": "商", "at": [], "weight": 3,
+      "id": "merchant", "scen": "hanzhong", "title": "쫓기는 상인", "person": "e_merchant", "name": "소금 상인", "glyph": "商", "at": [], "weight": 3,
       "sign": "소금 수레를 끄는 상인이 삼진 군사에게 쫓겨 우리 땅으로 들어왔다고 한다.",
       "text": "상인이 땀에 젖은 채 엎드린다. “관문에서 세를 세 번 뜯기고, 네 번째는 못 내겠다 했더니 목을 치겠답니다.”\n\n멀리서 말발굽 소리가 들린다.",
       "choices": [
@@ -121,7 +126,7 @@
       ]
     },
     {
-      "id": "bandit", "title": "산채의 두목", "person": "e_bandit", "name": "산채의 두목", "glyph": "賊", "at": [], "weight": 3,
+      "id": "bandit", "scen": "hanzhong", "title": "산채의 두목", "person": "e_bandit", "name": "산채의 두목", "glyph": "賊", "at": [], "weight": 3,
       "sign": "진나라 군사였던 도적 떼가 고갯길을 막고 있다. 그런데 가난한 사람은 그냥 보내 준다고 한다.",
       "text": "바위 위에서 두목이 내려다본다. 낡은 진나라 갑옷에 이가 빠진 칼.\n\n“신안에서 스무 만이 묻히던 밤에 나만 기어 나왔소. 그 뒤로는 어느 깃발도 믿지 않소.”",
       "choices": [
@@ -148,7 +153,7 @@
       ]
     },
     {
-      "id": "tigers", "title": "흰 호랑이", "person": "e_hunter", "name": "판순 사냥꾼", "glyph": "獵", "at": ["jiangzhou", "chengdu"], "weight": 4,
+      "id": "tigers", "scen": "hanzhong", "title": "흰 호랑이", "person": "e_hunter", "name": "판순 사냥꾼", "glyph": "獵", "at": ["jiangzhou", "chengdu"], "weight": 4,
       "sign": "흰 호랑이 두 마리가 소 한 마리를 두고 으르렁댄다. 판순 사냥꾼들이 사람을 청한다.",
       "text": "대나무 활을 멘 사냥꾼이 숲을 가리킨다. “큰 놈과 작은 놈입니다. 벌써 여러 사람이 상했습니다.”\n\n소의 울음이 들린다. 두 마리가 마주 보고 이를 드러낸다.",
       "choices": [
@@ -169,12 +174,12 @@
          "ok": {"text": "그 밤 달아난 병사가 한 사람도 없었다. 돌아가려면 이겨야 한다고, 저마다 말했다.", "effects": [{"all_loyalty": 5}, {"prov": "train", "delta": 8}]},
          "no": {"text": "모두 울었고, 몇은 정말로 집에 갔다. 남은 사람들은 더 단단해졌다.", "effects": [{"all_loyalty": 2}]}},
         {"label": "적병의 고향 노래를 가르쳐 달라", "stat": "int", "need": 82,
-         "ok": {"text": "악사가 삼진의 어머니들이 부르는 노래를 가르쳐 주었다. “이 노래는 성벽보다 높이 넘어갑니다.” (계략 「고향 노래」의 성공률이 오른다)", "effects": [{"flag": "song_master"}]},
+         "ok": {"text": "악사가 적병의 어머니들이 부르는 노래를 가르쳐 주었다. “이 노래는 성벽보다 높이 넘어갑니다.” (계략 「고향 노래」의 성공률이 오른다)", "effects": [{"flag": "song_master"}]},
          "no": {"text": "노래는 배웠으나 가락이 자꾸 엇나간다. 그래도 부를 줄 아는 사람은 생겼다.", "effects": [{"stat": "cha", "n": 1}]}}
       ]
     },
     {
-      "id": "washerwoman", "title": "회음에서 온 사람", "person": "e_granny", "name": "빨래터 할머니", "glyph": "漂", "at": ["nanzheng", "chencang", "feiqiu", "xianyang", "haozhi"], "weight": 4, "only": "hanxin",
+      "id": "washerwoman", "scen": "hanzhong", "title": "회음에서 온 사람", "person": "e_granny", "name": "빨래터 할머니", "glyph": "漂", "at": ["nanzheng", "chencang", "feiqiu", "xianyang", "haozhi"], "weight": 4, "only": "hanxin",
       "sign": "회음에서 왔다는 할머니가 한신이라는 사람을 찾는다.",
       "text": "“대장군이 되었다더니 얼굴은 더 말랐구나.”\n\n빨래터에서 수십 날 밥을 나누어 주던 그 할머니다. 보자기 안에 아직 따뜻한 것이 있다. 한신이 한동안 말을 잇지 못한다.",
       "choices": [
@@ -185,7 +190,7 @@
       ]
     },
     {
-      "id": "firewell", "title": "불을 뿜는 우물", "person": "e_wellman", "name": "우물 파는 사람", "glyph": "井", "at": ["chengdu"], "weight": 5,
+      "id": "firewell", "scen": "hanzhong", "title": "불을 뿜는 우물", "person": "e_wellman", "name": "우물 파는 사람", "glyph": "井", "at": ["chengdu"], "weight": 5,
       "sign": "성도 서쪽 우물에서 불길이 솟는다. 백성들은 용의 숨이라며 가까이 가지 않는다.",
       "text": "우물 위로 푸른 불이 일렁인다. 곁의 다른 우물에서는 짠물이 난다. 우물 파는 사람이 눈을 빛낸다.\n\n“이 불로 저 물을 달이면 하루에 소금이 몇 섬은 나옵니다. 아무도 제 말을 안 믿어요.”",
       "choices": [
@@ -207,6 +212,105 @@
          "ok": {"text": "일하는 사람마다 아이 몫까지 챙겨 갔다. 성벽도 마을도 함께 높아졌다.", "effects": [{"prov": "wall", "delta": 14}, {"prov": "support", "delta": 8}, {"pop": 0.8}]},
          "no": {"text": "일이 서툴러 더디다. 그래도 굶는 사람은 없었다.", "effects": [{"prov": "wall", "delta": 7}, {"prov": "support", "delta": 5}]}},
         {"label": "다른 고을로 가라 한다", "ok": {"text": "사람들은 말없이 짐을 졌다. 업힌 아이가 오래 돌아보았다.", "effects": [{"prov": "support", "delta": -5}]}}
+      ]
+    },
+    {
+      "id": "ferryman", "scen": "xingyang", "title": "옷을 벗고 노를 젓던 사내", "person": "e_ferryman", "name": "늙은 뱃사공", "glyph": "渡", "at": ["luoyang", "xingyang", "chenggao", "anyi"], "weight": 2,
+      "sign": "나루의 늙은 사공이, 몇 해 전 옷을 벗고 함께 노를 젓던 사내의 이야기를 하고 다닌다고 한다.",
+      "text": "강바람이 찬 {place} 나루. 도롱이를 걸친 사공이 {who}의 허리춤부터 훑어본다.\n\n“훤칠한 사내가 혼자 내 배에 탔소. 금을 감춘 줄 알고 빠뜨릴까 했는데… 옷을 훌훌 벗고, 같이 노를 젓더이다.”\n\n빈 몸이더라는 것이다. 그 사내가 지금 한왕 곁에 있다고들 한다.",
+      "choices": [
+        {"label": "소매를 걷고 함께 노를 젓는다", "stat": "str", "need": 78,
+         "ok": {"text": "해 질 때까지 강을 열두 번 건넜다. 젊은 사공들이 하나둘 노를 메고 따라나섰다. “물길은 우리가 아오.”", "effects": [{"troops": 1800}, {"prov": "train", "delta": 5}]},
+         "no": {"text": "두 번 만에 손바닥이 벗겨졌다. 사공이 껄껄 웃으며 물살 읽는 법을 일러 주었다.", "effects": [{"stat": "str", "n": 2}]}},
+        {"label": "그 사내의 이름을 일러 준다", "stat": "int", "need": 82,
+         "ok": {"text": "“진평이라… 그 사람 덕에, 사람을 물에 넣는 버릇을 고쳤소.” 사공은 초군의 양식 배가 언제 뜨는지 귀띔해 주었다.", "effects": [{"grain": 7000}]},
+         "no": {"text": "사공이 고개를 갸웃한다. “그런 이름은 아니었던 것 같은데.” 그래도 뱃삯은 받지 않았다.", "effects": [{"grain": 1500}]}},
+        {"label": "뱃삯을 넉넉히 쥐여 준다", "cost": 120,
+         "ok": {"text": "사공이 돈을 세다 말고 배를 세 척 더 불렀다. 그날 밤 곡식 배가 강을 건넜다.", "effects": [{"grain": 5000}]}}
+      ]
+    },
+    {
+      "id": "walker", "scen": "xingyang", "title": "한단의 걸음", "person": "e_walker", "name": "걸음을 가르치는 노인", "glyph": "步", "at": ["handan", "jingxing"], "weight": 4,
+      "sign": "저자에서 걸음을 가르치는 노인이 있다. 연나라 젊은이 하나는 배우다 말고 기어서 돌아갔다고 한다.",
+      "text": "은빛 머리의 노인이 저자 한가운데를 걷는다. 옷자락이 물처럼 따라온다. 떠들던 사람들이 길을 비킨다.\n\n“연나라 젊은이가 이 걸음을 배우러 왔다가, 제 걸음마저 잊고… 기어서 돌아갔지요. 장군은, 어찌 걸으시렵니까.”",
+      "choices": [
+        {"label": "내 걸음을 지키며 배운다", "stat": "int", "need": 82,
+         "ok": {"text": "노인이 고개를 끄덕인다. “배우되 버리지 않는 사람은, 처음이오.” 발에 꼭 맞는 신 한 켤레를 내주었다.", "effects": [{"treasure": "handan_shoes"}]},
+         "no": {"text": "이틀 동안 발이 꼬여 계단에서 세 번 굴렀다. 그래도 저잣거리 아이들과는 친해졌다.", "effects": [{"stat": "cha", "n": 2}]}},
+        {"label": "군사들에게 걸음을 맞추게 한다", "stat": "pol", "need": 78,
+         "ok": {"text": "천 사람의 발소리가 하나가 되었다. 흩어져 걷던 군사들이 벽처럼 움직인다.", "effects": [{"prov": "train", "delta": 15}]},
+         "no": {"text": "천 사람이 한꺼번에 넘어졌다. 웃음소리에 군영이 떠나갈 듯했다.", "effects": [{"prov": "train", "delta": 5}, {"prov": "support", "delta": 4}]}}
+      ]
+    },
+    {
+      "id": "taozhu", "scen": "xingyang", "title": "세 번 흩어 준 천금", "person": "e_taozhu", "name": "도주공의 후손", "glyph": "陶", "at": ["dingtao", "suiyang", "waihuang", "luoyang"], "weight": 3,
+      "sign": "도주공의 후손이라는 큰 상인이, 셈을 겨룰 사람을 찾는다고 한다.",
+      "text": "비단옷의 상인이 산가지를 상 위에 촤르륵 펼친다. 도 땅은 천하의 가운데라, 물건도 소문도 그곳을 지나간다고 한다.\n\n“우리 어른께서는 천금을 세 번 모아, 세 번… 남에게 다 주셨습니다. 장군이라면, 네 번째는 어디에 쓰시겠습니까.”",
+      "choices": [
+        {"label": "산가지를 잡고 셈을 겨룬다", "stat": "pol", "need": 84,
+         "ok": {"text": "마지막 산가지 하나를 남기고 상인이 손을 들었다. “이 산가지가, 주인을 찾았습니다.”", "effects": [{"treasure": "counting_rods"}]},
+         "no": {"text": "셈에서는 졌지만, 장사꾼이 곡식을 사들이는 때를 배웠다.", "effects": [{"gold": 200}, {"stat": "pol", "n": 1}]}},
+        {"label": "가난한 벗들에게 쓰겠다고 한다", "stat": "cha", "need": 78,
+         "ok": {"text": "상인이 오래 웃더니 곳간 열쇠를 내밀었다. “어른께서도 그리하셨지요. 절반은 제가 내겠습니다.”", "effects": [{"prov": "support", "delta": 16}, {"grain": 4000}]},
+         "no": {"text": "“말은 누구나 그리합니다.” 상인은 웃으며 차만 대접했다. 그래도 그 말이 저자에 퍼졌다.", "effects": [{"prov": "support", "delta": 7}]}},
+        {"label": "초의 소문을 산다", "cost": 200,
+         "ok": {"text": "상인이 목소리를 낮춘다. “초의 양식 수레가 어느 길로 가는지… 궁금하십니까.” 그 길에서 수레 서른 대가 사라졌다.", "effects": [{"chu": -12}]}}
+      ]
+    },
+    {
+      "id": "loufan", "scen": "xingyang", "title": "해를 등지고 쏘는 사람", "person": "e_loufan", "name": "누번의 활잡이", "glyph": "射", "at": ["xingyang", "chenggao", "jingxing", "handan", "luoyang"], "weight": 2,
+      "sign": "북쪽 누번에서 온 활잡이가, 제 화살의 값을 정해 줄 사람을 찾는다고 한다.",
+      "text": "털옷을 입은 사내가 달리는 말 위에서 몸을 돌려 쏜다. 날던 기러기가 떨어진다. 화살은 하나인데, 두 마리다.\n\n“내 화살은, 셋을 세기 전에 끝난다. 값은… 네가 정해라.”",
+      "choices": [
+        {"label": "버들잎을 걸고 활을 겨룬다", "stat": "str", "need": 86,
+         "ok": {"text": "세 번째 화살이 버들잎을 갈랐다. 사내가 처음으로 웃으며 뿔활을 건넸다. “네 팔이, 이 활보다 세다.”", "effects": [{"treasure": "horn_bow"}]},
+         "no": {"text": "버들잎은 사내의 화살에 떨어졌다. 그래도 말 위에서 몸을 트는 법을 얻었다.", "effects": [{"stat": "str", "n": 2}]}},
+        {"label": "셋을 셀 때까지 눈을 피하지 않는다", "stat": "cha", "need": 82,
+         "ok": {"text": "하나, 둘, 셋. 시위가 울리고, 화살은 등 뒤의 깃대에 박혔다. “싸움을 거는 초의 장수 셋은, 내가 세어 주지.”", "effects": [{"chu": -14}]},
+         "no": {"text": "눈을 깜박였다. 사내는 말머리를 돌리며 화살 한 통을 던져 주었다.", "effects": [{"prov": "train", "delta": 6}]}},
+        {"label": "벗들까지 불러 달라며 값을 치른다", "cost": 300,
+         "ok": {"text": "보름 뒤, 먼지 속에서 털옷을 입은 기병들이 나타났다.", "effects": [{"troops": 1800}, {"prov": "train", "delta": 6}]}}
+      ]
+    },
+    {
+      "id": "weaver", "scen": "xingyang", "gone": "wei", "title": "직실의 베틀", "person": "e_weaver", "name": "베 짜는 여인", "glyph": "織", "at": ["luoyang", "xingyang", "anyi", "wan"], "weight": 3,
+      "sign": "베 짜는 방에, 위나라 궁에서 온 조용한 여인이 있다고 한다.",
+      "text": "한밤의 베 짜는 방. 북이 오가는 소리만 들린다. 위왕의 궁에서 끌려온 여인이 등잔 곁에 앉아 있다.\n\n“관상 보는 할머니가, 제 아이가 천자가 된다 했습니다. 위왕은 그 말을 믿고… 한을, 등졌지요.”\n\n여인이 끊어진 실을 이으며 쓸쓸히 웃는다.",
+      "choices": [
+        {"label": "끝까지 듣고, 한왕께 아뢴다", "stat": "cha", "need": 76,
+         "ok": {"text": "유방은 한참 말이 없더니 여인을 편히 지내게 했다. 방을 떠나던 날, 여인이 흰 비단 한 필을 남겼다.", "effects": [{"treasure": "white_silk"}]},
+         "no": {"text": "여인이 고개를 저었다. “이름 없이 사는 편이 낫습니다.” 북소리가 다시 이어졌다.", "effects": [{"prov": "support", "delta": 8}]}},
+        {"label": "군사들의 겨울옷을 부탁한다", "cost": 150,
+         "ok": {"text": "첫서리가 내리던 날, 솜을 둔 겨울옷 수천 벌이 군영에 닿았다.", "effects": [{"prov": "train", "delta": 6}, {"all_loyalty": 3}]}},
+        {"label": "위나라 사람들의 소식을 묻는다", "stat": "int", "need": 78,
+         "ok": {"text": "여인이 이름 몇을 적어 주었다. 나라가 망하자 이름을 감춘 사람들이다.", "effects": [{"reveal": true}]},
+         "no": {"text": "“모두 흩어졌습니다.” 여인은 더 말하지 않았다. 그 말만으로도 위나라 군사들이 고개를 숙였다.", "effects": [{"loyalty": 5}]}}
+      ]
+    },
+    {
+      "id": "granary", "scen": "xingyang", "title": "곡식을 묻은 사람", "person": "e_ren", "name": "창고지기 임씨", "glyph": "窖", "at": ["xingyang", "chenggao", "luoyang"], "weight": 3, "from": [-205, 8],
+      "sign": "진나라가 망할 때 모두 금을 챙겼는데, 홀로 곡식을 땅에 묻은 창고지기가 있다고 한다.",
+      "text": "호걸들이 금과 옥을 지고 와서 쌀로 바꾸어 간다. 쌀 한 섬에 만 전이라 한다. 움집 앞에 앉은 사내는 해진 베옷 차림이다.\n\n“남들이 금을 나를 때, 나는 곡식을 묻었소. 금은… 씹을 수가, 없으니까.”",
+      "choices": [
+        {"label": "제값을 다 치른다", "cost": 350,
+         "ok": {"text": "움 셋이 열렸다. 흙냄새 밴 곡식이 밤새 수레에 실렸다.", "effects": [{"grain": 16000}]}},
+        {"label": "밭 갈 사람들의 씨앗이라고 한다", "stat": "cha", "need": 80,
+         "ok": {"text": "사내가 움 하나를 통째로 열었다. “씨앗으로 쓰겠다면, 값은 가을에 받겠소.”", "effects": [{"grain": 9000}, {"prov": "support", "delta": 8}]},
+         "no": {"text": "“이야기는, 배를 불리지 못하오.” 그래도 한 섬은 그냥 내주었다.", "effects": [{"grain": 1500}]}},
+        {"label": "움을 파고 지키는 법을 배운다", "stat": "pol", "need": 82,
+         "ok": {"text": "마른 흙을 고르는 법, 쥐와 습기를 막는 법. {place}의 곳간이 한결 든든해졌다.", "effects": [{"stat": "pol", "n": 3}, {"well": 14}]},
+         "no": {"text": "배운 대로 팠더니 물이 나왔다. 사내가 처음으로 웃었다.", "effects": [{"stat": "pol", "n": 1}]}}
+      ]
+    },
+    {
+      "id": "stone", "scen": "xingyang", "title": "곡성산의 누런 돌", "person": "e_oldman", "key": "meet_stone", "name": "다리 위의 노인", "glyph": "石", "at": ["lixia", "linzi", "dingtao", "xiapi", "luoyang"], "weight": 2, "only": "zhangliang",
+      "sign": "곡성산 아래, 이끼 낀 누런 돌 하나가 누군가를 기다리는 듯 서 있다고 한다.",
+      "text": "하비의 다리 위에서 책을 건네던 노인이 말했었다. 열세 해 뒤 곡성산 아래에서 누런 돌을 보거든, 그것이 나라고. 아직 열세 해가 다 차지는 않았다.\n\n“젊은이… 신은, 잘 신었네.”\n\n바람이었을까. 장량이 이끼 낀 돌 앞에 선다.",
+      "choices": [
+        {"label": "옷깃을 여미고 술을 올린다",
+         "ok": {"text": "해가 기울 때까지 장량은 일어나지 않았다. 내려올 때, 누런 돌 조각 하나가 소매 안에 들어 있었다.", "effects": [{"treasure": "yellow_stone"}, {"loyalty": 10}]}},
+        {"label": "돌에 글을 새겨 세상에 알린다",
+         "ok": {"text": "사람들이 돌을 보러 모여들었다. 한왕의 책사는 신선에게 배웠다는 말이 초의 진영까지 번졌다.", "effects": [{"chu": -10}, {"prov": "support", "delta": 10}]}}
       ]
     }
   ]

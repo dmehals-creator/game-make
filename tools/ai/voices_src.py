@@ -9,7 +9,7 @@
   · o_* 부대가 무너지거나 무너뜨렸을 때 · c_* 적장의 작전을 읽었을 때 · s_* 비책 · m_* 적장이 작전을 시작할 때(이름난 적장이 아니면 foe_a·foe_b)
 - sig: 목소리를 고를 때 쓰는 대표 대사(이 녹음을 본으로 삼아 나머지를 같은 목소리로 만든다).
 """
-import json, os, re
+import json, os, re, sys
 
 # 목소리 주문표: (나이, 높낮이, 소리결, 빠르기, 감정, 성격, 바라는 높낮이 Hz(가운데값의 범위))
 VOICE = {
@@ -601,10 +601,22 @@ for _c, _t in BURST.items():
 def _meets() -> None:
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     for m in json.load(open(os.path.join(root, "data", "encounters.json"), encoding="utf-8"))["meets"]:
-        V[m["person"]] = ("meet", {"meet": re.search("“(.+?)”", m["text"], re.S).group(1).replace("\n", " ")})
+        k = m.get("key", "meet")
+        V.setdefault(m["person"], (k, {}))[1][k] = re.search("“(.+?)”", m["text"], re.S).group(1).replace("\n", " ")
 
 
 _meets()
+
+
+# 형양(205년)에서 더한 대사는 voices_xingyang.py에 연기 지시와 함께 적어 둔다
+def _xingyang() -> None:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from voices_xingyang import LINES
+    for c, (sig, ls) in LINES.items():
+        V.setdefault(c, (sig, {}))[1].update({k: t[0] for k, t in ls.items()})
+
+
+_xingyang()
 
 
 

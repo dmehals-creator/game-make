@@ -192,7 +192,11 @@ func raid_ghost(pid: String) -> Dictionary:
 func raid(pid: String) -> void:
 	var r := Hegemon.raid(w(), pid)
 	if r.get("ok", false):
-		Game.voice("pengyue", "xy_raid" if int(w().stats.get("raids", 1)) % 2 == 1 else "xy_raid2", 3)
+		var n := int(w().stats.get("raids", 1))
+		Game.voice("pengyue", "xy_raid" if n % 2 == 1 else "xy_raid2", 3)
+		# 이따금 들판 건너에서 항우의 고함이 돌아온다
+		if n % 3 == 1 and Game.voice_playing():
+			m._after_voice = func() -> void: Game.voice("xiangyu", "xy_raided", 3)
 	m._do(r, true)
 	m.view.shake_at(pid)
 

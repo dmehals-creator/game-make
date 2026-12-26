@@ -23,6 +23,7 @@ TYPE = {
  "젊은이": dict(hz=(105, 185), 나이=(-20, 38), 걸걸=(-1.5, 2)),
  "여인": dict(hz=(165, 270)),
  "노파": dict(hz=(130, 235)),
+ "소년": dict(hz=(170, 340)),
 }
 
 # 본 목소리의 주문: 초상에 보이는 나이와 사람됨. cast.py가 이 글로 새 목소리를 만들고, 녹음할 때도 대사마다 앞에 붙인다
@@ -1159,6 +1160,26 @@ MOOD = {q: m for m, qs in {
     "e": "liyiji.duo lujia.duo shusuntong.duo fanzeng.duo hanxin.b_burst xiangyu.b_burst liubang.b_burst yuji.b_burst fanzeng.w_see fanzeng.w_guard liyiji.w_yield lujia.w_talk lujia.w_guard xiaohe.w_guard shusuntong.w_guard hanxin.s_lure hanxin.s_flood hanxin.s_flood2 hanxin.s_blaze hanxin.s_blaze2 hanxin.c_flood hanxin.c_blaze hanxin.b_win_weishui longju.x_flood hanxin.b_flags hanxin.c_hunt hanxin.s_decoy liubang.ok xiaohe.spy zhanghan.m_sprung fanzeng.ev_chu_warning liubang.b_start_pengcheng liubang.b_ult liubang.b_ult2 liubang.b_charge liubang.b_hold liubang.b_volley liubang.b_flank liubang.b_chase liubang.o_follow liubang.o_break liubang.o_lost liubang.c_flank liubang.c_hill liubang.c_assault liubang.s_ambush liubang.s_fire liubang.k_wind liubang.k_plea yuji.b_ult yuji.b_ult2 yuji.b_charge yuji.b_hold yuji.b_volley yuji.b_flank yuji.b_chase yuji.o_follow yuji.o_break yuji.o_lost yuji.c_flank yuji.c_hill yuji.c_assault yuji.s_feint2 yuji.s_ambush yuji.s_fire yuji.s_decoy yuji.y_last xiangyu.x_ride",
     "j": "liyiji.w_guard longju.x_chase liubang.b_duel liubang.b_felled liubang.b_win_pengcheng liubang.b_win liubang.c_hunt liubang.s_feint2 liubang.s_decoy",
 }.items() for q in qs.split()}
+
+# 형양(205년)에서 더한 사람과 대사(글과 지시를 한자리에 적은 voices_xingyang.py)
+def _xingyang() -> None:
+    import os
+    import sys
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import voices_xingyang as xy
+    CAST.update(xy.CAST)
+    ZH.update(xy.ZH)
+    FEMALE.update(xy.FEMALE)
+    MOOD.update(xy.MOOD)
+    for c, ks in xy.MEET.items():
+        ACT.setdefault(c, {}).update({k: t[0] for k, t in ks.items()})
+        ACT_ZH.setdefault(c, {}).update({k: t[1] for k, t in ks.items()})
+    for c, (_, ls) in xy.LINES.items():
+        ACT.setdefault(c, {}).update({k: t[1] for k, t in ls.items()})
+        ACT_ZH.setdefault(c, {}).update({k: t[2] for k, t in ls.items()})
+
+
+_xingyang()
 
 # 영어 지시에 덧붙이는 말: 감정 갈래(moods.py)마다 몸으로 드러나는 것을 적어 연기를 키운다
 BIG = {"c": "Stage-actor delivery: strong emphasis, meaningful pauses, audible breaths",

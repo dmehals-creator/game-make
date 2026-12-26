@@ -3038,12 +3038,6 @@
      "key": "troops",
      "delta": 4000,
      "of": "han"
-    },
-    {
-     "title": [
-      "suihe",
-      "호군중위"
-     ]
     }
    ]
   },
@@ -3060,7 +3054,7 @@
    "cast": [
     [
      "zhanger",
-     "hello"
+     "xy_zhao_fall"
     ]
    ],
    "text": "조나라의 도읍 한단에 붉은 깃발이 올랐다. 한신이 형양에 글을 보냈다. \"장이를 조왕으로 세워 이 땅을 누르게 해 주십시오.\"\n\n유방의 답도 함께 왔다. 장이를 조왕으로 세운다. 그리고 — 날랜 군사는 형양으로 보내라.",
@@ -4818,6 +4812,10 @@
    "speaker": "zhangliang",
    "title": "오지 않는 제후들",
    "cast": [
+    [
+     "pengyue",
+     "xy_wait"
+    ],
     [
      "zhangliang",
      "xy_guling"

@@ -43,6 +43,7 @@ var hp := 240.0
 var max_hp := 240.0
 var speed_k := 1.0
 var gauge := float(Game.arg_value("--gauge", "35"))
+var fill_k := 1.0          # 누런 돌을 지니면 책사의 기운이 더 빨리 찬다
 var yaw := PI
 var state := "idle"        # idle · attack · skill · taunt · down
 var t := 0.0
@@ -197,7 +198,7 @@ func tick(delta: float, hero) -> void:
 	_cd = maxf(0.0, _cd - delta)
 	var live: bool = battle.phase in ["hold", "signal_ready", "chase"]
 	if live and up() and state != "skill":
-		gauge = minf(100.0, gauge + FILL * (1.0 if battle.war == null else (0.80 if wise else 0.62) * battle.war.gift.ally_fill()) * delta)
+		gauge = minf(100.0, gauge + FILL * (1.0 if battle.war == null else (0.80 if wise else 0.62) * battle.war.gift.ally_fill()) * fill_k * delta)
 	var p := pos2()
 	var o := {"p": p, "pose": _st.guard, "rate": 24.0, "spin": 0.0, "lift": 0.0}
 	match state:

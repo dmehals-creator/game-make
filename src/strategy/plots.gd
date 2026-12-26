@@ -207,6 +207,8 @@ static func fail(w: World, kind: String, cid: String, target: String) -> void:
 				w.say("%s 함정에 빠져 기병 %s명을 잃고 돌아왔다." % [World.i_ga(w.cname(cid)), Rules.fmt(n)], "lose")
 		"beacon":
 			w.flags["_lie_worn"] = w.now()
+			if Hegemon.advised(w):
+				Hegemon.speak(w, "fanzeng", "xy_advise")
 		"north":
 			w.flags["_north"] = w.now()
 			w.chu = clampi(w.chu + 3, 0, 100)
