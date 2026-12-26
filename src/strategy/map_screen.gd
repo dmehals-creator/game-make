@@ -382,9 +382,10 @@ func _say_all(lines: Array, delay: float = 0.45) -> void:
 func _say_later(delay: float) -> void:
 	if _say_q.is_empty():
 		return
-	var root := _dlg
+	# 창을 통째로 잡아 두면 먼저 닫았을 때 엔진이 오류를 찍는다 — 번호만
+	var root := _dlg.get_instance_id() if _dlg != null else 0
 	get_tree().create_timer(delay).timeout.connect(func() -> void:
-		if root != _dlg or _dlg == null or _say_q.is_empty() or Game.voice_playing():
+		if _dlg == null or _dlg.get_instance_id() != root or _say_q.is_empty() or Game.voice_playing():
 			return
 		_say_now = _say_q.pop_front()
 		Game.voice(_say_now[0], _say_now[1], 3)

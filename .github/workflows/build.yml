@@ -90,6 +90,11 @@ jobs:
           for r in pad_tale key_tale pad_era pad_map pad_end pad_tour key_wits pad_wits mouse_wits; do
             XDG_DATA_HOME="$(mktemp -d)" tools/run_test.sh 240 "단추 길|어긋남" "$GODOT" --headless --path . --fixed-fps 30 --script tests/press.gd -- --route "$r"
           done
+          # 화면의 단추만 마우스로 눌러 한 판을 끝까지: 막히는 곳과 눌리지 않는 단추(시대마다 하나씩)
+          long() { XDG_DATA_HOME="$(mktemp -d)" $PWD/tools/run_test.sh 600 "한 판" "$GODOT" --headless --path . --fixed-fps 30 --script tests/long_run.gd -- --jump map --no3d --seed 2 "$@"; }
+          long & a=$!
+          long --scenario xingyang & b=$!
+          wait $a && wait $b
           # 글꼴에 없는 글자가 없는지
           python3 tools/check_glyphs.py
 

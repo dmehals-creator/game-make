@@ -1,0 +1,210 @@
+extends SceneTree
+# 한 판을 화면의 단추만 눌러 끝까지 — 마우스로 진짜 누른다. 중간에 막히는 곳, 눌리지 않는 단추를 찾는다.
+#   godot --headless --path . --fixed-fps 30 --script tests/long_run.gd -- --jump map --scenario xingyang --seed 3 --no3d [--calm] [--stop 달수]
+# --calm: 꼭 눌러야 하는 것만 누르는 사람(한 달에 몇 번을 눌러야 하는지 잰다). 없으면 아무 단추나 눌러 보는 사람.
+# 막히면(모의 90초 동안 달이 그대로) 그때의 창을 적고 종료 코드 1. 직접 싸우는 단추는 누르지 않는다(왕복 시험이 따로 있다).
+
+const NEVER := ["직접", "처음 화면", "저장", "불러", "설정", "게임을 끝", "나가 싸운다", "새로 시작", "기록첩"]
+const OUT := ["닫", "알겠", "다음", "맡", "그만", "됐", "돌아", "물러", "취소", "아직", "넘긴다", "그러지", "좋다", "보낸다", "듣는다"]
+
+var n := 0
+var t := 0.0
+var m = null
+var rng := RandomNumberGenerator.new()
+var calm := false
+var stop := 999
+var wait := 0.0                 # 다음에 누를 때까지
+var step := 0                   # 0 고르기 · 1 누름 · 2 뗌 · 3 눌렸나 보기
+var btn: Button = null
+var at := Vector2.ZERO
+var hit := [0]
+var month := -999999
+var since := 0.0                # 이 달이 시작된 때
+var clicks := 0
+var acts := 0
+var log_clicks: Array = []
+var log_secs: Array = []
+var bad := 0
+var dead := {}                  # 눌리지 않은 단추
+var trail: Array = []           # 마지막에 누른 것들
+
+
+func _arg(k: String, d := "") -> String:
+	var a := OS.get_cmdline_user_args()
+	var i := a.find(k)
+	return a[i + 1] if i >= 0 and i + 1 < a.size() else d
+
+
+func _process(delta: float) -> bool:
+	n += 1
+	if n == 4:
+		calm = "--calm" in OS.get_cmdline_user_args()
+		stop = int(_arg("--stop", "999"))
+		rng.seed = int(_arg("--seed", "1"))
+		m = load(ProjectSettings.get_setting("application/run/main_scene")).instantiate()
+		root.add_child(m)
+	if m == null:
+		return false
+	t += delta
+	wait -= delta
+	var mu = m.get("map_ui")
+	if mu == null or not is_instance_valid(mu) or mu.w == null:
+		return _stuck("지도가 뜨지 않음") if t > 60.0 else false
+	var w = mu.w
+	if w.now() != month:
+		if month > -999999:
+			log_clicks.append(clicks)
+			log_secs.append(t - since)
+		month = w.now()
+		since = t
+		clicks = 0
+		acts = 0 if calm else rng.randi_range(0, 6)
+	if w.ended != "" or log_clicks.size() >= stop:
+		return _done(w)
+	if t - since > 90.0:
+		return _stuck("달이 넘어가지 않음 %s" % w.date_text())
+	match step:
+		1:
+			_mouse(true)
+			step = 2
+			return false
+		2:
+			_mouse(false)
+			step = 3
+			return false
+		3:
+			step = 0
+			if hit[0] == 0 and btn != null:
+				var name := _name(btn) if is_instance_valid(btn) else "(사라진 단추)"
+				if is_instance_valid(btn) and btn.is_visible_in_tree() and not btn.disabled:
+					dead[name] = int(dead.get(name, 0)) + 1
+			btn = null
+			return false
+	if wait > 0.0:
+		return false
+	wait = 0.35
+	_choose(mu)
+	return false
+
+
+func _choose(mu) -> void:
+	if mu._dlg != null and is_instance_valid(mu._dlg):
+		_click(_pick(mu._dlg, clicks > 14 or calm))
+		return
+	if mu.pick_mode != "":
+		if mu.view.targets.is_empty() or clicks > 20 or rng.randf() < 0.2:
+			mu._cancel_pick()
+		else:
+			_tap(root.get_final_transform() * (mu.view.get_global_transform() * Vector2(mu.view.prov_px(mu.view.targets[rng.randi() % mu.view.targets.size()]))))
+		return
+	if mu.phase != "orders":
+		return
+	if acts > 0:
+		acts -= 1
+		if rng.randf() < 0.4:
+			var ids: Array = mu.w.provs.keys()
+			_tap(root.get_final_transform() * (mu.view.get_global_transform() * Vector2(mu.view.prov_px(ids[rng.randi() % ids.size()]))))
+		else:
+			_click(_pick(mu.side, false))
+		return
+	for b in mu.find_children("*", "Button", true, false):
+		if b.is_visible_in_tree() and not b.disabled and String(b.text).contains("달을 넘긴다"):
+			_click(b)
+			return
+
+
+## 이 칸 안에서 누를 단추 하나
+func _pick(where: Node, out: bool) -> Button:
+	var all: Array = []
+	var good: Array = []
+	for b in where.find_children("*", "Button", true, false):
+		if not b.is_visible_in_tree() or b.disabled or b.mouse_filter == Control.MOUSE_FILTER_IGNORE:
+			continue
+		var s := _name(b)
+		if NEVER.any(func(x: String) -> bool: return s.contains(x)):
+			continue
+		all.append(b)
+		if OUT.any(func(x: String) -> bool: return s.contains(x)):
+			good.append(b)
+	if out and not good.is_empty():
+		return good[rng.randi() % good.size()]
+	return null if all.is_empty() else all[rng.randi() % all.size()]
+
+
+func _name(b: Button) -> String:
+	var s := String(b.text)
+	for c in b.find_children("*", "Label", true, false):
+		s += " " + String(c.text)
+	return s.replace("\n", " ").strip_edges().left(40)
+
+
+func _click(b: Button) -> void:
+	if b == null:
+		return
+	var p := b.get_parent()
+	while p != null:
+		if p is ScrollContainer:
+			p.ensure_control_visible(b)
+		p = p.get_parent()
+	btn = b
+	hit = [0]
+	var h := hit
+	b.pressed.connect(func() -> void: h[0] += 1, CONNECT_ONE_SHOT)
+	at = Vector2(-1, -1)
+	step = 1
+	clicks += 1
+	trail.append(_name(b))
+	if trail.size() > 12:
+		trail.pop_front()
+
+
+func _tap(p: Vector2) -> void:
+	btn = null
+	at = p
+	step = 1
+	clicks += 1
+	trail.append("땅")
+
+
+func _mouse(on: bool) -> void:
+	if btn != null:
+		if not is_instance_valid(btn):
+			return
+		at = root.get_final_transform() * btn.get_global_rect().get_center()
+	if on:
+		var mo := InputEventMouseMotion.new()
+		mo.position = at
+		mo.global_position = at
+		Input.parse_input_event(mo)
+	var e := InputEventMouseButton.new()
+	e.button_index = MOUSE_BUTTON_LEFT
+	e.pressed = on
+	e.position = at
+	e.global_position = at
+	Input.parse_input_event(e)
+
+
+func _stuck(why: String) -> bool:
+	bad += 1
+	print("[한 판] 막힘: ", why, " · 마지막에 누른 것 ", trail)
+	var mu = m.get("map_ui")
+	if mu != null and is_instance_valid(mu):
+		print("  창 ", mu._dlg != null, " · 고르기 ", mu.pick_mode, " · 단계 ", mu.phase, " · 단추 ",
+			(mu._dlg if mu._dlg != null else mu).find_children("*", "Button", true, false).filter(func(b): return b.is_visible_in_tree()).map(func(b): return _name(b)))
+	quit(1)
+	return true
+
+
+func _done(w) -> bool:
+	var c := log_clicks.duplicate()
+	c.sort()
+	var s := 0.0
+	for x in log_secs:
+		s += x
+	var sum := 0
+	for x in c:
+		sum += x
+	print("[한 판] %s · %d달 · 끝 \"%s\" · 한 달에 누른 횟수 가운뎃값 %d · 평균 %.1f · 가장 많음 %d · 한 달 평균 %.1f초 · 눌리지 않은 단추 %s" % [
+		w.scen_id, c.size(), w.ended, c[c.size() / 2] if not c.is_empty() else 0, float(sum) / maxf(1.0, c.size()), c[-1] if not c.is_empty() else 0, s / maxf(1.0, log_secs.size()), dead])
+	quit(1 if bad > 0 else 0)
+	return true
