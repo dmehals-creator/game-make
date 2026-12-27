@@ -395,6 +395,11 @@ func pname(pid: String) -> String:
 	return provs[pid].name if provs.has(pid) else pid
 
 
+## 땅 이름의 한자(성문의 현판). 옛 자료에 없으면 빈 글자
+func phanja(pid: String) -> String:
+	return String(scen.get("provinces", {}).get(pid, {}).get("hanja", ""))
+
+
 func cname(cid: String) -> String:
 	return chars[cid].name if chars.has(cid) else cid
 

@@ -11,6 +11,7 @@ uniform vec3 hair_col : source_color = vec3(0.10, 0.095, 0.09);
 
 uniform vec3 skin_col : source_color = vec3(0.80, 0.62, 0.48);
 uniform vec3 collar_col : source_color = vec3(0.45, 0.10, 0.12);
+global uniform float near_k;
 uniform float near_cut = 0.0;                                       // 카메라가 이보다 가까우면 걷는다(깃대가 한신을 가리지 않게)
 uniform vec3 cord_col : source_color = vec3(0.45, 0.10, 0.12);      // 갑옷을 엮은 끈 · 비늘의 테 · 옷단의 가는 선
 
@@ -33,9 +34,9 @@ vec3 neck_skin(vec3 p) {
 }
 
 void fragment() {
-	if (near_cut > 0.0 && !IN_SHADOW_PASS && -VERTEX.z < near_cut) {
+	if (near_cut > 0.0 && !IN_SHADOW_PASS && -VERTEX.z < near_cut * near_k) {
 		float n = fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715))));
-		if (n >= smoothstep(near_cut * 0.8, near_cut, -VERTEX.z)) { discard; }
+		if (n >= smoothstep(near_cut * near_k * 0.8, near_cut * near_k, -VERTEX.z)) { discard; }
 	}
 	vec3 base = mix(bp_srgb(COLOR.rgb), team_col.rgb, COLOR.a);
 	int id = int(v_pat + 0.5);

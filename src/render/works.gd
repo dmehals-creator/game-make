@@ -33,10 +33,11 @@ const CHAR := 26.0
 const CLOTH := 27.0
 const SILK := 28.0
 const DRAPE := 29.0       # 드리운 휘장: uv.y가 높이(밑단에 두 줄)
+const BANNER := 30.0      # 내건 천: sheet(…, "frame")으로 지은 것. 두 줄 테두리
 
 # 물감(광물 안료처럼 가라앉은 색)
-const MUD := Color(0.70, 0.565, 0.39)
-const MUD_D := Color(0.55, 0.43, 0.295)
+const MUD := Color(0.70, 0.585, 0.43)
+const MUD_D := Color(0.55, 0.445, 0.32)
 const LOG := Color(0.40, 0.295, 0.205)
 const LOG_D := Color(0.29, 0.21, 0.15)
 const SAWN := Color(0.58, 0.435, 0.285)
@@ -317,6 +318,8 @@ func sheet(g: Array, by := "height", u0 := 0.0, waves: Array = []) -> RefCounted
 	var i0 := v.size()
 	var down := PackedFloat32Array()
 	down.resize(I)
+	# "frame"(BANNER 무늬): 가로 0~1에 천의 길이 ÷ 너비를 열 배 한 정수의 두 배를 얹어 넘긴다
+	var tall := 2.0 * roundf(10.0 * (g[J - 1][0] as Vector3).distance_to(g[0][0]) / maxf((g[0][I - 1] as Vector3).distance_to(g[0][0]), 0.01))
 	for j in J:
 		var uu := u0
 		# 가운데 줄을 기준으로 가로 거리를 잰다(세모난 면에서 솔기가 한 점으로 모이지 않게)
@@ -335,7 +338,7 @@ func sheet(g: Array, by := "height", u0 := 0.0, waves: Array = []) -> RefCounted
 			var w := sway
 			if not waves.is_empty():
 				w = sway * float(waves[j])
-			dot(q, nm if nm.length_squared() > 0.0000001 else Vector3.UP, Vector2(uu, q.y if by == "height" else (down[i] if by == "down" else float(j) / (J - 1))), w)
+			dot(q, nm if nm.length_squared() > 0.0000001 else Vector3.UP, Vector2(uu if by != "frame" else float(i) / (I - 1) + tall, q.y if by == "height" else (down[i] if by == "down" else float(j) / (J - 1))), w)
 	for j in J - 1:
 		for i in I - 1:
 			var a := i0 + j * I + i

@@ -62,16 +62,7 @@ func light(fx) -> void:
 
 # ---------- 팽성 ----------
 func _city() -> void:
-	var n0: int = field.get_child_count()
-	field._build_city_wall()
-	for i in range(n0, field.get_child_count()):
-		var c = field.get_child(i)
-		if c != self:
-			c.position += Vector3(66.0, 0.0, -88.0)
-	var mm: MultiMesh = field.zhao_flags.multimesh
-	for i in mm.instance_count:
-		mm.set_instance_color(i, Game.CHU)
-	field.zhao_flags = null
+	field._build_city_wall(Transform3D(Basis(), Vector3(66.0, 0, field.WALL_Z - 88.0)), Game.CHU, "彭城", {"men": 36})
 
 
 # ---------- 세 겹으로 에워싼 초군 ----------

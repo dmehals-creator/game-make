@@ -44,6 +44,7 @@ static func dress(s: Dictionary, cfg: Dictionary, base: Dictionary, when: String
 	out["when"] = when
 	if s.has("place"):
 		out["place"] = s.place
+		out["hanja"] = ""                    # 성이 아니라 들과 강에서 싸운다
 	match String(s.get("battle", "")):
 		"classic":
 			out["classic"] = true

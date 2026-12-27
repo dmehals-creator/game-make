@@ -49,7 +49,8 @@ const Gaixia = preload("res://src/battle/gaixia_field.gd")
 const Weishui = preload("res://src/battle/weishui_field.gd")
 const Hanxia = preload("res://src/battle/hanxia_field.gd")
 const SPECIAL := {"julu": Julu, "pengcheng": Pengcheng, "gaixia": Gaixia, "weishui": Weishui, "hanxia": Hanxia}
-const DRY := ["ambush", "hanxia", "gaixia"]      # 등 뒤에 강이 없는 전장
+const DRY := ["ambush", "defend", "hanxia", "gaixia"]      # 등 뒤에 강이 없는 전장
+const HOME_Z := 34.0                  # 지키는 싸움: 우리 등 뒤에 선 성(문 앞면의 가운데, 앞은 -z)
 var extra: Node3D = null
 ## 싸우는 땅의 모습(지도의 싸움): {"model": 명물 모형, "flag": 성의 깃발 색, "seed": 땅마다 다른 마을}. 비어 있으면 없음
 const Vista = preload("res://src/battle/vista.gd")
@@ -59,6 +60,9 @@ static var scape := {}
 static var tints := [Color("#B3261E"), Color("#F4F1E8")]      # 막사와 휘장의 색: 우리 · 적(battle.gd가 정한다)
 const Works = preload("res://src/render/works.gd")
 const Camp = preload("res://src/battle/camp.gd")
+const Rampart = preload("res://src/battle/rampart.gd")
+var city := {}                        # 적의 성(공성): 성 위의 군사 men · 깃발 cloth
+var home := {}                        # 우리 성(지키기)
 var foe_camp: Camp = null             # 적진(언덕 위)
 var our_camp: Camp = null             # 우리 진
 static var moat := false              # 성벽 앞에 해자가 있다(외황) — 가운데 길로만 건넌다
@@ -95,7 +99,8 @@ func _ready() -> void:
 	if has_camp():
 		_build_zhao_camp()
 	if layout == "siege":
-		_build_city_wall()
+		city = _build_city_wall()
+		zhao_flags = city.cloth
 	if layout == "ambush":
 		_build_pass()
 	elif SPECIAL.has(layout):
@@ -476,15 +481,20 @@ static func on_road(p: Vector3) -> bool:
 
 
 ## 목책은 벽: 밖에 있던 것은 밖에, 안에 있던 것은 안에 머문다
-static func camp_wall(p: Vector2, prev: Vector2, pad: float) -> Vector2:
+static func camp_wall(p: Vector2, prev: Vector2, pad: float, flee := false) -> Vector2:
 	if torrent:
 		p = water_wall(p, prev, pad)
 	if ablaze:
 		p = fire_wall(p, prev)
 	if layout == "siege":
-		p.y = maxf(p.y, WALL_Z + 3.0 + pad)
+		# 성벽: 문 돈대와 치는 앞으로 튀어나왔고, 달아나는 적은 문길로 들어간다
+		var ax := absf(p.x)
+		var front := 3.0 if ax > 17.0 else 3.9
+		if absf(ax - 52.0) < 6.2:
+			front = 5.4
+		p.y = maxf(p.y, WALL_Z + front + pad if not flee or ax > 3.3 else WALL_Z - 9.0)
 		var bank := Vista.MOAT_Z + Vista.MOAT_HALF + 1.2 + pad
-		if moat and p.y < bank:
+		if moat and p.y < bank and p.y > WALL_Z + 2.0:
 			if prev.y < bank and absf(prev.x) <= MOAT_GAP:
 				p.x = clampf(p.x, -MOAT_GAP, MOAT_GAP)          # 이미 가운데 길 위에 있다
 			elif absf(p.x) > MOAT_GAP - pad:
@@ -682,108 +692,12 @@ func _build_zhao_camp() -> void:
 
 
 # ---------- 성벽(공성) ----------
-## 다져 쌓은 흙 성벽(판축)과 가운데 성문 다락. 적은 성문으로 나오고, 무너지면 성문으로 달아난다.
-func _build_city_wall() -> void:
-	var earth := toon(Color("#b8a382"))
-	var dark := toon(Color("#2a2520"))
-	var roof := toon(Color("#3b3733"))
-	var wood := toon(Color("#5a4632"))
-	var gate_half := 7.0
-	var h := 9.0
-	for side in [-1.0, 1.0]:
-		var seg := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(150.0 - gate_half, h, 7.0)
-		seg.mesh = bm
-		seg.material_override = earth
-		seg.position = Vector3(side * (gate_half + (150.0 - gate_half) * 0.5), h * 0.5, WALL_Z - 3.5)
-		add_child(seg)
-	# 판축 결: 가로 줄(조금 어두운 띠)
-	for k in 4:
-		var band := MeshInstance3D.new()
-		var bb := BoxMesh.new()
-		bb.size = Vector3(300.0, 0.12, 0.1)
-		band.mesh = bb
-		band.material_override = toon(Color("#9c8768"))
-		band.position = Vector3(0, 1.8 + k * 1.9, WALL_Z + 0.02)
-		add_child(band)
-	# 여장(성가퀴)
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	var cb := BoxMesh.new()
-	cb.size = Vector3(1.3, 1.3, 0.8)
-	mm.mesh = cb
-	var pts := []
-	var x := -148.0
-	while x < 148.0:
-		if absf(x) > gate_half + 1.0:
-			pts.append(Vector3(x, h + 0.65, WALL_Z - 0.4))
-		x += 2.6
-	mm.instance_count = pts.size()
-	for i in pts.size():
-		mm.set_instance_transform(i, Transform3D(Basis(), pts[i]))
-	var mi := MultiMeshInstance3D.new()
-	mi.multimesh = mm
-	mi.material_override = earth
-	add_child(mi)
-	# 치(튀어나온 망대)
-	for bx in [-96.0, -52.0, 52.0, 96.0]:
-		var b := MeshInstance3D.new()
-		var bm2 := BoxMesh.new()
-		bm2.size = Vector3(9.0, h + 1.6, 5.0)
-		b.mesh = bm2
-		b.material_override = earth
-		b.position = Vector3(bx, (h + 1.6) * 0.5, WALL_Z + 1.5)
-		add_child(b)
-	# 성문: 어두운 문 안쪽, 문짝 둘(열림), 위 다락과 지붕
-	var hole := MeshInstance3D.new()
-	var hm := BoxMesh.new()
-	hm.size = Vector3(gate_half * 2.0, 6.5, 6.0)
-	hole.mesh = hm
-	hole.material_override = dark
-	hole.position = Vector3(0, 3.25, WALL_Z - 3.8)
-	add_child(hole)
-	var lintel := MeshInstance3D.new()
-	var lm := BoxMesh.new()
-	lm.size = Vector3(gate_half * 2.0 + 0.4, h - 6.5, 7.0)
-	lintel.mesh = lm
-	lintel.material_override = earth
-	lintel.position = Vector3(0, 6.5 + (h - 6.5) * 0.5, WALL_Z - 3.5)
-	add_child(lintel)
-	for side in [-1.0, 1.0]:
-		var door := MeshInstance3D.new()
-		var dm := BoxMesh.new()
-		dm.size = Vector3(0.35, 6.2, gate_half - 0.6)
-		door.mesh = dm
-		door.material_override = wood
-		door.position = Vector3(side * (gate_half - 0.4), 3.1, WALL_Z + (gate_half - 0.6) * 0.5 - 0.2)
-		add_child(door)
-	var hall := MeshInstance3D.new()
-	var hb := BoxMesh.new()
-	hb.size = Vector3(20.0, 4.2, 8.0)
-	hall.mesh = hb
-	hall.material_override = toon(Color("#8a3b2b"))
-	hall.position = Vector3(0, h + 2.1, WALL_Z - 3.5)
-	add_child(hall)
-	for side in [-1.0, 1.0]:
-		var rf := MeshInstance3D.new()
-		var rb := BoxMesh.new()
-		rb.size = Vector3(25.0, 0.5, 6.2)
-		rf.mesh = rb
-		rf.material_override = roof
-		rf.rotation_degrees = Vector3(side * 28.0, 0, 0)
-		rf.position = Vector3(0, h + 5.4, WALL_Z - 3.5 + side * 2.6)
-		add_child(rf)
-	# 성벽 위 깃발(적 세력 색으로 바뀐다)
-	var fpts := []
-	var fx := -140.0
-	while fx < 141.0:
-		if absf(fx) > 12.0:
-			fpts.append(Vector3(fx + randf_range(-1.0, 1.0), h + 0.2, WALL_Z - 1.2))
-		fx += 9.0
-	for gx in [-8.5, 8.5]:
-		fpts.append(Vector3(gx, h + 4.3, WALL_Z + 0.6))
-	zhao_flags = make_flags(fpts, Game.ZHAO, 4.5)
+## 다져 쌓은 흙 성벽과 가운데 성문 다락(rampart.gd). 적은 성문으로 나오고, 무너지면 성문으로 달아난다.
+## at = 성문 앞면의 가운데(앞은 +z). 거록 · 팽성은 먼 곳에 제 나라의 성으로 세운다. 돌려주는 것은 성 위의 군사와 깃발
+func _build_city_wall(at := Transform3D(Basis(), Vector3(0, 0, WALL_Z)), team: Color = tints[1], title := String(scape.get("hanja", "")), opt := {}) -> Dictionary:
+	var c := Rampart.raise(self, at, team, title, {"men": 60, "seed": int(scape.get("seed", 7))}.merged(opt, true))
+	c["cloth"] = make_flags(c.flags, team, 4.5)
+	return c
 
 
 # ---------- 산길(기습) ----------
@@ -829,6 +743,8 @@ func _build_pass() -> void:
 func _our_way() -> String:
 	if layout == "":
 		return "water"
+	if layout == "defend":
+		return "city"
 	if layout == "ambush" or SPECIAL.has(layout) and not bed_on:
 		return ""
 	return "land" if bed_on else "bank"
@@ -837,6 +753,9 @@ func _our_way() -> String:
 func _build_han_camp() -> void:
 	var way := _our_way()
 	var fpts := []
+	if way == "city":
+		_build_home()
+		return
 	for i in 14:
 		var x := -26.0 + i * 4.0
 		if way == "land" and absf(x) < 9.0:
@@ -847,8 +766,42 @@ func _build_han_camp() -> void:
 	our_camp.raise()
 
 
+const SIEGE_CAMP := Vector3(16.0, 0, -124.0)      # 지키는 싸움: 쳐들어온 적의 진
+
+## 지키는 싸움의 등 뒤: 우리 성과 문 앞의 살림. 싸움터 너머에는 에우러 온 적의 진
+func _build_home() -> void:
+	var at := Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, HOME_Z))
+	home = _build_city_wall(at, tints[0], String(scape.get("hanja", "")), {"men": 22, "half": 110.0})
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(scape.get("seed", 7)) + 5
+	Rampart.streets(self, at, tints[0], rng, Rect2(-46.0, -78.0, 92.0, 64.0), Vector3(21.0, 0, -44.0), 1.2)
+	our_camp = Camp.new(self, tints[0], at)
+	our_camp.front()
+	var fpts := []
+	for i in 10:
+		var x := (11.0 + (i / 2) * 5.6) * (1.0 if i % 2 == 0 else -1.0)
+		fpts.append(Vector3(x, 0, HOME_Z - 13.0 + randf_range(-0.4, 0.4)))
+	han_flags = make_flags(fpts, Game.ours, 5.0)
+	our_camp.raise()
+	foe_camp = Camp.siege(self, tints[1], SIEGE_CAMP)
+	foe_camp.raise()
+	fpts = []
+	for i in 14:
+		fpts.append(SIEGE_CAMP + Vector3((6.6 + (i / 2) * 7.4) * (1.0 if i % 2 == 0 else -1.0), 0, 11.0 - 0.7 * (i / 2)))
+	make_flags(fpts, tints[1], 5.5)
+
+
+## 싸움을 여는 그림이 처음 바라볼 곳 [카메라 자리, 바라보는 곳]: 지키는 싸움이면 성벽 위에서 싸움터를 내다본다
+func opening() -> Array:
+	if not home.is_empty():
+		return [Vector3(25.5, 12.3, HOME_Z + 6.6), Vector3(9.0, 2.0, -26.0)]
+	return vista.shot() if vista != null else []
+
+
 # ---------- 갈대와 바위 ----------
 func _build_reeds() -> void:
+	if layout == "defend" and not bed_on:
+		return
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
@@ -930,6 +883,7 @@ func _build_rocks() -> void:
 	# 울퉁불퉁한 바위 세 가지 모양을 MultiMesh로 흩는다(전장 가운데는 비움)
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
 	mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
 	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	mat.roughness = 1.0
@@ -938,7 +892,7 @@ func _build_rocks() -> void:
 		var pts := []
 		for i in 40:
 			var p := Vector3(randf_range(-130, 130), 0, randf_range(-160, 60))
-			if absf(p.z - RIVER_Z) < 9.0 or in_bed(Vector2(p.x, p.z), 1.15) or in_reeds(Vector2(p.x, p.z), 0.15) or Vista.held(_holds, p) or Camp.held(way, p):
+			if way == "city" and p.z < -100.0 or absf(p.z - RIVER_Z) < 9.0 or in_bed(Vector2(p.x, p.z), 1.15) or in_reeds(Vector2(p.x, p.z), 0.15) or Vista.held(_holds, p) or Camp.held(way, p):
 				continue
 			var big := randf() < 0.25
 			if not big and absf(p.x) < 34.0 and p.z > -30.0 and p.z < 20.0:
@@ -1039,6 +993,8 @@ func _build_grass() -> void:
 			continue
 		if Vector2(p.x - ZHAO_CAMP.x, p.z - ZHAO_CAMP.z).length() < RING_R + 1.0 or on_road(p) or Vista.held(_holds, p):
 			continue
+		if layout == "siege" and (p.z < WALL_Z + 2.0 or absf(p.x) < 4.6 and p.z < WALL_Z + 14.0):
+			continue
 		if Vector2((p.x - HAN_CAMP.x) * 0.5, p.z - HAN_CAMP.z).length() < 9.0:
 			continue
 		var trampled := p.z > -6.0 and p.z < 18.0 and absf(p.x) < 40.0
@@ -1108,6 +1064,8 @@ func _build_trees() -> void:
 		for k in rr.randi_range(1, 3):
 			var p := c + Vector3(rr.randf_range(-6.5, 6.5), 0, rr.randf_range(-6.5, 6.5)) * float(mini(k, 1))
 			if absf(p.z - RIVER_Z) < 10.0 or on_road(p) or Vista.held(_holds, p) or Camp.held(way, p):
+				continue
+			if way == "city" and absf(p.x - SIEGE_CAMP.x) < 64.0 and absf(p.z - SIEGE_CAMP.z) < 24.0:
 				continue
 			if absf(p.x) < 62.0 and p.z > -125.0 and p.z < 40.0:
 				continue

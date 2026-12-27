@@ -227,7 +227,7 @@ static func sample_setup(kind: String) -> Dictionary:
 		if lead != "" and lead != w.player and Game.has_arg("--leader"):
 			own = lead                      # 적장을 골랐으면 그 사람의 나라
 		var f: Dictionary = w.factions.get(Game.arg_value("--foe", own), w.factions["chu"])
-		d.merge({"place": w.pname(at), "prov": at, "them_name": f.name, "them_color": f.color, "them_seal": f.seal, "sight": Sight.model_of(w, at),
+		d.merge({"place": w.pname(at), "hanja": w.phanja(at), "prov": at, "them_name": f.name, "them_color": f.color, "them_seal": f.seal, "sight": Sight.model_of(w, at),
 			"sight_name": String(Rules.sight(w, at).get("name", ""))}, true)
 		if not w.is_mine(at):
 			break
@@ -235,7 +235,7 @@ static func sample_setup(kind: String) -> Dictionary:
 
 
 static func _sample(kind: String) -> Dictionary:
-	return {"place": "진창", "prov": "chencang", "kind": "ambush" if kind == "ambush" else ("siege" if kind == "siege" else "field"),
+	return {"place": "진창", "hanja": "陳倉", "prov": "chencang", "kind": "ambush" if kind == "ambush" else ("siege" if kind == "siege" else "field"),
 		"terrain": "pass", "defending": kind == "defend", "us_troops": 15000, "them_troops": 12000, "us_train": 50.0,
 		"them_train": 55.0, "wall": 60.0 if kind == "siege" else 45.0, "ratio": float(Game.arg_value("--ratio", "1.0")), "surprise": kind == "ambush", "them_name": "옹", "them_color": "#2b2927",
 		"foe_vigor": float(Game.arg_value("--foe-vigor", "1.0")), "sung": Game.has_arg("--sung"), "trapped": Game.has_arg("--trapped"), "relics": _test_relics(), "river": Game.has_arg("--bed"),

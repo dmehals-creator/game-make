@@ -41,6 +41,10 @@ map_south={
 "type": "vec2",
 "value": Vector2(100000, 200000)
 }
+near_k={
+"type": "float",
+"value": 1.0
+}
 
 [rendering]
 

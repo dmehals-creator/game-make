@@ -12,6 +12,7 @@ uniform float wet = 0.0;
 uniform float wind = 1.0;
 uniform float lamp = 0.0;          // 안에 켜 둔 불(밤 1)
 uniform float burn = 0.0;          // 타 버린 것
+global uniform float near_k;
 uniform float near_cut = 0.0;      // 카메라에 이보다 가까운 것은 성기게 비운다(싸움을 가리지 않게)
 
 varying flat vec3 v_team;
@@ -48,25 +49,20 @@ float wk_far(vec2 s, float period, float a, float b) {
 
 // 다진 흙(판축): 널을 대고 한 켜씩 다져 올린 벽. s = (벽을 따라, 땅에서 잰 높이)
 vec3 wk_earth(vec3 base, vec2 s, float seed) {
-	float y = s.y + (bp_noise(vec2(s.x * 0.33 + seed * 40.0, s.y * 1.1)) - 0.5) * 0.15;
+	float y = s.y + (bp_noise(vec2(s.x * 0.33 + seed * 40.0, s.y * 1.1)) - 0.5) * 0.24;
 	float lift = 0.47;
 	float row = floor(y / lift);
 	float fy = fract(y / lift) * lift;
 	float far = wk_far(s, 1.0, 0.03, 0.13);
-	float h = bp_hash(vec2(row, 3.0));
-	float along = (s.x + h * 3.1) / 3.1;
-	float h2 = bp_hash(vec2(row, floor(along)));
-	vec3 c = base * mix(0.86, 1.10, h) * mix(0.94, 1.05, h2);
-	// 절굿공이로 다진 얇은 켜
-	float thin = bp_noise(vec2(s.x * 0.8 + row * 7.0, y * 12.5));
-	c *= mix(mix(0.88, 1.06, thin), 1.0, far);
+	vec3 c = base * mix(0.94, 1.05, bp_hash(vec2(row, 3.0)));
+	// 절굿공이로 다진 얇은 켜와 흙 알갱이
+	float thin = bp_noise(vec2(s.x * 0.5 + row * 7.0, y * 11.0)) * 0.6 + bp_noise(vec2(s.x * 1.7, y * 24.0)) * 0.4;
+	c *= mix(mix(0.83, 1.11, thin), 1.0, far);
+	c *= mix(mix(0.90, 1.07, bp_noise(s * vec2(11.0, 15.0) + seed * 9.0)), 1.0, far);
 	// 켜 사이의 금: 끊겼다 이어졌다 한다
 	float edge = min(fy, lift - fy);
-	float gap = (1.0 - smoothstep(0.010, 0.050, edge)) * smoothstep(0.22, 0.52, bp_noise(vec2(s.x * 1.1, row * 5.3)));
-	c *= 1.0 - gap * mix(0.50, 0.28, far);
-	// 널을 이은 세로 자국
-	float jx = min(fract(along), 1.0 - fract(along)) * 3.1;
-	c *= 1.0 - (1.0 - smoothstep(0.010, 0.040, jx)) * 0.30 * (1.0 - far) * smoothstep(0.3, 0.6, bp_noise(vec2(row * 3.1, y * 6.0)));
+	float gap = (1.0 - smoothstep(0.004, 0.066, edge)) * smoothstep(0.40, 0.70, bp_noise(vec2(s.x * 0.8, row * 5.3)));
+	c *= 1.0 - gap * mix(0.34, 0.15, far);
 	// 널을 받치던 가로대가 빠진 구멍
 	if (mod(row, 4.0) < 0.5 && row > 2.0) {
 		float hx = (fract((s.x + bp_hash(vec2(row, 9.0)) * 2.0) / 2.6) - 0.5) * 2.6;
@@ -276,6 +272,21 @@ vec3 wk_drape(vec3 base, vec2 s) {
 	return mix(c, vec3(0.62, 0.50, 0.29), (1.0 - smoothstep(0.012, 0.024 + fwidth(s.y) * 0.4, abs(h - 0.285))) * 0.75);
 }
 
+// 성벽과 처마에 드리운 천: 두 줄 테두리와 느슨한 주름. s = (가로 0~1 + 2 × 열 배 한 길이비, 세로 0 위 … 1 아래)
+vec3 wk_banner(vec3 base, vec2 s) {
+	float tall = floor(s.x * 0.5 + 0.02) * 0.1;
+	s.x -= tall * 20.0;
+	float k = bp_noise(vec2(s.x * 4.6 + s.y * 1.1, s.y * 1.7)) * 0.7 + bp_noise(vec2(s.x * 11.0, s.y * 3.0 + 5.0)) * 0.3;
+	vec3 c = base * mix(0.76, 1.08, smoothstep(0.24, 0.70, k));
+	float side = min(s.x, 1.0 - s.x);
+	float low = (1.0 - s.y) * tall;
+	float e = min(side, low);
+	float px = fwidth(s.x) * 0.5;
+	c = mix(c, base * 0.48, 1.0 - smoothstep(0.105, 0.115 + px, e));
+	c = mix(c, vec3(0.62, 0.50, 0.29), (1.0 - smoothstep(0.012, 0.022 + px, abs(e - 0.128))) * 0.85);
+	return c;
+}
+
 // 성문의 문짝: 두꺼운 널, 쇠띠, 청동 못. s = 미터
 vec3 wk_door(vec3 base, vec2 s) {
 	vec3 c = wk_boards(base, s);
@@ -299,9 +310,9 @@ vec3 wk_hide(vec3 base, vec2 s, float rim) {
 }
 
 void fragment() {
-	if (near_cut > 0.0 && !IN_SHADOW_PASS && -VERTEX.z < near_cut) {
+	if (near_cut > 0.0 && !IN_SHADOW_PASS && -VERTEX.z < near_cut * near_k) {
 		float n = fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715))));
-		if (n >= smoothstep(near_cut * 0.72, near_cut, -VERTEX.z)) { discard; }
+		if (n >= smoothstep(near_cut * near_k * 0.72, near_cut * near_k, -VERTEX.z)) { discard; }
 	}
 	int id = int(v_pat + 0.5);
 	vec3 base = mix(v_base, v_team * (v_base.r + v_base.g + v_base.b) * 0.667, v_tint);
@@ -344,6 +355,7 @@ void fragment() {
 		case 27: c = gp_cloth(base, s); break;
 		case 28: c = gp_silk(base, s); break;
 		case 29: c = wk_drape(base, s); break;
+		case 30: c = wk_banner(base, s); break;
 	}
 	if (!FRONT_FACING) {
 		c *= 0.40;            // 천의 안쪽

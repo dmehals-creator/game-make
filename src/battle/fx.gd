@@ -650,7 +650,7 @@ func fire(at: Vector3, radius: float, sec: float, glow: float = 1.0) -> Dictiona
 	fl.gravity = Vector3(0.25, 0.7, 0.0)
 	fl.initial_velocity_min = 0.15
 	fl.initial_velocity_max = 0.7
-	var tiny := 1.0 if radius >= 0.3 else 0.4          # 횃불
+	var tiny := 1.0 if radius >= 0.3 else (0.56 if radius >= 0.2 else 0.4)          # 화덕 · 횃불
 	fl.scale_amount_min = (0.75 + radius * 0.16) * tiny
 	fl.scale_amount_max = (1.25 + radius * 0.34) * tiny
 	var q := QuadMesh.new()
@@ -672,7 +672,7 @@ func fire(at: Vector3, radius: float, sec: float, glow: float = 1.0) -> Dictiona
 	sm.initial_velocity_max = 2.7
 	sm.scale_amount_min = (1.2 + radius * 0.34) * tiny
 	sm.scale_amount_max = (1.8 + radius * 0.6) * tiny
-	if tiny < 1.0:                                      # 횃불의 연기는 가늘게 이어져 오른다(드문드문 떠오르면 공처럼 보임)
+	if tiny < 0.5:                                      # 횃불의 연기는 가늘게 이어져 오른다(드문드문 떠오르면 공처럼 보임)
 		sm.amount = 22
 		sm.lifetime = 3.0
 		sm.preprocess = 3.0

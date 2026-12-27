@@ -1,26 +1,31 @@
 extends Node3D
 ## 싸우는 땅의 모습: 멀리 보이는 성과 마을, 그 땅의 명물(map3d/sight.gd의 모형을 크게). 셈에는 아무 영향이 없다.
 ## 지도의 싸움에서만 세운다. 공성이면 성벽 너머로 관아와 명물이 솟고, 들판이면 적진 너머에 성이 서 있다.
-## 재료는 지도의 도시와 같은 Kit(정점 색)라 달마다의 작물 색과 지붕의 눈도 그대로 따라온다.
+## 성과 집은 rampart.gd의 부품, 명물은 지도와 같은 Kit(정점 색)라 달마다의 작물 색과 지붕의 눈도 그대로 따라온다.
 
 const Kit := preload("res://src/map3d/kit.gd")
+const Works := preload("res://src/render/works.gd")
+const Rampart := preload("res://src/battle/rampart.gd")
 
-## 전장 모양마다: 성이 서는 자리와 크기, 우뚝한 명물(대·다락·궁)이 서는 자리 [자리, 크기, 돌아선 각]
+## 전장 모양마다: 먼 성의 문이 서는 자리(지키는 싸움의 성은 우리 등 뒤 — battlefield.gd), 우뚝한 명물(대·다락·궁)이 서는 자리 [자리, 크기, 돌아선 각]
 const PLACE := {
-	"field": {"town": Vector3(-12.0, 0, -168.0), "ts": 1.55, "high": [Vector3(-74.0, 0, -112.0), 1.9, 0.32]},
-	"defend": {"town": Vector3(20.0, 0, -176.0), "ts": 1.45, "high": [Vector3(-78.0, 0, -96.0), 1.9, 0.42]},
-	"ambush": {"town": Vector3(0.0, 0, -182.0), "ts": 1.45, "high": [Vector3(-58.0, 0, -128.0), 1.9, 0.25]},
-	"siege": {"town": Vector3.INF, "ts": 1.0, "high": [Vector3(-56.0, 0, -132.0), 2.5, 0.2]},
+	"field": {"town": Vector3(-12.0, 0, -140.0), "high": [Vector3(-74.0, 0, -112.0), 1.9, 0.32]},
+	"defend": {"town": Vector3.INF, "high": [Vector3(-78.0, 0, -96.0), 1.9, 0.42]},
+	"ambush": {"town": Vector3(0.0, 0, -152.0), "high": [Vector3(-58.0, 0, -128.0), 1.9, 0.25]},
+	"siege": {"town": Vector3.INF, "high": [Vector3(-56.0, 0, -132.0), 2.5, 0.2]},
 }
 ## 납작한 명물(못·샘·나루·다리·곳간)은 멀리 두면 안 보이므로 싸움터의 왼쪽 곁에 세운다(병사는 x -62까지만 간다)
 const LOW := ["saltlake", "springs", "bridge", "wharf", "barns", "ochang", "weir", "dike", "canal", "oilseep", "stargazer", "giants", "judgetomb", "bells", "swordpool"]
 const BESIDE := [Vector3(-84.0, 0, -52.0), 1.42, 0.95]
+## 먼 성의 너비의 반과 깊이
+const TOWN := Vector2(47.0, 64.0)
 ## 해자(공성): 성벽 앞의 물. 가운데 길로만 건넌다
 const MOAT_Z := -78.2
 const MOAT_HALF := 2.4
 
 var holds: Array = []          # 나무와 풀과 바위가 비켜 설 자리 [Rect2(x, z, 너비, 깊이)…]
 var _shot: Array = []
+var host                       # 싸움터(battlefield.gd)
 
 
 ## 명물이 서는 자리 [자리, 크기, 각]. 없으면 빈 것
@@ -38,8 +43,7 @@ static func spots(lay: String, model: String) -> Array:
 	var out := []
 	var t: Vector3 = p.town
 	if t != Vector3.INF:
-		var r: float = 36.0 * float(p.ts)
-		out.append(Rect2(t.x - r, t.z - r, r * 2.0, r * 2.0))
+		out.append(Rect2(t.x - TOWN.x - 6.0, t.z - TOWN.y - 6.0, TOWN.x * 2.0 + 12.0, TOWN.y + 16.0))
 	if model == "cliff":
 		out.append(Rect2(-112.0, -150.0, 48.0, 190.0))
 	elif model == "moat" and lay == "siege":
@@ -69,6 +73,7 @@ func build(field: Node3D, lay: String, model: String, flag: Color, seed_v: int) 
 	if not PLACE.has(lay):
 		return
 	var p: Dictionary = PLACE[lay]
+	host = field
 	holds = spots(lay, model)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_v
@@ -76,8 +81,8 @@ func build(field: Node3D, lay: String, model: String, flag: Color, seed_v: int) 
 	var a := seat(lay, model)
 	if lay == "siege":
 		_inside(k, flag, rng, not a.is_empty() and a != BESIDE)
-	else:
-		_town(k, p.town, float(p.ts), flag, rng)
+	elif p.town != Vector3.INF:
+		_town(p.town, flag, rng)
 	match model:
 		"moat":
 			if lay == "siege":
@@ -104,49 +109,22 @@ func build(field: Node3D, lay: String, model: String, flag: Color, seed_v: int) 
 	add_child(m)
 	_wet(self)
 	if a != BESIDE:                      # 그림자가 닿지 않는 먼 곳이면 그림자를 셈하지 않는다(그림자는 110m까지)
-		for q in find_children("*", "MeshInstance3D", true, false):
-			(q as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for q in find_children("*", "GeometryInstance3D", true, false):
+			(q as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
-## 먼 성: 네모난 성벽과 문루, 모서리 망루, 안쪽의 관아와 지붕들
-func _town(k: Kit, c: Vector3, s: float, flag: Color, rng: RandomNumberGenerator) -> void:
-	var hx := 30.0
-	var hz := 21.0
-	var base := Transform3D(Basis().scaled(Vector3(s, s, s)), c)
-	k.xf = base
-	for r in [[Vector3(-hx, 0, hz), Vector3(-4.0, 0, hz)], [Vector3(4.0, 0, hz), Vector3(hx, 0, hz)], [Vector3(-hx, 0, -hz), Vector3(hx, 0, -hz)],
-			[Vector3(-hx, 0, -hz), Vector3(-hx, 0, hz)], [Vector3(hx, 0, -hz), Vector3(hx, 0, hz)]]:
-		k.wall_run(r[0], r[1], 2)
-	for q in [Vector3(-hx, 0, hz), Vector3(hx, 0, hz), Vector3(-hx, 0, -hz), Vector3(hx, 0, -hz)]:
-		k.xf = base * Transform3D(Basis(), q)
-		k.corner_tower(2, flag)
-	k.xf = base * Transform3D(Basis(), Vector3(0, 0, hz))
-	k.gate(2, flag)
-	k.xf = base * Transform3D(Basis().scaled(Vector3(1.15, 1.25, 1.15)), Vector3(0, 0, -7.0))
-	k.hall(2, flag)
-	for i in 26:
-		var x := rng.randf_range(-hx + 4.0, hx - 4.0)
-		var z := rng.randf_range(-hz + 4.0, hz - 4.0)
-		if absf(x) < 15.0 and z < 4.0 or absf(x) < 3.5:
-			continue
-		k.xf = base * Transform3D(Basis(Vector3.UP, rng.randf_range(-0.12, 0.12) + (PI * 0.5 if rng.randf() < 0.3 else 0.0)), Vector3(x, 0, z))
-		k.house(0 if rng.randf() < 0.45 else 1, rng.randf_range(4.4, 6.0), 4.0, rng.randf_range(2.2, 2.8))
-	k.home()
+## 먼 성: 네모난 성벽과 문루, 모서리의 치, 안쪽의 관아와 지붕들. c = 성문 앞면의 가운데
+func _town(c: Vector3, flag: Color, rng: RandomNumberGenerator) -> void:
+	var at := Transform3D(Basis(), c)
+	var r := Rampart.raise(self, at, flag, String(host.scape.get("hanja", "")), {"half": TOWN.x, "back": TOWN.y, "props": false, "seed": rng.randi()})
+	Rampart.streets(self, at, flag, rng, Rect2(-TOWN.x + 5.0, -TOWN.y + 5.0, TOWN.x * 2.0 - 10.0, TOWN.y - 18.0), Vector3(9.0, 0, -TOWN.y * 0.55), 0.95)
+	host.make_flags(r.flags, flag, 4.5)
 
 
 ## 성벽 너머의 거리(공성): 하늘에서 보면 집이 빽빽하고, 땅에서는 관아의 지붕이 성벽 위로 솟는다
 func _inside(k: Kit, flag: Color, rng: RandomNumberGenerator, big: bool) -> void:
-	k.at(Vector3(26.0, 0, -136.0), 0.0, 1.95)
-	k.hall(2, flag)
-	for i in 120:
-		var x := rng.randf_range(-118.0, 118.0)
-		var z := rng.randf_range(-172.0, -98.0)
-		if absf(x) < 5.0 or absf(x - 26.0) < 26.0 and absf(z + 134.0) < 18.0:
-			continue
-		if big and Rect2(-101.0, -168.0, 90.0, 72.0).has_point(Vector2(x, z)):
-			continue
-		k.at(Vector3(x, 0, z), rng.randf_range(-0.1, 0.1) + (PI * 0.5 if rng.randf() < 0.3 else 0.0), rng.randf_range(1.1, 1.4))
-		k.house([0, 1, 1, 2][rng.randi() % 4], rng.randf_range(4.6, 6.4), 4.4, rng.randf_range(2.3, 3.0))
+	Rampart.streets(self, Transform3D(Basis(), Vector3(0, 0, host.WALL_Z)), flag, rng, Rect2(-122.0, -92.0, 244.0, 78.0), Vector3(30.0, 0, -52.0), 1.3,
+		Rect2(-101.0, -84.0, 90.0, 74.0) if big else Rect2())
 	# 망대 몇 채가 지붕들 위로 선다
 	for q in [Vector3(-108.0, 0, -112.0), Vector3(72.0, 0, -118.0), Vector3(106.0, 0, -140.0)]:
 		k.at(q, 0.0, 2.0)

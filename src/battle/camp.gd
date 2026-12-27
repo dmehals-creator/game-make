@@ -717,8 +717,8 @@ static func _gate(w: Works) -> void:
 				var x := lerpf(q[0], q[1], i / 4.0)
 				row.append(Vector3(x, 4.44 - 1.35 * t - (0.14 * absf(i - 2.0) / 2.0 if t == 1.0 else 0.0), 0.13 + 0.05 * sin(i * 1.9 + t * 3.0)))
 			r.append(row)
-		w.ink(Works.TEAM, Works.SILK, 1.0, 0.09)
-		w.sheet(r, "height", 0.0, [0.0, 0.4, 0.8, 1.0])
+		w.ink(Works.TEAM, Works.BANNER, 1.0, 0.09)
+		w.sheet(r, "frame", 0.0, [0.0, 0.4, 0.8, 1.0])
 	# 끌채를 세워 맞댄 수레 둘
 	var keep: Transform3D = w.xf
 	for sx in [-1.0, 1.0]:
@@ -1065,10 +1065,37 @@ func guard(x: float, z: float, yaw := 0.0, kind := 0) -> void:
 ## 화덕과 횃불에 불을 붙인다. dark = 어두운 만큼(0 낮 … 1 밤)
 func light(fx, dark: float) -> void:
 	for p in hearths:
-		fx.fire(p + Vector3(0, 0.22, 0), 0.32, 900.0, 0.35 + 0.9 * dark)
+		fx.fire(p + Vector3(0, 0.16, 0), 0.24, 900.0, 0.35 + 0.9 * dark)
 	if dark > 0.3:
 		for p in lamps:
 			fx.fire(p + Vector3(0, 2.0, 0), 0.16, 900.0, 1.4 * dark)
+
+
+## 지키는 성의 문 앞: 군량을 부리고, 물을 끓이고, 병장기를 쌓아 둔 자리. 틀은 성문이 원점이고 +z가 싸움터
+func front() -> void:
+	for sx in [-1.0, 1.0]:
+		put("drum", sx * 8.6, 13.4, 0.0, 1.0, false)
+		lamps.append(put("torch", sx * 6.2, 6.4, 0.0, 1.0, false))
+		put("rack", sx * 12.6, 8.4, sx * 0.1)
+		house("tent%d" % (0 if sx > 0.0 else 1), sx * 31.0, 8.6, -sx * 0.12)
+		house("tent%d" % (2 if sx > 0.0 else 0), sx * 37.0, 8.0, -sx * 0.05)
+		for i in 4:
+			put("cheval", sx * (19.0 + i * 6.2), 15.0 + 0.5 * sin(i * 2.0), 0.08 * sin(i * 3.0 + sx))
+	put("stores", 9.4, 6.9, 0.2)
+	put("stores", -17.6, 6.6, -0.15)
+	put("cart", 13.8, 11.6, 0.9)
+	put("cart", -9.6, 9.8, -0.6)
+	put("wood", 20.6, 7.4, 0.2)
+	put("wood", -23.0, 7.2, -0.3)
+	for q in [[17.2, 9.8], [-14.0, 11.2], [24.6, 10.4]]:
+		hearths.append(put("fire", q[0], q[1]))
+	put("jar", 19.0, 9.2, 0.0)
+	put("jar", 19.7, 10.0, 1.0, 0.9)
+	put("jar", -15.9, 10.2, 2.0, 1.05)
+	for q in [[3.6, 5.6, 0.1], [-3.6, 5.6, -0.1]]:
+		guard(q[0], q[1], q[2], 1)
+	for q in [[29.4, 12.0, 0.3], [-29.0, 11.6, -0.2]]:
+		guard(q[0], q[1], q[2])
 
 
 ## 말 매는 줄: 말뚝 둘에 가로대, 말 n마리(틀 안에서 x로 늘어선다)
@@ -1111,6 +1138,44 @@ static func foe(f, color: Color, c: Vector3, face: Vector2, r: float, half: floa
 	y.put("wood", 7.7, 8.9, 0.4)
 	y.put("cart", -7.4, 8.9, 2.4)
 	y.stable(0.0, -10.0, 0.0, 4)
+	return y
+
+
+## 성을 에우러 온 적의 진: 앞에 목책을 두른 긴 진이 싸움터 너머에 가로로 선다
+static func siege(f, color: Color, at: Vector3):
+	var y = load("res://src/battle/camp.gd").new(f, color, Transform3D(Basis(), at))
+	y.fence([Vector2(3.7, 13.0), Vector2(26.0, 12.2), Vector2(52.0, 8.0), Vector2(57.0, -16.0)])
+	y.fence([Vector2(-57.0, -16.0), Vector2(-52.0, 8.0), Vector2(-26.0, 12.2), Vector2(-3.7, 13.0)])
+	y.put("gate", 0.0, 13.2, 0.0, 1.0, false)
+	y.house("pavilion", 0.0, -8.0, 0.0, 1.15)
+	y.house("officer", -13.0, -6.0, 0.2)
+	y.house("officer", 13.0, -6.0, -0.2)
+	var k := 0
+	for row in 4:
+		for i in 7:
+			for sx in [-1.0, 1.0]:
+				var x: float = sx * (9.4 + i * 6.4 + 1.6 * (row % 2))
+				var z := 6.0 - row * 6.6
+				if row in [1, 2] and i == 0:
+					continue
+				y.house("tent%d" % [0, 1, 0, 2, 1][k % 5] if row < 2 else "tent_far", x, z, 0.08 * sin(k * 2.7), 0.98 + 0.06 * sin(k * 1.9))
+				k += 1
+	for sx in [-1.0, 1.0]:
+		y.put("tower", sx * 7.4, 10.0, 0.0, 1.0, false)
+		y.put("tower", sx * 49.0, 3.6, 0.0, 1.0, false)
+		y.put("drum", sx * 4.4, 4.0, 0.0, 1.0, false)
+		y.put("rack", sx * 5.4, 9.0, 0.0)
+		y.lamps.append(y.put("torch", sx * 3.4, 15.4, 0.0, 1.0, false))
+		for i in 3:
+			y.put("cheval", sx * (8.5 + i * 7.0), 16.0 + 0.6 * sin(i * 2.0), sx * 0.1)
+		y.guard(sx * 2.6, 15.6, 0.0, 1)
+		y.guard(sx * 20.0, 14.6, 0.0)
+	for q in [[-20.5, 9.6], [18.6, 9.4], [38.0, 7.0]]:
+		y.hearths.append(y.put("fire", q[0], q[1]))
+	y.put("stores", 27.0, 9.0, 0.2)
+	y.put("cart", -29.0, 9.2, 0.7)
+	y.put("wood", -14.6, 9.8, 0.2)
+	y.stable(-40.0, 14.4, 0.05, 5)
 	return y
 
 
@@ -1202,6 +1267,8 @@ func _lay(id: String, t: Transform3D) -> void:
 
 ## 나무와 바위가 비켜 설 우리 진의 자리
 static func held(way: String, p: Vector3) -> bool:
+	if way == "city":
+		return p.z > 17.0 and absf(p.x) < 114.0
 	if way == "bank":
 		return absf(p.x) < 50.0 and p.z > 28.0 and p.z < 60.0
 	return way == "land" and p.z > 20.0 and p.z < 58.0 and absf(p.x) < 78.0

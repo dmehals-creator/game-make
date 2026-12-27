@@ -365,11 +365,6 @@ func bow() -> void:
 
 
 # ---------- 거록성 ----------
-## 공성전의 성벽을 그대로 지어 먼 북쪽으로 옮긴다
+## 공성전과 같은 성을 먼 북쪽에 세운다: 에워싸인 조나라의 거록
 func _city() -> void:
-	var n0: int = field.get_child_count()
-	var keep = field.zhao_flags
-	field._build_city_wall()
-	for i in range(n0, field.get_child_count()):
-		field.get_child(i).position.z -= 64.0
-	field.zhao_flags = keep
+	field._build_city_wall(Transform3D(Basis(), Vector3(0, 0, field.WALL_Z - 64.0)), Game.ZHAO, "鉅鹿", {"men": 40})

@@ -926,7 +926,7 @@ func _clamp_field(p: Vector2, i: int) -> Vector2:
 		return p
 	p.x = clampf(p.x, ORIGIN.x + 2.0, ORIGIN.x + GW * CELL - 2.0)
 	p.y = clampf(p.y, ORIGIN.y + 2.0, RIVER_Z - 6.2)
-	return Battlefield.camp_wall(p, pos[i], 0.6)
+	return Battlefield.camp_wall(p, pos[i], 0.6, state[i] == S_ROUT and team[i] == ZHAO)
 
 
 ## 물에 휩쓸린다: 쓰러진 것으로 셈하고(사기·부대장·기수까지) 몸은 물결을 타고 떠내려간다

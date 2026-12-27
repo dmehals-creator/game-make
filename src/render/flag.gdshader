@@ -3,6 +3,7 @@ shader_type spatial;
 render_mode cull_disabled, diffuse_lambert_wrap, specular_disabled;
 
 uniform float wind = 1.0;
+global uniform float near_k;          // 바짝 붙은 것을 비우는 정도: 싸울 때 1, 볼거리 장면이면 0에 가깝게(battle.gd)
 uniform sampler2D ours : filter_linear_mipmap, hint_default_transparent;
 uniform sampler2D theirs : filter_linear_mipmap, hint_default_transparent;
 
@@ -28,9 +29,9 @@ void vertex() {
 void fragment() {
 	// 카메라에 바짝 붙은 천은 걷는다(한신을 가리지 않게)
 	float near = -VERTEX.z;
-	if (!IN_SHADOW_PASS && near < 7.2) {
+	if (!IN_SHADOW_PASS && near < 7.2 * near_k) {
 		float n = fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715))));
-		if (n >= smoothstep(5.8, 7.2, near)) { discard; }
+		if (n >= smoothstep(5.8 * near_k, 7.2 * near_k, near)) { discard; }
 	}
 	// 끝은 세 갈래로 갈라진다
 	float end = 1.0 - 0.15 * (1.0 - abs(sin(UV.y * 9.4248)));

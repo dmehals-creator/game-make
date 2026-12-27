@@ -3822,7 +3822,7 @@ func _scene_setup(a: Dictionary, defending: bool, hero: String = "") -> Dictiona
 		var rs := Encounters.relics_of(w, cid)
 		if not rs.is_empty():
 			relics["hero" if cid == hero else cid] = rs.duplicate()
-	var cfg := {"place": p.name, "close": Talks.close(w, allies + [hero]), "allies": allies, "relics": relics, "sung": s.sung and not defending, "trapped": s.trapped, "sky": s.sky, "river": s.ground == "river", "reeds": s.ground == "reeds", "foe_grand": "" if defending else s.foe_grand, "prov": a.to, "kind": s.kind, "terrain": p.terrain, "defending": defending, "crossbow": xbow,
+	var cfg := {"place": p.name, "hanja": w.phanja(a.to), "close": Talks.close(w, allies + [hero]), "allies": allies, "relics": relics, "sung": s.sung and not defending, "trapped": s.trapped, "sky": s.sky, "river": s.ground == "river", "reeds": s.ground == "reeds", "foe_grand": "" if defending else s.foe_grand, "prov": a.to, "kind": s.kind, "terrain": p.terrain, "defending": defending, "crossbow": xbow,
 		"us_troops": int(p.troops) if defending else int(a.troops), "them_troops": int(a.troops) if defending else int(s.def_troops),
 		"us_train": float(p.train) if defending else float(a.train), "them_train": float(a.train) if defending else float(s.def_train),
 		"wall": float(p.wall), "surprise": a.get("surprise", false),

@@ -47,6 +47,7 @@ var _punch := 0.0                # 세게 맞는 순간 화면이 당겨지는 �
 var _shake_t := 0.0
 var cam_focus := Vector3.ZERO
 var cine_cam := false
+var _cut_k := -1.0
 var cine_pos := Vector3.ZERO
 var cine_look := Vector3.ZERO
 var fixed_cam := PackedFloat64Array()
@@ -191,7 +192,7 @@ func _ready() -> void:
 		Battlefield.hill = Vector2.INF
 	# 싸우는 땅의 모습: 먼 성(또는 성벽 너머의 거리)과 그 땅의 명물. 성의 깃발은 지키는 쪽의 색
 	var sight := Game.arg_value("--vista", String(cfg.get("sight", "")))
-	Battlefield.scape = {"model": sight, "seed": absi(hash(String(cfg.get("place", "")))),
+	Battlefield.scape = {"model": sight, "hanja": String(cfg.get("hanja", "")), "seed": absi(hash(String(cfg.get("place", "")))),
 		"flag": Game.HAN if cfg.get("defending", false) else enemy_color()} if campaign and story == null else {}
 	Battlefield.seals = [our_seal, enemy_seal]
 	Battlefield.tints = [our_color(), enemy_color() if campaign else Game.ZHAO]
@@ -213,7 +214,7 @@ func _ready() -> void:
 			for i in mm.instance_count:
 				mm.set_instance_color(i, ec)
 		if Battlefield.layout == "siege":
-			crowd.rout_goal = Vector2(0.0, Battlefield.WALL_Z)
+			crowd.rout_goal = Vector2(0.0, Battlefield.WALL_Z - 6.0)          # 문길 안쪽: 들어가면 사라진다
 	if campaign:
 		weather = Weather.new()
 		weather.choose(Game.arg_value("--sky", String(cfg.get("sky", "clear"))))      # 비책을 권할 때 날씨를 보므로 군대보다 먼저
@@ -965,10 +966,10 @@ func _phase_tick(delta: float) -> void:
 			pass
 		"intro":
 			var it := phase_t
-			var seen: Array = field.vista.shot() if field.vista != null else []
+			var seen: Array = field.opening()
 			if not seen.is_empty():
 				it = maxf(0.0, phase_t - 2.2)
-			cine_pos = Vector3(-10.0 + it * 2.5, 12.0 - it * 1.6, 30.0 - it * 3.0)
+			cine_pos = Vector3((-10.0 + it * 2.5) * (1.0 if field.home.is_empty() else -1.0), 12.0 - it * 1.6, 30.0 - it * 3.0)
 			cine_look = Vector3(4.0, 1.0, -20.0 + it * 6.0)
 			if not seen.is_empty():
 				# 그 땅의 명물을 먼저 비추고, 싸움터를 가로질러 우리 군대 뒤로 날아온다
@@ -1337,6 +1338,11 @@ func _update_camera(delta: float) -> void:
 	var back := Vector3(sin(cam_yaw), 0, cos(cam_yaw))
 	var pos := cam_focus + back * cos(cam_pitch) * cam_dist + Vector3(0, -sin(cam_pitch) * cam_dist, 0)
 	pos.y = maxf(pos.y, Battlefield.ground_at(pos.x, pos.z) + 0.8)      # 언덕 속으로 들어가지 않게
+	# 카메라에 바짝 붙은 깃발과 막사는 싸울 때만 성기게 비운다(볼거리 장면에서는 앞을 채우는 그림이 된다)
+	var nk := 0.12 if cine_cam or fixed_cam.size() >= 6 else 1.0
+	if not is_equal_approx(nk, _cut_k):
+		_cut_k = nk
+		RenderingServer.global_shader_parameter_set("near_k", nk)
 	if fixed_cam.size() >= 6:
 		cam.global_position = Vector3(fixed_cam[0], fixed_cam[1], fixed_cam[2])
 		cam.look_at(Vector3(fixed_cam[3], fixed_cam[4], fixed_cam[5]))
