@@ -208,6 +208,8 @@ func _init_from(id: String, d: Dictionary, seed_value: int) -> void:
 		roads.append({"a": r.a, "b": r.b, "kind": r.get("kind", "plain"), "name": r.get("name", ""), "state": "open"})
 	for cid in d.chars:
 		chars[cid] = _person(cid, d.chars[cid])
+	if not old:
+		flags["act%d" % act] = now()
 	Hegemon.start(self)
 
 
@@ -493,6 +495,8 @@ func at_war(a: String, b: String) -> bool:
 func declare_war(a: String, b: String) -> void:
 	if a == b or at_war(a, b):
 		return
+	if b == player:
+		flags["war_" + a] = now()          # 우리에게 등을 돌린 달(군사를 모으는 데 한 달 걸린다 — ai.gd)
 	factions[a].war.append(b)
 	factions[b].war.append(a)
 

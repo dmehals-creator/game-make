@@ -210,8 +210,8 @@ func _flow(p: Control, gap: int = 8) -> HFlowContainer:
 func _people(p: Control) -> void:
 	_head(p, "함께한 사람", w.chars.keys().filter(func(x): return Album.has("people", x)).size(), w.chars.size())
 	var fl := _flow(p, 6)
-	# 사람이 마흔을 넘는 시대는 한 줄에 열한 칸
-	var side := 78.0 if w.chars.size() <= 40 else 70.0
+	# 온 천하의 마흔여덟 사람은 한 줄에 열둘씩 넉 줄(예전 지도의 판은 서른여덟)
+	var side := 78.0 if w.chars.size() <= 40 else 64.0
 	for cid in w.chars:
 		var who: String = cid
 		var c: Dictionary = w.chars[who]
@@ -229,7 +229,7 @@ func _people(p: Control) -> void:
 		f.shade = 0.0 if on else 1.0
 		f.modulate.a = 1.0 if on else 0.42
 		b.add_child(f)
-		var n := _lbl("？" if hid else c.name, 16, Game.INK if on else Game.INK4, Game.font_bold)
+		var n := _lbl("？" if hid else c.name, 16 if side > 70.0 else 15, Game.INK if on else Game.INK4, Game.font_bold)
 		n.position = Vector2(0, side - 6.0)
 		n.size = Vector2(side, 22)
 		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -327,10 +327,10 @@ func _ways(p: Control) -> void:
 			if tip != "":
 				tip += "  ·  "
 			tip += "[b]%s[/b] %s" % [e.choices[i].label, String(e.choices[i].get("hint", "")).replace("{spy_from}", "보낸")]
-		var b := _cell(Vector2((PAGE - 12) * 0.5, 34 + 25 * e.choices.size()), known, tip if known else "아직 이르지 못한 갈림길. 이야기가 흘러가면 만난다.")
+		var b := _cell(Vector2((PAGE - 12) * 0.5, 29 + 23 * e.choices.size()), known, tip if known else "아직 이르지 못한 갈림길. 이야기가 흘러가면 만난다.")
 		var v := VBoxContainer.new()
-		v.add_theme_constant_override("separation", -2)
-		v.position = Vector2(12, 3)
+		v.add_theme_constant_override("separation", -4)
+		v.position = Vector2(12, 1)
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(v)
 		v.add_child(_lbl(e.title if known else "？", 19, Game.INK if known else Game.INK4, Game.font_bold))

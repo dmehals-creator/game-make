@@ -372,7 +372,7 @@ static func apply_effects(w: World, effects: Array) -> void:
 				if ef.hegemon.has("leave"):
 					h.chars.erase(ef.hegemon.leave)
 		elif ef.has("war"):
-			w.declare_war(ef.war[0], ef.war[1])
+			w.declare_war(ef.war[1] if ef.war[0] == w.player else ef.war[0], ef.war[0] if ef.war[0] == w.player else ef.war[1])
 		elif ef.has("peace"):
 			w.factions[ef.peace[0]].war.erase(ef.peace[1])
 			w.factions[ef.peace[1]].war.erase(ef.peace[0])

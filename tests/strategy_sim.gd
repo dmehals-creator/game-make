@@ -515,6 +515,18 @@ func _against_lord(w: World) -> bool:
 				if who != "" and Orders.can_scheme(w, "beacon", who, pid) == "" and Hegemon.preview_lie(w, pid).turns and Orders.scheme_chance(w, "beacon", who, pid) >= 0.4:
 					_log_scheme("beacon", Orders.scheme(w, "beacon", who, pid))
 					return true
+	# 돌려세우지 못했으면 이웃 땅의 군사를 노리는 땅에 모은다(다음 걸음은 화면에 늘 보인다)
+	if not w.old and pl.act == "attack" and w.is_mine(pl.to) and w.orders_left > 0 and int(w.provs[pl.to].troops) < int(w.chu_army.troops) * 0.7:
+		var from := ""
+		var much := 6000
+		for q in w.neighbors(pl.to):
+			var spare := int(w.provs[q].troops) - 8000
+			if w.is_mine(q) and spare > much:
+				much = spare
+				from = q
+		if from != "" and Orders.move(w, from, pl.to, [], much).get("ok", false):
+			_log_lord("모아 막음")
+			return true
 	return false
 
 

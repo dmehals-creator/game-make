@@ -18,6 +18,8 @@ func _ready() -> void:
 		for s in ["hanzhong", "xingyang"]:
 			for e in World.read_scenario(s).get("events", []):
 				texts.append([e.get("text", ""), "%s %s" % [s, e.id]])
+				for a in e.get("alt", []):
+					texts.append([a.get("text", ""), "%s %s 다른 글" % [s, e.id]])
 				for c in e.get("choices", []):
 					texts.append([c.get("hint", ""), "%s %s 귀띔" % [s, e.id]])
 		for m in Encounters.data().get("meets", []):

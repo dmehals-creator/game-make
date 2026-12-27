@@ -40,6 +40,7 @@ const HOST_PER_POP := 900.0       # 인구(만)마다 받쳐 줄 수 있는 군�
 const HOST_PER_POP_AI := 1400.0   # 다른 나라는 제 땅에서 싸우니 조금 더
 const GARRISON_POP := 100.0       # 뒤의 땅에 남겨 두는 군사: 인구(만)마다 이만큼(적어도 GARRISON_MIN)
 const GARRISON_MIN := 1000
+const KEY_KEEP := 15000          # 잃으면 판이 끝나는 땅(형양의 막의 낙양)은 군사가 앞으로 지나가도 이만큼은 늘 남긴다
 const REWARD_GOLD := 100          # 상 한 번(한 사람, 한 달에 한 번)
 ## 시설·일마다 태수의 어느 능력을 쓰는가
 const FAC_STAT := {"farm": "pol", "market": "pol", "barracks": "cha", "wall": "pol", "inn": "cha", "forge": "str", "draft": "cha"}
@@ -479,7 +480,8 @@ static func roads_to(w: World, goal: String) -> Dictionary:
 
 ## 지킬 만큼
 static func garrison(w: World, pid: String) -> int:
-	return maxi(GARRISON_MIN, int(float(w.provs[pid].pop) * GARRISON_POP))
+	var n := maxi(GARRISON_MIN, int(float(w.provs[pid].pop) * GARRISON_POP))
+	return maxi(n, KEY_KEEP) if w.act >= 3 and pid in w.rule("lose", {}).get("not_owns", []) else n
 
 
 ## 이 땅이 다음 달에 앞으로 보낼 군사(0 = 보내지 않는다): 태수에게 맡긴 땅만. 적과 닿은 곳은 막을 만큼을 더 남긴다.

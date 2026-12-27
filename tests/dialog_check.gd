@@ -15,6 +15,8 @@ const KINDS := [
 	["defend"], ["end", "--map-months", "12"], ["end", "--map-months", "12", "--how", "defeat"], ["end", "--map-months", "12", "--how", "timeout"], ["build"], ["facility"], ["join"], ["found"], ["persuade", "--join", "zhonglimei", "--asker", "hanxin"],
 	["persuade", "--join", "zhonglimei", "--won", "0"], ["report"], ["roster"], ["roster", "--join", "hanxin"],
 	["news", "--map-months", "2"], ["news", "--map-months", "5"], ["news", "--map-months", "8"], ["news", "--map-months", "13"],
+	["none", "--act", "2"], ["march", "--act", "2"], ["home", "--act", "2"], ["home", "--act", "2", "--grade", "정", "--saved", "0.2"], ["news", "--act", "2", "--map-months", "2"],
+	["none", "--act", "3"], ["lords", "--act", "3"], ["finale", "--act", "3"], ["end", "--act", "3"], ["end", "--act", "3", "--how", "defeat"],
 ]
 
 ## 형양에만 있는 창: 패왕의 마음 · 제후에게 · 땅의 약속 · 해하 · 이름난 싸움 · 거짓 봉화 · 패왕이 쳐들어옴

@@ -6,6 +6,8 @@ extends RefCounted
 ## 이만큼 힘이 앞서야 친다(지킬 땅이 있는 세력은 조심스럽다)
 const ATTACK_NEED := {"defensive": 1.8, "neutral": 2.2, "strong": 1.35, "still": 99.0}
 const CHU_ARMY_MONTHS := 8
+## 새로 등을 돌린 나라와, 막 형양에 선 때: 이만큼은 우리 땅을 치지 않는다(앞줄을 다시 세울 틈. 초는 빼고)
+const CALM := 2
 ## 짓고 나서도 이만큼은 남긴다(징병·상 주기 몫)
 const AI_KEEP_GOLD := 250
 
@@ -121,6 +123,13 @@ static func _reinforce(w: World, fid: String) -> void:
 		p.troops = int(p.troops) - n
 
 
+## 아직 군사를 모으는 중인가: 새로 맞선 나라와, 형양의 막이 막 열린 때
+static func gathering(w: World, fid: String) -> bool:
+	if w.old or fid == Hegemon.CHU:
+		return false
+	return w.now() < maxi(int(w.flags.get("war_" + fid, Plots.NEVER)), int(w.flags.get("act3", Plots.NEVER))) + CALM
+
+
 static func _bluffed(w: World, pid: String) -> bool:
 	for s in w.schemes:
 		if s.kind == "bluff" and s.target == pid:
@@ -134,6 +143,7 @@ static func _attack(w: World, fid: String, need: float) -> void:
 		return
 	var best := {}
 	var bscore := 0.0
+	var calm := gathering(w, fid)
 	for pid in w.provs_of(fid):
 		var p: Dictionary = w.provs[pid]
 		if int(p.troops) < 4000 or p.offmap or Plots.cut_off(w, pid):
@@ -146,7 +156,7 @@ static func _attack(w: World, fid: String, need: float) -> void:
 		var lieuts := cs.slice(1, 1 + BattleCalc.MAX_LIEUTS)
 		for q in w.neighbors(pid):
 			var o: String = w.provs[q].owner
-			if o == fid or not w.at_war(fid, o) or w.provs[q].offmap or _bluffed(w, q):
+			if o == fid or not w.at_war(fid, o) or w.provs[q].offmap or _bluffed(w, q) or (calm and o == w.player):
 				continue
 			var send := int(int(p.troops) * 0.7)
 			var a := {"faction": fid, "from": pid, "to": q, "troops": send, "train": float(p.train), "leader": leader,

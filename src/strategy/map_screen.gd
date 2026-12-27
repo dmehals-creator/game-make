@@ -1073,6 +1073,10 @@ func _monthly_all() -> String:
 	var t := "[b]매달[/b]  돈 [color=#9A6B12][b]+%s[/b][/color] · 곡식 [color=#2F6F62][b]+%s[/b][/color] [color=#6B645B](병사가 −%s 먹음)[/color]" % [Rules.fmt(gi), Rules.fmt(gr), Rules.fmt(use)]
 	if tr > 0:
 		t += " · 병사 [color=#B3261E][b]+%s[/b][/color]" % Rules.fmt(tr)
+	# 군사가 인구가 받쳐 주는 수에 가까워지면 병영에 들어올 사람이 준다
+	var mp := Rules.manpower(w, w.player)
+	if mp < 0.6:
+		t += "\n[color=#9A6B12]들어올 사람이 %s[/color] [color=#6B645B]— 이 땅들이 받쳐 줄 수 있는 군사는 %s명쯤이다[/color]" % ["없다" if mp <= 0.02 else "줄었다", Rules.fmt(int(Rules.host_cap(w, w.player) / 1000.0) * 1000)]
 	return t
 
 
@@ -1887,6 +1891,8 @@ func _pump() -> void:
 		return
 	if phase == "defend":
 		if not w.incoming.is_empty():
+			if _govern_defend():
+				return
 			_dlg_defend(0)
 			return
 		phase = "orders"
@@ -1912,6 +1918,23 @@ func _pump() -> void:
 		_dlg_reward()
 	else:
 		_camp_talk()
+
+
+## 직접 싸울 사람이 닿지 못하는 땅은 고를 것이 「맡긴다」뿐이다: 창을 띄우지 않고 태수가 맡아 싸운다.
+## 지켜 냈으면 이번 달 소식에 한 줄로, 빼앗겼으면 결과 창으로 알린다(패왕이 몸소 온 싸움은 늘 묻는다). 맡아 싸웠으면 true
+func _govern_defend() -> bool:
+	var a: Dictionary = w.incoming[0]
+	if quiet or a.get("chu_army", false) or _heroes_all().any(func(x): return Special.can_reach(w, a, x)):
+		return false
+	var o := 1.0 - BattleCalc.odds(w, a)
+	var r := Turn.defend(w, 0)
+	if r.is_empty() or not r.get("win", false):
+		_pump()
+		return true
+	view.targets = []
+	r["note"] = "직접 싸울 사람이 곁에 없어 태수가 맡아 막았다(지켜 낼 가능성은 약 %s였다)." % _pct(o)
+	_dlg_battle_report(r)
+	return true
 
 
 # ---------- 막사의 말 ----------
@@ -3604,6 +3627,8 @@ func _dlg_battle_report(r: Dictionary) -> void:
 	var en_s := int(r.def_start) if mine_att else int(r.att_start)
 	var en_l := int(r.def_left) if mine_att else int(r.att_left)
 	v.add_child(_lbl("우리 %s → %s   ·   적 %s → %s" % [Rules.fmt(us_s), Rules.fmt(us_l), Rules.fmt(en_s), Rules.fmt(en_l)], 28, Game.INK, Game.font_bold))
+	if r.has("note"):
+		v.add_child(_lbl(r.note, 23, Game.INK3, null, 660))
 	var got_s := Rules.sight(w, r.get("to", ""))
 	if good and mine_att and not got_s.is_empty():
 		v.add_child(_rich("[b][color=#7A5A12]명물 「%s」[/color][/b]  %s" % [got_s.name, Rules.sight_line(w, r.to)], 24, 660))

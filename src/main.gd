@@ -389,6 +389,7 @@ func start_campaign(cont: bool, id: String = "") -> void:
 		w = World.load_slot(World.auto_slot(id))
 	if Game.arg_value("--from-save", "") != "":          # 시험·사진: 이 저장 파일에서(--from-save res://tests/saves/이름.sav)
 		w = World.load_file(Game.arg_value("--from-save", ""))
+		Game.args.remove_at(Game.args.find("--from-save"))          # 처음 한 번만(이어지는 이야기는 새 판으로)
 	if w == null:
 		var sd := int(Game.arg_value("--seed", "0"))
 		if sd == 0:

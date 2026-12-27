@@ -2,9 +2,12 @@ extends SceneTree
 # 한 판을 화면의 단추만 눌러 끝까지 — 마우스로 진짜 누른다. 중간에 막히는 곳, 눌리지 않는 단추를 찾는다.
 #   godot --headless --path . --fixed-fps 30 --script tests/long_run.gd -- --jump map --scenario xingyang --seed 3 --no3d [--calm] [--stop 달수]
 # --calm: 꼭 눌러야 하는 것만 누르는 사람(한 달에 몇 번을 눌러야 하는지 잰다). 없으면 아무 단추나 눌러 보는 사람.
-# --win-at 달수: 그 달에 이긴 것으로 쳐서 끝맺음 그림자극과 기록 창까지 가 본다. 한중이면 「이어지는 이야기」를 눌러 형양의 지도까지.
+# --win-at 달수: 그 달에 이긴 것으로 쳐서 끝맺음 그림자극과 기록 창까지 가 본다.
+#   206년에서 시작한 판이면 그 달에 관중을 다 얻은 것으로 치고, 「동벌초」 단추를 눌러 막이 넘어가는 것까지(한 판이 끊기지 않고 3막이 되는지).
+#   예전 지도의 저장(--from-save …)이면 「이어지는 이야기」를 눌러 형양의 지도까지.
 # --lose-at 달수: 그 달에 진 것으로 쳐서, 기록 창의 「되돌아가기」로 몇 달 전에서 이어 하는지 본다.
 # --undo-at 달수: 그 달에 메뉴(≡)를 열어 「지난달로 되돌아가기」를 누르고, 한 달 앞으로 돌아갔는지 본다.
+# --each: 누른 단추를 하나하나 적는다(무엇이 손을 잡아먹는지 볼 때).
 # 막히면(모의 90초 동안 달이 그대로) 그때의 창을 적고 종료 코드 1. 직접 싸우는 단추는 누르지 않는다(왕복 시험이 따로 있다).
 
 const NEVER := ["직접", "처음 화면", "저장", "불러", "설정", "게임을 끝", "나가 싸운다", "새로 시작", "기록첩", "되돌아"]
@@ -26,6 +29,9 @@ var undo_at := 0                # --undo-at 달수: 그 달에 메뉴의 「지�
 var undo_from := 0
 var undone := false
 var show_t := 0.0               # 끝맺음 그림자극이 흐른 시간
+var play_t := 0.0               # 막과 막 사이의 그림자극이 흐른 시간(지금 것)
+var plays: Array = []           # 본 것들 [막, 초]
+var acts_seen: Array = []       # 지나온 막
 var wait := 0.0                 # 다음에 누를 때까지
 var step := 0                   # 0 고르기 · 1 누름 · 2 뗌 · 3 눌렸나 보기
 var btn: Button = null
@@ -65,15 +71,27 @@ func _process(delta: float) -> bool:
 	wait -= delta
 	var mu = m.get("map_ui")
 	if str(m.get("mode")) == "prologue":
+		since = t
+		var gw = root.get_node("Game").world
+		if gw != null and gw.ended == "":
+			# 막과 막 사이의 그림자극: 끝나면 저절로 지도로 돌아온다
+			if play_t == 0.0:
+				print("[한 판] 막 사이의 그림자극 — %s · %d막" % [gw.date_text(), gw.act])
+				plays.append([gw.act, 0])
+			play_t += delta
+			plays[-1][1] = roundi(play_t)
+			return _stuck("막 사이의 그림자극이 끝나지 않음") if play_t > 240.0 else false
 		# 이긴 판의 끝맺음 그림자극: 흐르는 동안 기다린다(지도로 돌아와 기록 창이 열려야 끝)
 		if show_t == 0.0:
 			print("[한 판] 끝맺음이 흐름")
 		show_t += delta
-		since = t
 		return _stuck("끝맺음이 끝나지 않음") if show_t > 240.0 else false
+	play_t = 0.0
 	if mu == null or not is_instance_valid(mu) or mu.w == null:
 		return _stuck("지도가 뜨지 않음") if t > 60.0 else false
 	var w = mu.w
+	if acts_seen.is_empty() or acts_seen[-1] != w.act:
+		acts_seen.append(w.act)
 	if back_from != 0 and w.now() < back_from and not back_ok:
 		back_ok = true
 		print("[한 판] 되돌아감: %s → %s · 끝 \"%s\"" % [World.key_text(back_from), w.date_text(), w.ended])
@@ -101,7 +119,11 @@ func _process(delta: float) -> bool:
 		return true
 	if win_at > 0 and log_clicks.size() >= win_at and w.ended == "":
 		if w.scen_id == "xingyang":
-			w.flags["gaixia_won"] = true
+			if w.now() > int(w.flags.get("act3", w.now() - 1)):          # 막이 넘어온 판은 형양에서 한 달을 보낸 뒤에
+				w.flags["gaixia_won"] = true
+		elif not w.old:
+			if _to_east(mu, w):
+				return false
 		else:
 			for q in w.scen.goal.owns:
 				w.provs[q].owner = w.player
@@ -188,6 +210,40 @@ func _process(delta: float) -> bool:
 	return false
 
 
+## 206년에서 시작한 판을 3막까지: 관중은 얻은 것으로 치고, 「동벌초」 → 「맡긴다」는 진짜로 누른다. 이번에 할 것이 있었으면 true
+func _to_east(mu, w) -> bool:
+	if step != 0 or wait > 0.0 or mu.phase != "orders" or mu.pick_mode != "":
+		return false
+	if w.act == 1:
+		if mu._dlg != null:
+			return false
+		mu.acts.demo(2)
+		mu.refresh()
+		mu._pump()
+		print("[한 판] 관중과 낙양을 얻은 것으로 침 → %s · %d막 · 떠날 수 없는 까닭 「%s」" % [w.date_text(), w.act, Acts.march_why(w)])
+		wait = 0.35
+		return true
+	if Acts.march_why(w) != "":
+		return false
+	var want := "동벌초"
+	var where: Node = mu.side
+	if mu._dlg != null:
+		want = "맡긴다"
+		where = mu._dlg
+		if not mu._dlg.find_children("*", "Button", true, false).any(func(b): return String(b.text).contains("직접 싸운다 (유방)")):
+			return false
+	elif mu.sel != "":
+		mu._select("")
+		wait = 0.35
+		return true
+	for b in where.find_children("*", "Button", true, false):
+		if b.is_visible_in_tree() and not b.disabled and String(b.text).contains(want):
+			_click(b)
+			wait = 0.35
+			return true
+	return false
+
+
 func _choose(mu) -> void:
 	if mu._dlg != null and is_instance_valid(mu._dlg):
 		_click(_pick(mu._dlg, clicks > 14 or calm))
@@ -254,6 +310,14 @@ func _click(b: Button) -> void:
 	at = Vector2(-1, -1)
 	step = 1
 	clicks += 1
+	if "--each" in OS.get_cmdline_user_args():          # 무엇을 눌렀는지 다 적는다: 창 제목 → 단추
+		var mu = m.get("map_ui")
+		var head := ""
+		if mu != null and mu._dlg != null:
+			for l in mu._dlg.find_children("*", "Label", true, false):
+				if head.length() < 24 and String(l.text) != "":
+					head += String(l.text).left(16) + " "
+		print("[누름] %s · %s → %s" % [World.key_text(month), head, _name(b).left(18)])
 	trail.append(_name(b))
 	if trail.size() > 12:
 		trail.pop_front()
@@ -307,7 +371,10 @@ func _done(w) -> bool:
 		sum += x
 	if lose_at > 0 and not back_ok or undo_at > 0 and not undone:
 		return _stuck("되돌아가지 않음")
+	if win_at > 0 and w.start_id == "hanzhong" and not w.old and not (w.act >= 3 and w.scen_id == "xingyang"):
+		return _stuck("206년에서 시작한 판이 3막까지 이어지지 않음")
+	print("[한 판] 지나온 막 %s · 막 사이의 그림자극 [막, 초] %s" % [acts_seen, plays])
 	print("[한 판] %s · %d달 · 끝 \"%s\" · 한 달에 누른 횟수 가운뎃값 %d · 평균 %.1f · 가장 많음 %d · 한 달 평균 %.1f초 · 끝맺음 %.0f초 · 눌리지 않은 단추 %s" % [
-		w.scen_id, c.size(), w.ended, c[c.size() / 2] if not c.is_empty() else 0, float(sum) / maxf(1.0, c.size()), c[-1] if not c.is_empty() else 0, s / maxf(1.0, log_secs.size()), show_t, dead])
+		w.start_id, c.size(), w.ended, c[c.size() / 2] if not c.is_empty() else 0, float(sum) / maxf(1.0, c.size()), c[-1] if not c.is_empty() else 0, s / maxf(1.0, log_secs.size()), show_t, dead])
 	quit(1 if bad > 0 else 0)
 	return true

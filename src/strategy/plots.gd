@@ -16,6 +16,7 @@ const TRAP_POWER := 0.65
 const BAIT_PULL := 1.7         # 비어 보이는 땅은 이만큼 만만해 보인다
 const ENEMY_CHANCE := 0.32     # 한 달에 적이 꾀를 거는 일
 const ENEMY_FROM := [-206, 7]
+const SPY_GAP := 4             # 잡은 첩자를 어떻게 할지 묻는 것은 이만큼 띄운다(그 사이에 잡은 첩자는 태수가 알아서 벤다)
 
 
 # ---------- 물어보기 ----------
@@ -272,6 +273,11 @@ static func month(w: World) -> void:
 		if eye == "":
 			eye = _sharpest(w)
 		w.spy = {"from": fid, "at": pid, "by": eye}
+		if not w.old and w.now() < int(w.flags.get("_spy_asked", NEVER)) + SPY_GAP:
+			w.say("%s 성벽을 넘던 %s의 첩자를 %s 잡아 베었다. (꾀 하나를 막았다)" % [w.pname(pid), w.fname(fid), World.i_ga(w.cname(eye) if eye != "" else "파수꾼")], "good")
+			w.spy = {}
+			return
+		w.flags["_spy_asked"] = w.now()
 		Events.fire(w, Events.find(w, "spy_caught"))
 		return
 	_enemy_works(w, fid, pid)
