@@ -5,6 +5,9 @@ extends Node3D
 
 const Trees = preload("res://src/battle/trees.gd")
 const Battlefield = preload("res://src/battle/battlefield.gd")
+const Works = preload("res://src/render/works.gd")
+const Camp = preload("res://src/battle/camp.gd")
+const Village = preload("res://src/battle/village.gd")
 ## 에워싼 가운데와 세 겹의 반지름
 const C := Vector2(0.0, -10.0)
 const RINGS := [51.0, 55.5, 60.0]
@@ -143,49 +146,27 @@ func _put(j: int, p: Vector2, y: float, yaw: float, anim: float, at: float) -> v
 
 # ---------- 마을과 나무 ----------
 func _hamlet() -> void:
-	var mud: Material = field.toon(Color("#a58d68"))
-	var dark: Material = field.toon(Color("#2c241d"))
-	var thatch: Material = field.toon(Color("#a88f58"))
-	var beam: Material = field.toon(Color("#5a4632"))
-	for h in HUTS:
-		var hut := Node3D.new()
-		add_child(hut)
-		hut.position = Vector3(h[0], 0.0, h[1])
-		hut.rotation.y = h[2]
-		_box(hut, Vector3(4.6, 2.1, 3.4), Vector3(0, 1.05, 0), mud)
-		_box(hut, Vector3(0.95, 1.6, 0.1), Vector3(-0.5, 0.82, 1.71), dark)
-		_box(hut, Vector3(0.7, 0.5, 0.1), Vector3(1.3, 1.35, 1.71), dark)
-		# 지붕이 날아간 뒤에 드러나는 들보
-		for k in 4:
-			_box(hut, Vector3(0.12, 0.12, 3.6), Vector3(-1.8 + 1.2 * k, 2.16, 0), beam)
+	for i in HUTS.size():
+		var h: Array = HUTS[i]
+		var at := Transform3D(Basis(Vector3.UP, h[2]), Vector3(h[0], 0.0, h[1]))
+		Works.alone(self, Village.piece("hut%d" % (i % 2)), at)
+		var roof := Works.alone(self, Village.piece("thatch%d" % (i % 2)), at.translated_local(Vector3(0, Village.EAVE, 0)))
 		var chunks := []
 		for k in 8:
-			# 뜯겨 날아가는 짚단(지붕이 날아가기 전에는 보이지 않는다)
-			var c := _box(self, Vector3(1.4 + 0.35 * (k % 3), 0.36, 0.9 + 0.3 * (k % 2)), Vector3(h[0], 1.0, h[1]), thatch)
+			# 뜯겨 날아가는 이엉(지붕이 날아가기 전에는 보이지 않는다)
+			var c := Works.alone(self, Village.piece("tuft"), Transform3D(Basis(), Vector3(h[0], 1.0, h[1])))
+			c.scale = Vector3.ONE * (0.95 + 0.25 * (k % 3))
 			c.visible = false
 			chunks.append(c)
-		var roof := MeshInstance3D.new()
-		var pm := PrismMesh.new()
-		pm.size = Vector3(4.5, 1.75, 5.6)
-		roof.mesh = pm
-		roof.material_override = thatch
-		roof.rotation.y = PI * 0.5
-		roof.position.y = 2.1 + 0.87
-		hut.add_child(roof)
-		_huts.append({"roof": roof, "at": Vector2(h[0], h[1]), "t": -1.0, "y": roof.position.y, "bits": chunks})
+		_huts.append({"roof": roof, "at": Vector2(h[0], h[1]), "t": -1.0, "y": Village.EAVE + 0.87, "bits": chunks})
 		Battlefield.blocks.append(Vector3(h[0], h[1], 3.6))
-
-
-func _box(to: Node3D, size: Vector3, at: Vector3, m: Material, rot := Vector3.ZERO) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var b := BoxMesh.new()
-	b.size = size
-	mi.mesh = b
-	mi.material_override = m
-	mi.position = at
-	mi.rotation = rot
-	to.add_child(mi)
-	return mi
+	# 집 둘레의 살림: 바자울 · 우물 · 볏가리 · 장독 · 닭장 · 절구
+	for q in [["well", -52.2, -60.0, 0.4], ["hay", -61.6, -58.4, 0.0], ["hay", -42.2, -58.2, 1.0], ["jars", -55.8, -57.6, 0.5], ["jars", -43.8, -66.8, -0.7],
+			["coop", -47.4, -52.2, 0.6], ["mortar", -49.8, -50.6, 0.2], ["hay", -24.6, -80.8, 0.4], ["jars", -17.4, -75.6, 0.9]]:
+		Works.alone(self, Village.piece(q[0]), Transform3D(Basis(Vector3.UP, q[3]), Vector3(q[1], 0, q[2])))
+		if q[0] in ["well", "hay"]:
+			Battlefield.blocks.append(Vector3(q[1], q[2], 1.5))
+	Village.fence(self, [Vector3(-63.6, 0, -47.6), Vector3(-56.0, 0, -46.6), Vector3(-50.6, 0, -47.6), null, Vector3(-46.4, 0, -49.4), Vector3(-41.6, 0, -53.6), Vector3(-40.0, 0, -60.0)])
 
 
 func _grove() -> void:
@@ -211,64 +192,27 @@ func _grove() -> void:
 
 # ---------- 우리 쪽: 강가의 부서진 수레와 술독 ----------
 func _camp() -> void:
-	var wood: Material = field.toon(Color("#5a4632"))
-	var clay: Material = field.toon(Color("#6e4a34"))
-	var red: Material = field.toon(Color("#8a2f22"))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 56
+	var carts := []
 	for q in [[-19.0, 15.4, 0.4], [14.0, 16.2, 2.2], [27.0, 14.6, -0.7], [-33.0, 14.8, 1.3]]:
-		_wagon(self, Vector3(q[0], 0.0, q[1]), float(q[2]), rng.randf_range(0.2, 0.5), wood)
+		carts.append(Transform3D(Basis(Vector3.UP, q[2]), Vector3(q[0], 0.0, q[1])))
+	Works.many(self, Village.piece("wreck"), carts)
+	var jars := []
 	for k in 13:
 		# 잔치에 쓰던 술독: 서 있는 것, 엎어진 것
-		var jar := MeshInstance3D.new()
-		var sp := SphereMesh.new()
-		sp.radius = 0.42
-		sp.height = 1.02
-		sp.radial_segments = 10
-		sp.rings = 6
-		jar.mesh = sp
-		jar.material_override = clay
-		var at := Vector3(rng.randf_range(-26.0, 24.0), 0.44, rng.randf_range(13.6, 16.8))
-		jar.position = at
+		var at := Vector3(rng.randf_range(-26.0, 24.0), 0.0, rng.randf_range(13.6, 16.8))
+		var b := Basis(Vector3.UP, rng.randf() * TAU)
 		if k % 3 != 0:
-			jar.rotation = Vector3(PI * 0.5, rng.randf() * TAU, 0)
-			jar.position.y = 0.34
-		add_child(jar)
+			at.y = 0.36
+			b = b * Basis(Vector3.RIGHT, PI * 0.5 - 0.12)
+		jars.append(Transform3D(b.scaled(Vector3.ONE * rng.randf_range(0.8, 1.05)), at))
+	Works.many(self, Camp.piece("jar"), jars)
 	# 쓰러진 붉은 깃발
+	var flags := []
 	for k in 5:
-		var x := -22.0 + 11.0 * k
-		_box(self, Vector3(0.09, 0.09, 4.4), Vector3(x, 0.12, 14.2 + (k % 2) * 1.4), wood, Vector3(0, 0.5 + 0.7 * k, 0))
-		_box(self, Vector3(1.0, 0.03, 1.7), Vector3(x + 0.7, 0.09, 13.6 + (k % 2) * 1.4), red, Vector3(0, 0.5 + 0.7 * k, 0.04))
-
-
-func _wagon(to: Node3D, at: Vector3, yaw: float, tilt: float, wood: Material) -> Node3D:
-	var c := Node3D.new()
-	to.add_child(c)
-	c.position = at
-	c.rotation.y = yaw
-	var bed := Node3D.new()
-	c.add_child(bed)
-	bed.position.y = 0.62
-	bed.rotation.z = tilt
-	_box(bed, Vector3(1.6, 0.14, 2.8), Vector3.ZERO, wood)
-	for sx in [-0.78, 0.78]:
-		_box(bed, Vector3(0.08, 0.42, 2.8), Vector3(sx, 0.26, 0), wood)
-	_box(bed, Vector3(0.1, 0.1, 2.6), Vector3(-0.5, -0.02, 2.3), wood)
-	_box(bed, Vector3(0.1, 0.1, 2.6), Vector3(0.5, -0.02, 2.3), wood)
-	var wh := CylinderMesh.new()
-	wh.top_radius = 0.72
-	wh.bottom_radius = 0.72
-	wh.height = 0.1
-	wh.radial_segments = 14
-	for k in 2:
-		var w := MeshInstance3D.new()
-		w.mesh = wh
-		w.material_override = wood
-		# 하나는 달려 있고 하나는 빠져 옆에 누웠다
-		w.position = Vector3(-0.9, 0.72, 0.1) if k == 0 else Vector3(1.9, 0.08, -0.7)
-		w.rotation.z = PI * 0.5 if k == 0 else 0.0
-		c.add_child(w)
-	return c
+		flags.append(Transform3D(Basis(Vector3.UP, 0.5 + 0.7 * k), Vector3(-22.0 + 11.0 * k, 0.0, 14.2 + (k % 2) * 1.4)))
+	Works.many(self, Village.piece("fallen"), flags, Game.HAN)
 
 
 ## 수레 곁에 웅크린 두 아이(뒷날의 혜제와 노원공주)
@@ -276,7 +220,7 @@ func put_kids() -> void:
 	kids = Node3D.new()
 	add_child(kids)
 	kids.position = Vector3(CART.x, 0.0, CART.y)
-	_wagon(kids, Vector3(0.0, 0.0, -1.4), 0.7, 0.42, field.toon(Color("#5a4632")))
+	Works.alone(kids, Village.piece("wreck"), Transform3D(Basis(Vector3.UP, 0.7), Vector3(0.0, 0.0, -1.4)))
 	var Doll = load("res://src/hero/doll.gd")
 	for k in 2:
 		var d = Doll.new()

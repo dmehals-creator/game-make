@@ -194,6 +194,7 @@ func _ready() -> void:
 	Battlefield.scape = {"model": sight, "seed": absi(hash(String(cfg.get("place", "")))),
 		"flag": Game.HAN if cfg.get("defending", false) else enemy_color()} if campaign and story == null else {}
 	Battlefield.seals = [our_seal, enemy_seal]
+	Battlefield.tints = [our_color(), enemy_color() if campaign else Game.ZHAO]
 	field = Battlefield.new()
 	add_child(field)
 	crowd = Crowd.new()
@@ -239,8 +240,7 @@ func _ready() -> void:
 		add_child(story)
 	fx = Fx.new()
 	add_child(fx)
-	if field.extra != null:
-		field.extra.light(fx)
+	field.light(fx, {"night": 1.0, "dusk": 0.6}.get(weather.id if weather != null else "", 0.0))
 	cam = Camera3D.new()
 	cam.fov = CAM_FOV
 	cam.near = 0.2

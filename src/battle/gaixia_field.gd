@@ -6,13 +6,15 @@ const Battlefield = preload("res://src/battle/battlefield.gd")
 const Heroes = preload("res://src/hero/heroes.gd")
 const Mannequin = preload("res://src/render/mannequin.gd")
 const Crowd = preload("res://src/battle/crowd.gd")
+const Camp = preload("res://src/battle/camp.gd")
+const Works = preload("res://src/render/works.gd")
 
 ## 우리 진(노래가 닿는 곳)과 노래하는 세 진영
 const HOME := Vector2(0.0, 6.0)
 const CAMPS := [Vector2(-39.0, -24.0), Vector2(39.0, -29.0), Vector2(-2.0, -61.0)]
 ## 진영마다 부르는 노래(지은 가사). 한 줄씩 밤하늘에 떠오른다
 const SONGS := [["강동의 밭에", "서리가 내렸네", "누가 보리를 거두나"], ["늙은 어미는", "사립문에 기대어", "해마다 같은 길을 보네"], ["창을 놓고", "돌아오라", "등불을 끄지 않았다네"]]
-const TENT := Vector3(-8.5, 0.0, 16.6)
+const TENT := Vector3(-9.6, 0.0, 21.0)
 const KING := Vector2(-3.6, 13.6)       # 항우와 오추마가 서 있는 곳
 const RIDERS := 58
 const RIDE_V := 17.0
@@ -50,7 +52,7 @@ var _line := [0, 0, 0]
 
 ## 갈대가 자라지 않는 자리: 항우의 장막 둘레
 func bare(p: Vector2) -> bool:
-	return p.y < 24.0 and absf(p.x + 5.0) < 15.0
+	return p.y < 44.0 and absf(p.x) < 52.0
 
 
 func build(f) -> void:
@@ -79,7 +81,7 @@ func _fires() -> void:
 		for i in n:
 			var a := TAU * (i + rng.randf_range(-0.32, 0.32)) / n
 			var p := Vector2(cos(a), sin(a) * 0.92) * (r + rng.randf_range(-6.0, 6.0)) + Vector2(0.0, -22.0)
-			if p.y > 12.0 and p.y < 32.0:
+			if p.y > 12.0 and p.y < 32.0 and absf(p.x) < 56.0:
 				continue
 			pts.append(Vector3(p.x, 0.0, p.y))
 	mm.instance_count = pts.size()
@@ -126,30 +128,17 @@ void fragment() {
 func _tents() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 88
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.08
-	cm.bottom_radius = 2.3
-	cm.height = 2.9
-	cm.radial_segments = 8
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = cm
 	var list := []
 	for ring in 3:
 		var n := 26 + ring * 9
 		for i in n:
 			var a := TAU * (i + rng.randf_range(-0.3, 0.3)) / n
 			var p := Vector2(cos(a), sin(a) * 0.92) * (70.0 + ring * 14.0 + rng.randf_range(-3.0, 3.0)) + Vector2(0.0, -22.0)
+			var u := rng.randf_range(0.95, 1.2)
 			if p.y > 10.0 or p.distance_to(Vector2(0, -90)) < 13.0:
 				continue
-			list.append(Transform3D(Basis().scaled(Vector3.ONE * rng.randf_range(0.8, 1.35)), Vector3(p.x, 1.4, p.y)))
-	mm.instance_count = list.size()
-	for i in list.size():
-		mm.set_instance_transform(i, list[i])
-	var mi := MultiMeshInstance3D.new()
-	mi.multimesh = mm
-	mi.material_override = field.toon(Color("#8d8474"))
-	add_child(mi)
+			list.append(Transform3D(Basis(Vector3.UP, PI * 0.5 - a + PI + rng.randf_range(-0.3, 0.3)).scaled(Vector3.ONE * u), Vector3(p.x, 0.0, p.y)))
+	Works.many(self, Camp.piece("tent_far"), list, Game.HAN, 5)
 	var pts := []
 	for i in 30:
 		var a := TAU * i / 30.0
@@ -160,98 +149,32 @@ func _tents() -> void:
 
 
 # ---------- 우리 진 ----------
-## 항우의 큰 장막, 화톳불, 푸른 깃발
+## 항우의 큰 장막(안에서 불빛이 새어 나온다), 작은 막사들, 화톳불, 푸른 깃발
 func _home() -> void:
-	var wood: Material = field.toon(Color("#4d3a29"))
-	var cloth: Color = Color("#2b5a50")
-	_big_tent(TENT, 4.6, 2.3, 5.2, cloth)
-	for q in [[12.5, 17.2, 2.4], [19.0, 16.0, 2.0], [-21.0, 17.0, 2.2], [27.0, 17.4, 2.2], [-29.5, 16.4, 2.0]]:
-		field._tent(Vector3(q[0], 0.0, q[1]), q[2], float(q[2]) * 1.2, Color("#9a917e"))
+	var y = Camp.new(field, Color("#2c6a62"))
+	y.house("pavilion", TENT.x, TENT.z, PI + 0.28, 0.86)
+	for q in [[8.6, 21.6, "officer", 0.2], [-21.5, 21.4, "officer", -0.25], [16.2, 21.0, "tent1", 0.1], [22.6, 21.4, "tent0", -0.12], [29.0, 20.8, "tent1", 0.06], [-29.0, 21.2, "tent0", 0.1], [-35.4, 20.8, "tent1", -0.08], [19.4, 27.4, "tent1", 0.0], [26.0, 27.6, "tent0", 0.1], [-25.4, 27.8, "tent1", 0.05], [-32.0, 27.4, "tent0", -0.1], [3.0, 28.4, "tent1", 0.1], [-3.2, 28.0, "tent0", -0.05]]:
+		y.house(q[2], q[0], q[1], PI + q[3])
+	for q in [["rack", 1.4, 18.4, PI + 0.2], ["rack", -15.4, 18.0, PI - 0.3], ["stores", 12.6, 18.6, PI], ["cart", 33.6, 18.0, 2.2], ["drum", 4.8, 19.2, PI], ["wood", -20.0, 17.4, 0.4], ["stores", -25.2, 17.6, PI + 0.3]]:
+		y.put(q[0], q[1], q[2], q[3])
+	y.fence([Vector2(-54.0, 14.0), Vector2(-46.0, 32.5), Vector2(46.0, 32.5), Vector2(54.0, 14.0)])
+	for q in [[-15.5, 13.8], [5.6, 14.6], [-31.0, 13.6], [30.0, 14.0]]:
+		y.put("logs", q[0], q[1], 0.0, 0.62)
+	for q in [[-6.2, 16.6, PI + 0.28], [-11.6, 17.6, PI + 0.28], [9.6, 17.6, PI], [-22.0, 16.0, PI + 0.4]]:
+		y.guard(q[0], q[1], q[2])
+	y.raise()
 	var pts := []
-	for x in [-33.0, -25.0, -16.5, -2.5, 8.0, 16.0, 23.0, 32.0]:
-		pts.append(Vector3(x, 0.0, 14.8 + 0.5 * absf(sin(x))))
+	for x in [-33.0, -25.0, -17.0, -1.6, 7.0, 16.0, 23.0, 32.0]:
+		pts.append(Vector3(x, 0.0, 15.6 + 0.6 * absf(sin(x))))
 	field.make_flags(pts, Game.CHU, 5.6, Battlefield.Banner.OURS)
-	# 목책 몇 토막
-	for x in range(-44, 45, 4):
-		if absi(x) < 7:
-			continue
-		for k in 3:
-			var p := MeshInstance3D.new()
-			var cm := CylinderMesh.new()
-			cm.top_radius = 0.03
-			cm.bottom_radius = 0.12
-			cm.height = 2.1
-			cm.radial_segments = 5
-			p.mesh = cm
-			p.material_override = wood
-			p.position = Vector3(x + k * 0.6, 0.95, 18.8 + sin(x + k) * 0.15)
-			p.rotation = Vector3(-0.25, 0.0, 0.05 * sin(x * 3.0 + k))
-			add_child(p)
-
-
-## 기둥이 선 네모 장막: 안에서 불빛이 새어 나온다
-func _big_tent(at: Vector3, w: float, h: float, d: float, col: Color) -> void:
-	var t := Node3D.new()
-	add_child(t)
-	t.position = at
-	t.rotation.y = 0.28
-	var m: StandardMaterial3D = field.toon(col)
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var gold: Material = field.toon(Color("#b08a3c"))
-	var wall := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(w * 1.7, h, d)
-	wall.mesh = bm
-	wall.material_override = m
-	wall.position = Vector3(0, h * 0.5, 1.2)
-	t.add_child(wall)
-	var roof := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.25
-	cm.bottom_radius = w * 1.32
-	cm.height = 2.5
-	cm.radial_segments = 4
-	roof.mesh = cm
-	roof.material_override = field.toon(col.darkened(0.18))
-	roof.rotation.y = PI * 0.25
-	roof.scale = Vector3(1.0, 1.0, 0.86)
-	roof.position = Vector3(0, h + 1.2, 1.2)
-	t.add_child(roof)
-	var knob := MeshInstance3D.new()
-	var sp := SphereMesh.new()
-	sp.radius = 0.26
-	sp.height = 0.52
-	knob.mesh = sp
-	knob.material_override = gold
-	knob.position = Vector3(0, h + 2.6, 1.2)
-	t.add_child(knob)
-	# 걷어 올린 앞자락 안의 불빛
-	var glow := MeshInstance3D.new()
-	var q := QuadMesh.new()
-	q.size = Vector2(2.2, h * 0.86)
-	glow.mesh = q
-	var gm := StandardMaterial3D.new()
-	gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	gm.albedo_color = Color(0.98, 0.70, 0.34)
-	glow.material_override = gm
-	glow.position = Vector3(0, h * 0.43, 1.2 - d * 0.5 - 0.03)
-	glow.rotation.y = PI
-	t.add_child(glow)
-	for sx in [-1.25, 1.25]:
-		var post := MeshInstance3D.new()
-		var pm := BoxMesh.new()
-		pm.size = Vector3(0.16, h + 0.2, 0.16)
-		post.mesh = pm
-		post.material_override = gold
-		post.position = Vector3(sx, h * 0.5, 1.2 - d * 0.5 - 0.1)
-		t.add_child(post)
+	# 장막 앞을 비추는 불빛
 	var lamp := OmniLight3D.new()
 	lamp.light_color = Color(1.0, 0.70, 0.38)
-	lamp.light_energy = 1.7
-	lamp.omni_range = 9.0
-	lamp.position = Vector3(0, 1.7, 1.2 - d * 0.5 - 1.6)
-	t.add_child(lamp)
-	Battlefield.blocks.append(Vector3(at.x, at.z + 0.6, 4.4))
+	lamp.light_energy = 1.9
+	lamp.omni_range = 10.0
+	lamp.position = TENT + Vector3(0, 1.9, 0) + Basis(Vector3.UP, PI + 0.28) * Vector3(0, 0, 4.4)
+	add_child(lamp)
+	Battlefield.blocks.append(Vector3(TENT.x, TENT.z + 0.4, 5.2))
 
 
 ## 싸움이 시작될 때 이미 타고 있는 것
@@ -269,23 +192,7 @@ func light(f) -> void:
 
 
 func _logs(at: Vector2) -> Node3D:
-	var wood: Material = field.toon(Color("#2c2019"))
-	var n := Node3D.new()
-	add_child(n)
-	for k in 7:
-		var p := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = 0.09
-		cm.bottom_radius = 0.15
-		cm.height = 2.3
-		cm.radial_segments = 6
-		p.mesh = cm
-		p.material_override = wood
-		var a := TAU * k / 7.0
-		p.position = Vector3(at.x + cos(a) * 0.62, 0.72, at.y + sin(a) * 0.62)
-		p.rotation = Vector3(-sin(a) * 0.72, 0.0, cos(a) * 0.72)
-		n.add_child(p)
-	return n
+	return Works.alone(self, Camp.piece("logs"), Transform3D(Basis(), Vector3(at.x, 0.0, at.y)))
 
 
 # ---------- 노래하는 진영 ----------
@@ -378,43 +285,7 @@ func _pose_choir(s: Dictionary, delta: float) -> void:
 
 
 func _drum(p: Vector2, face: Vector2) -> Node3D:
-	var n := Node3D.new()
-	add_child(n)
-	n.position = Vector3(p.x, 0.0, p.y)
-	n.rotation.y = Crowd.yaw_of(face - p)
-	var wood: Material = field.toon(Color("#5a3323"))
-	var skin: Material = field.toon(Color("#cdb68c"))
-	var c := CylinderMesh.new()
-	c.top_radius = 0.95
-	c.bottom_radius = 0.95
-	c.height = 1.1
-	c.radial_segments = 18
-	var body := MeshInstance3D.new()
-	body.mesh = c
-	body.material_override = field.toon(Color("#8a2a20"))
-	body.position = Vector3(0, 1.75, 0)
-	body.rotation.x = PI * 0.5
-	n.add_child(body)
-	for sz in [-0.56, 0.56]:
-		var h := MeshInstance3D.new()
-		var hc := CylinderMesh.new()
-		hc.top_radius = 0.9
-		hc.bottom_radius = 0.9
-		hc.height = 0.03
-		h.mesh = hc
-		h.material_override = skin
-		h.position = Vector3(0, 1.75, sz)
-		h.rotation.x = PI * 0.5
-		n.add_child(h)
-	for sx in [-0.85, 0.85]:
-		var post := MeshInstance3D.new()
-		var pm := BoxMesh.new()
-		pm.size = Vector3(0.14, 2.9, 0.14)
-		post.mesh = pm
-		post.material_override = wood
-		post.position = Vector3(sx * 1.2, 1.45, 0)
-		n.add_child(post)
-	return n
+	return Works.alone(self, Camp.piece("drum"), Transform3D(Basis(Vector3.UP, Crowd.yaw_of(face - p)), Vector3(p.x, 0.0, p.y)))
 
 
 ## 노랫소리가 땅을 타고 번지는 물결(노래하는 동안만)

@@ -3,6 +3,8 @@ extends Node3D
 ## 셈은 두 군대에 똑같이 걸린다. 지도에서 들어온 싸움에만 쓰고, 정형 연습은 늘 맑다.
 ## 어느 날씨일지는 지도가 정한다(BattleCalc.sky) — 같은 달 같은 땅의 날씨는 늘 같으므로, 다음 달을 기다리는 것도 수다.
 
+const Works = preload("res://src/render/works.gd")
+
 ## say = 작전 회의와 출병 창에 보일 한 줄. bow·reach·cav·pace = 쇠뇌의 힘 · 닿는 거리 · 기병의 힘 · 걸음의 곱, plot = 비책의 곱
 ## bg = 하늘과 먼 안개의 빛, amb·sun = 둘레 빛과 해(색, 세기), rot = 해의 자리, fog = 안개가 시작하는 거리와 다 덮는 거리, paper = 먹그림의 종이빛
 const SKY := {
@@ -104,6 +106,7 @@ func setup(b) -> void:
 		elif id == "night":
 			_moon(f.sun_disc)
 	b.post_mat.set_shader_parameter("paper", s.paper)
+	Works.mood("lamp", {"night": 1.0, "dusk": 0.45}.get(id, 0.0))
 	f.set_ground("snow", 1.0 if id == "snow" else 0.0)
 	f.set_ground("wet", 1.0 if id == "rain" else 0.0)
 	f.set_grass({"rain": 1.5, "sand": 3.4, "snow": 0.7}.get(id, 1.0), 1.0 if id == "snow" else 0.0)
@@ -172,6 +175,7 @@ func dawn(at: Vector3) -> void:
 	f.sun_light.light_energy = DAWN.sun_e
 	f.sun_light.rotation_degrees = DAWN.rot
 	battle.post_mat.set_shader_parameter("paper", DAWN.paper)
+	Works.mood("lamp", 0.35)
 	_fog = DAWN.fog
 	rise(0.0)
 	var m := ShaderMaterial.new()
@@ -210,6 +214,7 @@ func hour(k: float) -> void:
 	f.sun_light.light_energy = lerpf(a.sun_e, b.sun_e, u)
 	f.sun_light.rotation_degrees = (a.rot as Vector3).lerp(b.rot, u)
 	battle.post_mat.set_shader_parameter("paper", a.paper.lerp(b.paper, u))
+	Works.mood("lamp", 0.45 * u)
 
 
 ## 카메라가 하늘로 올라가면(지휘 화면) 안개를 걷고 내리는 것을 옅게 해 부대가 보이게 한다. k = 0(땅) ~ 1(하늘)

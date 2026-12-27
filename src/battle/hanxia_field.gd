@@ -6,6 +6,8 @@ extends Node3D
 const Battlefield = preload("res://src/battle/battlefield.gd")
 const Mannequin = preload("res://src/render/mannequin.gd")
 const Crowd = preload("res://src/battle/crowd.gd")
+const Camp = preload("res://src/battle/camp.gd")
+const Works = preload("res://src/render/works.gd")
 
 const EDGE := -96.0                # 벼랑의 앞자락
 const HIGH := 7.5                  # 벼랑의 높이
@@ -48,7 +50,6 @@ var _sea: ShaderMaterial = null
 var _sea_mi: MultiMeshInstance3D = null
 var _camp_fires: Array = []
 var _lamp: OmniLight3D = null
-var _glow: MeshInstance3D = null
 var _night := -1.0
 var _lines := 0
 
@@ -108,152 +109,58 @@ func _bluff() -> void:
 	add_child(mi)
 
 
-## 항우의 영채: 목책과 문, 군막, 푸른 깃발, 큰 장막
+## 항우의 영채: 목책과 원문, 망루, 군막, 푸른 깃발, 큰 장막
 func _camp() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 202
-	var wood: Material = field.toon(Color("#5f4832"))
+	var y = Camp.new(field, Color("#2c6a62"), Transform3D.IDENTITY, lift)
 	# 목책: 벼랑 가장자리를 따라. 문 자리는 비운다
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.03
-	cm.bottom_radius = 0.17
-	cm.height = 3.1
-	cm.radial_segments = 5
-	var trs := []
-	var x := -84.0
-	while x < 84.0:
-		if absf(x - GATE_X) > 4.6:
-			var z := EDGE - 6.4 + 3.0 * sin(x * 0.045) + 1.5 * sin(x * 0.13 + 2.0)
-			var b := Basis(Vector3(1, 0, 0), rng.randf_range(-0.10, 0.06)) * Basis(Vector3(0, 0, 1), rng.randf_range(-0.07, 0.07))
-			trs.append(Transform3D(b.scaled(Vector3(1.0, rng.randf_range(0.86, 1.14), 1.0)), Vector3(x, lift(x, z) + 1.3, z)))
-		x += rng.randf_range(0.42, 0.56)
-	_many(cm, trs, wood)
-	# 문: 높은 기둥 둘과 가로대, 그 위의 망루 둘
+	var line := func(x: float) -> Vector2:
+		return Vector2(x, EDGE - 6.4 + 3.0 * sin(x * 0.045) + 1.5 * sin(x * 0.13 + 2.0))
+	for side in [[-84.0, GATE_X - 5.0], [GATE_X + 5.0, 84.0]]:
+		var pts := []
+		for i in 17:
+			pts.append(line.call(lerpf(side[0], side[1], i / 16.0)))
+		y.fence(pts)
+	y.put("gate", GATE_X, EDGE - 7.0, 0.0, 1.45, false)
 	for s in [-1.0, 1.0]:
-		var gx: float = GATE_X + s * 4.4
-		var gz := EDGE - 7.0
-		_box(Vector3(gx, HIGH + 2.8, gz), Vector3(0.5, 6.4, 0.5), wood)
-		_tower(Vector3(GATE_X + s * 17.0, lift(GATE_X + s * 17.0, EDGE - 11.0), EDGE - 11.0), wood)
-	_box(Vector3(GATE_X, HIGH + 5.6, EDGE - 7.0), Vector3(10.2, 0.5, 0.5), wood)
-	# 군막
-	var tm := CylinderMesh.new()
-	tm.top_radius = 0.08
-	tm.bottom_radius = 2.4
-	tm.height = 3.0
-	tm.radial_segments = 8
-	var tents := []
-	for i in 64:
-		var p := Vector2(rng.randf_range(-78.0, 78.0), rng.randf_range(EDGE - 58.0, EDGE - 17.0))
+		y.put("tower", GATE_X + s * 13.0, EDGE - 11.5, 0.0, 1.15, false)
+		y.put("tower", GATE_X + s * 52.0, EDGE - 12.0, 0.0, 1.1, false)
+		y.put("rack", GATE_X + s * 7.0, EDGE - 13.0, -s * PI * 0.5)
+		y.lamps.append(y.put("torch", GATE_X + s * 5.6, EDGE - 10.0, 0.0, 1.2, false))
+		for i in 3:
+			y.put("cheval", GATE_X + s * (9.0 + i * 3.6), EDGE - 3.6 + 0.5 * i, 0.12 * s * i)
+	# 군막: 앞의 두 줄은 가까이 보아도 되는 막사, 뒤는 먼 막사
+	for i in 90:
+		var p := Vector2(rng.randf_range(-78.0, 78.0), rng.randf_range(EDGE - 58.0, EDGE - 18.0))
+		var turn := rng.randf_range(-0.25, 0.25) + (PI * 0.5 if i % 4 == 0 else 0.0)
+		var kind := "tent%d" % (i % 3) if p.y > EDGE - 30.0 else "tent_far"
 		if p.distance_to(Vector2(TENT.x, TENT.z)) < 13.0 or absf(p.x - GATE_X) < 6.5:
 			continue
-		tents.append(Transform3D(Basis().scaled(Vector3.ONE * rng.randf_range(0.8, 1.3)), Vector3(p.x, lift(p.x, p.y) + 1.4, p.y)))
-	_many(tm, tents, field.toon(Color("#9b9179")))
+		if y.tents.any(func(q: Vector3) -> bool: return Vector2(q.x - p.x, q.z - p.y).length() < 6.4):
+			continue
+		y.house(kind, p.x, p.y, turn, rng.randf_range(0.98, 1.18))
+	y.house("officer", TENT.x - 11.5, TENT.z + 1.0, 0.3, 1.1)
+	y.house("officer", TENT.x + 21.0, TENT.z + 1.0, -0.2, 1.1)
+	y.house("pavilion", TENT.x, TENT.z, 0.16, 1.28)
+	y.raise()
 	# 푸른 깃발(지도의 색으로 바뀐다)
 	var pts := []
 	for i in 34:
 		var fx0 := -80.0 + i * 160.0 / 33.0
-		if absf(fx0 - GATE_X) > 5.0:
+		if absf(fx0 - GATE_X) > 6.0:
 			var fz := EDGE - 9.0 + 3.0 * sin(fx0 * 0.045)
 			pts.append(Vector3(fx0, lift(fx0, fz), fz))
-	for q in [Vector2(-3.0, -5.0), Vector2(3.5, -4.0), Vector2(-7.0, 3.0), Vector2(6.5, 4.0)]:
+	for q in [Vector2(-8.6, 5.0), Vector2(8.8, 5.0), Vector2(-8.6, -6.0), Vector2(8.6, -6.0)]:
 		pts.append(Vector3(TENT.x + q.x, HIGH, TENT.z + q.y))
 	field.zhao_flags = field.make_flags(pts, Game.CHU, 6.2)
-	_big_tent()
-
-
-func _many(mesh: Mesh, list: Array, mat: Material) -> MultiMesh:
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = mesh
-	mm.instance_count = list.size()
-	for i in list.size():
-		mm.set_instance_transform(i, list[i])
-	var mi := MultiMeshInstance3D.new()
-	mi.multimesh = mm
-	mi.material_override = mat
-	add_child(mi)
-	return mm
-
-
-func _box(at: Vector3, size: Vector3, mat: Material, to: Node3D = null) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = size
-	mi.mesh = bm
-	mi.material_override = mat
-	mi.position = at
-	(to if to != null else self).add_child(mi)
-	return mi
-
-
-func _tower(at: Vector3, wood: Material) -> void:
-	for q in [Vector2(-1.1, -1.1), Vector2(1.1, -1.1), Vector2(-1.1, 1.1), Vector2(1.1, 1.1)]:
-		var leg := _box(at + Vector3(q.x, 3.0, q.y), Vector3(0.24, 6.4, 0.24), wood)
-		leg.rotation = Vector3(-q.y * 0.05, 0.0, q.x * 0.05)
-	_box(at + Vector3(0, 5.2, 0), Vector3(3.0, 0.2, 3.0), wood)
-	for q in [[Vector3(0, 5.8, 1.4), Vector3(3.0, 1.0, 0.14)], [Vector3(0, 5.8, -1.4), Vector3(3.0, 1.0, 0.14)], [Vector3(1.4, 5.8, 0), Vector3(0.14, 1.0, 3.0)], [Vector3(-1.4, 5.8, 0), Vector3(0.14, 1.0, 3.0)]]:
-		_box(at + q[0], q[1], wood)
-	var roof := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.1
-	cm.bottom_radius = 2.7
-	cm.height = 1.4
-	cm.radial_segments = 4
-	roof.mesh = cm
-	roof.material_override = field.toon(Color("#4b4a40"))
-	roof.rotation.y = PI * 0.25
-	roof.position = at + Vector3(0, 8.0, 0)
-	add_child(roof)
-
-
-## 항우의 큰 장막. 밤이 되면 안에 불이 켜진다
-func _big_tent() -> void:
-	var t := Node3D.new()
-	add_child(t)
-	t.position = Vector3(TENT.x, HIGH, TENT.z)
-	t.rotation.y = 0.16
-	var cloth: Material = field.toon(Color("#2b5a50"))
-	var gold: Material = field.toon(Color("#b08a3c"))
-	_box(Vector3(0, 1.9, 0), Vector3(9.0, 3.8, 6.0), cloth, t)
-	var roof := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.3
-	cm.bottom_radius = 7.2
-	cm.height = 3.4
-	cm.radial_segments = 4
-	roof.mesh = cm
-	roof.material_override = field.toon(Color("#234b43"))
-	roof.rotation.y = PI * 0.25
-	roof.scale = Vector3(1.0, 1.0, 0.8)
-	roof.position = Vector3(0, 5.4, 0)
-	t.add_child(roof)
-	var knob := MeshInstance3D.new()
-	var sp := SphereMesh.new()
-	sp.radius = 0.34
-	sp.height = 0.68
-	knob.mesh = sp
-	knob.material_override = gold
-	knob.position = Vector3(0, 7.3, 0)
-	t.add_child(knob)
-	for sx in [-1.7, 1.7]:
-		_box(Vector3(sx, 2.0, 3.1), Vector3(0.2, 4.0, 0.2), gold, t)
-	_glow = MeshInstance3D.new()
-	var q := QuadMesh.new()
-	q.size = Vector2(3.0, 3.3)
-	_glow.mesh = q
-	var gm := StandardMaterial3D.new()
-	gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	gm.albedo_color = Color(0.98, 0.70, 0.34)
-	_glow.material_override = gm
-	_glow.position = Vector3(0, 1.7, 3.04)
-	_glow.visible = false
-	t.add_child(_glow)
+	# 밤이 되면 장막 앞이 환해진다
 	_lamp = OmniLight3D.new()
 	_lamp.light_color = Color(1.0, 0.70, 0.38)
 	_lamp.light_energy = 0.0
 	_lamp.omni_range = 16.0
-	_lamp.position = Vector3(0, 2.4, 6.0)
-	t.add_child(_lamp)
+	_lamp.position = Vector3(TENT.x, HIGH + 2.4, TENT.z) + Basis(Vector3.UP, 0.16) * Vector3(0, 0, 7.4)
+	add_child(_lamp)
 
 
 func light(f) -> void:
@@ -457,7 +364,6 @@ func night() -> void:
 	_night = 0.0
 	field.set_ground("snow", 0.42)
 	field.set_grass(1.0, 0.5)
-	_glow.visible = true
 	_lamp.light_energy = 2.6
 	_fire_sea()
 	if fx != null:

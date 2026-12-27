@@ -49,13 +49,18 @@ const Gaixia = preload("res://src/battle/gaixia_field.gd")
 const Weishui = preload("res://src/battle/weishui_field.gd")
 const Hanxia = preload("res://src/battle/hanxia_field.gd")
 const SPECIAL := {"julu": Julu, "pengcheng": Pengcheng, "gaixia": Gaixia, "weishui": Weishui, "hanxia": Hanxia}
-const DRY := ["ambush", "hanxia"]      # 등 뒤에 강이 없는 전장
+const DRY := ["ambush", "hanxia", "gaixia"]      # 등 뒤에 강이 없는 전장
 var extra: Node3D = null
 ## 싸우는 땅의 모습(지도의 싸움): {"model": 명물 모형, "flag": 성의 깃발 색, "seed": 땅마다 다른 마을}. 비어 있으면 없음
 const Vista = preload("res://src/battle/vista.gd")
 const Banner = preload("res://src/render/banner.gd")
 static var seals := ["漢", "趙"]       # 깃발에 물들일 글자: 우리 · 적(battle.gd가 정한다)
 static var scape := {}
+static var tints := [Color("#B3261E"), Color("#F4F1E8")]      # 막사와 휘장의 색: 우리 · 적(battle.gd가 정한다)
+const Works = preload("res://src/render/works.gd")
+const Camp = preload("res://src/battle/camp.gd")
+var foe_camp: Camp = null             # 적진(언덕 위)
+var our_camp: Camp = null             # 우리 진
 static var moat := false              # 성벽 앞에 해자가 있다(외황) — 가운데 길로만 건넌다
 const MOAT_GAP := 8.0
 var vista: Vista = null
@@ -73,6 +78,7 @@ var _flag_mat: ShaderMaterial
 
 
 func _ready() -> void:
+	Works.fresh()
 	road = Julu.ROAD if layout == "julu" else {}
 	blocks = []
 	moat = layout == "siege" and scape.get("model", "") == "moat"
@@ -98,12 +104,19 @@ func _ready() -> void:
 		extra.build(self)
 	else:
 		_build_han_camp()
-	if bed_on:
-		_build_fence()
 	_build_reeds()
 	_build_rocks()
 	_build_grass()
 	_build_trees()
+
+
+## 싸움이 시작될 때 이미 타고 있는 것: 두 진의 화덕과 횃불, 그 싸움터에만 있는 것. dark = 어두운 만큼(밤 1)
+func light(fx, dark := 0.0) -> void:
+	for y in [foe_camp, our_camp]:
+		if y != null:
+			y.light(fx, dark)
+	if extra != null:
+		extra.light(fx)
 
 
 # ---------- 빛과 하늘 ----------
@@ -170,6 +183,7 @@ void fragment() {
 
 ## 날씨(weather.gd): 풀이 눕는 바람의 세기와 풀에 얹힌 눈
 func set_grass(gale: float, snow: float) -> void:
+	Works.mood("wind", gale)
 	if _grass_mat != null:
 		_grass_mat.set_shader_parameter("gale", gale)
 		_grass_mat.set_shader_parameter("snow", snow)
@@ -202,7 +216,7 @@ func ground_material() -> ShaderMaterial:
 		var far := Vector2(9999.0, 9999.0)
 		_ground_mat.set_shader_parameter("river_z", 9999.0 if layout in DRY or bed_on else RIVER_Z)
 		_ground_mat.set_shader_parameter("zhao_camp", Vector2(ZHAO_CAMP.x, ZHAO_CAMP.z) if has_camp() else far)
-		_ground_mat.set_shader_parameter("han_camp", far if layout in DRY else Vector2(HAN_CAMP.x, HAN_CAMP.z))
+		_ground_mat.set_shader_parameter("han_camp", Vector2(0.0, 21.0) if layout == "gaixia" else far if layout in DRY else Vector2(HAN_CAMP.x, HAN_CAMP.z))
 		var dir := "res://assets/textures/ground/"
 		for pair in [["dry", "withered_grass"], ["grass", "grass_ground"], ["dirt", "dry_mud_field_001"], ["mud", "brown_mud_02"]]:
 			_ground_mat.set_shader_parameter("t_" + pair[0], load(dir + pair[1] + "_diff_1k.jpg"))
@@ -305,6 +319,8 @@ var _bed_mats: Array = []
 
 func set_ground(key: String, v: Variant) -> void:
 	ground_material().set_shader_parameter(key, v)
+	if key in ["snow", "wet"]:
+		Works.mood(key, v)
 	for q in _bed_mats:
 		q.set_shader_parameter(key, v)
 
@@ -639,87 +655,26 @@ static func turn_flag(cloth: MultiMesh, i: int, color: Color, mark: float) -> vo
 	cloth.set_instance_custom_data(i, Color(c.r, c.g, mark, 0))
 
 
-func _tent(pos: Vector3, r: float, h: float, c: Color) -> void:
-	var t := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.08
-	cm.bottom_radius = r
-	cm.height = h
-	cm.radial_segments = 10
-	t.mesh = cm
-	t.material_override = toon(c)
-	t.position = pos + Vector3(0, h * 0.5, 0)
-	add_child(t)
-
-
-# ---------- 조나라 진 ----------
+# ---------- 진영 ----------
+## 적진: 언덕 위의 둥근 목책, 우리 쪽(남서)으로 난 원문
 func _build_zhao_camp() -> void:
 	var c := ZHAO_CAMP
-	# 목책: 남서쪽에 문
-	var stakes := MultiMesh.new()
-	stakes.transform_format = MultiMesh.TRANSFORM_3D
-	var sm := CylinderMesh.new()
-	sm.top_radius = 0.02
-	sm.bottom_radius = 0.17
-	sm.height = 3.2
-	sm.radial_segments = 6
-	stakes.mesh = sm
-	var pts := []
-	var ring_r := RING_R
-	var n := int(TAU * ring_r / 0.55)
-	for i in n:
-		var a := TAU * i / n
-		var gate := absf(wrapf(a - deg_to_rad(135.0), -PI, PI)) < 0.22
-		if gate:
-			continue
-		var p := c + Vector3(cos(a) * ring_r, 0, sin(a) * ring_r)
-		p.y = mound_height(p)
-		pts.append(p)
-	stakes.instance_count = pts.size()
-	for i in pts.size():
-		var tilt := Basis(Vector3(randf() - 0.5, 0, randf() - 0.5).normalized(), randf_range(0.0, 0.08))
-		stakes.set_instance_transform(i, Transform3D(tilt, pts[i] + Vector3(0, 1.4, 0)))
-	var si := MultiMeshInstance3D.new()
-	si.multimesh = stakes
-	si.material_override = toon(Color("#5a4632"))
-	add_child(si)
-	# 군막
-	for k in 7:
-		var a := TAU * k / 7.0 + 0.4
-		var p := c + Vector3(cos(a) * 9.0, 0, sin(a) * 8.0)
-		p.y = mound_height(p)
-		_tent(p, 2.2, 2.6, Color("#d8d2c4"))
-	_tent(c + Vector3(0, MOUND_H, 0), 3.6, 4.2, Color("#e4dfd2"))
-	# 망루
-	var tower := Node3D.new()
-	add_child(tower)
-	tower.position = c + Vector3(-11, mound_height(c + Vector3(-11, 0, 6)), 6)
-	for sx in [-1.0, 1.0]:
-		for sz in [-1.0, 1.0]:
-			var post := MeshInstance3D.new()
-			var bm := BoxMesh.new()
-			bm.size = Vector3(0.25, 7.0, 0.25)
-			post.mesh = bm
-			post.material_override = toon(Color("#4a3a2a"))
-			post.position = Vector3(sx * 1.2, 3.5, sz * 1.2)
-			tower.add_child(post)
-	var deck := MeshInstance3D.new()
-	var dm := BoxMesh.new()
-	dm.size = Vector3(3.2, 0.3, 3.2)
-	deck.mesh = dm
-	deck.material_override = toon(Color("#5a4632"))
-	deck.position = Vector3(0, 6.6, 0)
-	tower.add_child(deck)
-	# 흰 깃발: 진 안과 목책 둘레
+	foe_camp = Camp.foe(self, tints[1], c, Vector2(-0.7071, 0.7071), RING_R, 0.22)
+	foe_camp.raise()
+	# 깃발: 목책 둘레와 진 안(막사는 비켜)
 	var fpts := []
 	for i in 24:
 		var a := TAU * i / 24.0
-		var p := c + Vector3(cos(a) * (ring_r - 1.2), 0, sin(a) * (ring_r - 1.2))
+		if absf(wrapf(a - deg_to_rad(135.0), -PI, PI)) < 0.22:
+			continue
+		var p := c + Vector3(cos(a), 0, sin(a)) * (RING_R - 1.2)
 		p.y = mound_height(p)
 		fpts.append(p)
-	for i in 30:
-		var p := c + Vector3(randf_range(-13, 13), 0, randf_range(-11, 11))
-		if Vector2(p.x - c.x, p.z - c.z).length() > ring_r - 2.5:
+	for i in 60:
+		var p := c + Vector3(randf_range(-13, 13), 0, randf_range(-13, 13))
+		if fpts.size() >= 46 or Vector2(p.x - c.x, p.z - c.z).length() > RING_R - 2.5:
+			continue
+		if foe_camp.tents.any(func(q: Vector3) -> bool: return Vector2(q.x - p.x, q.z - p.z).length() < 3.0):
 			continue
 		p.y = mound_height(p)
 		fpts.append(p)
@@ -869,59 +824,27 @@ func _build_pass() -> void:
 		add_child(mi)
 
 
-# ---------- 한의 강가 진 ----------
+# ---------- 우리 진 ----------
+## 등 뒤가 강이면 강 건너에 진을 치고 배다리로 잇는다. 강을 앞에 둔 싸움이면 바로 뒤에. 정형의 배수진은 물가에 북과 깃발뿐
+func _our_way() -> String:
+	if layout == "":
+		return "water"
+	if layout == "ambush" or SPECIAL.has(layout) and not bed_on:
+		return ""
+	return "land" if bed_on else "bank"
+
+
 func _build_han_camp() -> void:
+	var way := _our_way()
 	var fpts := []
 	for i in 14:
-		fpts.append(Vector3(-26.0 + i * 4.0, 0, HAN_CAMP.z + 3.5 + randf_range(-0.6, 0.6)))
+		var x := -26.0 + i * 4.0
+		if way == "land" and absf(x) < 9.0:
+			continue
+		fpts.append(Vector3(x, 0, HAN_CAMP.z + (3.5 if way == "land" else 0.25) + randf_range(-0.4, 0.4)))
 	han_flags = make_flags(fpts, Game.ours, 5.0)
-	for x in [-20.0, 4.0, 22.0]:
-		_tent(Vector3(x, 0, HAN_CAMP.z + 5.5), 1.9, 2.3, Color("#d9d1c0"))
-	# 큰 북 둘
-	for x in [-6.0, 6.0]:
-		var drum := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = 0.9
-		cm.bottom_radius = 0.9
-		cm.height = 0.9
-		drum.mesh = cm
-		drum.material_override = toon(Color("#7a2a1e"))
-		drum.rotation_degrees = Vector3(90, 0, 0)
-		drum.position = Vector3(x, 1.5, HAN_CAMP.z + 4.5)
-		add_child(drum)
-		var stand := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(1.6, 1.1, 0.4)
-		stand.mesh = bm
-		stand.material_override = toon(Color("#4a3a2a"))
-		stand.position = Vector3(x, 0.55, HAN_CAMP.z + 4.5)
-		add_child(stand)
-
-
-## 등 뒤에 강이 없는 전장(강이 앞을 가로지르는 싸움): 우리 진영 뒤의 목책
-func _build_fence() -> void:
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	var sm := CylinderMesh.new()
-	sm.top_radius = 0.03
-	sm.bottom_radius = 0.16
-	sm.height = 3.0
-	sm.radial_segments = 6
-	mm.mesh = sm
-	var pts := []
-	var x := -74.0
-	while x < 74.0:
-		if absf(x) > 5.0:           # 가운데는 진영의 문
-			pts.append(Vector3(x, 0, HAN_CAMP.z + 9.5 + sin(x * 0.06) * 1.6))
-		x += 0.56
-	mm.instance_count = pts.size()
-	for i in pts.size():
-		var tilt := Basis(Vector3(randf() - 0.5, 0, randf() - 0.5).normalized(), randf_range(0.0, 0.09))
-		mm.set_instance_transform(i, Transform3D(tilt, pts[i] + Vector3(0, 1.3, 0)))
-	var mi := MultiMeshInstance3D.new()
-	mi.multimesh = mm
-	mi.material_override = toon(Color("#5a4632"))
-	add_child(mi)
+	our_camp = Camp.ours(self, tints[0], way)
+	our_camp.raise()
 
 
 # ---------- 갈대와 바위 ----------
@@ -1010,11 +933,12 @@ func _build_rocks() -> void:
 	mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
 	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	mat.roughness = 1.0
+	var way := _our_way()
 	for v in 3:
 		var pts := []
 		for i in 40:
 			var p := Vector3(randf_range(-130, 130), 0, randf_range(-160, 60))
-			if absf(p.z - RIVER_Z) < 9.0 or in_bed(Vector2(p.x, p.z), 1.15) or in_reeds(Vector2(p.x, p.z), 0.15) or Vista.held(_holds, p):
+			if absf(p.z - RIVER_Z) < 9.0 or in_bed(Vector2(p.x, p.z), 1.15) or in_reeds(Vector2(p.x, p.z), 0.15) or Vista.held(_holds, p) or Camp.held(way, p):
 				continue
 			var big := randf() < 0.25
 			if not big and absf(p.x) < 34.0 and p.z > -30.0 and p.z < 20.0:
@@ -1104,6 +1028,7 @@ func _build_grass() -> void:
 	var patch := FastNoiseLite.new()
 	patch.seed = 77
 	patch.frequency = 0.042
+	var way := _our_way()
 	while pts.size() < 14000 and tries < 90000:
 		tries += 1
 		var p := Vector3(randf_range(-115, 115), 0, randf_range(-150, 48))
@@ -1117,7 +1042,7 @@ func _build_grass() -> void:
 		if Vector2((p.x - HAN_CAMP.x) * 0.5, p.z - HAN_CAMP.z).length() < 9.0:
 			continue
 		var trampled := p.z > -6.0 and p.z < 18.0 and absf(p.x) < 40.0
-		if trampled and randf() < 0.8:
+		if trampled and randf() < 0.8 or p.z > 20.0 and Camp.held(way, p):
 			continue
 		p.y = ground_at(p.x, p.z)
 		pts.append(p)
@@ -1176,12 +1101,13 @@ func _build_trees() -> void:
 	var rr := RandomNumberGenerator.new()
 	rr.seed = 5150
 	var spots := [[], [], []]
+	var way := _our_way()
 	for i in 74:
 		var c := Vector3(rr.randf_range(-165, 165), 0, rr.randf_range(-190, 70))
 		var v: int = [0, 0, 1, 1, 2][rr.randi() % 5]
 		for k in rr.randi_range(1, 3):
 			var p := c + Vector3(rr.randf_range(-6.5, 6.5), 0, rr.randf_range(-6.5, 6.5)) * float(mini(k, 1))
-			if absf(p.z - RIVER_Z) < 10.0 or on_road(p) or Vista.held(_holds, p):
+			if absf(p.z - RIVER_Z) < 10.0 or on_road(p) or Vista.held(_holds, p) or Camp.held(way, p):
 				continue
 			if absf(p.x) < 62.0 and p.z > -125.0 and p.z < 40.0:
 				continue

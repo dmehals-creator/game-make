@@ -3,6 +3,8 @@ extends Node3D
 ## 『사기』 「회음후열전」: "韓信乃夜令人為萬餘囊，滿盛沙，壅水上流" · "信使人決壅囊，水大至。龍且軍大半不得渡 … 龍且水東軍散走"
 ## 강은 북으로 흐르고 우리는 서쪽에서 동쪽을 본다: 화면 오른쪽(+x)이 상류, 해는 적의 등 뒤에서 뜬다.
 
+const Works = preload("res://src/render/works.gd")
+const Camp = preload("res://src/battle/camp.gd")
 const Battlefield = preload("res://src/battle/battlefield.gd")
 
 const DAM_X := 118.0               # 둑이 있는 곳(싸움터에서는 안개에 가려 보이지 않는다)
@@ -57,16 +59,7 @@ func light(fx) -> void:
 
 
 func _torch(at: Vector3) -> void:
-	var mi := MeshInstance3D.new()
-	var m := CylinderMesh.new()
-	m.top_radius = 0.07
-	m.bottom_radius = 0.05
-	m.height = 1.9
-	m.radial_segments = 6
-	mi.mesh = m
-	mi.material_override = field.toon(Color("#4a382a"))
-	mi.position = at - Vector3(0, 0.95, 0)
-	add_child(mi)
+	Works.alone(self, Camp.piece("torch"), Transform3D(Basis(), at - Vector3(0, 1.95, 0)))
 
 
 # ---------- 둑 ----------

@@ -4,6 +4,8 @@ extends Node3D
 
 ## 용도: 서쪽 벽 x0, 동쪽 벽 x1, 북쪽 끝 z0(진의 목책), 남쪽 끝 z1(강 나루), 문이 열린 곳 gate(z)
 const Banner = preload("res://src/render/banner.gd")
+const Camp = preload("res://src/battle/camp.gd")
+const Works = preload("res://src/render/works.gd")
 const ROAD := {"x0": 38.0, "x1": 45.0, "z0": -51.5, "z1": 16.0, "gate": Vector2(-24.5, -15.5)}
 const WALL_H := 2.5
 const CARTS := 7
@@ -15,13 +17,11 @@ var burnt := false
 var _t := 0.0
 var _watch: Array = []         # 구경하는 제후의 군사 [MultiMesh, [자리…]]
 var _bow := -1.0
-var _wall_mat: Material
 var _by_gate: Array = []       # 문 옆의 벽(불타면 무너진다)
 
 
 func build(f) -> void:
 	field = f
-	_wall_mat = f.toon(Color("#b59d79"))
 	_boats()
 	_huts()
 	_road()
@@ -30,131 +30,101 @@ func build(f) -> void:
 
 
 # ---------- 강가 ----------
-## 뱃머리와 고물이 뾰족한 나무배 한 척
-func _hull(l: float, w: float, h: float) -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var top := []
-	var bot := []
-	for i in 9:
-		var u := float(i) / 8.0 * 2.0 - 1.0
-		var k := sqrt(maxf(0.0, 1.0 - pow(absf(u), 3.0)))
-		var up := h * (0.75 + 0.5 * u * u)
-		top.append([Vector3(u * l * 0.5, up, -w * 0.5 * k), Vector3(u * l * 0.5, up, w * 0.5 * k)])
-		bot.append([Vector3(u * l * 0.44, 0.0, -w * 0.3 * k), Vector3(u * l * 0.44, 0.0, w * 0.3 * k)])
-	var quad := func(a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
-		for p in [a, b, c, a, c, d, a, c, b, a, d, c]:
-			st.add_vertex(p)
-	for i in 8:
-		quad.call(top[i][0], top[i + 1][0], bot[i + 1][0], bot[i][0])
-		quad.call(bot[i][1], bot[i + 1][1], top[i + 1][1], top[i][1])
-		quad.call(bot[i][0], bot[i + 1][0], bot[i + 1][1], bot[i][1])
-	st.generate_normals()
-	return st.commit()
+## 부러지거나 기운 돛대와 찢긴 돛
+func _mast(tall: float, sail: bool) -> ArrayMesh:
+	var w := Works.new()
+	w.ink(Works.LOG, Works.BARK)
+	w.pole(Vector3(0.3, 0.2, 0), Vector3(0.42, tall, 0.06), 0.095, 0.06, 6, 0.0 if sail else 0.35)
+	if sail:
+		w.pole(Vector3(-0.7, tall - 0.5, 0.12), Vector3(1.9, tall - 0.22, 0.12), 0.045, 0.04, 5)
+		w.ink(Works.HEMP_D.darkened(0.12), Works.CANVAS, 0.0, 0.10)
+		var g := []
+		for j in 5:
+			var row := []
+			for i in 7:
+				var u := i / 6.0
+				# 밑단은 찢겨 들쭉날쭉하다
+				var low := 2.1 + 0.9 * sin(i * 2.3) * (1.0 if j > 2 else 0.4)
+				row.append(Vector3(-0.6 + 2.4 * u, tall - 0.5 + 0.28 * u - low * j / 4.0, 0.16 + 0.16 * sin(PI * j / 4.0) + 0.05 * sin(i * 2.0)))
+			g.append(row)
+		w.sheet(g, "height", 0.0, [0.0, 0.3, 0.6, 1.0, 1.0])
+		w.ink(Works.CORD, Works.ROPE)
+		for q in [Vector3(-3.0, 0.7, 0), Vector3(3.0, 0.7, 0)]:
+			w.rope(Works.hang(Vector3(0.4, tall - 0.1, 0.05), q, 0.12, 5), 0.02, 3)
+	return w.mesh()
 
 
 func _boats() -> void:
-	var hull := _hull(9.0, 2.6, 1.3)
-	var char_wood: Material = field.toon(Color("#2b211a"))
-	var wood: Material = field.toon(Color("#5b4530"))
+	var char_wood := Works.charred()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 207
 	for i in 7:
-		var b := Node3D.new()
-		add_child(b)
-		var burning := i < 5
 		var x: float = [-31.0, -17.0, -3.0, 11.0, 25.0, -44.0, 36.0][i]
-		b.position = Vector3(x, [-0.35, -0.75, -0.2, -0.6, -0.4, -0.9, -0.8][i], 21.5 + rng.randf_range(-1.6, 1.8))
-		b.rotation = Vector3(rng.randf_range(-0.28, 0.28), rng.randf_range(-0.6, 0.6), rng.randf_range(-0.2, 0.2))
-		var mi := MeshInstance3D.new()
-		mi.mesh = hull
-		mi.material_override = char_wood if burning else wood
-		b.add_child(mi)
-		# 돛대(기울거나 부러짐)와 찢긴 돛
-		var mast := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = 0.07
-		cm.bottom_radius = 0.12
-		cm.height = 5.4 if i % 2 == 0 else 3.0
-		cm.radial_segments = 6
-		mast.mesh = cm
-		mast.material_override = char_wood
-		mast.position = Vector3(0.4, cm.height * 0.5 + 0.2, 0)
-		mast.rotation.x = rng.randf_range(-0.12, 0.12)
-		b.add_child(mast)
-		if i % 2 == 0:
-			var sail := MeshInstance3D.new()
-			var q := QuadMesh.new()
-			q.size = Vector2(1.7, 1.9)
-			sail.mesh = q
-			var sm: StandardMaterial3D = field.toon(Color("#8c7a5c") if not burning else Color("#4a3a2c"))
-			sm.cull_mode = BaseMaterial3D.CULL_DISABLED
-			sail.material_override = sm
-			sail.position = Vector3(1.2, 3.6, 0.1)
-			sail.rotation = Vector3(0.1, 0.3, rng.randf_range(-0.25, 0.1))
-			b.add_child(sail)
+		var at := Vector3(x, [-0.35, -0.75, -0.2, -0.6, -0.4, -0.9, -0.8][i], 21.5 + rng.randf_range(-1.6, 1.8))
+		var turn := Basis.from_euler(Vector3(rng.randf_range(-0.28, 0.28), rng.randf_range(-0.6, 0.6), rng.randf_range(-0.2, 0.2)))
+		var mat: Material = char_wood if i < 5 else null
+		Works.alone(self, Camp.piece("boat"), Transform3D(turn.scaled(Vector3(1.25, 1.35, 1.3)), at), mat)
+		Works.alone(self, _mast(5.4 if i % 2 == 0 else 2.6, i % 2 == 0), Transform3D(turn * Basis(Vector3.RIGHT, rng.randf_range(-0.12, 0.12)), at + Vector3(0, 0.2, 0)), mat)
 
 
 ## 태운 움막과 깬 솥
 func _huts() -> void:
-	var post_m: Material = field.toon(Color("#241c17"))
-	var iron: Material = field.toon(Color("#2f2d2b"))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 12
 	for x in [-34.0, -24.0, 19.0, 29.0]:
-		# 뼈대만 남은 움막
-		for k in 5:
-			var p := MeshInstance3D.new()
-			var cm := CylinderMesh.new()
-			cm.top_radius = 0.05
-			cm.bottom_radius = 0.1
-			cm.height = rng.randf_range(1.6, 3.0)
-			cm.radial_segments = 5
-			p.mesh = cm
-			p.material_override = post_m
-			var a := TAU * k / 5.0
-			p.position = Vector3(x + cos(a) * 1.5, cm.height * 0.46, 15.6 + sin(a) * 1.2)
-			p.rotation = Vector3(sin(a) * -0.28 + rng.randf_range(-0.1, 0.1), 0, cos(a) * 0.28)
-			add_child(p)
-	for k in 9:
+		# 뼈대만 남은 움막: 그은 기둥과 도리, 무너진 이엉
+		var w := Works.new()
+		w.ink(Works.LOG_D, Works.CHAR)
+		var tops := []
+		for k in 6:
+			var c := Vector3([-1.7, 0.0, 1.7][k % 3], 0, -1.2 if k < 3 else 1.2)
+			var top := c + Vector3(rng.randf_range(-0.2, 0.2), rng.randf_range(1.1, 2.2), rng.randf_range(-0.2, 0.2))
+			w.pole(c - Vector3(0, 0.1, 0), top, 0.10, 0.06, 6, 0.12)
+			tops.append(top)
+		w.pole(tops[0] + Vector3(-0.3, 0, 0), tops[1] + Vector3(0.2, 0, 0), 0.07, 0.05, 5)
+		w.pole(tops[4], Vector3(1.9, 0.05, 1.7), 0.07, 0.05, 5)
+		w.pole(tops[3], tops[1], 0.065, 0.05, 5)
+		for k in 7:
+			var a := rng.randf() * TAU
+			var r := rng.randf_range(0.2, 1.7)
+			w.pole(Vector3(cos(a) * r, 0.08, sin(a) * r * 0.7), Vector3(cos(a) * r + rng.randf_range(-1.2, 1.2), rng.randf_range(0.1, 0.45), sin(a) * r * 0.7 + rng.randf_range(-0.8, 0.8)), 0.06, 0.045, 5)
+		w.ink(Works.MUD_D.darkened(0.45), Works.SOIL)
+		w.lathe(Vector3(0.2, -0.05, 0), [Vector2(2.3, 0.0), Vector2(1.5, 0.20), Vector2(0.7, 0.42), Vector2(0.0, 0.46)], 11, Basis().scaled(Vector3(1.0, 1.0, 0.72)))
+		Works.alone(self, w.mesh(), Transform3D(Basis(Vector3.UP, rng.randf_range(-0.4, 0.4)), Vector3(x, 0, 15.6)))
+	var pots := []
+	for k in 11:
 		# 엎어지고 깨진 솥(세 발 솥)
-		var pot := MeshInstance3D.new()
-		var sp := SphereMesh.new()
-		sp.radius = 0.42
-		sp.height = 0.42
-		sp.is_hemisphere = true
-		sp.radial_segments = 10
-		sp.rings = 4
-		pot.mesh = sp
-		pot.material_override = iron
-		var px := rng.randf_range(-14.0, 14.0)
-		pot.position = Vector3(px, 0.05, 14.4 + rng.randf_range(-0.6, 1.4))
-		pot.rotation = Vector3(rng.randf_range(-0.5, 0.5), rng.randf() * TAU, rng.randf_range(-0.7, 0.7))
-		add_child(pot)
+		var t := Basis.from_euler(Vector3(rng.randf_range(-0.6, 0.6) + (PI if k % 3 == 0 else 1.2), rng.randf() * TAU, rng.randf_range(-0.7, 0.7)))
+		pots.append(Transform3D(t.scaled(Vector3.ONE * 1.1), Vector3(rng.randf_range(-14.0, 14.0), 0.30, 14.4 + rng.randf_range(-0.6, 1.4))))
+	Works.many(self, Camp.piece("pot"), pots)
 
 
 # ---------- 용도 ----------
 func _wall_seg(x: float, za: float, zb: float) -> Node3D:
-	var holder := Node3D.new()
-	add_child(holder)
-	holder.position = Vector3(x, 0, (za + zb) * 0.5)
 	var l := absf(zb - za)
-	var m := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(1.1, WALL_H, l)
-	m.mesh = bm
-	m.material_override = _wall_mat
-	m.position.y = WALL_H * 0.5
-	holder.add_child(m)
-	for k in 2:
-		var band := MeshInstance3D.new()
-		var bb := BoxMesh.new()
-		bb.size = Vector3(1.14, 0.07, l)
-		band.mesh = bb
-		band.material_override = field.toon(Color("#98835f"))
-		band.position.y = 0.8 + k * 0.85
-		holder.add_child(band)
-	return holder
+	var w := Works.new()
+	w.ink(Works.MUD, Works.EARTH)
+	# 밑이 넓고 위가 좁은 다진 흙벽, 위에는 낮은 여장
+	for sx in [1.0, -1.0]:
+		var n := maxi(1, int(l / 6.0))
+		for i in n:
+			var z0 := -l * 0.5 + l * i / n
+			var z1 := -l * 0.5 + l * (i + 1) / n
+			var b0 := Vector3(sx * 0.82, 0.0, z1 if sx > 0.0 else z0)
+			var b1 := Vector3(sx * 0.82, 0.0, z0 if sx > 0.0 else z1)
+			var t0 := Vector3(sx * 0.55, WALL_H, b0.z)
+			var t1 := Vector3(sx * 0.55, WALL_H, b1.z)
+			w.quad(t0, t1, b1, b0, Vector2(z0 * sx, -WALL_H))
+	w.ink(Works.MUD_D, Works.SOIL)
+	w.quad(Vector3(-0.55, WALL_H, -l * 0.5), Vector3(0.55, WALL_H, -l * 0.5), Vector3(0.55, WALL_H, l * 0.5), Vector3(-0.55, WALL_H, l * 0.5))
+	w.ink(Works.MUD.lightened(0.04), Works.EARTH)
+	for sz in [-1.0, 1.0]:
+		w.panel(Vector3(-0.55 * sz, 0, sz * l * 0.5), Vector3(0.55 * sz, 0, sz * l * 0.5), WALL_H)
+	for sx in [-1.0, 1.0]:
+		var k := int(l / 1.9)
+		for i in k:
+			w.box(Vector3(sx * 0.42, WALL_H - 0.02, -l * 0.5 + (i + 0.5) * l / k), Vector3(0.24, 0.42, 1.25), Basis(), 0.92)
+	return Works.alone(self, w.mesh(), Transform3D(Basis(), Vector3(x, 0, (za + zb) * 0.5)))
 
 
 func _road() -> void:
@@ -168,23 +138,28 @@ func _road() -> void:
 			_by_gate.append(_wall_seg(x, g.y, g.y + 9.0))
 		else:
 			_wall_seg(x, g.x - 9.0, g.y + 9.0)
-	# 문: 기둥 둘과 들보, 그 위 망보는 자리
-	var wood: Material = field.toon(Color("#4d3a29"))
+	# 문: 통나무 기둥 둘과 들보, 그 위 망보는 자리
+	var w := Works.new()
+	w.ink(Works.LOG, Works.BARK)
 	for z in [g.x, g.y]:
-		var post := MeshInstance3D.new()
-		var pm := BoxMesh.new()
-		pm.size = Vector3(0.6, 4.6, 0.6)
-		post.mesh = pm
-		post.material_override = wood
-		post.position = Vector3(ROAD.x0, 2.3, z)
-		add_child(post)
-	var beam := MeshInstance3D.new()
-	var b2 := BoxMesh.new()
-	b2.size = Vector3(1.5, 0.45, g.y - g.x + 1.4)
-	beam.mesh = b2
-	beam.material_override = wood
-	beam.position = Vector3(ROAD.x0, 4.6, (g.x + g.y) * 0.5)
-	add_child(beam)
+		for sx in [-0.7, 0.7]:
+			w.pole(Vector3(ROAD.x0 + sx, -0.1, z), Vector3(ROAD.x0 + sx * 0.8, 5.0, z), 0.27, 0.22, 9)
+		w.ink(Works.CORD, Works.ROPE)
+		for sx in [-0.7, 0.7]:
+			w.pole(Vector3(ROAD.x0 + sx * 0.82, 4.35, z), Vector3(ROAD.x0 + sx * 0.82, 4.75, z), 0.29, 0.29, 9)
+		w.ink(Works.LOG, Works.BARK)
+	for sx in [-0.62, 0.62]:
+		w.pole(Vector3(ROAD.x0 + sx, 4.55, g.x - 0.9), Vector3(ROAD.x0 + sx, 4.6, g.y + 0.9), 0.20, 0.18, 8)
+	w.ink(Works.SAWN.darkened(0.14), Works.BOARDS)
+	w.box(Vector3(ROAD.x0, 4.74, (g.x + g.y) * 0.5), Vector3(1.9, 0.10, g.y - g.x + 1.6))
+	for sx in [-1.0, 1.0]:
+		w.ink(Works.REEDY.darkened(0.12), Works.WICKER)
+		var a0 := Vector3(ROAD.x0 + sx * 0.92, 4.84, g.y + 0.7 if sx > 0.0 else g.x - 0.7)
+		var a1 := Vector3(ROAD.x0 + sx * 0.92, 4.84, g.x - 0.7 if sx > 0.0 else g.y + 0.7)
+		w.panel(a0, a1, 0.8)
+		w.ink(Works.LOG_D, Works.WOOD)
+		w.beam(a0 + Vector3(0, 0.82, 0), a1 + Vector3(0, 0.82, 0), 0.10, 0.09)
+	w.place(self)
 	# 벽 위의 작은 깃발
 	var pts := []
 	var z2: float = ROAD.z0 + 3.0
@@ -211,50 +186,10 @@ func _road() -> void:
 	_place_carts(0.0)
 
 
-## 군량 수레: 바퀴 둘, 가마니 여섯, 미는 사람 둘
+## 군량 수레와 끄는 사람 둘(town.gd의 지게꾼)
 func _cart() -> Node3D:
 	var c := Node3D.new()
-	var wood: Material = field.toon(Color("#5a4632"))
-	var sack: Material = field.toon(Color("#c9b48a"))
-	var cloth: Material = field.toon(Color("#3a3531"))
-	var skin: Material = field.toon(Color("#b98f6c"))
-	var add := func(mesh: Mesh, m: Material, at: Vector3, rot := Vector3.ZERO) -> void:
-		var mi := MeshInstance3D.new()
-		mi.mesh = mesh
-		mi.material_override = m
-		mi.position = at
-		mi.rotation = rot
-		c.add_child(mi)
-	var bed := BoxMesh.new()
-	bed.size = Vector3(1.5, 0.16, 2.6)
-	add.call(bed, wood, Vector3(0, 0.95, 0))
-	var wh := CylinderMesh.new()
-	wh.top_radius = 0.72
-	wh.bottom_radius = 0.72
-	wh.height = 0.12
-	wh.radial_segments = 14
-	for sx in [-0.85, 0.85]:
-		add.call(wh, wood, Vector3(sx, 0.72, 0.1), Vector3(0, 0, PI * 0.5))
-	var sk := CapsuleMesh.new()
-	sk.radius = 0.36
-	sk.height = 1.15
-	sk.radial_segments = 8
-	sk.rings = 2
-	for k in 6:
-		add.call(sk, sack, Vector3(0.0, 1.3 + 0.52 * float(k / 3), -0.8 + 0.78 * (k % 3) + 0.2 * float(k / 3)), Vector3(0, 0, PI * 0.5))
-	var body := CapsuleMesh.new()
-	body.radius = 0.24
-	body.height = 1.3
-	body.radial_segments = 8
-	body.rings = 2
-	var head := SphereMesh.new()
-	head.radius = 0.14
-	head.height = 0.28
-	head.radial_segments = 8
-	head.rings = 4
-	for sx in [-0.45, 0.45]:
-		add.call(body, cloth, Vector3(sx, 0.85, 1.75), Vector3(-0.3, 0, 0))
-		add.call(head, skin, Vector3(sx, 1.58, 1.5))
+	Works.alone(c, Camp.piece("cart"), Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, 0.6)))
 	return c
 
 
@@ -303,7 +238,7 @@ func burn(fx) -> void:
 			if is_inside_tree():
 				fx.fire(Vector3(x, 0.4, q), 2.8, 70.0)
 				fx.dust(Vector3(x, 0.0, q), 3.0, 8, 1.6))
-	var black: Material = field.toon(Color("#1d1916"))
+	var black := Works.charred()
 	for c in carts:
 		var wait2: float = absf(c.position.z - mid) / 30.0
 		get_tree().create_timer(0.5 + wait2, false, false, true).timeout.connect(func() -> void:
@@ -313,13 +248,11 @@ func burn(fx) -> void:
 				c.rotation.z = randf_range(-0.35, 0.35))
 
 
-## 적 진이 불탄다
+## 적 진이 불탄다: 막사마다 차례로
 func burn_camp(fx) -> void:
-	var c: Vector3 = field.ZHAO_CAMP
-	for k in 7:
-		var a := TAU * k / 7.0 + 0.4
-		var p := c + Vector3(cos(a) * 9.0, 0, sin(a) * 8.0)
-		p.y = field.mound_height(p) + 1.0
+	var at: Array = field.foe_camp.tents if field.foe_camp != null else []
+	for k in mini(at.size(), 8):
+		var p: Vector3 = at[k] + Vector3(0, 1.0, 0)
 		get_tree().create_timer(0.3 * k, false).timeout.connect(func() -> void:
 			if is_inside_tree():
 				fx.fire(p, 2.2, 60.0))
@@ -336,38 +269,34 @@ func light(fx) -> void:
 # ---------- 제후의 진 ----------
 ## 흙벽 위에 나와 구경하는 군사들. 싸움이 끝나면 모두 무릎을 꿇는다
 func _forts() -> void:
-	var earth: Material = field.toon(Color("#a8956f"))
 	for L in LORDS:
 		var z: float = L[1]
 		var col := Color(String(L[0]))
-		var base := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(15.0, 4.2, 19.0)
-		base.mesh = bm
-		base.material_override = earth
-		base.position = Vector3(-75.0, 2.1, z)
-		add_child(base)
-		for k in 3:
-			field._tent(Vector3(-78.0, 4.2, z - 6.0 + k * 6.0), 2.0, 2.5, Color("#d3cab6"))
-		# 앞쪽 목책
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		var cm := CylinderMesh.new()
-		cm.top_radius = 0.04
-		cm.bottom_radius = 0.15
-		cm.height = 2.0
-		cm.radial_segments = 5
-		mm.mesh = cm
-		mm.instance_count = 34
-		for i in 34:
-			mm.set_instance_transform(i, Transform3D(Basis(), Vector3(-67.7, 4.4, z - 9.2 + i * 0.557)))
-		var mi := MultiMeshInstance3D.new()
-		mi.multimesh = mm
-		mi.material_override = field.toon(Color("#5a4632"))
-		add_child(mi)
+		# 다진 흙으로 높인 대: 앞은 비스듬하고, 가장자리에 여장을 둘렀다
+		var w := Works.new()
+		w.ink(Works.MUD.darkened(0.04), Works.EARTH)
+		var hz := 9.5
+		var front := -67.5
+		w.quad(Vector3(front, 4.2, z + hz), Vector3(front, 4.2, z - hz), Vector3(front + 1.0, 0, z - hz - 0.8), Vector3(front + 1.0, 0, z + hz + 0.8), Vector2(0, -4.2))
+		w.quad(Vector3(-84.0, 4.2, z + hz), Vector3(front, 4.2, z + hz), Vector3(front + 1.0, 0, z + hz + 0.8), Vector3(-84.0, 0, z + hz + 0.8), Vector2(0, -4.2))
+		w.quad(Vector3(front, 4.2, z - hz), Vector3(-84.0, 4.2, z - hz), Vector3(-84.0, 0, z - hz - 0.8), Vector3(front + 1.0, 0, z - hz - 0.8), Vector2(0, -4.2))
+		w.ink(Works.MUD_D.lightened(0.06), Works.SOIL)
+		w.quad(Vector3(-84.0, 4.2, z - hz), Vector3(front, 4.2, z - hz), Vector3(front, 4.2, z + hz), Vector3(-84.0, 4.2, z + hz))
+		w.ink(Works.MUD, Works.EARTH)
+		for i in 11:
+			w.box(Vector3(front - 0.25, 4.18, z - hz + 0.9 + i * 1.73), Vector3(0.45, 0.62, 1.15), Basis(), 0.92)
+		w.box(Vector3(front - 0.25, 4.18, z), Vector3(0.42, 0.30, 19.0), Basis(), 0.96)
+		w.place(self)
+		var y = Camp.new(self, col, Transform3D(Basis(), Vector3(0, 0, z)), func(_x: float, _z: float) -> float: return 4.2)
+		y.house("officer", -79.5, 0.0, PI * 0.5, 0.96)
+		y.house("tent0", -78.8, -6.4, PI * 0.5, 0.95)
+		y.house("tent1", -78.8, 6.4, PI * 0.5, 0.95)
+		y.put("rack", -74.2, 3.2, PI * 0.5)
+		y.put("drum", -73.0, -3.4, PI * 0.5, 0.9, false)
+		y.raise()
 		var pts := []
 		for k in 7:
-			pts.append(Vector3(-69.0 - (k % 2) * 1.5, 4.2, z - 8.4 + k * 2.8))
+			pts.append(Vector3(-69.6 - (k % 2) * 1.5, 4.2, z - 8.4 + k * 2.8))
 		field.make_flags(pts, col, 5.4, Banner.PLAIN)
 		_watchers(z, col)
 	_pose_watch(0.0)
