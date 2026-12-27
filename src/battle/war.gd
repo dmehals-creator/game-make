@@ -338,6 +338,36 @@ func _form_spots(f: String, ni: int, nb: int, nc: int) -> Dictionary:
 	return {"inf": inf, "bow": bow, "cav": cav}
 
 
+## 영웅이 p에 서면 우리 보병의 줄 속에 묻히는가: 묻히면 그 줄의 앞을, 아니면 p를 그대로 돌려준다(기러기진은 가운데가 뒤로 물러서 있다)
+func front_spot(p: Vector2) -> Vector2:
+	var lo := 1e9
+	var hi := -1e9
+	for u in army.units:
+		if u.team != 0 or u.kind != Army.INF:
+			continue
+		for s in u.squads:
+			for i in army._men_of(s):
+				var q: Vector2 = crowd.sq_anchor[s] + Crowd._rot(crowd.slot[i], crowd.sq_face[s])
+				if absf(q.x - p.x) < 4.5:
+					lo = minf(lo, q.y)
+					hi = maxf(hi, q.y)
+	return Vector2(p.x, lo - 3.4) if p.y > lo - 1.5 and p.y < hi + 1.5 else p
+
+
+## 영웅의 바로 등 뒤에 선 우리 부대장은 분대와 분대 사이로 비켜 선다(뒤에서 보는 카메라를 가리지 않게)
+func clear_view(p: Vector2) -> void:
+	for u in army.units:
+		if u.team != 0 or u.captain < 0 or u.broken:
+			continue
+		var c: int = u.captain
+		var s: int = crowd.squad[c]
+		var q: Vector2 = crowd.sq_anchor[s] + Crowd._rot(crowd.slot[c], crowd.sq_face[s])
+		if absf(q.x - p.x) < 2.0 and q.y > p.y and q.y < p.y + 9.0:
+			crowd.slot[c] = Vector2(3.8, crowd.slot[c].y)
+			if battle.phase != "council":
+				crowd.pos[c] = crowd.sq_anchor[s] + Crowd._rot(crowd.slot[c], crowd.sq_face[s])
+
+
 ## 우리 진형을 고른다(작전 회의에서는 병사들이 바로 자리를 옮긴다)
 func set_form(f: String, snap: bool = false) -> void:
 	form = f
@@ -367,6 +397,7 @@ func set_form(f: String, snap: bool = false) -> void:
 			crowd.sq_round[s] = 1 if f == "circle" else 0
 	if battle.story != null:
 		battle.story.arrange_ours(ours)
+	battle.line_up()
 	if not snap:
 		_arr = {"t": 0.0, "from": from}
 	var w: String = FORMS[f].beats

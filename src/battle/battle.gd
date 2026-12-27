@@ -227,13 +227,14 @@ func _ready() -> void:
 	hero.battle = self
 	hero.id = hero_id
 	add_child(hero)
-	hero.position = Vector3(0, 0, 8.0)
+	hero.position = Vector3(START.x, 0, START.y)
 	hero.yaw = PI
 	hero.died.connect(_on_hero_died)
 	if not cfg.is_empty():
 		_apply_perks()
 	crowd.hero = hero
 	_spawn_allies()
+	line_up()
 	if story != null:
 		add_child(story)
 	fx = Fx.new()
@@ -882,6 +883,7 @@ func _set_phase(p: String) -> void:
 			show_hud = true
 			hud.letterbox_target = 0.0
 			cine_cam = false
+			line_up()
 			hero.control = true
 			objective = "강가에서 버텨라"
 			meter_label = "조의 진이 빈 정도"
@@ -2204,6 +2206,25 @@ func _hero_kill(n: int = 1) -> void:
 
 
 # ---------- 함께 나온 동료와 필살기 ----------
+const START := Vector2(0.0, 8.0)                                                  # 싸움을 시작하는 자리
+const BESIDE := [Vector2(-3.0, 1.2), Vector2(3.0, 1.2), Vector2(6.0, 2.4)]        # 곁에 서는 동료의 자리
+var _start_at := START
+
+## 처음 설 자리: 제 병사들의 줄 속에 묻히지 않게 한다(진형을 바꿀 때마다 다시 본다). 열전이 따로 세운 영웅은 옮기지 않는다
+func line_up() -> void:
+	if war == null or hero == null:
+		return
+	if hero.pos2().distance_to(_start_at) < 0.6:
+		var to: Vector2 = war.front_spot(START)
+		if to.distance_to(_start_at) > 0.1:
+			_start_at = to
+			hero.position = gpos(to, 0.0)
+			for i in allies.size():
+				allies[i].place(to + BESIDE[i], hero.yaw)
+				crowd.ally_pos[i] = allies[i].pos2()
+	war.clear_view(hero.pos2())
+
+
 func _spawn_allies() -> void:
 	var ids: Array = Array(cfg.get("allies", [])) if not cfg.is_empty() else ["zhanger"]
 	if Game.arg_value("--allies", "") != "":
@@ -2224,7 +2245,7 @@ func _spawn_allies() -> void:
 		if a.wise and any_perk("wit"):
 			a.fill_k = 1.2
 		add_child(a)
-		a.place(hero.pos2() + [Vector2(-3.0, 1.2), Vector2(3.0, 1.2), Vector2(6.0, 2.4)][allies.size()], hero.yaw)
+		a.place(hero.pos2() + BESIDE[allies.size()], hero.yaw)
 		allies.append(a)
 		crowd.ally_pos.append(a.pos2())
 		crowd.ally_up.append(1)
