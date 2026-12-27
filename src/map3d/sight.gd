@@ -32,6 +32,12 @@ const SPOTS := {
 	"canal": [Vector3(36.0, 0, 25.0), 15.5, 12.0, 7.0],
 	"oilseep": [Vector3(35.0, 0, 25.0), 13.0, 11.0, 9.0],
 	"stargazer": [Vector3(35.0, 0, 26.0), 12.5, 12.0, 11.0],
+	# 온 천하 한 장에 새로 들어온 다섯 도시
+	"ruinterrace": [Vector3(35.0, 0, 25.0), 14.0, 12.0, 12.5],
+	"goldterrace": [Vector3(36.0, 0, 25.0), 14.5, 12.5, 14.5],
+	"judgetomb": [Vector3(35.0, 0, 26.0), 13.0, 12.0, 10.5],
+	"bells": [Vector3(35.0, 0, 25.0), 13.5, 11.5, 10.5],
+	"swordpool": [Vector3(35.0, 0, 25.0), 13.5, 12.0, 13.0],
 }
 
 const WATER := Color(0.40, 0.58, 0.64)
@@ -159,6 +165,16 @@ static func build(id: String, parent: Node3D, at: Vector3, flag: Color) -> void:
 			_oilseep(k, o, flag)
 		"stargazer":
 			_stargazer(k, o)
+		"ruinterrace":
+			_ruinterrace(k, o)
+		"goldterrace":
+			_goldterrace(k, o, flag)
+		"judgetomb":
+			_judgetomb(k, o)
+		"bells":
+			_bells(k, o, flag)
+		"swordpool":
+			_swordpool(k, o)
 	if k.size() > 0:
 		_put(k.mesh(), o)
 
@@ -181,6 +197,8 @@ static func _water_mat() -> ShaderMaterial:
 	if _wmat == null:
 		_wmat = ShaderMaterial.new()
 		_wmat.shader = load("res://src/map3d/water.gdshader")
+		# 못과 물길은 도시 곁에 붙어 있다: 강처럼 지도 끝에서 사라지면 안 된다
+		_wmat.set_shader_parameter("on_map", false)
 	return _wmat
 
 
@@ -1259,6 +1277,273 @@ static func _stargazer(k: Kit, o: Node3D) -> void:
 	_leaf_at(o, Vector3(11.8, 0, 8.0), 4.0)
 
 
+# ------------------------------------------------------------------ 온 천하 한 장에 새로 들어온 다섯
+## 서 있는 사람 하나(옷자락·머리·상투)
+static func _figure(k: Kit, p: Vector3, robe: Color, s := 1.0, bow := false) -> void:
+	k.cyl(p, 0.44 * s, (0.85 if bow else 1.25) * s, robe, 8, 0.55)
+	var y := (0.85 if bow else 1.25) * s
+	var f := 0.30 * s if bow else 0.0
+	k.cyl(p + Vector3(0, y, f), 0.23 * s, 0.40 * s, Color(0.82, 0.65, 0.50), 8, 0.88)
+	k.box(p + Vector3(0, y + 0.38 * s, f), Vector3(0.30, 0.18, 0.28) * s, COAL, 0.8)
+
+
+## 수무 — 녹대의 터: 층층이 쌓았던 대가 불에 타 검게 무너지고, 숯기둥 사이로 풀과 마른 나무가 자랐다
+static func _ruinterrace(k: Kit, o: Node3D) -> void:
+	var burnt := Kit.EARTH.lerp(COAL, 0.42)
+	k.box(Vector3(0, 0, -2.4), Vector3(26.0, 3.0, 17.0), burnt.lightened(0.05), 0.90, burnt.lightened(0.16))
+	k.box(Vector3(-0.8, 3.0, -3.2), Vector3(18.6, 2.8, 11.6), burnt, 0.88, burnt.lightened(0.10))
+	k.box(Vector3(-2.0, 5.8, -3.8), Vector3(11.0, 2.2, 7.0), burnt.darkened(0.10), 0.84, burnt.lightened(0.06))
+	# 다진 켜와 갈라져 흘러내린 자리
+	for i in 5:
+		var t := i / 5.0
+		k.box(Vector3(0, 0.5 + t * 2.4, -2.4), Vector3(26.0 * (1.0 - 0.09 * t) + 0.1, 0.13, 17.0 * (1.0 - 0.09 * t) + 0.1), burnt.darkened(0.22))
+	for q in [[Vector3(8.6, 0, 6.0), 4.6, 2.6], [Vector3(-9.8, 0, 6.2), 3.8, 2.0], [Vector3(11.6, 0, -4.0), 4.0, 2.4], [Vector3(5.8, 3.0, 2.0), 3.4, 1.8]]:
+		k.cyl(q[0], q[1], q[2], burnt.lightened(0.10), 9, 0.22)
+	_stairs(k, Vector3(-1.6, 0, 5.6), 3.4, 3.0, 5.0)
+	_stairs(k, Vector3(-1.6, 3.0, 2.2), 2.8, 2.6, 2.4)
+	# 숯이 된 기둥: 서 있는 것, 부러진 것, 누운 것
+	for i in 7:
+		for j in 2:
+			var h := 1.0 + 3.0 * absf(sin(i * 1.9 + j * 2.6))
+			k.cyl(Vector3(-6.4 + i * 1.5, 8.0, -6.2 + j * 4.8), 0.30, h, COAL.lightened(0.05 * (i % 3)), 7, 0.78)
+	_beam(k, Vector3(-5.6, 8.2, -1.2), Vector3(0.4, 11.0, -5.8), 0.26, COAL)
+	_beam(k, Vector3(2.6, 8.1, -1.6), Vector3(6.8, 5.9, 1.4), 0.28, COAL.lightened(0.05))
+	_beam(k, Vector3(-9.8, 5.9, 0.8), Vector3(-5.4, 6.1, 1.6), 0.28, COAL.lightened(0.03))
+	_beam(k, Vector3(5.6, 3.2, 4.4), Vector3(10.4, 1.4, 7.4), 0.28, COAL)
+	k.box(Vector3(-2.0, 8.0, -6.6), Vector3(5.2, 2.4, 0.5), Kit.PLASTER.darkened(0.48), 0.72)
+	k.box(Vector3(-6.8, 5.8, -4.6), Vector3(0.5, 1.9, 4.4), Kit.PLASTER.darkened(0.42), 0.76)
+	# 깨진 기와와 그을린 청동 솥
+	for i in 13:
+		k.at(Vector3(-8.0 + i * 1.5, 3.02 if i % 2 == 0 else 0.0, (1.9 if i % 2 == 0 else 7.4) + 0.7 * sin(i * 2.7)), i * 0.9)
+		k.box(Vector3.ZERO, Vector3(0.9, 0.32, 0.7), Kit.TILE.lightened(0.05 * (i % 3)), 0.8)
+	k.home()
+	var bronze := Color(0.36, 0.45, 0.38)
+	for sx in [-1.0, 1.0]:
+		var c := Vector3(-1.6 + sx * 5.2, 0.2, 9.0)
+		for q in [Vector3(-0.5, 0, -0.4), Vector3(0.5, 0, -0.4), Vector3(0, 0, 0.55)]:
+			k.cyl(c + q, 0.16, 0.9, bronze.darkened(0.12), 6, 1.1)
+		k.cyl(c + Vector3(0, 0.8, 0), 0.82, 0.95, bronze, 11, 1.14)
+		k.cyl(c + Vector3(0, 1.72, 0), 0.98, 0.14, bronze.lightened(0.10), 11, 1.0)
+	# 돌 틈의 풀과 마른 나무, 어린 소나무
+	for i in 24:
+		var p := Vector3(-12.0 + i * 1.04, [0.0, 3.0, 0.0, 5.8][i % 4], [7.2, 1.7, 9.6, -0.6][i % 4] + 0.6 * sin(i * 3.1))
+		k.blob(p, 0.42 + 0.14 * (i % 3), 0.62, Color(0.47, 0.50, 0.30).lightened(0.05 * (i % 3)), i + 5, 0.4, 6, 3)
+	for q in [Vector3(7.6, 3.0, -5.4), Vector3(-11.0, 0, 8.6)]:
+		_beam(k, q, q + Vector3(0.4, 3.2, 0.2), 0.20, Color(0.30, 0.25, 0.21))
+		for b in [Vector3(1.6, 1.7, 0.3), Vector3(-1.3, 2.0, 0.5), Vector3(0.5, 2.4, -1.1), Vector3(-0.5, 1.2, 1.2)]:
+			_beam(k, q + Vector3(0.25, 2.1, 0.12), q + Vector3(0.25, 2.1, 0.12) + b, 0.08, Color(0.30, 0.25, 0.21))
+	_pines(o, [Vector3(10.8, 0.0, 9.0), Vector3(-12.2, 0.0, 1.0)], 3.4)
+
+
+## 계 — 곽외의 궁: 스승을 모신 궁과 책 읽는 정자, 문 앞에 수레를 대고 줄지어 찾아온 선비들
+static func _goldterrace(k: Kit, o: Node3D, flag: Color) -> void:
+	k.box(Vector3(0, 0, 0), Vector3(28.0, 0.22, 23.0), Color(0.82, 0.75, 0.60))
+	_mound(k, Vector3(0, 0, -5.4), 20.0, 2.6, 11.0, 0.95)
+	k.box(Vector3(0, 2.52, -5.4), Vector3(19.4, 0.2, 10.6), Kit.STONE.lightened(0.20), 0.99)
+	_mound(k, Vector3(0, 2.6, -6.2), 13.4, 2.0, 7.4, 0.96)
+	_loft(k, Vector3(0, 4.6, -6.2), 11.0, 5.6, 3.2, 2.0, 0.55)
+	k.box(Vector3(0, 9.0, -6.2), Vector3(5.6, 1.7, 3.2), Kit.PLASTER)
+	for i in 4:
+		k.box(Vector3(-2.5 + i * 1.67, 9.0, -4.55), Vector3(0.24, 1.7, 0.24), Kit.RED)
+	k.hip_roof(Vector3(0, 10.7, -6.2), 5.6, 3.2, 1.8, Kit.TILE, 1.0, 0.45)
+	_stairs(k, Vector3(0, 0, 0.0), 4.4, 2.6, 3.8)
+	_stairs(k, Vector3(0, 2.6, -2.6), 3.4, 2.0, 2.0)
+	# 양옆의 책 정자
+	for sx in [-1.0, 1.0]:
+		_pavilion(k, Vector3(sx * 8.0, 2.7, -5.2), 3.4, 3.8, 2.5, Kit.TILE_L)
+		k.box(Vector3(sx * 8.0, 2.7, -6.2), Vector3(2.4, 1.5, 0.5), Kit.TIMBER)
+		for i in 9:                                      # 시렁에 쌓은 대쪽 책
+			k.cyl(Vector3(sx * 8.0 - 0.95 + (i % 5) * 0.46, 3.0 + 0.62 * int(i / 5.0), -5.9), 0.17, 0.44, Color(0.80, 0.68, 0.42).darkened(0.05 * (i % 3)), 7, 1.0)
+		k.pole(Vector3(sx * 5.4, 2.7, -0.9), 6.4, flag, 1.2, 2.2)
+	# 단 위의 스승과, 자리를 내려 절하는 임금
+	k.box(Vector3(0, 4.72, -2.9), Vector3(4.6, 0.10, 1.5), Color(0.72, 0.60, 0.34))
+	_figure(k, Vector3(0, 4.8, -3.2), Color(0.74, 0.72, 0.66), 1.05)
+	k.box(Vector3(0, 2.76, 0.2), Vector3(2.4, 0.08, 1.4), Color(0.72, 0.60, 0.34))
+	_figure(k, Vector3(0, 2.80, 0.4), Color(0.50, 0.13, 0.11), 1.05, true)
+	# 앞마당: 담과 대문, 기다리는 선비들, 매어 둔 말과 수레
+	for sx in [-1.0, 1.0]:
+		k.box(Vector3(sx * 8.8, 0, 10.4), Vector3(10.4, 1.9, 0.7), Kit.PLASTER)
+		k.gable_roof(Vector3(sx * 8.8, 1.9, 10.4), 10.4, 0.8, 0.5, Kit.TILE, 0.3, Kit.PLASTER)
+		k.box(Vector3(sx * 13.7, 0, 4.0), Vector3(0.7, 1.7, 12.4), Kit.PLASTER)
+		k.box(Vector3(sx * 13.7, 1.7, 4.0), Vector3(1.1, 0.34, 12.6), Kit.TILE, 0.7)
+		k.box(Vector3(sx * 2.9, 0, 10.4), Vector3(0.62, 3.6, 0.62), Kit.RED)
+	k.box(Vector3(0, 3.3, 10.4), Vector3(7.0, 0.5, 0.7), Kit.TIMBER)
+	k.hip_roof(Vector3(0, 3.7, 10.4), 6.6, 1.6, 1.2, Kit.TILE, 0.8, 0.7)
+	var robes := [Kit.INDIGO, Color(0.55, 0.47, 0.34), Color(0.36, 0.42, 0.34), Color(0.62, 0.55, 0.46), Color(0.44, 0.30, 0.24)]
+	for i in 5:
+		_figure(k, Vector3(-3.4 + (i % 2) * 1.5, 0.22, 4.4 + i * 1.1), robes[i], 0.96, i == 0)
+	for i in 2:
+		var c := Vector3(6.4 + i * 3.8, 0.22, 6.6 - i * 1.4)
+		k.horse(c, PI * 0.5, [Color(0.42, 0.27, 0.16), Color(0.24, 0.20, 0.18)][i])
+	k.box(Vector3(-8.8, 0.9, 6.0), Vector3(3.0, 0.3, 2.0), Kit.TIMBER)
+	k.box(Vector3(-8.8, 1.2, 6.0), Vector3(1.8, 1.4, 1.7), Kit.INDIGO.darkened(0.1), 0.9)
+	k.hip_roof(Vector3(-8.8, 2.6, 6.0), 1.9, 1.8, 0.7, Kit.TIMBER, 0.4, 0.0)
+	for sz in [-1.15, 1.15]:
+		k.at(Vector3(-8.8, 0.95, 6.0 + sz), 0.0)
+		for i in 10:
+			var a := TAU * i / 10.0
+			k.box(Vector3(cos(a) * 0.86, sin(a) * 0.86 - 0.12, 0), Vector3(0.36, 0.24, 0.16), Kit.TIMBER.darkened(0.12))
+		k.box(Vector3(0, -0.05, 0), Vector3(1.6, 0.10, 0.10), Kit.TIMBER_L)
+		k.box(Vector3(0, -0.80, 0), Vector3(0.10, 1.6, 0.10), Kit.TIMBER_L)
+	k.home()
+	_leaf_at(o, Vector3(-11.8, 0.2, 1.4), 4.0)
+	_leaf_at(o, Vector3(11.9, 0.2, 1.0), 4.4)
+
+
+## 육 — 고요의 무덤: 풀 덮인 둥근 무덤과 소나무, 길 양옆에 선 외뿔 짐승 돌상(잘못한 사람을 들이받는다는 짐승)
+static func _judgetomb(k: Kit, o: Node3D) -> void:
+	var turf := Color(0.50, 0.53, 0.33)
+	k.cyl(Vector3(0, 0, -3.6), 9.6, 0.7, Kit.STONE.darkened(0.04), 28, 0.98)
+	k.cyl(Vector3(0, 0.7, -3.6), 9.0, 2.2, turf.darkened(0.06), 28, 0.86, 0.3)
+	k.cyl(Vector3(0, 2.9, -3.6), 7.74, 1.9, turf, 28, 0.74, 0.5)
+	k.cyl(Vector3(0, 4.8, -3.6), 5.73, 1.2, turf.lightened(0.05), 28, 0.42, 0.8)
+	k.cyl(Vector3(0, 6.0, -3.6), 2.4, 0.4, turf.lightened(0.08), 20, 0.2, 1.0)
+	# 앞의 돌길과 제상, 작은 사당
+	for i in 9:
+		k.box(Vector3(0.10 * sin(i * 2.3), 0, 4.8 + i * 0.86), Vector3(2.6 - 0.2 * (i % 2), 0.20, 0.74), Kit.STONE.lightened(0.10 + 0.05 * (i % 3)), 0.96)
+	k.box(Vector3(0, 0, 5.4), Vector3(3.4, 0.9, 1.3), Kit.STONE.lightened(0.05), 0.96)
+	k.box(Vector3(0, 0.9, 5.4), Vector3(3.8, 0.24, 1.6), Kit.STONE.lightened(0.18))
+	k.cyl(Vector3(0, 1.14, 5.4), 0.34, 0.5, Color(0.36, 0.45, 0.38), 9, 1.25)
+	for sx in [-0.9, 0.9]:
+		k.cyl(Vector3(sx, 1.14, 5.4), 0.26, 0.16, Kit.OCHRE.darkened(0.1), 8, 1.2)
+	# 외뿔 짐승: 앉은 돌상 한 쌍(가까이)과 엎드린 돌상 한 쌍(멀리)
+	for sx in [-1.0, 1.0]:
+		_onehorn(k, Vector3(sx * 3.6, 0, 8.0), -sx * 0.35, 1.25)
+		_onehorn(k, Vector3(sx * 4.4, 0, 11.0), -sx * 0.2, 1.0)
+		# 돌 난간
+		for i in 6:
+			var a := lerpf(0.30, 1.18, i / 5.0)
+			k.box(Vector3(sx * cos(a) * 11.0, 0, -3.6 + sin(a) * 11.0), Vector3(0.44, 1.2, 0.44), Kit.STONE.lightened(0.08), 0.9)
+	# 사당(왼쪽)과 재판 이야기를 새긴 나무 현판
+	k.at(Vector3(-9.6, 0, 6.2), 0.45)
+	k.box(Vector3.ZERO, Vector3(5.0, 0.5, 4.0), Kit.STONE)
+	_loft(k, Vector3(0, 0.5, 0), 4.0, 3.0, 2.3, 1.4, 0.45)
+	k.box(Vector3(0, 2.3, 1.62), Vector3(1.5, 0.5, 0.12), Kit.TIMBER, 1.0, Kit.OCHRE)
+	k.home()
+	_pines(o, [Vector3(-8.8, 0, -9.6), Vector3(8.6, 0, -10.0), Vector3(11.4, 0, -3.4), Vector3(-11.6, 0, -2.8), Vector3(10.6, 0, 5.8)], 4.2)
+	_leaf_at(o, Vector3(0.6, 0, -12.6), 4.2)
+
+
+## 앉은 외뿔 짐승 돌상
+static func _onehorn(k: Kit, p: Vector3, yaw: float, s: float) -> void:
+	var c := Kit.STONE.lightened(0.06)
+	k.at(p, yaw, s)
+	k.box(Vector3.ZERO, Vector3(1.7, 0.5, 2.3), Kit.STONE.darkened(0.08), 0.96)
+	k.box(Vector3(0, 0.5, -0.45), Vector3(1.15, 1.0, 1.1), c, 0.78)            # 엉덩이
+	k.box(Vector3(0, 0.9, 0.05), Vector3(0.95, 1.15, 1.0), c.lightened(0.04), 0.82)   # 가슴
+	for sx in [-0.32, 0.32]:
+		k.box(Vector3(sx, 0.5, 0.62), Vector3(0.30, 1.2, 0.34), c.darkened(0.04), 0.9)
+		k.box(Vector3(sx * 1.25, 0.5, 0.05), Vector3(0.34, 0.42, 1.1), c.darkened(0.05), 0.9)
+		k.box(Vector3(sx * 0.95, 2.72, 0.28), Vector3(0.16, 0.34, 0.14), c, 0.4)
+	k.box(Vector3(0, 1.95, 0.42), Vector3(0.78, 0.80, 0.86), c.lightened(0.06), 0.86)     # 머리
+	k.box(Vector3(0, 1.98, 0.92), Vector3(0.50, 0.40, 0.40), c.darkened(0.03), 0.9)       # 주둥이
+	_beam(k, Vector3(0, 2.70, 0.62), Vector3(0, 3.55, 1.02), 0.085, c.lightened(0.16))    # 외뿔
+	_beam(k, Vector3(0, 0.9, -1.0), Vector3(0, 2.0, -1.12), 0.12, c.darkened(0.06))       # 말아 올린 꼬리
+	k.home()
+
+
+## 강릉 — 영도의 편종: 전각 앞 너른 단에 세 층으로 건 청동 종, 큰 북과 비파 자리
+static func _bells(k: Kit, o: Node3D, flag: Color) -> void:
+	k.box(Vector3(0, 0, 0), Vector3(26.0, 0.9, 20.0), Kit.EARTH_D, 0.98, Kit.STONE.lightened(0.16))
+	k.box(Vector3(0, 0.9, 1.6), Vector3(22.0, 0.5, 13.0), Kit.TIMBER, 1.0, Kit.TIMBER_L.darkened(0.06))
+	# 뒤의 전각: 붉은 기둥이 늘어선 긴 집
+	_mound(k, Vector3(0, 0.9, -7.0), 21.0, 1.1, 5.4, 0.98)
+	k.box(Vector3(0, 2.0, -8.0), Vector3(18.0, 3.4, 3.0), Kit.PLASTER)
+	for i in 8:
+		k.cyl(Vector3(-9.1 + i * 2.6, 2.0, -5.2), 0.24, 3.4, Kit.RED, 9, 0.95)
+	k.box(Vector3(0, 5.2, -7.0), Vector3(19.4, 0.36, 5.0), Kit.TIMBER)
+	k.hip_roof(Vector3(0, 5.5, -7.0), 18.8, 4.6, 2.5, Kit.TILE, 1.2, 0.72)
+	_stairs(k, Vector3(0, 0.9, -4.4), 3.4, 1.1, 1.3)
+	# 종틀: 세 층, 오른쪽에서 앞으로 꺾인다
+	var bronze := Color(0.72, 0.58, 0.28)
+	var wood := Color(0.52, 0.13, 0.10)
+	for q in [[Vector3(-8.2, 1.4, -1.2), Vector3(7.6, 1.4, -1.2)], [Vector3(8.4, 1.4, -0.8), Vector3(8.4, 1.4, 6.8)]]:
+		var a: Vector3 = q[0]
+		var b: Vector3 = q[1]
+		var along := (b - a).normalized()
+		var len := a.distance_to(b)
+		for tier in 3:
+			var y: float = [2.05, 3.85, 5.15][tier]
+			var mid := (a + b) * 0.5 + Vector3(0, y, 0)
+			k.box(mid, Vector3(maxf(0.30, absf(along.x) * len), 0.28, maxf(0.30, absf(along.z) * len)), wood)
+			for e in [a, b]:                              # 틀 끝의 청동 마구리
+				k.box(e + Vector3(0, y - 0.06, 0), Vector3(0.52, 0.42, 0.52), bronze.lightened(0.12))
+			var n: int = int(len / [1.62, 1.12, 0.84][tier])
+			for i in n:
+				var p := a + along * (len * (i + 0.5) / n) + Vector3(0, y, 0)
+				var r: float = lerpf([0.72, 0.46, 0.30][tier], [0.48, 0.32, 0.22][tier], float(i) / maxf(1.0, n - 1.0))
+				var h := r * 2.05
+				k.cyl(p + Vector3(0, -h - 0.10, 0), r, h, bronze.lerp(Color(0.42, 0.54, 0.45), 0.42 * absf(sin(i * 1.7 + tier))), 11, 0.74)
+				k.cyl(p + Vector3(0, -h - 0.10, 0), r * 1.04, 0.07, bronze.lightened(0.20), 11, 1.0)
+				k.box(p + Vector3(0, -0.12, 0), Vector3(0.11, 0.18, 0.11), wood)
+		for e in [a, b]:
+			k.box(e, Vector3(0.5, 5.5, 0.5), wood)
+			k.box(e, Vector3(1.2, 0.4, 1.2), Kit.STONE.lightened(0.06))
+	# 세워 놓은 큰 북
+	k.box(Vector3(-9.0, 1.4, 4.4), Vector3(1.6, 0.5, 1.6), Kit.TIMBER)
+	k.box(Vector3(-9.0, 1.4, 4.4), Vector3(0.24, 4.8, 0.24), Kit.RED)
+	k.cyl(Vector3(-9.0, 2.9, 4.4), 1.25, 1.5, Kit.RED, 14, 1.0)
+	k.cyl(Vector3(-9.0, 4.4, 4.4), 1.2, 0.06, Kit.CLOTH, 14, 1.0)
+	_figure(k, Vector3(-7.2, 1.4, 4.8), Color(0.72, 0.62, 0.40), 1.0)
+	# 종 치는 사람 넷과 비파 자리 셋
+	var robes := [Color(0.62, 0.20, 0.14), Color(0.72, 0.62, 0.40), Color(0.30, 0.36, 0.40), Color(0.62, 0.20, 0.14)]
+	for i in 4:
+		_figure(k, Vector3(-6.2 + i * 3.7, 1.4, 0.7), robes[i], 1.0)
+		_beam(k, Vector3(-5.9 + i * 3.7, 2.5, 0.4), Vector3(-5.4 + i * 3.7, 3.1, -0.7), 0.06, Kit.TIMBER_L)
+	for i in 3:
+		var c := Vector3(-4.0 + i * 3.4, 1.44, 4.6)
+		k.box(c, Vector3(2.4, 0.08, 1.8), Color(0.78, 0.66, 0.38))
+		_figure(k, c + Vector3(0, 0.05, -0.4), [Color(0.44, 0.50, 0.42), Color(0.70, 0.45, 0.36), Color(0.36, 0.34, 0.46)][i], 1.0, true)
+		k.box(c + Vector3(0, 0.42, 0.52), Vector3(2.0, 0.16, 0.5), Kit.TIMBER, 1.0, Kit.TIMBER_L)
+	for sx in [-1.0, 1.0]:
+		k.pole(Vector3(sx * 11.8, 0.9, 8.6), 7.0, flag, 1.2, 2.4)
+	_stairs(k, Vector3(0, 0, 8.4), 5.0, 1.4, 2.6)
+	_willow_at(o, Vector3(-12.8, 0.0, 10.4), 4.4)
+	_willow_at(o, Vector3(12.6, 0.0, 10.8), 4.8)
+
+
+## 회계 — 합려의 검못: 갈라진 두 벼랑 사이의 좁고 깊은 물, 바위에 꽂힌 칼, 벼랑을 잇는 돌다리
+static func _swordpool(k: Kit, o: Node3D) -> void:
+	_stream(k, o, [Vector2(1.4, -10.6), Vector2(0.4, -6.0), Vector2(-0.5, -1.4), Vector2(0.2, 2.6)], 1.5, false, 0.32)
+	_pond(k, o, Vector3(0.4, 0, 6.2), 5.6, 3.6, ROCK.lightened(0.08))
+	# 두 벼랑: 못 쪽 낯이 칼로 벤 듯 곧다
+	for sx in [-1.0, 1.0]:
+		var hs := [9.6, 8.2, 6.6, 4.4] if sx < 0.0 else [8.4, 9.8, 7.2, 5.0]
+		for i in 4:
+			var z := -9.4 + i * 3.7
+			var w: float = [8.6, 8.0, 7.0, 5.4][i]
+			var h: float = hs[i]
+			var col := ROCK.lerp(ROCK_D, 0.28 + 0.13 * ((i * 2 + (1 if sx > 0.0 else 0)) % 4))
+			var x: float = sx * (2.3 + w * 0.5) - 0.3 * sin(i * 1.9)
+			k.box(Vector3(x, 0, z), Vector3(w, h, 4.1), col, 0.90, Color(0.50, 0.53, 0.36))
+			k.box(Vector3(x + sx * w * 0.22, 0, z + 0.6), Vector3(w * 0.78, h * 0.72, 4.4), col.darkened(0.07), 0.88, Color(0.46, 0.49, 0.34))
+			# 세로로 갈라진 결과 가로 켜
+			for j in 3:
+				k.box(Vector3(sx * 2.22 - 0.3 * sin(i * 1.9), h * 0.06, z - 1.4 + j * 1.35), Vector3(0.22, h * (0.62 + 0.1 * j), 0.34), col.darkened(0.22), 0.7)
+				k.box(Vector3(x, h * (0.24 + 0.24 * j), z), Vector3(w * (1.0 - 0.025 * j) + 0.10, 0.16, 4.16), col.darkened(0.16))
+	# 벼랑을 잇는 돌다리와 두 구멍(물을 긷던 자리)
+	k.box(Vector3(0, 8.0, -7.0), Vector3(7.4, 0.55, 1.7), Kit.STONE.lightened(0.04), 1.0, Kit.STONE.lightened(0.14))
+	for sz in [-0.8, 0.8]:
+		k.box(Vector3(0, 8.55, -7.0 + sz), Vector3(7.0, 0.5, 0.16), Kit.STONE.lightened(0.10))
+	# 바위에 꽂힌 칼들과 물가의 부러진 칼
+	var steel := Color(0.72, 0.74, 0.74)
+	for i in 9:
+		var a := 0.35 + i * 0.40
+		var p := Vector3(0.4 + cos(a) * 7.2, 0.0, 6.2 + sin(a) * 4.6)
+		var tilt := Vector3(0.22 * sin(i * 2.1), 0, 0.16 * cos(i * 1.3))
+		var top := p + Vector3(0, 2.2 + 0.4 * sin(i * 1.7), 0) + tilt * 2.0
+		k.box(p, Vector3(1.3, 0.7, 1.1), ROCK.lightened(0.04 * (i % 3)), 0.7)
+		_beam(k, p + Vector3(0, 0.5, 0), top, 0.085, steel)
+		_beam(k, top - Vector3(0.36, 0.0, 0), top + Vector3(0.36, 0.0, 0), 0.075, Kit.OCHRE)
+		_beam(k, top, top + Vector3(0, 0.62, 0) + tilt * 0.4, 0.06, Color(0.30, 0.14, 0.10))
+	# 못가의 네모진 돌무덤 문
+	k.box(Vector3(-8.8, 0, 7.4), Vector3(3.4, 2.7, 2.0), Kit.STONE.darkened(0.04), 0.94)
+	k.box(Vector3(-8.8, 0, 8.45), Vector3(1.4, 1.9, 0.12), COAL.lightened(0.05))
+	k.box(Vector3(-8.8, 2.7, 7.4), Vector3(4.0, 0.42, 2.6), Kit.STONE.lightened(0.08))
+	_pines(o, [Vector3(-7.4, 7.0, -8.4), Vector3(7.8, 8.4, -5.6), Vector3(10.8, 0, 6.6), Vector3(-12.0, 0, 3.8)], 3.4)
+	_leaf_at(o, Vector3(9.4, 0, 9.6), 3.8)
+
+
 # ------------------------------------------------------------------ 가까이서 볼 때의 사람·연기·불빛
 ## [사람 갈래(0 백성 1 농부 2 병사 3 달구지), 자리, 방향, 오가는 거리, 빠르기, 하는 일(0 일 1 걷기 2 조련)]
 static func folk(id: String, c: Vector3, rng: RandomNumberGenerator) -> Array:
@@ -1373,6 +1658,26 @@ static func folk(id: String, c: Vector3, rng: RandomNumberGenerator) -> Array:
 		"stargazer":
 			for i in 5:
 				out.append([0, c + Vector3(rng.randf_range(-5.0, 5.0), 2.4, rng.randf_range(2.6, 5.4)), PI, 1.6, 0.5, i % 2])
+		"ruinterrace":
+			for i in 3:
+				out.append([0, c + Vector3(-7.0 + i * 5.6, 0.1, rng.randf_range(9.6, 11.4)), rng.randf() * TAU, 4.0, 0.6, 1])
+			out.append([1, c + Vector3(4.0, 3.05, 2.2), 0.6, 0.0, 1.0, 0])
+		"goldterrace":
+			for i in 8:
+				out.append([0, c + Vector3(rng.randf_range(-6.0, 6.0), 0.25, rng.randf_range(3.6, 9.2)), PI + rng.randf_range(-0.5, 0.5), 3.0, 0.7, i % 2])
+			for sx in [-1.0, 1.0]:
+				out.append([2, c + Vector3(sx * 4.4, 0.2, 11.6), 0.0, 0.0, 0.0, 1])
+				out.append([3, c + Vector3(sx * 6.0, 0.05, 12.2), PI * 0.5, 14.0, 0.7, 1])
+		"judgetomb":
+			for i in 5:
+				out.append([0, c + Vector3(rng.randf_range(-2.2, 2.2), 0.2, 7.0 + i * 1.0), PI + rng.randf_range(-0.3, 0.3), 1.8, 0.5, i % 2])
+		"bells":
+			for i in 7:
+				out.append([0, c + Vector3(rng.randf_range(-8.0, 8.0), 0.1, rng.randf_range(11.2, 12.6)), PI + rng.randf_range(-0.5, 0.5), 2.0, 0.6, i % 2])
+		"swordpool":
+			for i in 4:
+				out.append([0, c + Vector3(-6.0 + i * 3.6, 0.1, rng.randf_range(10.4, 11.6)), PI + rng.randf_range(-0.4, 0.4), 2.4, 0.6, 1])
+			out.append([2, c + Vector3(-6.6, 0.1, 9.6), 0.3, 0.0, 0.0, 1])
 	return out
 
 
@@ -1389,6 +1694,8 @@ static func smokes(id: String, c: Vector3) -> Array:
 			return [[c + Vector3(-3.0, 3.0, 0.2), 1.1], [c + Vector3(0.8, 3.4, -0.4), 1.3]]
 		"cockshrine":
 			return [[c + Vector3(-3.0, 5.0, 0.9), 0.4], [c + Vector3(3.0, 5.0, 0.9), 0.4]]
+		"judgetomb":
+			return [[c + Vector3(0, 1.8, 5.4), 0.4]]
 	return []
 
 
