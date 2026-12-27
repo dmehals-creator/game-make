@@ -1,7 +1,7 @@
 extends RefCounted
 ## 말의 차림: 모델(Quaternius, CC0)의 몸에 갈기 · 꼬리 · 굴레 · 안장 · 가슴걸이를 지어 붙인다(mannequin.gd의 _add_horse가 부름).
 ## 자리는 서 있는 말(미터, +Z 앞). 끈과 천은 몸으로 선을 쏘아 살갗에 닿은 자리에 놓고, 그 자리의 뼈 무게를 받아 함께 움직인다.
-## 본 모습: 진시황릉 기병용의 말 — 굴레, 등자가 없는 납작한 안장, 가슴걸이와 밀치끈, 짧게 깎은 갈기와 묶은 꼬리(history.md 25절).
+## 본 모습: 진시황릉 기병용의 말 — 굴레, 등자가 없는 납작한 안장, 가슴걸이와 밀치끈, 짧게 깎은 갈기와 묶은 꼬리(history.md 28절).
 
 const Garb = preload("res://src/render/garb.gd")
 const STRAP := Color(0.27, 0.125, 0.085)

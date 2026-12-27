@@ -81,6 +81,9 @@ func run() -> void:
 				bad += 1
 				print("[창] 위 띠가 넘침: %s — %d" % [tag, m._row_width(m.top)])
 			if m._dlg == null:
+				# 팽월의 유격은 창이 아니라 지도에서 땅을 고르는 것: 고를 땅이 떠 있으면 열린 것으로 친다
+				if c[0] == "raid" and not m.view.targets.is_empty():
+					continue
 				if c[0] != "none" and not big:
 					empty.append(tag)
 				continue

@@ -470,7 +470,7 @@ func show_select() -> void:
 		inner.add_child(sr)
 		var bits := [["두루마리가 아직 열리지 않았다", null]]
 		if h.open and BATTLES.has(h.id):
-			bits = [["두 싸움 ·", null]]
+			bits = [["%s 싸움 ·" % ["한", "두", "세", "네"][clampi(BATTLES[h.id].size() - 1, 0, 3)], null]]
 			for i in BATTLES[h.id].size():
 				bits.append([("· " if i > 0 else "") + BATTLES[h.id][i].name, BATTLES[h.id][i].id])
 		elif h.open:

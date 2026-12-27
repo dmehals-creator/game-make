@@ -162,8 +162,8 @@ func add_unit(team: int, kind: int, name: String, at: Vector2, face: float, men:
 		crowd.sq_unit[s] = u.id
 		u.squads.append(s)
 		if captain_hp > 0.0 and k == n / 2:
-			# 우리 쇠뇌대는 영웅의 바로 뒤에 서므로, 부대장이 가운데 서면 영웅을 가린다
-			u.captain = crowd.add_captain(s, captain_hp, Vector2(3.7, 1.0) if kind == BOW and team == 0 else Vector2(0, 1.9))
+			# 우리 쇠뇌대는 영웅과 동료의 바로 뒤에 서므로, 부대장이 앞에 서면 그들을 가린다: 분대와 분대 사이로 물러선다
+			u.captain = crowd.add_captain(s, captain_hp, Vector2(3.8, -1.6) if kind == BOW and team == 0 else Vector2(0, 1.9))
 		u.men0 += crowd.sq_size[s]
 	if u.squads.is_empty():
 		return null

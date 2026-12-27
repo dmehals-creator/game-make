@@ -119,7 +119,11 @@ func banner(title: String, sub: String = "", red: bool = false, life: float = 3.
 
 
 func pop(text: String, red: bool = false) -> void:
-	pops.append({"text": text, "red": red, "t": 0.0})
+	# 한꺼번에 여럿이 뜨면 줄을 나눈다(같은 자리에 겹쳐 쓰지 않게)
+	var line := 0
+	while pops.any(func(p): return int(p.line) == line):
+		line += 1
+	pops.append({"text": text, "red": red, "t": 0.0, "line": line, "y": 0.0})
 	if pops.size() > 3:
 		pops.pop_front()
 
@@ -302,17 +306,21 @@ func _draw_allies() -> void:
 			canvas.draw_rect(r.grow(4.0 + (1.0 - g) * 26.0), Color(Game.HAN, g * 0.8), false, 4.0)
 
 
-## 이을 수 있는 짧은 동안: 영웅의 머리 위에 협공 도장과 누를 단추, 줄어드는 붓줄
+## 이을 수 있는 짧은 동안: 영웅의 머리 위에 협공 도장과 누를 단추, 줄어드는 붓줄(큰 글씨가 떠 있으면 그 아래)
+var _cue_y := 0.0
 func _draw_duo_cue() -> void:
 	var c: Array = battle.duo_cue()
 	if c.is_empty():
+		_cue_y = 0.0
 		return
 	var cam: Camera3D = battle.cam
 	var at: Vector3 = battle.hero.global_position + Vector3(0, 2.6, 0)
 	if cam.is_position_behind(at):
 		return
 	var p := cam.unproject_position(at)
-	p = Vector2(clampf(p.x, 420.0, canvas.size.x - 420.0), clampf(p.y - 58.0, 450.0, canvas.size.y - 330.0))
+	var want := clampf(p.y - 58.0, _cue_top(canvas.size), canvas.size.y - 330.0)
+	_cue_y = want if _cue_y <= 0.0 else lerpf(_cue_y, want, 1.0 - exp(-14.0 * get_process_delta_time() / maxf(Engine.time_scale, 0.0001)))
+	p = Vector2(clampf(p.x, 420.0, canvas.size.x - 420.0), _cue_y)
 	var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.02)
 	var r := Rect2(p - Vector2(33, 33), Vector2(66, 66))
 	canvas.draw_rect(r.grow(5.0 + beat * 5.0), Color(Game.HAN, 0.25 + 0.35 * beat), false, 4.0)
@@ -518,15 +526,15 @@ func _draw_hud() -> void:
 	# 받아치기 같은 짧은 글
 	for p in pops:
 		var a: float = clampf(1.2 - p.t, 0.0, 1.0)
-		var y: float = S.y * 0.42 - p.t * 40.0
+		p.y = maxf(float(p.y), _pop_y(S))
+		var y: float = float(p.y) + int(p.line) * 64.0 - p.t * 40.0
 		_brush(Vector2(0, y), p.text, 64, Color(red.r, red.g, red.b, a) if p.red else Color(ink.r, ink.g, ink.b, a), HORIZONTAL_ALIGNMENT_CENTER, S.x, 10)
 	# 큰 알림
-	if banners.size() > 0 and faces.cut == null and not _sky():
+	if _banner_on():
 		var b: Dictionary = banners[0]
 		var a2 := minf(1.0, minf(b.t / 0.25, (b.life - b.t) / 0.5))
-		var by := S.y * 0.3
-		if battle.war != null and not battle.war.plan_now.is_empty() and battle.phase == "hold" and _officer_on():
-			by = maxf(by, _plan_y() + 88.0 + 122.0)          # 적장 칸과 작전 칸이 함께 떠 있으면 그 아래로
+		b["y"] = maxf(float(b.get("y", 0.0)), _banner_y(S))   # 떠 있는 동안에는 위로 도로 올라가지 않는다
+		var by: float = b.y
 		var col: Color = red if b.red else ink
 		_brush(Vector2(0, by), b.title, 120, Color(col.r, col.g, col.b, a2), HORIZONTAL_ALIGNMENT_CENTER, S.x, 14)
 		if b.sub != "":
@@ -651,10 +659,8 @@ func _draw_story(S: Vector2) -> void:
 		# 적장의 체력 칸이나 적의 작전을 알리는 띠가 떠 있으면 그 아래로 비킨다
 		var top := 158.0
 		if absf(clampf(p.x, 400.0, S.x - 390.0) - mid) < PLAN_W * 0.5 + 96.0:
-			if not battle.war.plan_now.is_empty():
-				top = _plan_y() + 88.0 + 38.0
-			elif _officer_on():
-				top = PLAN_Y + 78.0 + 38.0
+			if _top_end() > PLAN_Y:
+				top = _top_end() + 38.0
 		p = Vector2(clampf(p.x, 400.0, S.x - 390.0), clampf(p.y, top, S.y * 0.62))
 		# 두 표가 화면 가장자리에 함께 몰리면 아래로 비켜 세운다
 		for w in used:
@@ -735,9 +741,45 @@ func _officer_on() -> bool:
 	return battle.officer != null and not battle.officer.dead
 
 
-## 작전 띠의 높이: 적장의 체력 칸과 겹치면 그 아래로
+## 가운데 위에 쌓이는 것들은 뒤의 것이 앞의 것을 비킨다: 전세 띠 → 적장의 체력 칸 → 적의 작전 → 조작 귀띔 → 큰 글씨 → 짧은 글 → 협공 도장
 func _plan_y() -> float:
 	return PLAN_Y + (86.0 if _officer_on() else 0.0)
+
+
+func _plan_on() -> bool:
+	return battle.war != null and not battle.war.plan_now.is_empty() and battle.phase == "hold"
+
+
+func _lesson_y() -> float:
+	return _plan_y() + (98.0 if _plan_on() else 4.0)
+
+
+func _top_end() -> float:
+	if battle.war != null and not battle.war.lesson.is_empty():
+		return _lesson_y() + 54.0
+	return _plan_y() + (88.0 if _plan_on() else -10.0)
+
+
+func _banner_on() -> bool:
+	return banners.size() > 0 and faces.cut == null and not _sky()
+
+
+func _banner_y(S: Vector2) -> float:
+	return maxf(S.y * 0.3, _top_end() + 108.0)
+
+
+func _pop_y(S: Vector2) -> float:
+	return maxf(S.y * 0.42, float(banners[0].get("y", _banner_y(S))) + 186.0) if _banner_on() else S.y * 0.42
+
+
+## 협공 도장이 올라갈 수 있는 가장 높은 자리
+func _cue_top(S: Vector2) -> float:
+	var y := 450.0
+	if _banner_on():
+		y = maxf(y, float(banners[0].get("y", _banner_y(S))) + 136.0)
+	for p in pops:
+		y = maxf(y, maxf(float(p.y), _pop_y(S)) + int(p.line) * 64.0 + 66.0)
+	return minf(y, S.y - 330.0)
 
 
 ## 적의 작전: 무엇을 하려는지와 받아칠 길. 붉은 줄이 다 차면 움직인다
@@ -892,7 +934,7 @@ func _draw_lesson(S: Vector2) -> void:
 		ks.append([Game.button_name(k), f.get_string_size(Game.button_name(k), HORIZONTAL_ALIGNMENT_LEFT, -1.0, 24).x + 24.0])
 		w += ks[-1][1] + 10.0
 	var x := (S.x - w) * 0.5
-	var y := 136.0 - (1.0 - minf(1.0, float(q.t) / 0.25)) * 16.0
+	var y := _lesson_y() - (1.0 - minf(1.0, float(q.t) / 0.25)) * 16.0
 	_panel(Rect2(x, y, w, 54.0), a)
 	x += 16.0
 	var beat := 0.5 + 0.5 * sin(float(q.t) * 6.0)

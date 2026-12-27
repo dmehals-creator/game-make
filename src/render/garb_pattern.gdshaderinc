@@ -2,6 +2,15 @@
 // 멀어서 무늬가 점보다 잘아지면 고른 빛으로 바꾼다(반짝이며 어른거리지 않게)
 #include "res://src/render/body_pattern.gdshaderinc"
 
+// 번쩍임(맞을 때 · 피할 때 · 벼를 때): 하얗게 지우지 않고 제 빛깔을 밝힌다 — 갑옷과 옷의 무늬가 그대로 남는다
+vec3 gp_flash(vec3 c, float k) {
+	return mix(c, mix(vec3(1.0, 0.96, 0.88), c * 2.4, 0.5), k * 0.80);
+}
+
+vec3 gp_glow(vec3 c, float k) {
+	return mix(vec3(1.0, 0.95, 0.85) * 0.22, c * 1.5, 0.5) * k;
+}
+
 float gp_fade(vec2 s, float a, float b) {
 	vec2 w = fwidth(s);
 	return smoothstep(a, b, max(w.x, w.y));

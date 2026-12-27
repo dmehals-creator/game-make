@@ -8,7 +8,8 @@ uniform float flash = 0.0;
 
 void fragment() {
 	vec3 c = texture(tex, UV).rgb * tone;
-	ALBEDO = mix(c, vec3(1.0, 0.96, 0.88), flash * 0.5);
-	EMISSION = vec3(1.0, 0.95, 0.85) * flash * 0.8 + c * 0.10;
+	// 번쩍임은 몸(garb_pattern의 gp_flash)과 같은 만큼: 눈매와 수염이 남는다
+	ALBEDO = mix(c, mix(vec3(1.0, 0.96, 0.88), c * 2.4, 0.5), flash * 0.55);
+	EMISSION = mix(vec3(1.0, 0.95, 0.85) * 0.22, c * 1.5, 0.5) * flash * 0.6 + c * 0.10;
 	ROUGHNESS = 0.8;
 }

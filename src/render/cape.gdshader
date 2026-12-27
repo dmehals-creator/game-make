@@ -95,7 +95,7 @@ void fragment() {
 	if (!FRONT_FACING) {
 		c = lining.rgb * mix(0.55, 1.05, smoothstep(-0.9, 0.6, -v_fold));
 	}
-	ALBEDO = mix(c, vec3(1.0, 0.96, 0.88), flash * 0.4);
-	EMISSION = vec3(1.0, 0.95, 0.85) * flash * 0.5;
+	ALBEDO = gp_flash(c, flash * 0.8);
+	EMISSION = gp_glow(c, flash * 0.7);
 	ROUGHNESS = 0.8;
 }

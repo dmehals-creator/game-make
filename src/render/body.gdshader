@@ -65,7 +65,7 @@ void fragment() {
 		float comb = bp_noise(vec2(atan(q.x, q.y - 1.70) * 26.0, q.z * 9.0)) * 0.6 + bp_noise(vec2(atan(q.x, q.y - 1.70) * 70.0, q.z * 14.0)) * 0.4;
 		col = mix(neck_skin(q), hair_col * mix(mix(0.55, 0.86, hair_col.g), mix(1.6, 1.0, hair_col.g), smoothstep(0.35, 0.80, comb)), max(max(top, burn), max(back, side)));
 	}
-	ALBEDO = mix(col, vec3(1.0, 0.96, 0.88), flash * 0.5);
-	EMISSION = vec3(1.0, 0.95, 0.85) * flash * 0.8;
+	ALBEDO = gp_flash(col, flash);
+	EMISSION = gp_glow(col, flash);
 	ROUGHNESS = 0.8;
 }

@@ -59,7 +59,7 @@ void fragment() {
 		c = mix(c * mix(0.78, 1.06, bp_noise(vec2(v_s.x * 40.0, v_s.y * 3.0))), gp_silk(c, v_s), 0.35) * mix(0.72, 1.0, smoothstep(0.004, 0.007, e));
 		NORMAL = FRONT_FACING ? NORMAL : -NORMAL;
 	}
-	ALBEDO = mix(c, vec3(1.0, 0.96, 0.88), flash * 0.5);
-	EMISSION = vec3(1.0, 0.95, 0.85) * flash * 0.8;
+	ALBEDO = gp_flash(c, flash);
+	EMISSION = gp_glow(c, flash);
 	ROUGHNESS = 0.8;
 }

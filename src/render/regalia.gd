@@ -1,7 +1,7 @@
 extends RefCounted
 ## 장수와 문사의 차림: 병사의 옷(garb.gd)에 더하는 것 — 입체로 엇갈린 옷깃, 두 겹 어깨 갑옷, 비단 띠와 옥 노리개, 장화, 망토의 목두리,
 ## 문사의 긴 옷(몸을 한 바퀴 감아 도는 곡거포)과 넓은 소매. 자리는 garb.gd와 같은 쉬는 자세(T자).
-## 본 모습: 진시황릉 장군 병마용의 비늘갑옷과 엮은 띠, 마왕퇴 한묘의 곡거포(history.md 25절).
+## 본 모습: 진시황릉 장군 병마용의 비늘갑옷과 엮은 띠, 마왕퇴 한묘의 곡거포(history.md 28절).
 
 const Garb = preload("res://src/render/garb.gd")
 const Gear = preload("res://src/render/gear.gd")

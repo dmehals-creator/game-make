@@ -22,6 +22,7 @@ var lod := 1
 var team := 0
 var dolls := []
 var pose_id := "guard"
+var flashes: Array = []  # --flash 0,0.3,1 : 영웅마다 번쩍이는 세기(맞을 때의 모습)
 var warm := 0            # 찍기 전에 흘려보내는 장 수(띠와 망토가 가라앉게)
 
 
@@ -51,6 +52,8 @@ func _init() -> void:
 				pose_id = a[i + 1]
 			"--warm":
 				warm = int(a[i + 1])
+			"--flash":
+				flashes = Array(a[i + 1].split(",")).map(func(x): return float(x))
 
 
 func _stage() -> void:
@@ -179,6 +182,8 @@ func _heroes() -> void:
 				"arm_l": Vector3(-0.7, 0.0, 0.2), "elbow_l": Vector3(-1.1, 0.0, 0.0), "leg_r": Vector3(-0.95, 0.0, 0.0), "knee_r": Vector3(0.9, 0.0, 0.0), "leg_l": Vector3(0.6, 0.0, 0.0), "knee_l": Vector3(0.9, 0.0, 0.0),
 				"grip": Vector3(-0.24, -0.4, 0.04), "aim": Vector3(0.04, 0.28, 0)}
 		d.apply(pose, 0.0, 0.0)
+		if k < flashes.size():
+			d.set_flash(flashes[k])
 		dolls.append(d)
 
 

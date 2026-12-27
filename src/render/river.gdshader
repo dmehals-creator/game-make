@@ -24,8 +24,11 @@ void fragment() {
 	float lines2 = smoothstep(0.7, 0.85, vnoise(p * vec2(2.3, 3.1) + 5.0));
 	float edge = abs(UV.y - 0.5) * 2.0;
 	vec3 c = mix(deep.rgb, water.rgb, smoothstep(0.0, 0.9, edge));
-	c = mix(c, deep.rgb * 0.6, lines * 0.55 + lines2 * 0.35);
+	// 먼 강은 물결 줄이 점보다 가늘어져 자글거리므로 멀수록 풀고, 낮은 해의 되비침도 하얗게 튀지 않게 흐린다
+	float near = 1.0 - smoothstep(30.0, 110.0, -VERTEX.z);
+	c = mix(c, deep.rgb * 0.6, (lines * 0.55 + lines2 * 0.35) * mix(0.3, 1.0, near));
 	ALBEDO = c;
-	ROUGHNESS = 0.35;
+	ROUGHNESS = mix(0.78, 0.38, near);
+	SPECULAR = mix(0.12, 0.42, near);
 	METALLIC = 0.0;
 }
