@@ -48,7 +48,7 @@ static func _hegemon(w: World) -> Array:
 static func _plain(w: World) -> Array:
 	var out := []
 	if w.ended == "timeout":
-		var left: Array = (w.scen.get("goal", {}).get("owns", []) as Array).filter(func(x): return not w.is_mine(x))
+		var left: Array = (w.rule("goal", {}).get("owns", []) as Array).filter(func(x): return not w.is_mine(x))
 		if not left.is_empty():
 			out.append("%s 남았습니다. 계략으로 마음을 먼저 흔든 뒤에 치면, 같은 군사로도 이깁니다." % World.i_ga("·".join(PackedStringArray(left.map(func(x): return w.pname(x))))))
 	else:

@@ -1,20 +1,35 @@
 ## 천하 지도의 상태 한 벌: 날짜, 세력, 땅, 길, 장수, 깃발, 사건 대기열, 기록.
 ## 규칙은 rules.gd · turn.gd · orders.gd · battle_calc.gd · events.gd · ai.gd가 이 상태를 고친다.
-## 시나리오는 data/scenarios/<id>.json(설계: docs/design.md 0-1절). 저장은 to_dict()를 객체 없이 store_var로.
+## 온 천하의 바탕(땅·길·사람·세력)은 data/realm.json 한 장이고, 출발마다 다른 것(누가 어디를 쥐었나·사건·목표)만 data/scenarios/<id>.json에 있다(docs/design.md 0-10절).
+## 206년에 시작한 판도 막(acts.gd)을 지나며 형양의 자료로 이어진다. 저장은 to_dict()를 객체 없이 store_var로.
 class_name World
 extends RefCounted
 
-const SAVE_VERSION := 2
+## 3 = 온 천하 한 장(M4-3). 2로 저장된 판은 그때의 작은 지도(data/scenarios/old/)로 끝까지 이어 한다
+const SAVE_VERSION := 3
 const SCENARIOS := ["hanzhong", "xingyang"]
 const SCEN_DIR := "res://data/scenarios/"
+const OLD_DIR := "res://data/scenarios/old/"
+const REALM := "res://data/realm.json"
 const SAVE_DIR := "user://saves/"
 
 ## 난이도(0 쉬움 · 1 보통 · 2 어려움). 지도 화면이 설정에서 넣어 준다(규칙 파일은 Game을 부르지 않음). 판이 아니라 사람의 것이라 저장하지 않는다.
 static var level := 1
 
+## 지금 펼쳐진 이야기의 자료(206년에 시작한 판은 형양에서 "xingyang"으로 바뀐다)
 var scen_id := ""
 ## 시나리오 원본(바뀌지 않음). 사건 글·특기·계략 설명을 여기서 읽는다.
 var scen: Dictionary = {}
+## 어느 출발로 시작한 판인가: 저장 자리·다시 시작·기록첩은 이것을 따른다
+var start_id := ""
+## 막: 1 관중으로 · 2 동쪽으로 · 3 형양 · 4 해하(acts.gd)
+var act := 1
+## 이 막의 이야기가 원전보다 몇 달 늦은가 — 사건의 날짜와 기한에 더한다
+var shift := 0
+## 이 판을 시작한 달
+var began := 0
+## 온 천하 한 장이 되기 전의 판인가(옛 지도와 옛 규칙으로 이어 한다)
+var old := false
 var player := "han"
 var year := -206
 var month := 4
@@ -60,21 +75,90 @@ var rng := RandomNumberGenerator.new()
 
 
 # ---------- 만들기 ----------
-static func read_scenario(id: String) -> Dictionary:
-	var f := FileAccess.open(SCEN_DIR + id + ".json", FileAccess.READ)
+static func _json(path: String) -> Dictionary:
+	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
-		push_error("시나리오를 열 수 없음: " + id)
+		push_error("자료를 열 수 없음: " + path)
 		return {}
 	var d = JSON.parse_string(f.get_as_text())
 	if not (d is Dictionary):
-		push_error("시나리오 형식 오류: " + id)
+		push_error("자료 형식 오류: " + path)
 		return {}
 	return d
 
 
+static var _realm: Dictionary = {}
+
+## 온 천하의 바탕: 지도(map)·길(roads)·땅(provinces)·세력(factions)·사람(chars)·특기·시설. 어느 해든 같다
+static func realm() -> Dictionary:
+	if _realm.is_empty():
+		_realm = _json(REALM)
+	return _realm
+
+
+## 한 출발의 자료를 바탕에 얹어 하나로 돌려준다. 자료에 이름이 없는 사람은 아직 이야기 밖(offmap)이다.
+static func read_scenario(id: String, legacy: bool = false) -> Dictionary:
+	if legacy:
+		return _json(OLD_DIR + id + ".json")
+	var d := _json(SCEN_DIR + id + ".json")
+	var r := realm()
+	if d.is_empty() or r.is_empty():
+		return {}
+	for k in ["map", "roads", "facilities", "skills"]:
+		d[k] = r[k]
+	for k in ["provinces", "factions", "chars"]:
+		var own: Dictionary = d[k]
+		var all := {}
+		for x in r[k]:
+			if k == "factions" and not own.has(x):
+				continue
+			var m: Dictionary = r[k][x].duplicate()
+			m.merge(own.get(x, {"status": "offmap"}), true)
+			all[x] = m
+		d[k] = all
+	return d
+
+
+## 이 막의 규칙(목표 goal · 지는 조건 lose · 기한 deadline · 글 words …): 막마다 따로 적힌 것이 있으면 그것을
+func rule(what: String, fallback = null):
+	for a in scen.get("acts", []):
+		if int(a.n) == act and a.has(what):
+			return a[what]
+	return scen.get(what, fallback)
+
+
 ## 시나리오마다 다른 글: 목표 한 줄(goal) · 지는 까닭(lose) · 판의 끝(ends)
 func word(what: String, fallback = ""):
-	return scen.get("words", {}).get(what, fallback)
+	var d: Dictionary = rule("words", {})
+	return d[what] if d.has(what) else scen.get("words", {}).get(what, fallback)
+
+
+## 자료에 적힌 날짜 [해, 달]이 이 판에서는 언제인가
+func day(a: Array) -> int:
+	return key(int(a[0]), int(a[1])) + shift
+
+
+## 이 판이 지나온 자료의 사건 모두(기록첩이 연대기의 갈림길을 찾을 때)
+func all_events() -> Array:
+	var out: Array = (scen.get("events", []) as Array).duplicate()
+	if start_id != scen_id:
+		out.append_array(_json(SCEN_DIR + start_id + ".json").get("events", []))
+	return out
+
+
+## 이 막의 기한(0 = 없음)
+func deadline() -> int:
+	var d = rule("deadline")
+	return day(d) if d is Array and d.size() == 2 else 0
+
+
+## 지금 이야기의 자료가 펼쳐진 지 몇 달째인가 · 판을 시작한 지 몇 달째인가
+func since() -> int:
+	return now() - day(scen.get("start", [-206, 4]))
+
+
+func played() -> int:
+	return now() - began
 
 
 ## 지도 없이 싸울 때(본보기·열전) 쓰는 능력과 이름: 어느 시나리오에든 적힌 사람을 찾는다
@@ -99,19 +183,19 @@ static func new_game(id: String, seed_value: int = 0) -> World:
 
 func _init_from(id: String, d: Dictionary, seed_value: int) -> void:
 	scen_id = id
+	start_id = id
 	scen = d
+	act = int(d.get("act", 1))
 	rng.seed = seed_value
 	player = d.get("player", "han")
 	var st: Array = d.get("start", [-206, 4])
 	year = int(st[0])
 	month = int(st[1])
+	began = now()
 	chu = int(d.get("chu_alert", 30))
 	orders_left = int(d.get("orders_per_month", 3))
 	for fid in d.factions:
-		var s: Dictionary = d.factions[fid]
-		factions[fid] = {"name": s.name, "seal": s.get("seal", ""), "lord": s.lord, "color": s.color,
-			"gold": int(s.get("gold", 0)), "grain": int(s.get("grain", 0)), "ai": s.get("ai", "defensive"),
-			"alive": true, "war": (s.get("war", []) as Array).duplicate()}
+		factions[fid] = _faction(d.factions[fid])
 	for pid in d.provinces:
 		var s: Dictionary = d.provinces[pid]
 		provs[pid] = {"name": s.name, "owner": s.owner, "pos": s.pos, "terrain": s.get("terrain", "plain"),
@@ -123,22 +207,33 @@ func _init_from(id: String, d: Dictionary, seed_value: int) -> void:
 	for r in d.roads:
 		roads.append({"a": r.a, "b": r.b, "kind": r.get("kind", "plain"), "name": r.get("name", ""), "state": "open"})
 	for cid in d.chars:
-		var s: Dictionary = d.chars[cid]
-		var fid: String = s.get("faction", "")
-		var lord: bool = fid != "" and factions.has(fid) and factions[fid].lord == cid
-		chars[cid] = {"name": s.name, "hanja": s.get("hanja", ""), "faction": fid, "orig": fid,
-			"status": s.get("status", "active" if fid != "" else "free"), "at": s.get("at", ""),
-			"str": int(s["str"]), "int": int(s["int"]), "pol": int(s["pol"]), "cha": int(s["cha"]),
-			"gi": int(s.get("gi", 50)), "amb": int(s.get("amb", 30)), "skill": s.get("skill", ""),
-			"title": s.get("title", ""), "loyalty": int(s.get("loyalty", 100 if lord else 80)),
-			"merit": 0, "idle": 0, "away": 0, "captor": "", "acted": false, "hero": s.get("hero", false),
-			"lead_after": s.get("lead_after", ""), "from": (s.get("from", []) as Array).duplicate()}
+		chars[cid] = _person(cid, d.chars[cid])
 	Hegemon.start(self)
+
+
+## 세력 하나의 처음 모습. 임금의 초상과 목소리가 없는 나라는 lord가 비고 이름만 lord_name에 있다
+static func _faction(s: Dictionary) -> Dictionary:
+	return {"name": s.name, "seal": s.get("seal", ""), "lord": s.get("lord", ""), "lord_name": s.get("lord_name", ""), "color": s.color,
+		"gold": int(s.get("gold", 0)), "grain": int(s.get("grain", 0)), "ai": s.get("ai", "defensive"),
+		"alive": true, "war": (s.get("war", []) as Array).duplicate()}
+
+
+func _person(cid: String, s: Dictionary) -> Dictionary:
+	var fid: String = s.get("faction", "")
+	var lord: bool = fid != "" and factions.has(fid) and factions[fid].lord == cid
+	return {"name": s.name, "hanja": s.get("hanja", ""), "faction": fid, "orig": fid,
+		"status": s.get("status", "active" if fid != "" else "free"), "at": s.get("at", ""),
+		"str": int(s["str"]), "int": int(s["int"]), "pol": int(s["pol"]), "cha": int(s["cha"]),
+		"gi": int(s.get("gi", 50)), "amb": int(s.get("amb", 30)), "skill": s.get("skill", ""),
+		"title": s.get("title", ""), "loyalty": int(s.get("loyalty", 100 if lord else 80)),
+		"merit": 0, "idle": 0, "away": 0, "captor": "", "acted": false, "hero": s.get("hero", false),
+		"lead_after": s.get("lead_after", ""), "from": (s.get("from", []) as Array).duplicate()}
 
 
 # ---------- 저장 ----------
 func to_dict() -> Dictionary:
-	return {"v": SAVE_VERSION, "scen_id": scen_id, "player": player, "year": year, "month": month,
+	return {"v": SAVE_VERSION, "scen_id": scen_id, "start_id": start_id, "act": act, "shift": shift, "began": began, "old": old,
+		"player": player, "year": year, "month": month,
 		"orders_left": orders_left, "orders_bonus": orders_bonus, "chu": chu,
 		"factions": factions, "provs": provs, "roads": roads, "chars": chars, "flags": flags, "fired": fired,
 		"queue": queue, "incoming": incoming, "chu_army": chu_army, "schemes": schemes, "chronicle": chronicle,
@@ -147,15 +242,21 @@ func to_dict() -> Dictionary:
 
 
 static func from_dict(d: Dictionary) -> World:
-	if int(d.get("v", 0)) != SAVE_VERSION:
+	var v := int(d.get("v", 0))
+	if v < 2 or v > SAVE_VERSION:
 		push_error("저장 형식이 다름")
 		return null
-	var sd := read_scenario(d.scen_id)
+	var legacy: bool = v == 2 or bool(d.get("old", false))
+	var sd := read_scenario(d.scen_id, legacy)
 	if sd.is_empty():
 		return null
 	var w := World.new()
 	w.scen_id = d.scen_id
 	w.scen = sd
+	w.old = legacy
+	w.start_id = d.get("start_id", d.scen_id)
+	w.act = int(d.get("act", 3 if d.scen_id == "xingyang" else 1))
+	w.shift = int(d.get("shift", 0))
 	for k in ["player", "year", "month", "orders_left", "orders_bonus", "chu", "ended"]:
 		w.set(k, d[k])
 	for k in ["factions", "provs", "roads", "chars", "flags", "fired", "queue", "incoming", "chu_army", "schemes", "chronicle", "stats", "report", "joined"]:
@@ -167,6 +268,7 @@ static func from_dict(d: Dictionary) -> World:
 			w.set(k, d[k].duplicate(true))
 	w.rng.seed = d.rng_seed
 	w.rng.state = d.rng_state
+	w.began = int(d.get("began", w.day(sd.get("start", [-206, 4]))))
 	w._mend()
 	return w
 
@@ -185,7 +287,7 @@ func _mend() -> void:
 			c.at = home
 
 
-## 저장 자리는 시대마다 따로: 한중은 옛 저장이 그대로 이어지게 옛 이름을 쓴다
+## 저장 자리는 출발마다 따로: 한중은 옛 저장이 그대로 이어지게 옛 이름을 쓴다
 static func auto_slot(id: String) -> String:
 	return "auto" if id == "hanzhong" else "auto_" + id
 
@@ -222,10 +324,10 @@ static func _past_key(id: String, file: String) -> int:
 
 ## 달이 바뀔 때의 저절로 저장. 앞선 판이 남긴 뒤의 달과 열두 달이 넘은 것은 치운다
 func save_month() -> bool:
-	var ok := save(auto_slot(scen_id))
-	save("past_%s_%d" % [scen_id, -now()])
+	var ok := save(auto_slot(start_id))
+	save("past_%s_%d" % [start_id, -now()])
 	for f in DirAccess.get_files_at(SAVE_DIR):
-		var k := _past_key(scen_id, f)
+		var k := _past_key(start_id, f)
 		if k != 0 and (k > now() or k < now() - PAST_KEEP):
 			DirAccess.remove_absolute(SAVE_DIR + f)
 	return ok
@@ -235,7 +337,7 @@ func save_month() -> bool:
 func past(back: int) -> World:
 	var ks := []
 	for f in DirAccess.get_files_at(SAVE_DIR):
-		var k := _past_key(scen_id, f)
+		var k := _past_key(start_id, f)
 		if k != 0 and k < now():
 			ks.append(k)
 	var want := now() - back
@@ -245,7 +347,7 @@ func past(back: int) -> World:
 			return a <= want
 		return a > b if a <= want else a < b)
 	for k in ks:
-		var o := load_slot("past_%s_%d" % [scen_id, -int(k)])
+		var o := load_slot("past_%s_%d" % [start_id, -int(k)])
 		if o != null and o.rng.seed == rng.seed and o.ended == "":
 			return o
 	return null
@@ -356,6 +458,13 @@ func chars_of(fid: String) -> Array:
 
 func lord(fid: String) -> String:
 	return factions[fid].lord if factions.has(fid) else ""
+
+
+## 그 나라 임금의 이름(초상이 없는 임금도)
+func lord_text(fid: String) -> String:
+	if not factions.has(fid):
+		return ""
+	return cname(factions[fid].lord) if factions[fid].lord != "" else String(factions[fid].get("lord_name", ""))
 
 
 func is_lord(cid: String) -> bool:

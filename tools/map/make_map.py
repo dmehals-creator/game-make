@@ -20,7 +20,7 @@ STAGE = {
     # 온 천하 한 장(기원전 206년에도 205년에도 같은 지도 — 시나리오는 어느 땅이 누구 것인지만 다르다)
     "cheonha": {"size": (300.0, 216.0), "box": (102.75, 28.75, 121.75, 40.45), "city": ["chengdu", "jiangzhou", "nanzheng", "chencang", "haozhi", "feiqiu", "xianyang", "yueyang", "gaonu",
         "anyi", "pingyang", "jingxing", "handan", "xiuwu", "ji", "luoyang", "chenggao", "xingyang", "wan", "waihuang", "dingtao", "suiyang", "chen", "pengcheng", "xiapi", "lu", "kuaiji", "jiangling", "linzi", "lixia"],
-        "nudge": {}, "lakes": True, "sea": True,
+        "nudge": {}, "lakes": True, "sea": True, "clear_ridge": True,
         # 빽빽한 곳은 손으로 자리를 정한다(판의 단위). 강의 어느 쪽인지와 서로의 방향은 지금 지도 그대로
         "put": {"chencang": (66, 104), "haozhi": (84, 93), "feiqiu": (91, 112), "xianyang": (106.5, 101), "yueyang": (116, 84), "gaonu": (109, 62), "nanzheng": (71, 139),
             "anyi": (135, 97), "pingyang": (141, 77), "luoyang": (150, 118), "chenggao": (168, 113), "xingyang": (185.5, 105), "xiuwu": (171, 88), "wan": (152, 142),
@@ -88,17 +88,27 @@ def make(name):
     rivers, ridges = [], []
     for nm, (wd, pts) in RIVER.items():
         L = dense(np.array([f(p) for p in pts])); M = np.array([warp(v) for v in L])
-        for _ in range(60):                                          # 도시 터를 비켜 간다: 원래 지나던 쪽으로
+        for _ in range(90):                                          # 도시 터를 비켜 간다: 원래 지나던 쪽으로
             for i, v in enumerate(M):
                 for c in range(len(ids)):
                     r = v - Q[c]; d = np.hypot(*r)
                     if d < CLEAR:
                         o = L[i] - P[c]; o = o / max(1e-6, np.hypot(*o)); u = r / max(1e-6, d)
+                        if float(r @ o) < 0: M[i] = v + o * CLEAR * .35; continue          # 엉뚱한 쪽에 와 있으면 건너간다
                         t = u * .5 + o * .5; M[i] = v + t / max(1e-6, np.hypot(*t)) * (CLEAR - d) * .5
             M[1:-1] = M[1:-1] * .5 + (M[:-2] + M[2:]) * .25
         for seg in cut(M, inside): rivers.append({"name": nm, "w": wd, "pts": norm(thin(seg))})
     for nm, (wd, ht, pts) in RIDGE.items():
-        M = np.array([warp(v) for v in dense(np.array([f(p) for p in pts]))])
+        L = dense(np.array([f(p) for p in pts])); M = np.array([warp(v) for v in L])
+        for _ in range(60 if st.get("clear_ridge") else 0):          # 산도 도시 터에서 물러난다(고개를 지키는 성은 산에 바짝 붙는다)
+            for i, v in enumerate(M):
+                for c in range(len(ids)):
+                    r = v - Q[c]; d = np.hypot(*r); need = (4.5 if CITY[ids[c]][4] == "pass" else 7.4) + wd * .75
+                    if d < need:
+                        o = L[i] - P[c]; o = o / max(1e-6, np.hypot(*o)); u = r / max(1e-6, d)
+                        if float(r @ o) < 0: M[i] = v + o * need * .3; continue
+                        t = u * .5 + o * .5; M[i] = v + t / max(1e-6, np.hypot(*t)) * (need - d) * .5
+            M[1:-1] = M[1:-1] * .5 + (M[:-2] + M[2:]) * .25
         for seg in cut(M, lambda v: inside(v, 14.0)): ridges.append({"name": nm, "w": wd, "h": ht, "pts": norm(thin(seg, 1.0))})
     out = {"ridges": ridges, "rivers": rivers}
     if (W, H) != (160.0, 116.0): out = {"size": [int(W), int(H)], **out}

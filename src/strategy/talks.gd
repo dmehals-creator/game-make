@@ -35,8 +35,7 @@ static func _ours(w: World, cid: String) -> bool:
 
 
 static func months(w: World) -> int:
-	var st: Array = w.scen.get("start", [-206, 4])
-	return w.now() - World.key(int(st[0]), int(st[1]))
+	return w.since()
 
 
 ## 지금 그 두 사람이 그 말을 나눌 수 있는가

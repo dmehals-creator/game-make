@@ -24,6 +24,9 @@ var scheme_log: Dictionary = {}
 var lord_log: Dictionary = {}      # 패왕이 한 일: 걸음·싸움·쉼·유격에 돌아섬
 var event_log: Dictionary = {}     # 사건마다 몇 판에서 일어났는가(--events)
 var show_events := false
+var march := ""                    # --march never: 팽성에 가지 않는다 · always: 갈 수 있으면 간다
+var march_log: Array = []          # [달, 떠난 수, 우리 군사 전, 뒤, 패왕의 군사, 제후, 살아온 몫]
+var act_log: Dictionary = {2: [], 3: [], 4: []}      # 막이 열린 달들(시작부터 몇 달째)
 
 
 func _init() -> void:
@@ -46,12 +49,14 @@ func _init() -> void:
 				saves = a[i + 1]
 			"--scenario":
 				scenario = a[i + 1]
+			"--march":
+				march = a[i + 1]
 			"--keep":
 				keep = int(a[i + 1])
 			"--level":
 				World.level = int(a[i + 1])
 	# 규칙 파일 하나라도 읽히지 않으면 그 규칙 없이 판이 흘러가 '위반 0'으로 끝나 버린다(12/24에 실제로 있었던 일)
-	for f in ["world", "rules", "battle_calc", "orders", "plots", "encounters", "events", "ai", "turn", "hegemon"]:
+	for f in ["world", "rules", "battle_calc", "orders", "plots", "encounters", "events", "ai", "turn", "hegemon", "acts", "special", "talks", "lessons"]:
 		var code: GDScript = load("res://src/strategy/%s.gd" % f)
 		if code == null or not code.can_instantiate():
 			print("%s.gd를 읽지 못함 — 규칙 파일에서는 Game(자동 적재)을 부르지 말고 값을 넘겨받을 것" % f)
@@ -97,7 +102,7 @@ func _play(seed_value: int, w: World = null) -> Dictionary:
 	var months := 0
 	var max_chu := w.chu
 	var invaded := false
-	while w.ended == "" and months < 60:
+	while w.ended == "" and months < 84:
 		_resolve(w, brain_rng)
 		if w.ended != "":
 			break
@@ -108,6 +113,7 @@ func _play(seed_value: int, w: World = null) -> Dictionary:
 				_think(w, brain_rng, false)
 			"random":
 				_random(w, brain_rng)
+		_march(w, seed_value, brain_rng)
 		_resolve(w, brain_rng)
 		_invariants(w, seed_value)
 		if w.ended != "":
@@ -149,10 +155,13 @@ func _play(seed_value: int, w: World = null) -> Dictionary:
 		"provs": mine.size(), "troops": w.troops_of(w.player), "gold": w.gold(), "chu": w.chu, "max_chu": max_chu,
 		"invaded": invaded, "betrayals": int(w.stats.betrayals), "won": int(w.stats.won), "lost": int(w.stats.lost),
 		"recruited": int(w.stats.recruited), "lost_provs": int(w.stats.lost_provs), "flags": w.flags.keys().filter(func(k): return not String(k).begins_with("_"))}
+	for k in act_log:
+		if w.flags.has("act%d" % k):
+			act_log[k].append(int(w.flags["act%d" % k]) - w.began)
 	for e in w.fired:
 		event_log[e] = int(event_log.get(e, 0)) + 1
 	if show_events:
-		var t0 := World.key(int(w.scen.start[0]), int(w.scen.start[1]))
+		var t0 := w.began
 		var tk := []
 		for pid in w.provs:
 			if w.is_mine(pid) and String(w.scen.provinces[pid].owner) != w.player:
@@ -166,6 +175,25 @@ func _play(seed_value: int, w: World = null) -> Dictionary:
 	print("[%s %2d] %-8s %s (%d달) 땅 %d 병사 %s 돈 %d 경계 %d(최고 %d)%s 배신 %d 이김 %d 짐 %d 잃은 땅 %d 등용 %d" % [bot, seed_value, row.ended, row.date, months,
 		row.provs, Rules.fmt(row.troops), row.gold, row.chu, max_chu, " 항우침공" if invaded else "", row.betrayals, row.won, row.lost, row.lost_provs, row.recruited])
 	return row
+
+
+## 2막: 팽성으로 갈 것인가. 역사 봇은 봄이 되면 가고, 꾀 봇은 셋에 하나는 가지 않고 기다린다
+func _march(w: World, seed_value: int, rng: RandomNumberGenerator) -> void:
+	if w.act != 2 or Acts.march_why(w) != "":
+		return
+	if march == "never" or (march == "" and bot != "history" and seed_value % 3 == 0):
+		return
+	if w.chu < 70 and Acts.guests(w).size() < 5 and w.now() < Acts.opened(w) + 4:
+		return
+	var h := Acts.host(w)
+	var before := w.troops_of(w.player)
+	var saved := Acts.auto_saved(w) if bot != "smart" else rng.randf_range(0.35, 0.7)
+	var r := Acts.march(w, saved)
+	march_log.append([w.now(), int(h.n), before, w.troops_of(w.player), int(w.chu_army.troops), h.guests.size(), saved])
+	if verbose or econ:
+		print("  동벌초: %s 떠남 → %s · 살아온 몫 %.2f · 우리 군사 %s → %s · 패왕 %s" % [Rules.fmt(int(h.n)), str(h.guests), saved, Rules.fmt(before), Rules.fmt(w.troops_of(w.player)), Rules.fmt(int(w.chu_army.troops))])
+	if not r.ok:
+		_err(seed_value, "동벌초가 안 됨: " + r.msg)
 
 
 func _roundtrip(w: World, seed_value: int) -> World:
@@ -341,7 +369,7 @@ func _one_order(w: World, rng: RandomNumberGenerator, history: bool) -> bool:
 
 
 ## 형양: 버티면서 북쪽을 거둔다(생각하는 사람이 할 법한 순서)
-const NORTH := ["anyi", "jingxing", "handan", "lixia", "linzi"]
+const NORTH := ["anyi", "pingyang", "jingxing", "handan", "lixia", "linzi"]
 const CORE := {"xingyang": 26000, "chenggao": 8000, "luoyang": 5000}
 
 func _xingyang_order(w: World) -> String:
@@ -960,9 +988,22 @@ func _summary(rows: Array) -> void:
 		print("     패왕 %s" % str(lord_log))
 	if show_events:
 		var es: Array = []
-		for e in World.new_game(scenario, 1).scen.events:
-			es.append("%s %d" % [e.id, int(event_log.get(e.id, 0))])
+		for s in ([scenario] if scenario == "xingyang" else ["hanzhong", "xingyang"]):
+			es.append("[%s]" % s)
+			for e in World.read_scenario(s).events:
+				es.append("%s %d" % [e.id, int(event_log.get(e.id, 0))])
 		print("     사건 ", " · ".join(PackedStringArray(es)))
+	for k in act_log:
+		if not act_log[k].is_empty():
+			var a: Array = act_log[k]
+			a.sort()
+			print("     %d막 「%s」 %d판에서 열림 · 시작부터 가운데 %d달째(%d~%d)" % [k, Acts.NAMES[k], a.size(), a[a.size() / 2], a[0], a[-1]])
+	if not march_log.is_empty():
+		var t := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+		for m in march_log:
+			for i in 7:
+				t[i] += float(m[i]) / march_log.size()
+		print("     동벌초 %d판: 평균 %s · 떠난 군사 %d · 우리 군사 %d → %d · 패왕 %d · 제후 %.1f · 살아온 몫 %.2f" % [march_log.size(), World.key_text(roundi(t[0])), t[1], t[2], t[3], t[4], t[5], t[6]])
 	print("     '다음 달' 줄: 달마다 평균 %.1f가지" % (float(ahead_n) / maxf(1.0, ahead_months)))
 	print("==== %s 봇 %d판: %s · 이긴 판 평균 %.1f달(가장 빠름 %s, 가장 늦음 %s) · 항우 침공 %d판 · 배신 %d번 · 규칙 위반 %d" % [bot, n, str(tally), avg,
 		str(months_win[0]) if not months_win.is_empty() else "-", str(months_win[-1]) if not months_win.is_empty() else "-", inv, bet, errors])

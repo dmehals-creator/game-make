@@ -562,7 +562,7 @@ static func change_owner(w: World, pid: String, fid: String) -> void:
 	p.taken = w.now()
 	p.project = {}
 	# 새로 얻은 땅은 태수에게 맡긴 채로 시작하는 시나리오가 있다(땅이 많은 형양 — 손이 덜 가게)
-	p.auto = fid == w.player and bool(w.scen.get("auto_new", false))
+	p.auto = fid == w.player and bool(w.rule("auto_new", false))
 	if fid == w.player and not Rules.sight(w, pid).is_empty():
 		w.say("%s의 명물 「%s」 — %s" % [p.name, Rules.sight(w, pid).name, Rules.sight_line(w, pid)], "good")
 	for cid in w.chars:

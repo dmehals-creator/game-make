@@ -110,7 +110,7 @@ static func floor_list(w: World) -> Array:
 	if f.has("base"):
 		out.append([float(f.base[0]), f.base[1]])
 	if f.has("since"):
-		var n := maxi(0, w.now() - World.key(int(f.since[0]), int(f.since[1])))
+		var n := maxi(0, w.now() - w.day(f.since))
 		if n > 0:
 			out.append([n * float(f.month[0]), f.month[1]])
 	for x in f.get("when", []):
@@ -324,7 +324,7 @@ static func quiet(w: World) -> bool:
 ## 때가 되기 전에는 도읍에서 쉰다. 초나라 땅을 빼앗기거나 팽월이 뒤를 치면 바로 일어난다.
 static func waiting(w: World, list: Array) -> bool:
 	var u: Array = cfg(w).get("wait_until", [])
-	if u.size() != 2 or w.now() >= World.key(int(u[0]), int(u[1])):
+	if u.size() != 2 or w.now() >= w.day(u):
 		return false
 	for x in list:
 		if String(w.scen.provinces[x.to].owner) == CHU:

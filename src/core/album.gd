@@ -135,10 +135,11 @@ static func ours(w: World) -> Array:
 static func ways_of(w: World) -> Array:
 	var out := []
 	var at := {}
+	var evs := w.all_events()
 	for e in w.chronicle:
 		if e.get("kind", "") != "choice":
 			continue
-		for ev in w.scen.events:
+		for ev in evs:
 			var cs: Array = ev.get("choices", [])
 			for i in cs.size():
 				if e.text != "%s — %s" % [ev.title, cs[i].label]:
@@ -153,7 +154,7 @@ static func ways_of(w: World) -> Array:
 
 
 static func months_of(w: World) -> int:
-	return w.now() - World.key(int(w.scen.start[0]), int(w.scen.start[1]))
+	return w.played()
 
 
 ## 끝난 판에 맞는 이름들(첫째가 이 판의 이름)
@@ -162,6 +163,23 @@ static func names_of(w: World) -> Array:
 		return ["yibai"]
 	if w.ended != "victory":
 		return ["yanghu" if w.scen_id == "xingyang" else "yexing"]
+	return _names(w, w.scen_id)
+
+
+## 첫 막(관중으로)이 끝났을 때 한 번: 한중의 이름들을 적는다. 돌려주는 값은 새로 맞은 이름들
+static func close_act(w: World) -> Array:
+	if w.flags.has("album_act1"):
+		return []
+	sync(w)
+	var ns := _names(w, "hanzhong")
+	w.flags["album_act1"] = ns
+	for id in ns:
+		_note(w, "names", id)
+	save()
+	return ns
+
+
+static func _names(w: World, scen: String) -> Array:
 	var st := w.stats
 	var sup := 0.0
 	var ps := w.provs_of(w.player)
@@ -182,10 +200,10 @@ static func names_of(w: World) -> Array:
 		"juantu": int(st.get("gaixia_lost", 0)) >= 1,
 		"yiyi": int(st.get("tired_at", 0)) >= 90,
 		"dongben": int(st.get("raids", 0)) >= 6,
-		"baiju": months_of(w) <= 24,
+		"baiju": w.since() <= 24,
 		"qiankun": w.flags.has("xy_chase"),
 		"weijia": true}
-	return names_for(w.scen_id).filter(func(n): return ok.get(n.id, false)).map(func(n): return n.id)
+	return names_for(scen).filter(func(n): return ok.get(n.id, false)).map(func(n): return n.id)
 
 
 static func name_info(id: String) -> Dictionary:
@@ -204,7 +222,7 @@ static func finish(w: World) -> Array:
 	w.flags["album_done"] = true
 	for id in ns:
 		_note(w, "names", id)
-	runs.push_front({"name": ns[0], "scen": w.scen_id, "how": w.ended, "date": w.date_text(), "months": months_of(w), "people": ours(w).size()})
+	runs.push_front({"name": ns[0], "scen": w.start_id, "how": w.ended, "date": w.date_text(), "months": months_of(w), "people": ours(w).size()})
 	runs.resize(mini(runs.size(), RUNS_KEPT))
 	save()
 	return ns

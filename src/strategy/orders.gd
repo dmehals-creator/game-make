@@ -364,6 +364,7 @@ static func recruit_chance(w: World, cid: String, target: String) -> float:
 		p -= 0.10
 	if is_bond(cid, target):
 		p += BOND_RECRUIT
+	p += Rules.sight_sum(w, "recruit")
 	return clampf(p, 0.02, 0.95)
 
 

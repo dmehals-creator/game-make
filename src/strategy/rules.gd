@@ -36,6 +36,10 @@ const TRADE_BASE := 4000          # 한 달에 사고팔 수 있는 곡식(시�
 const TRADE_MARKET := 3000        # 시장 하나마다 더
 ## 1월~12월 곡식값: 가을걷이 뒤가 싸고, 묵은 곡식이 떨어지는 초여름이 비싸다
 const GRAIN_SEASON := [0.95, 1.05, 1.15, 1.25, 1.35, 1.35, 1.2, 1.05, 0.75, 0.7, 0.8, 0.9]
+const HOST_PER_POP := 900.0       # 인구(만)마다 받쳐 줄 수 있는 군사(온 천하 지도에서만)
+const HOST_PER_POP_AI := 1400.0   # 다른 나라는 제 땅에서 싸우니 조금 더
+const GARRISON_POP := 100.0       # 뒤의 땅에 남겨 두는 군사: 인구(만)마다 이만큼(적어도 GARRISON_MIN)
+const GARRISON_MIN := 1000
 const REWARD_GOLD := 100          # 상 한 번(한 사람, 한 달에 한 번)
 ## 시설·일마다 태수의 어느 능력을 쓰는가
 const FAC_STAT := {"farm": "pol", "market": "pol", "barracks": "cha", "wall": "pol", "inn": "cha", "forge": "str", "draft": "cha"}
@@ -102,18 +106,39 @@ static func build_cost(w: World, pid: String, kind: String) -> int:
 	return int(fac(w, kind).get("cost", 0))
 
 
+# ---------- 나라의 크기와 전쟁의 해 ----------
+## 우리 인구가 받쳐 줄 수 있는 군사. 군사가 여기에 가까울수록 병영에 들어올 사람이 준다(절반까지는 넉넉하다)
+static func host_cap(w: World, fid: String) -> int:
+	var n := 0.0
+	for pid in w.provs_of(fid):
+		n += float(w.provs[pid].pop)
+	return int(n * (HOST_PER_POP if fid == w.player else HOST_PER_POP_AI))
+
+
+## 병영에 들어올 사람이 남은 만큼(1 = 넉넉함 · 0 = 더 없음)
+static func manpower(w: World, fid: String) -> float:
+	if w.old or fid == "":
+		return 1.0
+	return clampf(2.0 * (1.0 - float(w.troops_of(fid)) / maxf(1.0, float(host_cap(w, fid)))), 0.0, 1.0)
+
+
+## 두 나라가 맞서는 해에는 밭을 갈 손도 장사 길도 모자란다(시나리오 자료의 war_years: farm · market · barracks · price)
+static func war_year(w: World, what: String) -> float:
+	return float(w.scen.get("war_years", {}).get(what, 1.0))
+
+
 ## 시설 하나가 한 달에 내는 양(태수·민심 반영)
 static func farm_unit(w: World, pid: String) -> float:
 	var p: Dictionary = w.provs[pid]
-	return FARM_GRAIN * gov_mult(w, pid, "farm") * support_factor(p) * (1.25 if gov_has(w, pid, "supply") else 1.0) * (1.0 + sight_v(w, pid, "farm"))
+	return FARM_GRAIN * gov_mult(w, pid, "farm") * support_factor(p) * (1.25 if gov_has(w, pid, "supply") else 1.0) * (1.0 + sight_v(w, pid, "farm")) * war_year(w, "farm")
 
 
 static func market_unit(w: World, pid: String) -> float:
-	return MARKET_GOLD * gov_mult(w, pid, "market") * support_factor(w.provs[pid])
+	return MARKET_GOLD * gov_mult(w, pid, "market") * support_factor(w.provs[pid]) * war_year(w, "market")
 
 
 static func barracks_unit(w: World, pid: String) -> float:
-	return BARRACKS_TROOPS * gov_mult(w, pid, "barracks") * support_factor(w.provs[pid])
+	return BARRACKS_TROOPS * gov_mult(w, pid, "barracks") * support_factor(w.provs[pid]) * war_year(w, "barracks")
 
 
 ## 시설 하나의 효과를 한 줄로(옆 창·짓기 창·연대기)
@@ -191,6 +216,10 @@ static func sight_line(w: World, pid: String) -> String:
 				out.append("곡식 거래 +%s석/달" % fmt(int(v)))
 			"haggle":
 				out.append("값 %d%% 좋게" % roundi(v * 100.0))
+			"recruit":
+				out.append("어디서나 등용 +%d%%" % roundi(v * 100.0))
+			"support_all":
+				out.append("우리 모든 땅의 민심 +%s/달" % ("%.1f" % v if v != roundf(v) else str(int(v))))
 	return " · ".join(out)
 
 
@@ -213,7 +242,7 @@ static func troop_income(w: World, pid: String) -> int:
 	var p: Dictionary = w.provs[pid]
 	if float(p.support) < 20.0 or float(p.pop) <= 1.0:
 		return 0
-	return int(round(count(p, "barracks") * barracks_unit(w, pid) / 100.0) * 100) + int(sight_v(w, pid, "troops"))
+	return int(round(count(p, "barracks") * barracks_unit(w, pid) * manpower(w, p.owner) / 100.0) * 100) + int(sight_v(w, pid, "troops"))
 
 
 static func grain_use(w: World, fid: String) -> int:
@@ -278,7 +307,7 @@ static func do_draft(w: World, pid: String) -> int:
 static func grain_price(w: World, at: int = 0) -> float:
 	var t := at if at != 0 else w.now()
 	var wob := 0.9 + 0.2 * float(posmod(hash([w.rng.seed, t, "grain"]), 1000)) / 1000.0
-	return GRAIN_PRICE * float(GRAIN_SEASON[posmod(t - 1, 12)]) * wob
+	return GRAIN_PRICE * float(GRAIN_SEASON[posmod(t - 1, 12)]) * wob * war_year(w, "price")
 
 
 ## 흥정을 잘하는 우리 사람(없으면 빈 글자)
@@ -351,6 +380,7 @@ static func month_economy(w: World) -> void:
 				w.stats["starve"] = int(w.stats.get("starve", 0)) + 1
 				w.say("곡식이 떨어졌다! 병사들이 굶주려 훈련과 민심이 떨어지고 도망치는 자가 나온다. 논밭을 늘려라.", "warn")
 	var drill := sight_sum(w, "train_all")
+	var calm := sight_sum(w, "support_all")
 	for pid in w.provs:
 		var p: Dictionary = w.provs[pid]
 		if p.offmap:
@@ -374,7 +404,7 @@ static func month_economy(w: World) -> void:
 			p.wall = minf(100.0, float(p.wall) + WALL_FIX * count(p, "wall"))
 		# 민심은 천천히 제자리로 돌아가고, 예법 태수는 끌어올린다. 사람은 민심이 좋으면 조금씩 는다.
 		var base := support_base(w, pid)
-		p.support = clampf(float(p.support) + (base - float(p.support)) * 0.04, 0.0, 100.0)
+		p.support = clampf(float(p.support) + (base - float(p.support)) * 0.04 + (calm if p.owner == w.player else 0.0), 0.0, 100.0)
 		if gov_has(w, pid, "scholar"):
 			p.support = minf(100.0, float(p.support) + 3.0)
 		if float(p.support) > 50.0:
@@ -385,6 +415,7 @@ static func month_economy(w: World) -> void:
 ## 뒤에서 대는 것(시나리오 자료의 "rear"): 관중의 소하가 달마다 군사와 곡식을 보낸다.
 ## "소하는 관중을 지키며 … 배로 곡식을 날라 군사를 먹였고, 한왕이 여러 번 군사를 잃고 달아나도 늘 관중의 병졸을 일으켜 빈 곳을 채웠다"(『사기』 소상국세가)
 static func month_rear(w: World) -> void:
+	forward(w)
 	for r in w.scen.get("rear", []):
 		if not Events.cond_ok(w, r.get("cond", {})):
 			continue
@@ -400,6 +431,94 @@ static func month_rear(w: World) -> void:
 		w.factions[w.player].grain = w.grain() + int(r.get("grain", 0))
 		if w.report.has("rear"):
 			w.report.rear.append([r.get("by", ""), pid, n, int(r.get("grain", 0)), r.get("text", "")])
+
+
+# ---------- 앞줄과 뒤 ----------
+## 적과 길로 이어진 우리 땅인가(끊긴 길은 빼고)
+static func is_front(w: World, pid: String) -> bool:
+	for q in w.neighbors(pid):
+		var o: String = w.provs[q].owner
+		if o != w.player and not w.provs[q].offmap and w.at_war(w.player, o):
+			return true
+	return false
+
+
+## 뒤의 군사가 모이는 땅: 우리가 고른 곳(w.flags.rally) → 이야기가 정한 곳(rally) → 도읍에서 가까운 앞줄
+static func rally(w: World) -> String:
+	for pid in [String(w.flags.get("rally", "")), String(w.rule("rally", ""))]:
+		if pid != "" and w.is_mine(pid):
+			return pid
+	var from := Events.capital(w, w.player)
+	var seen := {from: true}
+	var q := [from]
+	while not q.is_empty():
+		var cur: String = q.pop_front()
+		if is_front(w, cur):
+			return cur
+		for n in w.neighbors(cur):
+			if w.is_mine(n) and not seen.has(n):
+				seen[n] = true
+				q.append(n)
+	return ""
+
+
+## 모이는 땅으로 가는 길: {땅: 다음 땅}(가까운 땅부터). 우리 땅으로만 이어진 곳만 든다
+static func roads_to(w: World, goal: String) -> Dictionary:
+	var next := {}
+	if goal == "":
+		return next
+	var q := [goal]
+	while not q.is_empty():
+		var cur: String = q.pop_front()
+		for n in w.neighbors(cur):
+			if w.is_mine(n) and n != goal and not next.has(n):
+				next[n] = cur
+				q.append(n)
+	return next
+
+
+## 지킬 만큼
+static func garrison(w: World, pid: String) -> int:
+	return maxi(GARRISON_MIN, int(float(w.provs[pid].pop) * GARRISON_POP))
+
+
+## 이 땅이 다음 달에 앞으로 보낼 군사(0 = 보내지 않는다): 태수에게 맡긴 땅만. 적과 닿은 곳은 막을 만큼을 더 남긴다.
+## 임금·한신이 있거나 장수가 셋 넘게 모인 땅은 군사를 모으는 중으로 본다
+static func to_forward(w: World, pid: String) -> int:
+	if w.old or not is_auto(w, pid):
+		return 0
+	var here := w.chars_at(pid, w.player)
+	if here.size() > 3:
+		return 0
+	for cid in here:
+		if w.is_lord(cid) or w.chars[cid].hero:
+			return 0
+	var keep := garrison(w, pid)
+	if is_front(w, pid):
+		keep = maxi(keep, int(AI.threat(w, pid, w.player) * 1.1) + 2000)
+	var n := int(w.provs[pid].troops) - keep
+	return n if n >= 300 else 0
+
+
+## 뒤의 땅들이 남는 군사를 한 달에 한 길씩 모이는 땅으로 보낸다(할 일도 손도 쓰지 않는다)
+static func forward(w: World) -> void:
+	if w.old:
+		return
+	var goal := rally(w)
+	var next := roads_to(w, goal)
+	for pid in next:
+		var n := to_forward(w, pid)
+		if n <= 0 or pid == goal:
+			continue
+		var to: String = next[pid]
+		var a: Dictionary = w.provs[pid]
+		var b: Dictionary = w.provs[to]
+		var t0 := int(b.troops)
+		b.train = (t0 * float(b.train) + n * float(a.train)) / float(t0 + n)
+		b.troops = t0 + n
+		a.troops = int(a.troops) - n
+		if (to == goal or is_front(w, to)) and w.report.has("rear"):
+			w.report.rear.append(["", to, n, 0, "%s에서 온 군사" % w.pname(pid)])
 
 
 ## 공사: 한 달씩 줄고, 끝나면 칸에 선다

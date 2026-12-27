@@ -49,6 +49,7 @@ static func check(w: World) -> void:
 				return
 		if not any:
 			break
+	w.fix_governors()
 
 
 static func fire(w: World, e: Dictionary) -> void:
@@ -100,11 +101,11 @@ static func pending_choice(w: World) -> bool:
 
 
 static func cond_ok(w: World, c: Dictionary, eid: String = "") -> bool:
-	if c.has("on") and w.now() != World.key(int(c.on[0]), int(c.on[1])):
+	if c.has("on") and w.now() != w.day(c.on):
 		return false
-	if c.has("from") and w.now() < World.key(int(c.from[0]), int(c.from[1])):
+	if c.has("from") and w.now() < w.day(c.from):
 		return false
-	if c.has("until") and w.now() > World.key(int(c.until[0]), int(c.until[1])):
+	if c.has("until") and w.now() > w.day(c.until):
 		return false
 	for f in c.get("flags", []):
 		if not w.flags.has(f):
@@ -155,9 +156,13 @@ static func cond_ok(w: World, c: Dictionary, eid: String = "") -> bool:
 	if c.get("lose", false) and not lose_met(w):
 		return false
 	if c.get("after_deadline", false):
-		var dl: Array = w.scen.get("deadline", [-204, 6])
-		if w.now() <= World.key(int(dl[0]), int(dl[1])):
+		if w.deadline() == 0 or w.now() <= w.deadline():
 			return false
+	# --- 막(acts.gd)
+	if c.has("act") and w.act != int(c.act):
+		return false
+	if c.has("act_months") and w.now() < int(w.flags.get("act%d" % w.act, 0)) + int(c.act_months):
+		return false
 	if c.has("chu_army") and bool(c.chu_army) != (not w.chu_army.is_empty()):
 		return false
 	# --- 형양에서 쓰는 것(hegemon.gd): 지침, 패왕이 있는 곳·칠 곳, 앞 사건 뒤로 흐른 달
@@ -207,17 +212,17 @@ static func cond_ok(w: World, c: Dictionary, eid: String = "") -> bool:
 
 
 static func goal_met(w: World) -> bool:
-	for pid in w.scen.get("goal", {}).get("owns", []):
+	for pid in w.rule("goal", {}).get("owns", []):
 		if not w.is_mine(pid):
 			return false
-	for f in w.scen.get("goal", {}).get("flags", []):
+	for f in w.rule("goal", {}).get("flags", []):
 		if not w.flags.has(f):
 			return false
 	return true
 
 
 static func lose_met(w: World) -> bool:
-	for pid in w.scen.get("lose", {}).get("not_owns", []):
+	for pid in w.rule("lose", {}).get("not_owns", []):
 		if w.is_mine(pid):
 			return false
 	return true
@@ -317,6 +322,26 @@ static func apply_effects(w: World, effects: Array) -> void:
 			w.chu_army = {}
 		elif ef.has("end"):
 			end_game(w, ef.end)
+		elif ef.has("act"):
+			Acts.begin(w, int(ef.act))
+		elif ef.has("waited"):
+			Acts.waited(w)
+			return
+		elif ef.has("own"):
+			# 땅의 임자를 바꾼다: {own: 땅, to: 세력, of?: 지금 임자가 이 세력일 때만, troops?: 그 땅의 군사}
+			if ef.has("of") and w.owner(ef.own) != ef.of or not w.alive(ef.to) or w.owner(ef.own) == ef.to:
+				continue
+			var was := w.owner(ef.own)
+			_evict(w, ef.own, was)
+			BattleCalc.change_owner(w, ef.own, ef.to)
+			if ef.has("troops"):
+				w.provs[ef.own].troops = int(ef.troops)
+			w.provs[ef.own].governor = BattleCalc.best_governor(w, ef.own, ef.to)
+			BattleCalc.check_faction(w, was)
+		elif ef.has("lord"):
+			# 임금이 바뀐다: {lord: [세력, 장수 또는 ""], lord_name?: 초상이 없는 임금의 이름}
+			w.factions[ef.lord[0]].lord = ef.lord[1]
+			w.factions[ef.lord[0]]["lord_name"] = ef.get("lord_name", "")
 		elif ef.has("tired"):
 			if Hegemon.on(w):
 				w.chu_army.tired = clampf(maxf(float(w.chu_army.tired) + float(ef.tired), Hegemon.floor_of(w)), 0.0, 100.0)
@@ -350,6 +375,23 @@ static func apply_effects(w: World, effects: Array) -> void:
 			Plots.spy_choice(w, ef.spy)
 		elif ef.has("log"):
 			w.say(ef.log, "event")
+
+
+## 사건으로 땅을 잃은 쪽의 장수들은 곁의 제 땅으로, 없으면 재야로
+static func _evict(w: World, pid: String, fid: String) -> void:
+	for cid in w.chars_at(pid, fid):
+		var back := BattleCalc.retreat_target(w, pid, fid)
+		if back == "":
+			for q in w.provs_of(fid):
+				if q != pid:
+					back = q
+					break
+		if back != "":
+			w.chars[cid].at = back
+		elif not w.is_lord(cid):
+			w.chars[cid].status = "free"
+			w.chars[cid].faction = ""
+	w.provs[pid].governor = ""
 
 
 ## 때가 되어 나타나는 사람(지도 밖에 있던 사람이 어느 세력에 든다): {char_enter, faction, at, governor?, loyalty?, troops?}
