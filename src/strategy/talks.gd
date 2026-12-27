@@ -42,6 +42,8 @@ static func months(w: World) -> int:
 static func can(w: World, t: Dictionary) -> bool:
 	if w.flags.has("talk:" + String(t.id)) or String(t.get("era", w.scen_id)) != w.scen_id or months(w) < int(t.get("after", FIRST)):
 		return false
+	if t.has("no") and w.flags.has(t.no):          # 그 길을 걷지 않은 판에서는 나오지 않는 말
+		return false
 	for cid in t.who:
 		if not _ours(w, cid):
 			return false

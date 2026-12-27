@@ -511,6 +511,15 @@ func with_us() -> int:
 	return 132 if battle == null else maxi(0, battle.crowd.alive_count(0) + saved())
 
 
+## 천하 지도의 「동벌초」에서 들어왔을 때: 화면에서 데리고 나온 사람의 몫만큼 군사가 살아 돌아온다.
+## 백 명쯤이면 절반, 두 아이를 태웠으면 조금 더(흩어진 군사들이 그 수레를 보고 모인다).
+func brought(win: bool) -> float:
+	if battle == null:
+		return 0.5
+	var part := float(with_us()) / maxf(1.0, float(battle.han_total))
+	return clampf(part * 1.12 + (0.05 if kids else 0.0), 0.2, 0.8) if win else 0.2
+
+
 func result_end(win: bool) -> String:
 	if not win:
 		return ""

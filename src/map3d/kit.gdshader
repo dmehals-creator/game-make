@@ -5,9 +5,11 @@ render_mode diffuse_lambert, specular_disabled;
 
 global uniform float map_month;    // 0~12 (1월 = 0)
 global uniform float map_snow;     // 0~1
+global uniform vec2 map_south;     // 이 줄(z)의 남쪽으로는 눈이 드물다
 
 varying vec3 lp;
 varying float mark;
+varying float wz;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vnoise(vec2 p) {
@@ -40,6 +42,7 @@ void vertex() {
 		VERTEX.y = mix(0.2, VERTEX.y, VERTEX.y > 0.25 ? crop_h(map_month) : 1.0);
 	}
 	lp = VERTEX;
+	wz = (MODEL_MATRIX * vec4(VERTEX, 1.0)).z;
 }
 
 void fragment() {
@@ -52,7 +55,7 @@ void fragment() {
 	}
 	vec3 wn = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
 	float up = smoothstep(0.35, 0.75, wn.y);
-	float s = map_snow * up * (mark > 0.8 ? 0.92 : 0.62) * smoothstep(0.18, 0.5, n + map_snow * 0.35);
+	float s = map_snow * (1.0 - 0.92 * smoothstep(map_south.x, map_south.y, wz)) * up * (mark > 0.8 ? 0.92 : 0.62) * smoothstep(0.18, 0.5, n + map_snow * 0.35);
 	col = mix(col, vec3(0.95, 0.96, 0.98), s);
 	ALBEDO = pow(col, vec3(2.2));
 	ROUGHNESS = 1.0;

@@ -141,7 +141,7 @@ static func _arrive(w: World) -> void:
 		if gone != "" and w.factions.has(gone) and w.factions[gone].alive:
 			continue
 		var fr: Array = m.get("from", [])
-		if fr.size() == 2 and w.now() < World.key(int(fr[0]), int(fr[1])):
+		if fr.size() == 2 and w.now() < w.day(fr):
 			continue
 		var only: String = m.get("only", "")
 		if only != "" and (not w.active(only) or w.chars[only].faction != w.player):

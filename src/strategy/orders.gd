@@ -147,6 +147,8 @@ static func can_attack(w: World, from: String, to: String) -> String:
 		return "길이 이어지지 않는다"
 	if w.provs[to].offmap:
 		return "너무 멀다"
+	if w.provs[to].owner == "chu" and Acts.on(w) and w.act < 3:
+		return "초나라와 맞설 때가 아니다 — 관중이 먼저다" if w.act < 2 else "초나라 땅으로는 제후들과 한꺼번에 간다(목표 칸의 「동벌초」)"
 	if int(w.provs[from].troops) < 1000:
 		return "병사가 모자란다"
 	return ""
@@ -252,7 +254,7 @@ static func wanderers(w: World) -> Array:
 		if c.status != "wander":
 			continue
 		var fr: Array = c.get("from", [])
-		if fr.size() == 2 and w.now() < World.key(int(fr[0]), int(fr[1])):
+		if fr.size() == 2 and w.now() < w.day(fr):
 			continue
 		out.append(cid)
 	return out

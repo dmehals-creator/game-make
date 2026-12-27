@@ -1,6 +1,6 @@
 [
  {"id": "dog", "who": ["fankuai", "zhangliang"], "say": [["fankuai", "t_dog"], ["zhangliang", "t_dog"], ["fankuai", "t_dog2"]]},
- {"id": "cart", "who": ["liubang", "xiahouying"], "era": "xingyang", "say": [["liubang", "t_cart"], ["xiahouying", "t_cart"], ["liubang", "t_cart2"]]},
+ {"id": "cart", "who": ["liubang", "xiahouying"], "era": "xingyang", "no": "waited", "say": [["liubang", "t_cart"], ["xiahouying", "t_cart"], ["liubang", "t_cart2"]]},
  {"id": "moon", "who": ["hanxin", "xiaohe"], "after": 3, "say": [["hanxin", "t_moon"], ["xiaohe", "t_moon"], ["hanxin", "t_moon2"]]},
  {"id": "birthday", "who": ["luwan", "liubang"], "say": [["luwan", "t_birthday"], ["liubang", "t_birthday"], ["luwan", "t_birthday2"]]},
  {"id": "silk", "who": ["guanying", "zhoubo"], "say": [["guanying", "t_silk"], ["zhoubo", "t_silk"], ["guanying", "t_silk2"]]},

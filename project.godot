@@ -37,6 +37,10 @@ map_snow={
 "type": "float",
 "value": 0.0
 }
+map_south={
+"type": "vec2",
+"value": Vector2(100000, 200000)
+}
 
 [rendering]
 

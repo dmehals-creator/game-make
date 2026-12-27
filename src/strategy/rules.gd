@@ -641,7 +641,7 @@ static func month_visits(w: World) -> void:
 		if c.status != "wander":
 			continue
 		var fr: Array = c.get("from", [])
-		if fr.size() == 2 and w.now() < World.key(int(fr[0]), int(fr[1])):
+		if fr.size() == 2 and w.now() < w.day(fr):
 			continue
 		if not w.roll(chance):
 			continue

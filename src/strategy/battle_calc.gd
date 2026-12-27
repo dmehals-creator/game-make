@@ -270,7 +270,9 @@ const GROUND := {"feiqiu": "river", "jiangzhou": "river", "luoyang": "river", "p
 	"haozhi": "reeds", "yueyang": "reeds", "xianyang": "reeds", "chengdu": "reeds", "pengcheng": "reeds",
 	# 형양 205: 물은 하수·범수·제수·수수·사수·육수, 갈대는 광무산 아래 강가와 정도·진의 늪가
 	"anyi": "river", "chenggao": "river", "lixia": "river", "suiyang": "river", "xiapi": "river", "wan": "river",
-	"xingyang": "reeds", "dingtao": "reeds", "chen": "reeds"}
+	"xingyang": "reeds", "dingtao": "reeds", "chen": "reeds",
+	# 온 천하 한 장(12/27): 강릉은 장강, 육은 비수, 수무는 하수 북쪽 기슭, 임치는 치수. 회계는 태호의 갈대밭
+	"jiangling": "river", "lu": "river", "xiuwu": "river", "linzi": "river", "kuaiji": "reeds"}
 
 static func ground(w: World, to: String) -> String:
 	var g: String = GROUND.get(to, "")
@@ -598,12 +600,14 @@ static func best_governor(w: World, pid: String, fid: String) -> String:
 	return best
 
 
-## 땅을 얻을 때 초의 경계가 오르는 정도: 관중 안은 조금, 관중 밖(낙양·평양)은 크게
+## 땅을 빼앗을 때 초의 경계가 오르는 정도: 관중 안은 조금, 팽성으로 가는 길목은 크게(파촉과 남쪽 끝은 오르지 않음)
 static func chu_gain(pid: String) -> int:
 	if Rules.is_sanqin(pid):
 		return 4
-	if pid in ["luoyang", "pingyang"]:
+	if pid in ["luoyang", "pingyang", "chenggao", "xingyang", "wan", "xiuwu", "anyi"]:
 		return 12
+	if pid in ["jingxing", "handan", "ji", "lixia", "linzi", "waihuang", "dingtao"]:
+		return 8
 	return 0
 
 

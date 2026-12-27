@@ -90,8 +90,7 @@ func goals(side: Control) -> void:
 	v.add_child(m._lbl("목표 — 해하에서 끝낸다", 25, Game.INK, Game.font_bold))
 	for g in Hegemon.goals(wd):
 		v.add_child(m._rich("[color=%s]%s[/color] %s  [color=%s]%s[/color]" % [RED if g.ok else GRAY, "■" if g.ok else "□", g.text, GREEN if g.ok else GRAY, g.now], 23))
-	var dl: Array = wd.scen.get("deadline", [-202, 6])
-	v.add_child(m._lbl("기한 %s · %s" % [World.key_text(World.key(int(dl[0]), int(dl[1]))), wd.word("lose")], 20, Game.INK3, null, m.SIDE_W - 60))
+	v.add_child(m._lbl("기한 %s · %s" % [World.key_text(wd.deadline()), wd.word("lose")], 20, Game.INK3, null, m.SIDE_W - 60))
 	if Hegemon.ready(wd):
 		var b: Button = m._btn("해하로 — 끝을 본다", func() -> void: dlg_finale(), m.SIDE_W - 60, Hegemon.can_finale(wd))
 		b.add_theme_stylebox_override("normal", m._flat(Game.HAN, Game.INK, 2, 16, 9))

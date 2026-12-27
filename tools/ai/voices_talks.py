@@ -3,7 +3,7 @@
 여기 한 곳에 적으면 voices_src.py가 글을(data/voices.json, 게임 자료 data/talks.json), acting.py가 연기 지시를 가져간다.
 
 TALKS: (이름, 조건, [(인물, 글, 영어 지시, 중국어 지시)…]). 대사 이름은 t_<이름>, 한 사람이 두 번 말하면 뒤의 것은 t_<이름>2.
-조건: era 시대(없으면 어느 시대나) · after 시작한 뒤 몇 달 · far 멀리 있어도 됨(편지) · foe 아직 적으로 살아 있어야 하는 사람.
+조건: era 시대(없으면 어느 시대나) · after 시작한 뒤 몇 달 · far 멀리 있어도 됨(편지) · foe 아직 적으로 살아 있어야 하는 사람 · no 이 일이 있었던 판에서는 나오지 않음.
 두 사람이 모두 우리 편이고 살아 있어야 나온다(src/strategy/talks.gd). 말은 새로 쓴 것이고, 밑에 깔린 일은 『사기』·『한서』에 있다(docs/history.md 24절).
 """
 
@@ -13,7 +13,7 @@ TALKS = [
   ("zhangliang", "장군이 달려갈 길을, 보고 있습니다.", "without looking up, a faint warm smile in the voice", "头也不抬，声音里带着淡淡的笑意"),
   ("fankuai", "하하, 그럼 나는 앞만 보겠소!", "a hearty chest laugh, utterly trusting", "从胸腔里爽朗地大笑，完全信任"),
  ]),
- ("cart", {"era": "xingyang"}, [
+ ("cart", {"era": "xingyang", "no": "waited"}, [
   ("liubang", "그날 수레에서, 아이들을 밀어낸 건… 잊어 주게.", "late at night, unable to look at his friend, shame squeezing his throat", "深夜里不敢看老友，羞愧得嗓子发紧"),
   ("xiahouying", "세 번 밀어내셨고, 세 번 다시 태웠습니다.", "plain and steady, no reproach, a driver who never let go", "平静沉稳，没有责备，朴实而坚定"),
   ("liubang", "자네가 아니었으면… 나는, 아비도 아니었어.", "barely audible, breaking, deeply grateful", "几乎听不见，声音破碎，满怀感激"),

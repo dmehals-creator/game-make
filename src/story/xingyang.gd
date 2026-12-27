@@ -25,20 +25,25 @@ const SPRAWL := {"hips_y": -0.70, "leg_r": Vector3(-1.45, 0, -0.22), "leg_l": Ve
 	"torso": Vector3(-0.22, 0, 0), "head": Vector3(0.10, 0, 0), "arm_l": Vector3(0.55, 0, 0.35), "elbow_l": Vector3(-0.30, 0, 0)}
 
 
+const XY_CAPTIONS := {
+	"feast": ["팽성의 술", "日置酒高會"],
+	"dawn": ["새벽의 삼만", "晨擊漢軍"],
+	"wind": ["큰 바람", "大風從西北而起"],
+	"cart": ["수레", "如是者三"],
+	"saddle": ["안장에 기대어", "誰可與共功者"],
+	"stand": ["형양", "滎陽 · 기원전 205년"],
+}
+const XY_NAMES := {"liubang": "유방", "xiahouying": "하후영", "zhangliang": "장량"}
+const XY_CAP_AT := {"feast": Vector2(118, 58), "dawn": Vector2(108, 70), "wind": Vector2(700, 52), "cart": Vector2(1250, 84), "saddle": Vector2(108, 76), "stand": Vector2(108, 76)}
+
+
 func _init() -> void:
 	beats = XY_BEATS
-	captions = {
-		"feast": ["팽성의 술", "日置酒高會"],
-		"dawn": ["새벽의 삼만", "晨擊漢軍"],
-		"wind": ["큰 바람", "大風從西北而起"],
-		"cart": ["수레", "如是者三"],
-		"saddle": ["안장에 기대어", "誰可與共功者"],
-		"stand": ["형양", "滎陽 · 기원전 205년"],
-	}
-	names = {"liubang": "유방", "xiahouying": "하후영", "zhangliang": "장량"}
+	captions = XY_CAPTIONS
+	names = XY_NAMES
 	seals = {}
 	cap_pale = ["feast"]
-	cap_at = {"feast": Vector2(118, 58), "dawn": Vector2(108, 70), "wind": Vector2(700, 52), "cart": Vector2(1250, 84), "saddle": Vector2(108, 76), "stand": Vector2(108, 76)}
+	cap_at = XY_CAP_AT
 
 
 func _air_of(id: String) -> Color:

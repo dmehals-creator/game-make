@@ -18,6 +18,7 @@ const Prologue = preload("res://src/story/prologue.gd")
 const ProlXy = preload("res://src/story/xingyang.gd")
 const ProlEnd = preload("res://src/story/bigwind.gd")
 const ProlToe = preload("res://src/story/tiptoe.gd")
+const Between = preload("res://src/story/between.gd")
 ## 어느 시대에서 시작하나(시험 옵션 --scenario)
 var SCENARIO: String:
 	get:
@@ -221,9 +222,15 @@ static func sample_setup(kind: String) -> Dictionary:
 		var w := World.new_game(scen, 1)
 		if at == "" or not w.provs.has(at):
 			continue
-		var f: Dictionary = w.factions[Game.arg_value("--foe", w.provs[at].owner if not w.is_mine(at) else "chu")]
+		var own: String = w.provs[at].owner if not w.is_mine(at) else "chu"
+		var lead: String = String(w.chars.get(d.them_id, {}).get("faction", ""))
+		if lead != "" and lead != w.player and Game.has_arg("--leader"):
+			own = lead                      # 적장을 골랐으면 그 사람의 나라
+		var f: Dictionary = w.factions.get(Game.arg_value("--foe", own), w.factions["chu"])
 		d.merge({"place": w.pname(at), "prov": at, "them_name": f.name, "them_color": f.color, "them_seal": f.seal, "sight": Sight.model_of(w, at),
 			"sight_name": String(Rules.sight(w, at).get("name", ""))}, true)
+		if not w.is_mine(at):
+			break
 	return d
 
 
@@ -314,7 +321,7 @@ func show_title() -> void:
 
 # ---------- 서장 ----------
 const PROLOGUES := {"hanzhong": Prologue, "hanzhong_end": ProlToe, "xingyang": ProlXy, "xingyang_end": ProlEnd}          # _end = 이긴 판의 끝맺음
-const TUNES := {"xingyang": "xingyang", "xingyang_end": "bigwind", "hanzhong_end": "xingyang"}          # 시나리오 → 지도의 곡(없으면 「천하」). 한중의 끝은 다음 시대의 곡을 먼저 듣는다
+const TUNES := {"xingyang": "xingyang", "xingyang_end": "bigwind", "hanzhong_end": "xingyang", "march": "xingyang", "act3": "xingyang", "act3_all": "xingyang", "act3_wait": "xingyang"}          # 시나리오 → 지도의 곡(없으면 「천하」). 한중의 끝은 다음 시대의 곡을 먼저 듣는다
 
 
 static func tune_of(id: String) -> String:
@@ -327,9 +334,22 @@ static func seen_key(id: String) -> String:
 	return "seen_prologue" if id == "hanzhong" else "seen_prologue_" + id
 
 
+## 그림자극을 본 적이 있는가. 막과 막 사이의 것은 설정의 seen 묶음에 이름으로 적는다
+static func seen_play(id: String) -> bool:
+	return bool(Game.settings.seen.get(id, false)) if Between.PLAYS.has(id) else bool(Game.settings.get(seen_key(id), false))
+
+
+static func mark_play(id: String) -> void:
+	if Between.PLAYS.has(id):
+		Game.settings.seen[id] = true
+	else:
+		Game.settings[seen_key(id)] = true
+	Game.save_settings()
+
+
 ## 「새 이야기」: 처음 한 번은 서장을 보여 주고 지도로. 본 적이 있으면 바로 지도(처음 화면의 「서장 다시 보기」로 다시 볼 수 있음)
 func _new_story(id: String) -> void:
-	if not PROLOGUES.has(id) or Game.settings.get(seen_key(id), false):
+	if not PROLOGUES.has(id) or seen_play(id):
 		start_campaign(false, id)
 		return
 	show_prologue(func() -> void: start_campaign(false, id), 0, id)
@@ -351,11 +371,10 @@ func show_prologue(then: Callable, from: int = 0, id: String = "hanzhong") -> vo
 	screens.clear()
 	map_ui = null
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	var p: Node3D = PROLOGUES.get(id, Prologue).new()
+	var p: Node3D = Between.new(id) if Between.PLAYS.has(id) else PROLOGUES.get(id, Prologue).new()
 	p.start_beat = from
 	p.done.connect(func() -> void:
-		Game.settings[seen_key(id)] = true
-		Game.save_settings()
+		mark_play(id)
 		then.call(), CONNECT_ONE_SHOT)
 	_swap(p)
 	Game.music(tune_of(id), -13.0)
@@ -368,6 +387,8 @@ func start_campaign(cont: bool, id: String = "") -> void:
 	var w: World = null
 	if cont:
 		w = World.load_slot(World.auto_slot(id))
+	if Game.arg_value("--from-save", "") != "":          # 시험·사진: 이 저장 파일에서(--from-save res://tests/saves/이름.sav)
+		w = World.load_file(Game.arg_value("--from-save", ""))
 	if w == null:
 		var sd := int(Game.arg_value("--seed", "0"))
 		if sd == 0:
@@ -398,7 +419,7 @@ func show_map(ctx: Dictionary = {}, result: Dictionary = {}) -> void:
 	map_ui = m
 	m.direct_battle.connect(_on_direct_battle)
 	m.to_title.connect(func() -> void: show_title())
-	m.restart.connect(func() -> void: start_campaign(false, Game.world.scen_id))
+	m.restart.connect(func() -> void: start_campaign(false, Game.world.start_id))
 	# 진 판: 몇 달 전으로 되돌아가 그때의 땅과 사람 그대로 다시 한다
 	m.back_to.connect(func(nw: World) -> void:
 		Game.world = nw
@@ -407,6 +428,8 @@ func show_map(ctx: Dictionary = {}, result: Dictionary = {}) -> void:
 		map_ui.say_back())
 	# 이긴 판: 끝맺음 그림자극을 보여 준 뒤 지도로 돌아와 기록 창을 연다
 	m.epilogue.connect(func(id: String) -> void: show_prologue(func() -> void: show_map(), 0, id))
+	# 막과 막 사이: 그림자극을 보여 주고 지도로 돌아온다(본 적이 있으면 바로)
+	m.interlude.connect(_on_interlude)
 	# 이어지는 이야기: 하던 판이 있으면 이어 할지 먼저 묻는다
 	m.to_next.connect(func(id: String) -> void:
 		var kept := Eras.saved(id)
@@ -434,6 +457,17 @@ func show_map(ctx: Dictionary = {}, result: Dictionary = {}) -> void:
 			m.quiet_select(ps)
 
 
+## 막과 막 사이의 그림자극(src/story/between.gd). 예전 판에서 이미 본 것은 건너뛴다
+func _on_interlude(id: String, setup: Dictionary, ctx: Dictionary) -> void:
+	var then := func() -> void: show_map()
+	if not setup.is_empty():
+		then = func() -> void: _on_direct_battle(setup, ctx)
+	if seen_play(id) or not Between.PLAYS.has(id):
+		then.call_deferred()
+		return
+	show_prologue(then, 0, id)
+
+
 func _on_direct_battle(setup: Dictionary, ctx: Dictionary) -> void:
 	_battle_ctx = ctx
 	Game.battle_setup = setup
@@ -451,6 +485,8 @@ func _back_to_map(auto: bool) -> void:
 	var res := {}
 	if not r.is_empty():
 		res = {"win": r.get("win", false), "ally_left": r.get("ally_left", 0.5), "enemy_left": r.get("enemy_left", 0.5), "grade": r.get("grade", "")}
+		if r.has("saved"):
+			res["saved"] = r.saved          # 팽성에서 데리고 나온 몫
 		# 이름난 싸움을 직접 이긴 것은 기록첩이 본다(판의 이름)
 		var sp := String(Game.battle_setup.get("special", ""))
 		if sp != "" and res.win and Game.world != null:

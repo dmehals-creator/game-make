@@ -36,7 +36,7 @@ func _cast_beats() -> Array:
 	var gone := []                  # 사진: --gone hanxin,xiaohe
 	if Game.arg_value("--gone", "") != "":
 		gone = Array(Game.arg_value("--gone", "").split(","))
-	elif w == null or w.scen_id != "hanzhong" or w.ended != "victory":
+	elif w == null or w.start_id != "hanzhong" or not (w.ended == "victory" or w.flags.has("act1_won")):
 		return TOE_BEATS
 	else:
 		gone = ["hanxin", "xiaohe"].filter(func(x: String) -> bool: return not (w.active(x) and w.chars[x].faction == w.player))
@@ -79,7 +79,9 @@ func _air_of(id: String) -> Color:
 			return Color(0.72, 0.60, 0.45)
 		"toes":
 			return Color(0.56, 0.54, 0.50)
-	return Color(0.80, 0.67, 0.50)
+		"east":
+			return Color(0.80, 0.67, 0.50)
+	return super(id)
 
 
 ## 네 박자로 걷는 말(앞은 +X). man: 0 빈 말 · 1 창 든 사람 · 2 깃발 든 사람

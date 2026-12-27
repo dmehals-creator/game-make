@@ -49,6 +49,8 @@ static func months_left(w: World) -> int:
 static func march_why(w: World) -> String:
 	if not on(w) or w.act != 2:
 		return "아직 때가 아니다"
+	if w.flags.has("act_due"):
+		return "항우가 이미 서쪽으로 오고 있다"
 	if not w.is_mine("luoyang"):
 		return "낙양을 얻은 뒤에"
 	if not w.flags.has("march_open"):
@@ -103,6 +105,7 @@ static func begin(w: World, n: int) -> void:
 		return
 	w.act = n
 	w.flags["act%d" % n] = w.now()
+	w.flags["act_show"] = "act%d" % n          # 화면이 아직 보여 주지 않은 막(그림자극과 큰 글씨 — acts_view.gd)
 	w.say("― %d막 「%s」 %s ―" % [n, NAMES[n], SEALS[n]], "act")
 
 
@@ -128,13 +131,26 @@ static func march(w: World, saved: float, grade: String = "") -> Dictionary:
 	if grade != "":
 		w.stats["direct"] = int(w.stats.get("direct", 0)) + 1
 	enter(w, "xingyang", {"back": back, "train": float(h.train), "marched": true, "guests": gs.size()})
-	return {"ok": true, "msg": "형양까지 물러났다", "back": back, "lost": int(h.n) - int(h.n * saved), "gold": gold, "guests": gs}
+	w.flags["act_show"] = "act3" if grade != "" else "act3_all"
+	Events.check(w)
+	return {"ok": true, "n": int(h.n), "saved": saved, "grade": grade, "msg": "형양까지 물러났다", "back": back, "lost": int(h.n) - int(h.n * saved), "gold": gold, "guests": gs}
 
 
 ## 팽성에 가지 않았다: 제를 누른 항우가 더 많은 군사를 이끌고 온다
 static func waited(w: World) -> void:
 	w.flags["waited"] = w.now()
 	enter(w, "xingyang", {"back": 0, "train": 40.0, "marched": false, "guests": 0})
+	w.flags["act_show"] = "act3_wait"
+	Events.check(w)
+
+
+## 항우가 온다는 소식(사건의 effects에 적힌 waited)은 먼저 읽히고, 창이 다 치워진 뒤에 막이 넘어간다. 넘겼으면 true
+static func due(w: World) -> bool:
+	if not w.flags.has("act_due") or not w.queue.is_empty() or w.ended != "":
+		return false
+	w.flags.erase("act_due")
+	waited(w)
+	return true
 
 
 # ---------- 형양의 자료로 ----------

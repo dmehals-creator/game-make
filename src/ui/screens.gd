@@ -201,7 +201,7 @@ func show_title() -> void:
 	box.add_child(first)
 	var kept := Eras.latest()
 	if not kept.is_empty():
-		var cont := _button("이어 하기 — %s · %s" % [Eras.info(kept.id).name, kept.date], func() -> void: campaign_continue.emit(kept.id), 600)
+		var cont := _button("이어 하기 — %s · %s%s" % [Eras.info(kept.id).name, kept.date, " (예전 지도)" if kept.old else ""], func() -> void: campaign_continue.emit(kept.id), 600)
 		box.add_child(cont)
 		first = cont
 	box.add_child(_button("열전 — 한신 · 항우 · 유방 · 우희", func() -> void: start_pressed.emit(), 600))
@@ -269,8 +269,9 @@ func show_eras() -> void:
 	v.add_child(foot)
 	foot.add_child(_button("돌아가기", func() -> void: to_title.emit(), 260))
 	var again := []
-	for q in [["seen_prologue", "hanzhong", "한중의 서장"], ["seen_prologue_hanzhong_end", "hanzhong_end", "한중의 끝맺음"], ["seen_prologue_xingyang", "xingyang", "형양의 서장"], ["seen_prologue_xingyang_end", "xingyang_end", "형양의 끝맺음"]]:
-		if Game.settings.get(q[0], false):
+	# 막과 막 사이에 본 장면도 같은 이름으로 다시 본다(between.gd가 빌려 쓰는 장면들)
+	for q in [["seen_prologue", "hanzhong", "한중의 서장", []], ["seen_prologue_hanzhong_end", "hanzhong_end", "관중의 끝맺음", ["act2"]], ["seen_prologue_xingyang", "xingyang", "형양의 서장", ["march", "act3", "act3_all"]], ["seen_prologue_xingyang_end", "xingyang_end", "해하의 끝맺음", []]]:
+		if Game.settings.get(q[0], false) or q[3].any(func(x): return Game.settings.seen.has(x)):
 			again.append(q)
 	if not again.is_empty():
 		var gap := Control.new()
@@ -349,7 +350,7 @@ func _era_card(e: Dictionary, kept: Dictionary) -> Button:
 			for who in bag:
 				n += (bag[who] as Array).size()
 			inner.add_child(_label("앞 이야기에서 얻은 보물 %d개를 지니고 시작한다" % n, 20, Color("#7A3B6B"), Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, wd - 44.0))
-		var tail := _label("하던 이야기 — %s" % kept.date if not kept.is_empty() else "뜻 — " + e.goal, 23, Game.HAN, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, wd - 44.0)
+		var tail := _label("하던 이야기 — %s%s" % [kept.date, " (예전 지도)" if kept.old else ""] if not kept.is_empty() else "뜻 — " + e.goal, 23, Game.HAN, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, wd - 44.0)
 		inner.add_child(tail)
 	else:
 		var gap2 := Control.new()
@@ -395,6 +396,9 @@ func ask_era(id: String, kept: Dictionary) -> void:
 	v.add_child(_label("%s — 기원전 %s년" % [e.name, e.year], 56, Game.INK, Game.font_brush, HORIZONTAL_ALIGNMENT_LEFT))
 	var on := _button("이어 하기 — %s" % kept.get("date", ""), func() -> void: campaign_continue.emit(id), 620)
 	v.add_child(on)
+	if kept.get("old", false):
+		# 예전 시험판의 저장: 그 판은 예전 지도로만 이어진다. 새 지도를 못 보고 지나치지 않게 적어 둔다
+		v.add_child(_label("하던 이야기는 예전 지도로 이어집니다. 온 천하가 한 장이 된 새 지도는 「처음부터」에서 열립니다.", 22, Game.HAN, Game.font_bold, HORIZONTAL_ALIGNMENT_LEFT, 640.0))
 	v.add_child(_button("처음부터 (하던 이야기는 지워진다)", func() -> void: campaign_new.emit(id), 620))
 	v.add_child(_button("돌아가기", func() -> void: to_eras.emit(), 300))
 	on.call_deferred("grab_focus")

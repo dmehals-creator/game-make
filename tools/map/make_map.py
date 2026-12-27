@@ -8,7 +8,7 @@
 """
 import json, math, sys
 import numpy as np
-from cheonha import CITY, RIVER, RIDGE, LAKE, COAST
+from cheonha import CITY, RIVER, RIDGE, LAKE, COAST, WALL
 
 W, H = 160.0, 116.0
 GAP, CLEAR, EDGE = 19.0, 9.4, 11.0           # 도시 사이 · 강과 도시 터 · 판 가장자리(판의 단위)
@@ -114,6 +114,7 @@ def make(name):
     if (W, H) != (160.0, 116.0): out = {"size": [int(W), int(H)], **out}
     if st.get("lakes"):
         out["lakes"] = [{"name": nm, "w": wd, "pts": norm(thin(np.array([warp(v) for v in dense(np.array([f(p) for p in pts]))]), 0.3))} for nm, (wd, pts) in LAKE.items()]
+    if st.get("sea"): out["wall"] = [norm(thin(np.array([warp(v) for v in dense(np.array([f(p) for p in l]))]), 0.4)) for l in WALL]
     if st.get("sea"): out["coast"] = norm(thin(np.array([warp(v) for v in dense(np.array([f(p) for p in COAST]))]), 0.8))
     return {"provinces": {c: {"name": CITY[c][0], "hanja": CITY[c][1], "pos": norm([q])[0], "terrain": CITY[c][4], "note": CITY[c][5]} for c, q in zip(ids, Q)},
             "map": out}, np.hypot(*D.T)

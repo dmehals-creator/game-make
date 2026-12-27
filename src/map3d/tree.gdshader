@@ -4,6 +4,7 @@ render_mode diffuse_lambert, specular_disabled;
 uniform float deciduous = 0.0;
 global uniform float map_month;
 global uniform float map_snow;
+global uniform vec2 map_south;
 varying float rnd;
 varying float leaf;
 varying vec3 wp;
@@ -46,7 +47,7 @@ void fragment() {
 	col *= mix(1.0, mix(0.70, 1.42, smoothstep(0.30, 0.66, dab)), leaf * near);
 	col = mix(col, col * vec3(1.22, 1.26, 1.24) + vec3(0.02, 0.03, 0.03), (1.0 - near) * leaf);
 	vec3 wn = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
-	col = mix(col, vec3(0.94, 0.95, 0.97), map_snow * smoothstep(0.2, 0.7, wn.y) * 0.75 * leaf);
+	col = mix(col, vec3(0.94, 0.95, 0.97), map_snow * (1.0 - 0.92 * smoothstep(map_south.x, map_south.y, wp.z)) * smoothstep(0.2, 0.7, wn.y) * 0.75 * leaf);
 	ALBEDO = pow(col, vec3(2.2));
 	ROUGHNESS = 0.25;   // 먹선을 옅게 그으라는 표시(map_post)
 }

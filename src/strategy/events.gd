@@ -11,8 +11,20 @@ static func fill(w: World, t: String) -> String:
 	return t.replace("{spy_from}", w.fname(w.spy.get("from", ""))).replace("{spy_at}", w.pname(w.spy.get("at", ""))).replace("{spy_by}", w.cname(w.spy.get("by", "")))
 
 
+## 사건의 글. 걸어온 길에 따라 달라지는 글은 자료의 alt([{flags, text}])에 적어 둔다(첫 번째로 맞는 것)
+static func text(w: World, e: Dictionary) -> String:
+	for a in e.get("alt", []):
+		if a.get("flags", []).all(func(f): return w.flags.has(f)):
+			return fill(w, a.text)
+	return fill(w, e.get("text", ""))
+
+
+## 지금 막의 사건을 먼저, 없으면 앞 막의 사건까지 찾는다(막이 넘어간 뒤에도 지난 일의 이름을 부를 수 있게)
 static func find(w: World, eid: String) -> Dictionary:
 	for e in w.scen.get("events", []):
+		if e.id == eid:
+			return e
+	for e in w.all_events():
 		if e.id == eid:
 			return e
 	return {}
@@ -20,6 +32,7 @@ static func find(w: World, eid: String) -> Dictionary:
 
 ## 조건이 맞는 사건을 모두 일으킨다. 날이 바뀔 때와 명령·싸움이 끝날 때마다 부른다.
 static func check(w: World) -> void:
+	Acts.due(w)
 	w.fix_governors()
 	Hegemon.settle(w)
 	if w.ended != "":
@@ -90,6 +103,7 @@ static func ack(w: World, eid: String) -> void:
 	for i in w.queue.size():
 		if w.queue[i].id == eid and not w.queue[i].choose:
 			w.queue.remove_at(i)
+			Acts.due(w)
 			return
 
 
@@ -325,8 +339,7 @@ static func apply_effects(w: World, effects: Array) -> void:
 		elif ef.has("act"):
 			Acts.begin(w, int(ef.act))
 		elif ef.has("waited"):
-			Acts.waited(w)
-			return
+			w.flags["act_due"] = w.now()          # 이 소식을 다 읽은 뒤에 막이 넘어간다(Acts.due)
 		elif ef.has("own"):
 			# 땅의 임자를 바꾼다: {own: 땅, to: 세력, of?: 지금 임자가 이 세력일 때만, troops?: 그 땅의 군사}
 			if ef.has("of") and w.owner(ef.own) != ef.of or not w.alive(ef.to) or w.owner(ef.own) == ef.to:

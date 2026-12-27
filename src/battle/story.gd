@@ -68,6 +68,11 @@ func when(fixed: String) -> String:
 	return String(battle.cfg.get("when", fixed)) if battle != null else fixed
 
 
+## 천하 지도로 데리고 돌아가는 군사의 몫(0~1). 지도에서 들어온 팽성만 씀(-1 = 셈하지 않음)
+func brought(_win: bool) -> float:
+	return -1.0
+
+
 # ---------- 싸움마다 다르게 적는 것 ----------
 ## 전장 모양(battlefield.gd의 layout)과 다투는 언덕
 func layout() -> String:

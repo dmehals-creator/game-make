@@ -1206,6 +1206,8 @@ func _finish(win: bool) -> void:
 			result["score_how"] = story.score_how()
 			result["head"] = story.result_head(win)
 			result["end"] = story.result_end(win)
+			if story.brought(win) >= 0.0:
+				result["saved"] = story.brought(win)
 		if win:
 			# 화면에서 잃은 만큼 + 행군·부상 4%(이겨도 공짜는 아니다)
 			result["ally_left"] = clampf(us_frac - 0.04, 0.35, 0.97)
