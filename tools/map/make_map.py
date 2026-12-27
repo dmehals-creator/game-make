@@ -2,13 +2,13 @@
 
     python make_map.py <무대> [--png 미리보기.png] [--json 나갈.json]          무대는 STAGE의 이름
 
-1) 창(동경·북위)을 게임 판(가로 160 · 세로 116)에 맞춰 편다.
+1) 창(동경·북위)을 게임 판(가로 160 · 세로 116, 전국 지도는 STAGE의 size)에 맞춰 편다.
 2) 도시끼리 GAP보다 가까우면 서로 밀어 벌린다(제자리로 돌아가려는 힘과 겨루게 해 방향은 지킨다).
 3) 도시가 밀린 만큼 가까운 강과 산줄기도 함께 밀고, 강이 도시 터를 지나지 않게 제 쪽으로 비켜 준다.
 """
 import json, math, sys
 import numpy as np
-from cheonha import CITY, RIVER, RIDGE
+from cheonha import CITY, RIVER, RIDGE, LAKE, COAST
 
 W, H = 160.0, 116.0
 GAP, CLEAR, EDGE = 19.0, 9.4, 11.0           # 도시 사이 · 강과 도시 터 · 판 가장자리(판의 단위)
@@ -17,6 +17,16 @@ STAGE = {
     # 기원전 205년 여름, 팽성에서 진 유방이 형양에 버티고 선 뒤
     "xingyang": {"box": (110.2, 32.45, 119.0, 38.35), "city": ["anyi", "jingxing", "handan", "linzi", "luoyang", "chenggao", "xingyang", "wan", "waihuang", "dingtao", "suiyang", "chen", "pengcheng", "xiapi", "lixia"],
         "nudge": {"luoyang": (-9, 3), "chenggao": (-1, 5), "xingyang": (11, 6), "anyi": (-3, -6), "waihuang": (6, 6), "pengcheng": (2, 4), "xiapi": (6, 0), "dingtao": (4, 0)}},
+    # 온 천하 한 장(기원전 206년에도 205년에도 같은 지도 — 시나리오는 어느 땅이 누구 것인지만 다르다)
+    "cheonha": {"size": (300.0, 216.0), "box": (102.75, 28.75, 121.75, 40.45), "city": ["chengdu", "jiangzhou", "nanzheng", "chencang", "haozhi", "feiqiu", "xianyang", "yueyang", "gaonu",
+        "anyi", "pingyang", "jingxing", "handan", "xiuwu", "ji", "luoyang", "chenggao", "xingyang", "wan", "waihuang", "dingtao", "suiyang", "chen", "pengcheng", "xiapi", "lu", "kuaiji", "jiangling", "linzi", "lixia"],
+        "nudge": {}, "lakes": True, "sea": True,
+        # 빽빽한 곳은 손으로 자리를 정한다(판의 단위). 강의 어느 쪽인지와 서로의 방향은 지금 지도 그대로
+        "put": {"chencang": (66, 104), "haozhi": (84, 93), "feiqiu": (91, 112), "xianyang": (106.5, 101), "yueyang": (116, 84), "gaonu": (109, 62), "nanzheng": (71, 139),
+            "anyi": (135, 97), "pingyang": (141, 77), "luoyang": (150, 118), "chenggao": (168, 113), "xingyang": (185.5, 105), "xiuwu": (171, 88), "wan": (152, 142),
+            "waihuang": (203, 111), "dingtao": (212, 93.5), "suiyang": (220, 120), "chen": (194, 129), "pengcheng": (239, 119), "xiapi": (257, 110),
+            "handan": (187, 68), "jingxing": (178, 43), "ji": (216, 15), "lixia": (224, 69), "linzi": (244, 63), "lu": (217, 162), "kuaiji": (278, 168), "jiangling": (150, 184),
+            "chengdu": (28, 181), "jiangzhou": (64, 200)}},
     # 기원전 209년 가을, 패현의 정장
     "peixian": {"box": (108.3, 32.2, 119.0, 36.4), "city": ["xianyang", "bashang", "wuguan", "hanguguan", "luoyang", "wan", "chenliu", "chen", "dingtao", "suiyang", "pei", "xue", "pengcheng", "xiapi"], "nudge": {}},
 }
@@ -65,8 +75,10 @@ def thin(pts, eps=0.55):
 
 
 def make(name):
-    st = STAGE[name]; f = flat(st["box"]); ids = st["city"]
-    P = np.array([f(CITY[c][2:4]) for c in ids]); Q = spread(P, P + np.array([st["nudge"].get(c, (0, 0)) for c in ids], float)); D = Q - P
+    global W, H
+    st = STAGE[name]; W, H = st.get("size", (160.0, 116.0)); f = flat(st["box"]); ids = st["city"]
+    P = np.array([f(CITY[c][2:4]) for c in ids]); put = st.get("put", {})
+    Q = spread(P, np.array([put[c] if c in put else p + np.array(st["nudge"].get(c, (0, 0)), float) for c, p in zip(ids, P)], float)); D = Q - P
 
     def warp(v):
         w = np.exp(-((P - v) ** 2).sum(1) / (2 * 15.0 ** 2))
@@ -88,8 +100,13 @@ def make(name):
     for nm, (wd, ht, pts) in RIDGE.items():
         M = np.array([warp(v) for v in dense(np.array([f(p) for p in pts]))])
         for seg in cut(M, lambda v: inside(v, 14.0)): ridges.append({"name": nm, "w": wd, "h": ht, "pts": norm(thin(seg, 1.0))})
+    out = {"ridges": ridges, "rivers": rivers}
+    if (W, H) != (160.0, 116.0): out = {"size": [int(W), int(H)], **out}
+    if st.get("lakes"):
+        out["lakes"] = [{"name": nm, "w": wd, "pts": norm(thin(np.array([warp(v) for v in dense(np.array([f(p) for p in pts]))]), 0.3))} for nm, (wd, pts) in LAKE.items()]
+    if st.get("sea"): out["coast"] = norm(thin(np.array([warp(v) for v in dense(np.array([f(p) for p in COAST]))]), 0.8))
     return {"provinces": {c: {"name": CITY[c][0], "hanja": CITY[c][1], "pos": norm([q])[0], "terrain": CITY[c][4], "note": CITY[c][5]} for c, q in zip(ids, Q)},
-            "map": {"ridges": ridges, "rivers": rivers}}, np.hypot(*D.T)
+            "map": out}, np.hypot(*D.T)
 
 
 def cut(M, ok):
@@ -108,15 +125,17 @@ def norm(pts): return [[round(float(p[0]) / W, 3), round(float(p[1]) / H, 3)] fo
 
 def picture(m, fn, font):
     from PIL import Image, ImageDraw, ImageFont
-    k = 8; im = Image.new("RGB", (int(W * k), int(H * k)), (239, 230, 210)); d = ImageDraw.Draw(im)
+    k = 8 if W < 200 else 5; im = Image.new("RGB", (int(W * k), int(H * k)), (239, 230, 210)); d = ImageDraw.Draw(im)
     px = lambda p: (p[0] * W * k, p[1] * H * k)
     for r in m["map"]["ridges"]: d.line([px(p) for p in r["pts"]], fill=(190, 178, 150), width=int(r["w"] * k * 1.6), joint="curve")
     for r in m["map"]["rivers"]: d.line([px(p) for p in r["pts"]], fill=(96, 122, 132), width=max(3, int(r["w"] * k)), joint="curve")
+    for r in m["map"].get("lakes", []): d.line([px(p) for p in r["pts"]], fill=(96, 122, 132), width=int(r["w"] * k * 2), joint="curve")
+    if "coast" in m["map"]: d.polygon([px(p) for p in m["map"]["coast"]] + [(W * k + 90, H * k), (W * k + 90, 0)], fill=(150, 176, 182))
     big, small = ImageFont.truetype(font, 30), ImageFont.truetype(font, 18)
     for r in m["map"]["rivers"]:
         p = px(r["pts"][len(r["pts"]) // 2]); d.text((p[0] + 6, p[1] + 4), r["name"], font=small, fill=(60, 86, 96))
     for c in m["provinces"].values():
-        x, y = px(c["pos"]); d.ellipse([x - 62, y - 62, x + 62, y + 62], outline=(150, 130, 100), width=2)
+        x, y = px(c["pos"]); r = 7.8 * k; d.ellipse([x - r, y - r, x + r, y + r], outline=(150, 130, 100), width=2)
         d.rectangle([x - 9, y - 9, x + 9, y + 9], fill=(179, 38, 30)); d.text((x + 14, y - 20), c["name"], font=big, fill=(30, 28, 26))
     im.save(fn)
 

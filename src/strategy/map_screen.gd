@@ -273,9 +273,36 @@ func _btn(text: String, cb: Callable, min_w: float = 0.0, why: String = "") -> B
 	if why != "":
 		b.disabled = true
 		b.tooltip_text = why
+		# 흐린 단추를 눌러 보면 왜 안 되는지 말해 준다
+		b.gui_input.connect(func(e: InputEvent) -> void:
+			if b.disabled and e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+				_toast(why, true))
 	b.pressed.connect(func() -> void:
 		Game.sfx("ui_ok", -6.0)
 		cb.call())
+	return b
+
+
+## 명령 단추: 이름 아래 작은 글씨 한 줄. 할 수 있으면 드는 것을, 할 수 없으면 그 까닭을 그대로 적는다
+## (12/27 운영자: "징병이 될 때가 있고 안될 때가 있는데 차이점이 뭐지?")
+func _order_btn(title: String, cb: Callable, min_w: float, why: String, cost: String, brief: String = "") -> Button:
+	var b := _btn("", cb, min_w, why)
+	b.custom_minimum_size.y = 62
+	var v := VBoxContainer.new()
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", -4)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(v)
+	var off := why != ""
+	var a := _lbl(title, 25, Game.INK4 if off else Game.INK, Game.font_bold, 0.0, HORIZONTAL_ALIGNMENT_CENTER)
+	a.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(a)
+	var line := (brief if brief != "" else why) if off else cost
+	var n := _lbl(line, 17, Game.HAN if off else Game.INK3, null, 0.0, HORIZONTAL_ALIGNMENT_CENTER)
+	n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	n.clip_text = true
+	v.add_child(n)
 	return b
 
 
@@ -1429,37 +1456,40 @@ func _side_orders_mine(pid: String) -> void:
 	var g := GridContainer.new()
 	g.columns = 2
 	g.add_theme_constant_override("h_separation", 10)
-	g.add_theme_constant_override("v_separation", 10)
+	g.add_theme_constant_override("v_separation", 8)
 	side.add_child(g)
 	var bw := (SIDE_W - 62) / 2.0
 	var none := "이번 달 할 일을 다 썼다" if w.orders_left <= 0 else ""
+	const ONE := "할 일 하나"
 	var targets := _attack_targets(pid)
 	var why_a := none
 	if why_a == "" and targets.is_empty():
 		why_a = "칠 수 있는 이웃 땅이 없다"
 	if why_a == "" and _ready_chars_at(pid).is_empty():
 		why_a = "이 땅에 움직일 장수가 없다"
-	g.add_child(_btn("출병", func() -> void: _start_pick("attack", pid), bw, why_a))
+	g.add_child(_order_btn("출병", func() -> void: _start_pick("attack", pid), bw, why_a, ONE))
 	var mt := _move_targets(pid)
 	var why_m := none
 	if why_m == "" and mt.is_empty():
 		why_m = "이어진 우리 땅이 없다"
-	g.add_child(_btn("이동", func() -> void: _start_pick("move", pid), bw, why_m))
+	g.add_child(_order_btn("이동", func() -> void: _start_pick("move", pid), bw, why_m, ONE))
 	var why_s := none
 	if why_s == "" and _ready_chars().filter(func(x): return not w.is_lord(x)).is_empty():
 		why_s = "움직일 장수가 없다"
-	g.add_child(_btn("인재 찾기", func() -> void: _dlg_search(pid), bw, why_s))
+	g.add_child(_order_btn("인재 찾기", func() -> void: _dlg_search(pid), bw, why_s, ONE))
 	var why_r := none
-	if why_r == "" and Orders.recruitable(w).is_empty():
+	var who := Orders.recruitable(w).size()
+	if why_r == "" and who == 0:
 		why_r = "등용할 사람이 없다(재야를 찾거나 포로를 잡아야)"
-	g.add_child(_btn("등용", func() -> void: _dlg_recruit(), bw, why_r))
-	g.add_child(_btn("계략", func() -> void: _dlg_scheme(pid), bw, none))
-	g.add_child(_btn("상 주기", func() -> void: _dlg_reward(), bw))
-	g.add_child(_btn("곡식 사고팔기", func() -> void: _dlg_trade(), bw))
+	g.add_child(_order_btn("등용", func() -> void: _dlg_recruit(), bw, why_r, "%s · %d명" % [ONE, who], "" if none != "" else "등용할 사람이 없다"))
+	g.add_child(_order_btn("계략", func() -> void: _dlg_scheme(pid), bw, none, ONE))
+	g.add_child(_order_btn("상 주기", func() -> void: _dlg_reward(), bw, "", "할 일을 쓰지 않음"))
+	g.add_child(_order_btn("곡식 사고팔기", func() -> void: _dlg_trade(), bw, "", "할 일을 쓰지 않음"))
 	var n := Rules.draft_amount(w, pid)
-	var db := _btn("징병 +%s" % Rules.fmt(n), func() -> void: _do(Orders.draft(w, pid)), bw, Orders.can_draft(w, pid))
+	var db := _order_btn("징병 +%s" % Rules.fmt(n), func() -> void: _do(Orders.draft(w, pid)), bw, Orders.can_draft(w, pid),
+		"할 일 1 · 돈 −%d · 민심 −%d" % [Rules.draft_price(n), int(Rules.DRAFT_SUPPORT)])
 	if not db.disabled:
-		db.tooltip_text = "병사 +%s명(새 병사는 훈련 %d) · 돈 −%d · 민심 −%d · 할 일 하나" % [Rules.fmt(n), int(Rules.RECRUIT_TRAIN), Rules.draft_price(n), int(Rules.DRAFT_SUPPORT)]
+		db.tooltip_text = "병사 +%s명(새 병사는 훈련 %d) · 돈 −%d · 민심 −%d · 할 일 하나\n한 땅에서 한 달에 한 번, 민심이 %d은 되어야 한다." % [Rules.fmt(n), int(Rules.RECRUIT_TRAIN), Rules.draft_price(n), int(Rules.DRAFT_SUPPORT), int(Orders.DRAFT_HEART)]
 	g.add_child(db)
 
 
@@ -1478,12 +1508,10 @@ func _side_orders_enemy(pid: String) -> void:
 			_dlg_attack(froms[0], pid)
 		else:
 			_start_pick("attack_from", pid)
-	side.add_child(_btn("이 땅을 친다", go, 0.0, why))
+	side.add_child(_order_btn("이 땅을 친다", go, 0.0, why, "할 일 하나", "우리 땅에서 닿지 않거나 움직일 장수가 없다" if w.orders_left > 0 else ""))
 	if Hegemon.on(w):
 		heg.land_raid(side, pid)
-	side.add_child(_btn("계략을 쓴다", func() -> void: _dlg_scheme(pid), 0.0, "이번 달 할 일을 다 썼다" if w.orders_left <= 0 else ""))
-	if why != "" and w.orders_left > 0:
-		side.add_child(_lbl(why, 20, Game.INK3, null, SIDE_W - 60))
+	side.add_child(_order_btn("계략을 쓴다", func() -> void: _dlg_scheme(pid), 0.0, "이번 달 할 일을 다 썼다" if w.orders_left <= 0 else "", "할 일 하나"))
 
 
 func _attack_targets(from: String) -> Array:
@@ -3923,6 +3951,11 @@ func demo(kind: String, pid: String) -> void:
 		w.factions[w.player].gold = int(nums[0])
 		w.factions[w.player].grain = int(nums[1])
 		w.provs[w.provs_of(w.player)[0]].troops = int(nums[2])
+	# 사진용: 할 일이 남은 수와 이 땅의 민심(--map-orders N, --map-heart N) — 명령 단추의 까닭 글씨를 보려고
+	if Game.arg_value("--map-orders", "") != "":
+		w.orders_left = int(Game.arg_value("--map-orders"))
+	if sel != "" and Game.arg_value("--map-heart", "") != "":
+		w.provs[sel].support = float(Game.arg_value("--map-heart"))
 	# 사진용: 보물을 지닌 사람(--relics 사람id:보물id,…)과 찾아온 기연(--open 기연id,…)
 	for rr in Game.arg_value("--relics", "").split(",", false):
 		var kv := String(rr).split(":")

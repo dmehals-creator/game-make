@@ -89,6 +89,9 @@ static func demolish(w: World, pid: String, idx: int) -> Dictionary:
 
 
 # ---------- 징병: 할 일 하나 ----------
+const DRAFT_HEART := 20.0         # 민심이 이보다 낮은 땅에서는 모으지 못한다
+
+
 static func can_draft(w: World, pid: String) -> String:
 	if w.orders_left <= 0:
 		return "이번 달 할 일을 다 썼다"
@@ -96,9 +99,9 @@ static func can_draft(w: World, pid: String) -> String:
 		return "우리 땅이 아님"
 	var p: Dictionary = w.provs[pid]
 	if int(p.get("drafted", -1)) == w.now():
-		return "이번 달 이미 징병했다"
-	if float(p.support) < 20.0:
-		return "민심이 너무 낮다(20 아래)"
+		return "이번 달에 이미 징병했다"
+	if float(p.support) < DRAFT_HEART:
+		return "민심 %d — %d부터 된다" % [int(p.support), int(DRAFT_HEART)]
 	var n := Rules.draft_amount(w, pid)
 	if n <= 0:
 		return "모을 사람이 없다"
