@@ -338,20 +338,30 @@ func _form_spots(f: String, ni: int, nb: int, nc: int) -> Dictionary:
 	return {"inf": inf, "bow": bow, "cav": cav}
 
 
-## 영웅이 p에 서면 우리 보병의 줄 속에 묻히는가: 묻히면 그 줄의 앞을, 아니면 p를 그대로 돌려준다(기러기진은 가운데가 뒤로 물러서 있다)
+## 영웅이 p에 서면 제 병사들의 줄 속에 묻히는가: 보병의 줄이면 그 앞을, 쇠뇌의 줄이면 그 뒤를, 아니면 p를 그대로 돌려준다
+## (기러기진은 가운데가 뒤로 물러서 있고, 강이 가로지르는 땅에서는 모두가 강둑 쪽으로 나가 선다)
 func front_spot(p: Vector2) -> Vector2:
-	var lo := 1e9
-	var hi := -1e9
+	var inf := _rows(Army.INF, p.x)
+	if p.y > inf.x - 1.5 and p.y < inf.y + 1.5:
+		p.y = inf.x - 3.4
+	var bow := _rows(Army.BOW, p.x)
+	if p.y > bow.x - 1.2 and p.y < bow.y + 1.2:
+		p.y = bow.y + 2.0
+	return p
+
+
+## x 둘레에 선 우리 부대의 앞줄과 뒷줄(자리를 옮기는 중이어도 설 자리로 셈, 아무도 없으면 뒤집힌 수)
+func _rows(kind: int, x: float) -> Vector2:
+	var at := Vector2(1e9, -1e9)
 	for u in army.units:
-		if u.team != 0 or u.kind != Army.INF:
+		if u.team != 0 or u.kind != kind:
 			continue
 		for s in u.squads:
 			for i in army._men_of(s):
 				var q: Vector2 = crowd.sq_anchor[s] + Crowd._rot(crowd.slot[i], crowd.sq_face[s])
-				if absf(q.x - p.x) < 4.5:
-					lo = minf(lo, q.y)
-					hi = maxf(hi, q.y)
-	return Vector2(p.x, lo - 3.4) if p.y > lo - 1.5 and p.y < hi + 1.5 else p
+				if absf(q.x - x) < 4.5:
+					at = Vector2(minf(at.x, q.y), maxf(at.y, q.y))
+	return at
 
 
 ## 영웅의 바로 등 뒤에 선 우리 부대장은 분대와 분대 사이로 비켜 선다(뒤에서 보는 카메라를 가리지 않게)
