@@ -984,21 +984,28 @@ func _side_overview() -> void:
 	var empty := 0
 	for pid in mine:
 		empty += maxi(0, Rules.free_slots(w.provs[pid]))
-	# 땅이 많아지면 적과 닿은 앞줄만 펼치고, 후방은 한 줄로 접는다(누르면 펼침)
-	var rear := mine.filter(func(x): return not Rules.is_front(w, x) and x != Rules.rally(w)) if mine.size() > 7 else []
-	var front := mine.filter(func(x): return not x in rear)
-	side.add_child(_lbl("우리 땅" if rear.is_empty() else "앞줄 %d곳" % front.size(), 26, Game.INK, Game.font_bold))
+	# 땅이 많아지면 남의 땅과 닿은 앞줄만 펼치고, 후방은 한 줄로 접는다(누르면 펼침)
+	var front := mine
+	var rear := []
+	if mine.size() > 7:
+		var hub := Rules.rally(w)
+		var edge := mine.filter(func(x): return x == hub or w.neighbors(x).any(func(q): return not w.is_mine(q) and not w.provs[q].offmap))
+		# 군사가 모이는 곳이 맨 위, 그다음은 군사가 많은 차례로 여섯
+		edge.sort_custom(func(a, b): return (1 << 30 if a == hub else int(w.provs[a].troops)) > (1 << 30 if b == hub else int(w.provs[b].troops)))
+		front = edge.slice(0, 6)
+		rear = mine.filter(func(x): return not x in front)
+	side.add_child(_lbl("우리 땅" if rear.is_empty() else "앞줄", 26, Game.INK, Game.font_bold))
 	for pid in front:
 		_land_btn(pid)
 	if not rear.is_empty():
 		var n := 0
 		for pid in rear:
 			n += int(w.provs[pid].troops)
-		var rb := _btn("후방 %d곳   병 %s   %s" % [rear.size(), Rules.fmt(n), "접기 ▴" if _rear_open else "펼치기 ▾"], func() -> void:
+		var rb := _btn("그 밖에 %d곳   병 %s   %s" % [rear.size(), Rules.fmt(n), "접기 ▴" if _rear_open else "펼치기 ▾"], func() -> void:
 			_rear_open = not _rear_open
 			refresh())
 		rb.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		rb.tooltip_text = "적과 닿지 않은 땅. 태수에게 맡긴 땅은 알아서 짓고, 지킬 군사만 남기고 달마다 앞줄로 보낸다."
+		rb.tooltip_text = "남의 땅과 닿지 않은 후방이 대부분이다. 태수에게 맡긴 땅은 알아서 짓고, 지킬 군사만 남기고 달마다 앞줄로 보낸다."
 		side.add_child(rb)
 		if _rear_open:
 			for pid in rear:
@@ -2166,7 +2173,7 @@ func _month_fx() -> void:
 		if w.provs[pid].offmap:
 			continue
 		# 땅이 많으면 후방은 다 지은 곳과 손님이 온 곳만 쪽지를 띄운다
-		if many and not Rules.is_front(w, pid) and not done.any(func(x): return x[0] == pid) and not visits.any(func(x): return x[1] == pid):
+		if many and not Rules.is_front(w, pid) and pid != Rules.rally(w) and not done.any(func(x): return x[0] == pid) and not visits.any(func(x): return x[1] == pid):
 			continue
 		var lines := []
 		var g := int(r.get("gold", {}).get(pid, 0))
@@ -3832,6 +3839,20 @@ func trip_direct() -> String:
 					return ""
 		Turn.next_month(w)
 	return "열여덟 달 동안 칠 곳이 없었다"
+## 시험(--trip --march): 관중과 낙양을 얻은 봄의 판을 만들어 「동벌초」로 팽성에 직접 간다
+func trip_march() -> String:
+	_auto_events()
+	acts.demo(2)
+	refresh()
+	var why := Acts.march_why(w)
+	if why != "":
+		return why
+	var h := Acts.host(w)
+	print("[왕복] 동벌초: %s · 떠나는 군사 %d · 함께 가는 제후 %d · 맡기면 %.2f" % [w.date_text(), int(h.n), h.guests.size(), Acts.auto_saved(w)])
+	acts._go("direct")
+	return ""
+
+
 ## 시험(--trip --finale [--hero id]): 결전을 청할 수 있는 판을 만들어 해하로 바로 간다
 func trip_finale() -> String:
 	_auto_events()
@@ -4000,6 +4021,8 @@ func demo(kind: String, pid: String) -> void:
 			break
 		if kind in ["end", "menu"]:
 			w.save_month()          # 진 판의 되돌아가기 단추까지 보이게
+	if not w.old and Game.arg_value("--act", "") != "":
+		acts.demo(int(Game.arg_value("--act")))
 	if pid != "" and w.provs.has(pid):
 		sel = pid
 		# 사진용: 이 땅에 시설을 세워 둔다(--map-fac farm,farm,market…, --map-wall 78)
@@ -4119,6 +4142,17 @@ func demo(kind: String, pid: String) -> void:
 			_dlg_reward()
 		"mind":
 			heg.dlg_mind()
+		"march", "home":
+			# 「동벌초」 창(--act 2와 함께)과 다녀온 뒤의 창
+			if kind == "march":
+				acts.dlg_march()
+			else:
+				acts.home(Acts.march(w, float(Game.arg_value("--saved", "0.5")), Game.arg_value("--grade", "을")))
+		"card":
+			# 막의 큰 글씨
+			w.flags["act_card"] = w.act
+			quiet = false
+			acts.card()
 		"lords", "fief", "finale":
 			# 형양: 제후 창 · 땅을 약속하는 창(--join 사람id) · 해하 창. --rich면 다 갖춘 판으로
 			if Game.has_arg("--rich"):

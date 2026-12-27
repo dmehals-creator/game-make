@@ -92,7 +92,7 @@ func _ready() -> void:
 					if c.get("hero", false) and c.faction == Game.world.player:
 						c.merit = mt
 			var sp := Game.arg_value("--special", "")
-			var why: String = map_ui.trip_special(sp) if sp != "" else (map_ui.trip_finale() if Game.has_arg("--finale") else map_ui.trip_direct())
+			var why: String = map_ui.trip_special(sp) if sp != "" else (map_ui.trip_finale() if Game.has_arg("--finale") else (map_ui.trip_march() if Game.has_arg("--march") else map_ui.trip_direct()))
 			if why != "":
 				print("[왕복] 실패: " + why)
 				Game.quit(1)
@@ -533,6 +533,9 @@ func _trip_back(result: Dictionary) -> void:
 	if _battle_ctx.get("kind", "") == "defend":
 		_trip_defend(result)
 		return
+	if _battle_ctx.get("kind", "") == "march":
+		_trip_march(result)
+		return
 	var a: Dictionary = _battle_ctx.get("attack", {})
 	var to: String = a.get("to", "")
 	var w: World = Game.world
@@ -572,6 +575,31 @@ func _trip_defend(result: Dictionary) -> void:
 		await get_tree().process_frame
 	var ok: bool = w.is_mine(to) == win and map_ui != null
 	print("[왕복] 지도로 돌아옴: %s 주인 %s · 병사 %d" % [w.pname(to), w.fname(w.provs[to].owner), int(w.provs[to].troops)])
+	print("[왕복] %s" % ("통과" if ok else "어긋남"))
+	Game.quit(0 if ok else 1)
+
+
+## 왕복 시험(동벌초): 팽성에서 데리고 나온 만큼이 그대로 형양에 서고, 판은 끊기지 않고 3막이 된다
+func _trip_march(result: Dictionary) -> void:
+	var w: World = Game.world
+	var h := Acts.host(w)
+	var before := w.troops_of(w.player)
+	var start := w.start_id
+	var lands := w.provs_of(w.player).size()
+	var when := w.now()
+	print("[왕복] 팽성 끝: 이김 %s · %d초 · 등급 %s · 데리고 나온 몫 %.2f" % [str(result.get("win", false)), int(result.get("time", 0)), result.get("grade", ""), float(result.get("saved", -1.0))])
+	_back_to_map(false)
+	for i in 30:
+		await get_tree().process_frame
+	var back := roundi(float(w.stats.get("pengcheng", 0)))
+	print("[왕복] 지도로 돌아옴: %s · %d막 「%s」 · 땅 %d → %d · 군사 %d → %d(떠난 %d) · 형양 병사 %d · 패왕 %d · 목표 「%s」 · 창 %s" % [w.date_text(), w.act, Acts.name_of(w), lands, w.provs_of(w.player).size(),
+		before, w.troops_of(w.player), int(h.n), int(w.provs.xingyang.troops), int(w.chu_army.get("troops", 0)), w.word("goal"), str(map_ui != null and map_ui._dlg != null)])
+	var ok := w.act == 3 and w.start_id == start and w.scen_id == "xingyang" and w.now() == when and w.is_mine("xingyang") and w.flags.has("marched") and not w.chu_army.is_empty()
+	ok = ok and back == roundi(clampf(float(result.get("saved", -1.0)), 0.15, 0.8) * 100.0) and map_ui != null and is_instance_valid(map_ui)
+	# 다시 읽어도 같은 판인가
+	var d: Dictionary = JSON.parse_string(JSON.stringify(w.to_dict()))
+	var w2 := World.from_dict(d)
+	ok = ok and w2 != null and w2.act == 3 and w2.start_id == start and w2.now() == when and w2.troops_of(w2.player) == w.troops_of(w.player)
 	print("[왕복] %s" % ("통과" if ok else "어긋남"))
 	Game.quit(0 if ok else 1)
 

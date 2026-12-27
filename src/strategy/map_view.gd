@@ -1013,7 +1013,7 @@ func _draw_waters(a: float) -> void:
 	if not MapTerrain.big():
 		return
 	var wide := wide_k()
-	var f: Font = Game.font_brush
+	var f: Font = Game.font_brush if wide < 0.6 else Game.font_title          # 작게 쓰면 붓글씨의 '장강'이 '창강'으로 읽힌다
 	var sz := int(lerpf(34.0, 27.0, wide))
 	for r in terrain._rivers:
 		if float(r.w) < 0.75 and wide > 0.35:
@@ -1039,14 +1039,24 @@ func _draw_waters(a: float) -> void:
 		if best != Vector2.INF and far > 11.0:
 			_ctext(best + Vector2(0, -10), name, sz, Color(0.12, 0.30, 0.40, 0.92 * a), f)
 	var tf: Font = Game.font_title
+	# 길 이름(잔도·옛길·관문)이 적히는 자리는 비워 둔다
+	var said := []
+	for r in w.roads:
+		if r.kind in ["plank", "old", "pass"]:
+			said.append(_road_mid(r, -1.0) + (Vector2(60, 0) if r.kind == "plank" else (Vector2(-30, 0) if r.kind == "old" else Vector2(0, 40))))
 	for m in w.scen.get("map", {}).get("ridges", []):
 		if m.name in PEAKS:
-			var q := MapTerrain.pos3(m.pts[m.pts.size() / 2])
-			q.z = clampf(q.z, 9.0 - MapTerrain.H * 0.5, MapTerrain.H * 0.5 - 9.0)
-			var at := px(q) + Vector2(0, 8)
-			var tw := tf.get_string_size(m.name, HORIZONTAL_ALIGNMENT_LEFT, -1, sz - 6).x
-			if not _taken(Rect2(at - Vector2(tw * 0.5 + 4.0, sz - 4.0), Vector2(tw + 8.0, sz + 2.0))):
-				_ctext(at, m.name, sz - 6, Color(0.17, 0.14, 0.12, 0.86 * a), tf)
+			var L: int = m.pts.size()
+			for i in [L / 2, L / 4, L * 3 / 4]:
+				var q := MapTerrain.pos3(m.pts[clampi(i, 0, L - 1)])
+				q.z = clampf(q.z, 9.0 - MapTerrain.H * 0.5, MapTerrain.H * 0.5 - 9.0)
+				var at := px(q) + Vector2(0, 8)
+				var tw := tf.get_string_size(m.name, HORIZONTAL_ALIGNMENT_LEFT, -1, sz - 6).x
+				if said.any(func(s): return absf(s.x - at.x) < tw * 0.5 + 62.0 and absf(s.y - at.y) < 30.0):
+					continue
+				if not _taken(Rect2(at - Vector2(tw * 0.5 + 4.0, sz - 4.0), Vector2(tw + 8.0, sz + 2.0))):
+					_ctext(at, m.name, sz - 6, Color(0.17, 0.14, 0.12, 0.86 * a), tf)
+					break
 	for l in terrain._lakes:
 		if wide < 0.5:
 			var q: Vector2 = l.pts[l.pts.size() / 2]
@@ -1223,7 +1233,7 @@ func _ctext(p: Vector2, s: String, sz: int, col: Color, f: Font = null) -> void:
 func _road_mid(r: Dictionary, t: float = 0.5) -> Vector2:
 	for l in terrain._roads_px:
 		if w.roads[l.i] == r:
-			var q: Vector2 = l.pts[int(l.pts.size() * t)]
+			var q: Vector2 = l.pts[int(l.pts.size() * (t if t >= 0.0 else float(l.get("gate", 0.52))))]
 			return px(Vector3(q.x, terrain.height(q.x, q.y) + 0.6, q.y))
 	return Vector2.ZERO
 
@@ -1247,7 +1257,7 @@ func _draw_road_names(a: float) -> void:
 				if far_k() < 0.7:
 					_text(_road_mid(r) + Vector2(10, -6), "나루", 20, Color(Game.INK2, a))
 			"pass":
-				_ctext(_road_mid(r, 0.52) + Vector2(0, 40), r.get("name", ""), 21, Color(Game.INK2, a))
+				_ctext(_road_mid(r, -1.0) + Vector2(0, 40), r.get("name", ""), 21, Color(Game.INK2, a))
 
 
 ## 고리: 고른 땅·고를 수 있는 땅·가리킨 땅을 도시 둘레 땅바닥에 그린다

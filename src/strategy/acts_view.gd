@@ -69,7 +69,7 @@ func goals(side: Control) -> void:
 	var spring: bool = wd.now() >= wd.day([-205, 3])
 	_row(v, spring, "항우가 제나라에 묶이는 봄", "왔다" if spring else "%d달 남음" % (wd.day([-205, 3]) - wd.now()))
 	var gs := Acts.guests(wd)
-	_row(v, not gs.is_empty(), "함께 갈 제후 [b]%d[/b]" % gs.size(), "(많을수록 많이 살아 돌아온다)")
+	_row(v, not gs.is_empty(), "함께 갈 제후 [b]%d[/b]" % gs.size(), "하나마다 군사 +%s" % Rules.fmt(Acts.GUEST))
 	if not gs.is_empty():
 		_foot(v, " · ".join(PackedStringArray(gs)), Color(GREEN))
 	var why := Acts.march_why(wd)
@@ -227,6 +227,32 @@ func home(r: Dictionary) -> void:
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	hb.add_child(go)
 	m._focus_first(hb)
+
+
+## 사진·시험용: 이 판을 n막의 처음으로 데려간다(2막 = 관중과 낙양을 얻은 기원전 205년 봄, 3막 = 팽성에 맡기고 다녀온 뒤)
+func demo(n: int) -> void:
+	var wd := w()
+	if wd.act == 1 and n >= 2:
+		for pid in ["chencang", "haozhi", "feiqiu", "xianyang", "yueyang", "gaonu", "luoyang"]:
+			if wd.is_mine(pid):
+				continue
+			var was := wd.owner(pid)
+			Events._evict(wd, pid, was)
+			BattleCalc.change_owner(wd, pid, wd.player)
+			BattleCalc.check_faction(wd, was)
+			wd.provs[pid].troops = 9000
+			wd.provs[pid].support = 52.0
+		for f in ["henan_joined", "zhanger_here", "wei_ally"]:
+			wd.flags[f] = true
+		if wd.now() < World.key(-205, 3):
+			wd.year = -205
+			wd.month = 3
+		for _i in 3:
+			Events.check(wd)
+			m._auto_events()
+	if wd.act == 2 and n >= 3:
+		Acts.march(wd, 0.5)
+		m._auto_events()
 
 
 # ---------- 막이 바뀔 때 ----------

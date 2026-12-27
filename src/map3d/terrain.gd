@@ -140,7 +140,7 @@ func _prepare_lines() -> void:
 		for q in via:
 			pts.append(_xz(q))
 		pts.append(b)
-		_roads_px.append({"i": i, "kind": r.kind, "pts": _smooth(pts, 1.0)})
+		_roads_px.append({"i": i, "kind": r.kind, "pts": _smooth(pts, 1.0), "gate": float(src[i].get("gate", 0.52)) if i < src.size() else 0.52})
 
 
 ## 바다나 호수로 드는 강의 끝을 물속까지 늘인다(강물 띠가 물가에서 뚝 끊겨 보이지 않게)
@@ -686,12 +686,17 @@ func _make_water() -> void:
 		water_mat.set_shader_parameter("board", Vector2(W, H))
 		water_mat.set_shader_parameter("sea_k", 1.0)
 	var level := WATER_Y
-	for r in _rivers:
-		# 물길이 만나는 곳에서 두 물이 같은 높이로 겹치면 가로줄이 번쩍인다: 자료에 먼저 적힌 큰 강이 위로 가게 조금씩 낮춘다
+	# 물길이 만나는 곳에서 두 물이 같은 높이로 겹치면 가로줄이 번쩍인다: 큰 강이 위로 가게 조금씩 낮춘다
+	var order := _rivers.duplicate()
+	if big():
+		order.sort_custom(func(a, b): return float(a.w) > float(b.w))
+	for r in order:
 		level -= 0.006
 		var pts: PackedVector2Array = r.pts
+		var into := _mouths(r) if big() else []
 		var vs := PackedVector3Array()
 		var uv := PackedVector2Array()
+		var open := PackedVector2Array()          # 물길이 드나드는 물가(왼쪽·오른쪽): 먹선을 긋지 않는다
 		var ix := PackedInt32Array()
 		var run := 0.0
 		for i in pts.size():
@@ -700,8 +705,14 @@ func _make_water() -> void:
 			if i > 0:
 				run += pts[i].distance_to(pts[i - 1])
 			var hw: float = r.ws[i] + 1.0
+			if big() and float(r.ws[i]) < float(r.w) - 0.02:
+				var full := clampf((float(r.ws[i]) + 0.35) / (float(r.w) + 0.35), 0.0, 1.0)
+				hw = lerpf(maxf(0.0, float(r.ws[i])) * 1.15, hw, smoothstep(0.55, 1.0, full))
 			vs.append(Vector3(pts[i].x + nn.x * hw, level, pts[i].y + nn.y * hw))
 			vs.append(Vector3(pts[i].x - nn.x * hw, level, pts[i].y - nn.y * hw))
+			var gate := Vector2(_mouth_at(pts[i] + nn * r.ws[i], into), _mouth_at(pts[i] - nn * r.ws[i], into))
+			open.append(gate)
+			open.append(gate)
 			uv.append(Vector2(0.0, run))
 			uv.append(Vector2(1.0, run))
 			if i > 0:
@@ -711,6 +722,7 @@ func _make_water() -> void:
 		arr.resize(Mesh.ARRAY_MAX)
 		arr[Mesh.ARRAY_VERTEX] = vs
 		arr[Mesh.ARRAY_TEX_UV] = uv
+		arr[Mesh.ARRAY_TEX_UV2] = open
 		arr[Mesh.ARRAY_INDEX] = ix
 		var m := ArrayMesh.new()
 		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
@@ -719,6 +731,26 @@ func _make_water() -> void:
 		mi.material_override = water_mat
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
+
+
+## 이 강으로 드나드는 다른 물길의 끝: [끝점, 그 물길, 너비]
+func _mouths(r: Dictionary) -> Array:
+	var out := []
+	for o in _rivers:
+		if o == r or float(o.w) > float(r.w):
+			continue
+		for e in [o.pts[0], o.pts[-1]]:
+			if _dist_line(e, r.pts) < float(r.w) + 1.6:
+				out.append([e, o.pts, float(o.w)])
+	return out
+
+
+func _mouth_at(p: Vector2, into: Array) -> float:
+	var k := 0.0
+	for m in into:
+		if p.distance_to(m[0]) < 9.0:
+			k = maxf(k, 1.0 - smoothstep(float(m[2]) * 0.9 + 0.3, float(m[2]) + 1.7, _dist_line(p, m[1])))
+	return k
 
 
 # ---------- 길 ----------
@@ -784,7 +816,7 @@ func _fill_road(r0: Dictionary, n: Node3D) -> void:
 	var st: String = w.roads[r0.i].get("state", "open")
 	var ra := _xz(prov_pos(w, w.roads[r0.i].a))
 	var rb := _xz(prov_pos(w, w.roads[r0.i].b))
-	var r := {"i": r0.i, "kind": r0.kind, "pts": _town_ends(r0.pts, ra, rb)}
+	var r := {"i": r0.i, "kind": r0.kind, "pts": _town_ends(r0.pts, ra, rb), "gate": r0.get("gate", 0.52)}
 	match String(r.kind):
 		"plank":
 			_plank_road(r.pts, n, st == "open")
@@ -798,16 +830,33 @@ func _fill_road(r0: Dictionary, n: Node3D) -> void:
 				dash = 1.0 if r.kind == "old" else 0.0
 			elif r.kind == "long":
 				wd = 0.7
-			_ribbon(r.pts, n, wd, dash)
-			if r.kind == "ford":
+			var ferry: bool = r.kind == "ford" or _widest(r.pts) > 0.85
+			_ribbon(r.pts, n, wd, dash, ferry)
+			if ferry:
 				_boats(r.pts, n, 1)
-			elif r.kind == "pass":
-				_pass_gate(r.pts, n)
+			if r.kind == "pass":
+				_pass_gate(r.pts, n, float(r.gate))
+
+
+## 이 길이 건너는 가장 큰 강의 너비(황하·장강·회수는 다리를 놓지 못해 배로 건넌다)
+func _widest(pts: PackedVector2Array) -> float:
+	var best := 0.0
+	if not big():
+		return best
+	for r in _rivers:
+		if float(r.w) <= best:
+			continue
+		for i in range(0, r.pts.size(), 2):
+			var p: Vector2 = r.pts[i]
+			if _dist_line(p, pts) < 1.1 and height(p.x, p.y) < WATER_Y:
+				best = float(r.w)
+				break
+	return best
 
 
 ## 관문(함곡관): 길을 가로막은 성벽과 문루
-func _pass_gate(pts: PackedVector2Array, n: Node3D) -> void:
-	var i := int(pts.size() * 0.52)
+func _pass_gate(pts: PackedVector2Array, n: Node3D, at: float) -> void:
+	var i := int(pts.size() * at)
 	var c := pts[i]
 	var d := (pts[mini(i + 2, pts.size() - 1)] - pts[maxi(i - 2, 0)]).normalized()
 	var k := Kit.new()
@@ -823,15 +872,104 @@ func _pass_gate(pts: PackedVector2Array, n: Node3D) -> void:
 	n.add_child(mi)
 
 
-func _ribbon(pts: PackedVector2Array, n: Node3D, wd: float, dash: float) -> void:
+## 나무다리: 통나무 기둥을 두 줄로 박고 널을 깐다(위수의 다리처럼 — 진·한의 다리는 나무 들보였다)
+func _bridges(fine: PackedVector2Array, over: PackedFloat32Array, n: Node3D, wd: float) -> void:
+	var k := Kit.new()
+	var any := false
+	var i := 0
+	while i < fine.size():
+		if over[i] < 0.39:
+			i += 1
+			continue
+		var a := i
+		while i < fine.size() and over[i] >= 0.39:
+			i += 1
+		var b := i - 1
+		if b - a < 3:
+			continue
+		any = true
+		var pts := _smooth(Array(fine.slice(a, b + 1)), 0.34)
+		var ya := maxf(height(fine[a].x, fine[a].y), WATER_Y) + 0.10
+		var yb := maxf(height(fine[b].x, fine[b].y), WATER_Y) + 0.10
+		var m := pts.size()
+		for j in m - 1:
+			var t := float(j) / (m - 1)
+			var p := pts[j]
+			var d := (pts[j + 1] - p).normalized()
+			# 가운데가 조금 솟은 다리
+			var y := lerpf(ya, yb, t) + sin(PI * t) * 0.30
+			y = maxf(y, WATER_Y + 0.42 * clampf(sin(PI * t) * 2.2, 0.0, 1.0))
+			k.at(Vector3(p.x, y, p.y), atan2(-d.y, d.x))
+			k.box(Vector3.ZERO, Vector3(0.30, 0.07, wd + 0.30), Kit.TIMBER_L.darkened(0.05 + 0.10 * (j % 3)))
+			if j % 4 == 2:
+				for s in [-1.0, 1.0]:
+					k.box(Vector3(0, -1.15, s * (wd * 0.5 + 0.10)), Vector3(0.10, 1.62, 0.10), Kit.TIMBER)
+				k.box(Vector3(0, -0.12, 0), Vector3(0.10, 0.10, wd + 0.42), Kit.TIMBER)
+			for s in [-1.0, 1.0]:
+				k.box(Vector3(0, 0.36, s * (wd * 0.5 + 0.10)), Vector3(0.36, 0.05, 0.05), Kit.TIMBER)
+	k.home()
+	if any:
+		var mi := MeshInstance3D.new()
+		mi.mesh = k.mesh()
+		mi.material_override = kit_material()
+		n.add_child(mi)
+
+
+## 나루: 길이 물가에서 끝나고, 널을 깐 선착장이 물로 조금 나온다
+func _landings(fine: PackedVector2Array, over: PackedFloat32Array, n: Node3D, wd: float) -> void:
+	var k := Kit.new()
+	var any := false
+	for i in range(1, fine.size() - 1):
+		var into := 0
+		if over[i] >= 0.99 and over[i - 1] < 0.99:
+			into = 1
+		elif over[i] >= 0.99 and over[i + 1] < 0.99:
+			into = -1
+		if into == 0:
+			continue
+		any = true
+		var p := fine[i - into]
+		var d := (fine[i + into] - fine[i - into]).normalized() if i - into >= 0 and i + into < fine.size() else Vector2.RIGHT
+		var y := maxf(height(p.x, p.y), WATER_Y + 0.12) + 0.10
+		k.at(Vector3(p.x, y, p.y), atan2(-d.y, d.x))
+		for j in 7:
+			k.box(Vector3(j * 0.30, 0, 0), Vector3(0.27, 0.07, wd + 0.35), Kit.TIMBER_L.darkened(0.05 + 0.10 * (j % 3)))
+		for s in [-1.0, 1.0]:
+			for q in [0.5, 1.8]:
+				k.box(Vector3(q, -1.0, s * (wd * 0.5 + 0.14)), Vector3(0.11, 1.45, 0.11), Kit.TIMBER)
+	k.home()
+	if any:
+		var mi := MeshInstance3D.new()
+		mi.mesh = k.mesh()
+		mi.material_override = kit_material()
+		n.add_child(mi)
+
+
+func _ribbon(pts: PackedVector2Array, n: Node3D, wd: float, dash: float, ferry := false) -> void:
 	var fine := _smooth(Array(pts), 0.8) if pts.size() < 200 else pts
 	var vs := PackedVector3Array()
 	var uv := PackedVector2Array()
 	var ix := PackedInt32Array()
 	var run := 0.0
+	var L := fine.size()
+	# 물을 건너는 마디: 나루(ferry)면 길을 끊고, 작은 강이면 나무다리를 놓는다
+	var over := PackedFloat32Array()
+	over.resize(L)
+	over.fill(0.0)
+	if big():
+		for i in L:
+			if height(fine[i].x, fine[i].y) < WATER_Y + 0.14 and shore(fine[i].x, fine[i].y) > 2.0:
+				for q in range(maxi(0, i - 2), mini(L, i + 3)):
+					over[q] = maxf(over[q], 1.0 - 0.3 * absf(q - i))
+	var wet := false
 	for i in fine.size():
 		var d := (fine[mini(i + 1, fine.size() - 1)] - fine[maxi(i - 1, 0)]).normalized()
 		var nn := d.orthogonal() * wd * 0.5
+		if over[i] >= 0.99:
+			if i > 0:
+				run += fine[i].distance_to(fine[i - 1])
+			wet = true
+			continue
 		if i > 0:
 			run += fine[i].distance_to(fine[i - 1])
 		var a := fine[i] + nn
@@ -841,9 +979,16 @@ func _ribbon(pts: PackedVector2Array, n: Node3D, wd: float, dash: float) -> void
 		vs.append(Vector3(b.x, maxf(y, height(b.x, b.y) + 0.05), b.y))
 		uv.append(Vector2(0.0, run))
 		uv.append(Vector2(1.0, run))
-		if i > 0:
-			var q := i * 2
+		if vs.size() > 2 and not wet:
+			var q := vs.size() - 2
 			ix.append_array([q - 2, q - 1, q, q - 1, q + 1, q])
+		wet = false
+	if ferry:
+		_landings(fine, over, n, wd)
+	else:
+		_bridges(fine, over, n, wd)
+	if ix.is_empty():
+		return
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = vs

@@ -493,8 +493,7 @@ func _against_lord(w: World) -> bool:
 			Hegemon.promise(w, cid)
 	# 때가 되면 해하로
 	if Hegemon.can_finale(w) == "":
-		var dl: Array = w.scen.deadline
-		var left := World.key(int(dl[0]), int(dl[1])) - w.now()
+		var left := w.deadline() - w.now() if w.deadline() != 0 else 99
 		if Hegemon.finale_odds(w) >= (0.75 if left > 6 else (0.5 if left > 2 else 0.0)):
 			_log_lord("해하")
 			Hegemon.go_finale(w)

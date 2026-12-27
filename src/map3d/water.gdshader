@@ -30,6 +30,7 @@ void fragment() {
 	float edge = smoothstep(0.30, 0.12, min(a, 1.0 - a));
 	// 물가: 젖은 먹 한 줄과 흰 물결 한 줄
 	float mn = min(a, 1.0 - a) + (vnoise(vec2(a * 3.0, r * 0.9)) - 0.5) * 0.06;
+	mn += smoothstep(0.15, 0.75, a < 0.5 ? UV2.x : UV2.y) * 0.2;      // 다른 물길이 드나드는 물가에는 선을 긋지 않는다
 	col = mix(col, vec3(0.24, 0.38, 0.45), smoothstep(0.24, 0.17, mn) * 0.55);
 	col = mix(col, vec3(0.93, 0.94, 0.90), smoothstep(0.018, 0.0, abs(mn - 0.27)) * 0.6);
 	col = mix(col, vec3(0.80, 0.85, 0.88), map_snow * 0.45 * (1.0 - 0.92 * smoothstep(map_south.x, map_south.y, wp.z)));
