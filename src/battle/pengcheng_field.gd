@@ -8,6 +8,8 @@ const Battlefield = preload("res://src/battle/battlefield.gd")
 const Works = preload("res://src/render/works.gd")
 const Camp = preload("res://src/battle/camp.gd")
 const Village = preload("res://src/battle/village.gd")
+const People = preload("res://src/battle/people.gd")
+const Folk = preload("res://src/render/folk.gd")
 ## 에워싼 가운데와 세 겹의 반지름
 const C := Vector2(0.0, -10.0)
 const RINGS := [51.0, 55.5, 60.0]
@@ -43,6 +45,7 @@ var _wall_mat: ShaderMaterial
 var _live := false
 var _puff := 0.0
 var kids: Node3D = null
+var folk: People = null        # 싸움을 피해 집 뒤에 숨은 마을 사람들
 
 
 func build(f) -> void:
@@ -158,6 +161,18 @@ func _hamlet() -> void:
 		if q[0] in ["well", "hay"]:
 			Battlefield.blocks.append(Vector3(q[1], q[2], 1.5))
 	Village.fence(self, [Vector3(-63.6, 0, -47.6), Vector3(-56.0, 0, -46.6), Vector3(-50.6, 0, -47.6), null, Vector3(-46.4, 0, -49.4), Vector3(-41.6, 0, -53.6), Vector3(-40.0, 0, -60.0)])
+
+
+	# 마을 사람들: 초군의 겹이 바로 곁이라 집 뒤에 숨어 있다. 큰 바람이 지붕을 걷어 가도 그 자리에 웅크린다
+	folk = People.new()
+	add_child(folk, false, Node.INTERNAL_MODE_BACK)
+	folk.setup(field, Transform3D.IDENTITY, 56)
+	var at := []
+	for q in [[0, -0.6, 2.75, 0.0, Folk.WOMAN], [0, 0.35, 2.80, 0.1, Folk.CHILD], [0, 1.9, 2.95, -0.3, Folk.MAN], [1, -1.6, 2.7, 0.3, Folk.MAN], [1, 0.4, 2.75, -0.2, Folk.CHILD], [2, -0.4, 2.7, 0.2, Folk.WOMAN], [2, 1.5, 2.9, -0.4, Folk.ELDER], [3, 0.2, 2.75, 0.0, Folk.WOMAN], [3, 1.2, 2.85, -0.3, Folk.CHILD], [3, -1.7, 2.7, 0.5, Folk.MAN], [4, 0.1, 2.75, 0.1, Folk.MAN], [4, -1.2, 2.8, 0.3, Folk.WOMAN]]:
+		var h: Array = HUTS[q[0]]
+		var p := Transform3D(Basis(Vector3.UP, h[2]), Vector3(h[0], 0, h[1])) * Vector3(q[1], 0, q[2])
+		at.append([p.x, p.z, float(h[2]) + float(q[3]), q[4]])
+	folk.hide_out(at)
 
 
 func _grove() -> void:

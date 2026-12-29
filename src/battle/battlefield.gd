@@ -64,6 +64,7 @@ const Rampart = preload("res://src/battle/rampart.gd")
 const People = preload("res://src/battle/people.gd")
 var city := {}                        # 적의 성(공성): 성 위의 군사 men · 깃발 cloth
 var home := {}                        # 우리 성(지키기)
+var porters: People = null            # 우리 진영에서 밥을 짓고 군량을 나르는 사람들
 var folk: People = null               # 백성: 성문으로 뛰어드는 사람들 · 성 앞의 살림(성을 두고 싸울 때)
 var foe_camp: Camp = null             # 적진(언덕 위)
 var our_camp: Camp = null             # 우리 진
@@ -772,6 +773,16 @@ func _build_han_camp() -> void:
 	han_flags = make_flags(fpts, Game.ours, 5.0)
 	our_camp = Camp.ours(self, tints[0], way)
 	our_camp.raise()
+	if way in ["bank", "land"]:
+		porters = People.new()
+		add_child(porters, false, Node.INTERNAL_MODE_BACK)
+		if way == "bank":
+			# 강 건너의 진 0.1 · 배다리의 널 0.75 · 양 끝은 비스듬한 널(camp.gd의 _bridge)
+			porters.deck = func(_x: float, z: float) -> float:
+				var e := absf(z - 22.0)
+				return lerpf(0.75, 0.0, smoothstep(7.7, 9.6, e)) + (0.10 * smoothstep(7.7, 9.6, e) if z > 22.0 else 0.0)
+		porters.setup(self, our_camp.base_of(way), 9)
+		porters.camp(way == "bank")
 
 
 const SIEGE_CAMP := Vector3(16.0, 0, -124.0)      # 지키는 싸움: 쳐들어온 적의 진

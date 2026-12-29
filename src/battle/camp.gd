@@ -49,6 +49,8 @@ static func piece(id: String) -> ArrayMesh:
 				_cart(w, 0.0, true)
 			"cart_up":
 				_cart(w, -0.95, false)
+			"cart_go":
+				_cart(w, 0.015, true)          # 사람이 끌채를 들고 끄는 수레
 			"stores":
 				_stores(w)
 			"wood":
@@ -1179,6 +1181,11 @@ static func siege(f, color: Color, at: Vector3):
 	return y
 
 
+## 우리 진의 틀(+z가 싸움터 쪽)
+static func base_of(way: String) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, 41.0 if way == "bank" else 38.0))
+
+
 ## 우리 진. way: "bank" 강 건너의 진과 배다리 · "land" 등 뒤의 진(앞에 목책과 원문) · "water" 물가에 북만(배수진)
 static func ours(f, color: Color, way: String):
 	var y = load("res://src/battle/camp.gd").new(f, color)
@@ -1193,7 +1200,7 @@ static func ours(f, color: Color, way: String):
 			var t: Transform3D = y.spot(x, 17.4, PI)
 			t.origin.y = 0.52
 			y._lay("drum", t)
-	y.base = Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, 41.0 if way == "bank" else 38.0))
+	y.base = base_of(way)
 	# 틀: +z가 싸움터 쪽, +x가 서쪽(화면을 돌려 보면 오른쪽)
 	y.house("pavilion", 0.0, -3.4)
 	y.house("officer", -10.8, -2.6, 0.12)

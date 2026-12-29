@@ -57,6 +57,7 @@ const MOVES := {
 		"DEF-upper_arm.L": Vector3(0.30, -0.86, -0.42), "DEF-forearm.L": Vector3(0.06, -0.92, 0.34)}},
 	"tool": {"clip": "Walk", "step": true, "reach": {"R": ["DEF-spine.003", YOKE, Vector3(-0.8, -1.0, -0.1), Vector3(-0.030, -0.330, 0.300)]}},
 	"rest": {"clip": "Idle", "fps": 8.0, "reach": {"R": ["DEF-spine.003", YOKE, Vector3(-0.8, -1.0, -0.1), Vector3(-0.030, -0.330, 0.300)]}},
+	"kneel": {"clip": "Fixing_Kneeling", "part": 0.16, "frames": 16, "bend": {"DEF-spine.001": 4.0, "DEF-spine.002": 4.0, "DEF-spine.003": 2.0, "DEF-neck": 24.0}},      # 서 있다가 꿇어 엎드린다(되풀이하지 않음: 병사의 재질로만 씀)
 }
 ## 짐이 얹히는 오른 어깨 위(쉬는 자세)
 const YOKE := Vector3(-0.176, 1.522, -0.050)
@@ -141,10 +142,10 @@ static func anim() -> Dictionary:
 			if way == "^":
 				m["calm"] = LADY[id]
 			var src: Animation = d["anims"][m["clip"]]["anim"]
-			var n := maxi(2, roundi(src.length * float(m.get("fps", 16.0))))
+			var n: int = m.get("frames", maxi(2, roundi(src.length * float(m.get("fps", 16.0)))))
 			var foot := PackedVector3Array()
 			for k in n:
-				var g := pose(m, float(k) / float(n))
+				var g := pose(m, float(k) / float(n - 1 if m.has("part") else n))
 				foot.append(g[toe].origin)
 				for b in nb:
 					Mannequin._push_mat(all, g[bind[b]] * poses[b])
@@ -198,10 +199,16 @@ static func pose(m: Dictionary, u: float) -> Array[Transform3D]:
 	var tr := Mannequin._bone_tracks(a)
 	var tm := src.length * u
 	var arms := {}
+	if m.has("part"):
+		tm *= float(m["part"])      # 동작의 앞부분만(서 있다가 꿇기까지)
 	if m.has("from"):
 		var a2: Dictionary = d["anims"][m["from"]]
 		arms = {"anim": a2["anim"], "tr": Mannequin._bone_tracks(a2)}
 	var bend: Dictionary = m.get("bend", {})
+	if m.has("part"):
+		bend = bend.duplicate()
+		for k in bend:
+			bend[k] = bend[k] * u * u * (3.0 - 2.0 * u)
 	var aim: Dictionary = (m.get("aim", {}) as Dictionary).duplicate()
 	var root_i := names.find("root")
 	var hips := names.find("DEF-hips")

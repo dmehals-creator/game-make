@@ -10,6 +10,8 @@ const NEAR := 18.0                    # 이 안쪽은 고운 몸
 var field                              # battlefield.gd: 땅의 높이
 var list: Array[Dictionary] = []
 var frame := Transform3D.IDENTITY      # 사람들의 틀(성문 앞면의 가운데, +z가 바깥)
+var deck := Callable()                 # 땅의 높이를 따로 셀 때(배다리 위)
+var busy := false                      # 자리를 밖에서 매 순간 옮긴다(수레를 끄는 사람)
 var _mm := {}                          # 갈래 → [가까운 것, 먼 것]
 var _rng := RandomNumberGenerator.new()
 var _still := 0.0
@@ -64,6 +66,8 @@ func send(d: Dictionary, pts: Array, v: float, end := "gone", then := "idle", wa
 
 
 func _floor(p: Vector3) -> float:
+	if deck.is_valid():
+		return deck.call(p.x, p.z)
 	return field.ground_at(p.x, p.z) if field != null else 0.0
 
 
@@ -157,6 +161,29 @@ func yard() -> void:
 		d.load = q[3]
 
 
+## 우리 진영의 살림: 화덕에서 밥을 짓는 사람과 군량을 나르는 사람(자리는 camp.gd의 ours와 맞춘다)
+## 『사기』 「고조본기」: "丁壯苦軍旅，老弱罷轉漕" — 장정은 싸움에, 늙고 약한 이는 군량 나르는 일에 지쳤다
+func camp(bank: bool) -> void:
+	for q in [[-22.4, 5.2, 0.5], [22.6, 5.0, 2.2], [6.4, 4.2, 4.0]]:
+		var c := Vector2(q[0], q[1])
+		var a: float = q[2]
+		for e in [[0.0, 1.2, Folk.MAN, "work"], [2.6, 1.6, [Folk.MAN, Folk.ELDER, Folk.MAN][int(a) % 3], "talk"]]:
+			var at := c + Vector2(sin(a + float(e[0])), cos(a + float(e[0]))) * float(e[1])
+			put(e[2], e[3], Folk.STICK if e[2] == Folk.ELDER else Folk.BARE, at.x, at.y, c)
+	# 짐꾼: 강가의 진이면 배다리를 건너 싸움터 가까운 곳에 부린다(틀 안에서 +z가 싸움터)
+	var far := 29.6 if bank else 10.6
+	for i in 5:
+		var x: float = 15.5 + [-0.7, 0.6, -0.2, 0.9, 0.1][i] if bank else 2.0 + 0.8 * (i % 3)
+		var d := walk(Folk.MAN, [Folk.SACK, Folk.POLE, Folk.SACK, Folk.POLE, Folk.SACK][i], [Vector2(12.4, 6.8), Vector2(x, 10.6 if bank else 8.4), Vector2(x, far)], 1.35, "loop", "idle", 0.0, 5.2 * i)
+		d.load = d.p
+
+
+## 숨은 마을 사람들: 싸움터 곁의 집 뒤에 웅크린다. at = [x, z, 보는 쪽, 갈래]
+func hide_out(at: Array) -> void:
+	for q in at:
+		put(q[3], "cower" if int(q[3]) != Folk.ELDER else "idle", Folk.STICK if int(q[3]) == Folk.ELDER else Folk.BARE, q[0], q[1], q[2])
+
+
 ## 싸움이 시작되었다: 아낙 · 아이 · 노인은 성안으로 피하고 짐꾼은 마지막 짐을 나른다
 func hide_away() -> void:
 	for d in list:
@@ -184,7 +211,7 @@ func _process(delta: float) -> void:
 		if not _step(d, delta):
 			list.remove_at(i)
 	_still -= delta
-	if moving or _still <= 0.0:
+	if moving or busy or _still <= 0.0:
 		_still = 0.15
 		_write()
 
@@ -220,7 +247,7 @@ func _step(d: Dictionary, delta: float) -> bool:
 			way.reverse()
 			d.way = way
 			d.s = 0.0
-			if way[0].distance_to(frame * Vector3(0, 0, -13.0)) > 6.0:
+			if int(d.p) != Folk.BARE:
 				d.p = Folk.BARE
 				d.wait = 1.4
 			else:

@@ -6,16 +6,23 @@ extends Node3D
 const Banner = preload("res://src/render/banner.gd")
 const Camp = preload("res://src/battle/camp.gd")
 const Works = preload("res://src/render/works.gd")
+const People = preload("res://src/battle/people.gd")
+const Folk = preload("res://src/render/folk.gd")
+const Mannequin = preload("res://src/render/mannequin.gd")
 const ROAD := {"x0": 38.0, "x1": 45.0, "z0": -51.5, "z1": 16.0, "gate": Vector2(-24.5, -15.5)}
 const WALL_H := 2.5
 const CARTS := 7
+const CART_V := 1.35
 const LORDS := [["#35506b", -46.0], ["#8a6a2e", -21.0], ["#6b6f72", 4.0]]      # 제나라 · 위나라 · 연나라의 깃발
 
 var field = null
 var carts: Array = []
+var folk: People = null        # 수레를 끄는 사람과 미는 사람
+var _pull: Array = []          # 수레마다 [끄는 사람, 미는 사람]
+var _stop := false             # 문을 빼앗겨 수레꾼들이 달아났다
 var burnt := false
 var _t := 0.0
-var _watch: Array = []         # 구경하는 제후의 군사 [MultiMesh, [자리…]]
+var _watch: Array = []         # 구경하는 제후의 군사(MultiMesh)
 var _bow := -1.0
 var _by_gate: Array = []       # 문 옆의 벽(불타면 무너진다)
 
@@ -179,35 +186,64 @@ func _road() -> void:
 	fl.position = Vector3((ROAD.x0 + ROAD.x1) * 0.5, 0.03, (ROAD.z0 + ROAD.z1) * 0.5)
 	fl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(fl)
+	folk = People.new()
+	add_child(folk, false, Node.INTERNAL_MODE_BACK)
+	folk.setup(field, Transform3D.IDENTITY, 207)
+	folk.busy = true
 	for i in CARTS:
 		var c := _cart()
 		add_child(c)
 		carts.append(c)
-	_place_carts(0.0)
+		var two := []
+		for k in 2:
+			var d := folk.put(Folk.MAN, "pull" if k == 0 else "push", Folk.BARE, 0.0, 0.0, PI)
+			d.yaw = PI
+			two.append(d)
+		_pull.append(two)
+	_place_carts(0.0, 0.0)
 
 
-## 군량 수레와 끄는 사람 둘(town.gd의 지게꾼)
+## 군량 수레(앞은 북쪽). 끄는 사람은 끌채 사이에, 미는 사람은 뒤에 선다
 func _cart() -> Node3D:
 	var c := Node3D.new()
-	Works.alone(c, Camp.piece("cart"), Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, 0.6)))
+	Works.alone(c, Camp.piece("cart_go"), Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, 0.6)))
 	return c
 
 
 ## 수레는 나루에서 진으로(북쪽으로) 줄지어 간다
-func _place_carts(t: float) -> void:
+func _place_carts(t: float, delta: float) -> void:
 	var l: float = ROAD.z1 - ROAD.z0 - 4.0
 	for i in carts.size():
-		var s := fposmod(t * 1.7 + float(i) * l / CARTS, l)
+		var s := fposmod(t * CART_V + float(i) * l / CARTS, l)
 		var c: Node3D = carts[i]
 		c.position = Vector3((ROAD.x0 + ROAD.x1) * 0.5 + sin(float(i) * 2.1) * 0.7, 0.02 + absf(sin(t * 6.0 + i)) * 0.03, ROAD.z1 - 2.0 - s)
+		for k in 2:
+			var d: Dictionary = _pull[i][k]
+			d.at = Vector3(c.position.x + 0.05 * (i % 3 - 1), 0.02, c.position.z + (-1.92 if k == 0 else 2.46))
+			d.ph = fposmod(float(d.ph) + CART_V * delta / Folk.stride(d.a, Folk.MAN), 1.0)
+
+
+## 문을 빼앗겼다: 수레꾼들은 수레를 버리고 길을 따라 양쪽으로 달아난다(불이 번지기 전에)
+func scatter() -> void:
+	if _stop:
+		return
+	_stop = true
+	var mid: float = (ROAD.gate.x + ROAD.gate.y) * 0.5
+	for i in _pull.size():
+		for k in 2:
+			var d: Dictionary = _pull[i][k]
+			var p: Vector3 = d.at
+			var up := p.z < mid
+			var x: float = lerpf(ROAD.x0, ROAD.x1, 0.17 if (i + k) % 2 == 0 else 0.83)
+			folk.send(d, [Vector2(x, p.z + (-2.2 if up else 2.2)), Vector2(x, ROAD.z0 + 1.5 if up else ROAD.z1 - 1.5)], 4.4 + 0.5 * k + 0.13 * i, "gone", "idle", 0.12 * i + 0.3 * k, true)
 
 
 func _process(delta: float) -> void:
-	if not burnt:
+	if not burnt and not _stop:
 		_t += delta
-		_place_carts(_t)
+		_place_carts(_t, delta)
 	if _bow >= 0.0 and _bow < 1.0:
-		_bow = minf(1.0, _bow + delta * 0.55)
+		_bow = minf(1.0, _bow + delta * 0.72)
 		_pose_watch(smoothstep(0.0, 1.0, _bow))
 
 
@@ -216,6 +252,7 @@ func burn(fx) -> void:
 	if burnt:
 		return
 	burnt = true
+	folk.list.clear()
 	var mid: float = (ROAD.gate.x + ROAD.gate.y) * 0.5
 	var x: float = (ROAD.x0 + ROAD.x1) * 0.5
 	for w in _by_gate:
@@ -302,61 +339,46 @@ func _forts() -> void:
 	_pose_watch(0.0)
 
 
+## 병사의 몸에 백성의 동작 그림을 물려 쓴다: 서서 보다가(idle) 무릎을 꿇고 엎드린다(kneel)
 func _watchers(z: float, col: Color) -> void:
-	# 도포를 입고 창을 세운 군사(멀리서 보므로 간단하게): 몸 · 소매 · 머리 · 상투 · 창
-	var st := SurfaceTool.new()
-	var cone := func(r0: float, r1: float, h: float, at: Vector3, rot := Vector3.ZERO, shade := 1.0) -> void:
-		var c := CylinderMesh.new()
-		c.top_radius = r0
-		c.bottom_radius = r1
-		c.height = h
-		c.radial_segments = 7
-		c.rings = 1
-		var a := c.get_mesh_arrays()
-		var cols := PackedColorArray()
-		cols.resize((a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size())
-		cols.fill(Color(shade, shade, shade))
-		a[Mesh.ARRAY_COLOR] = cols
-		var am := ArrayMesh.new()
-		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
-		st.append_from(am, 0, Transform3D(Basis.from_euler(rot), at))
-	cone.call(0.17, 0.33, 0.85, Vector3(0, 0.43, 0), Vector3.ZERO, 0.82)      # 치마
-	cone.call(0.23, 0.18, 0.55, Vector3(0, 1.1, 0))                           # 윗몸
-	cone.call(0.07, 0.10, 0.62, Vector3(0.06, 1.08, 0.27), Vector3(0.22, 0, 0.12), 0.9)
-	cone.call(0.07, 0.10, 0.62, Vector3(0.10, 1.10, -0.28), Vector3(-0.3, 0, 0.5), 0.9)
-	cone.call(0.10, 0.09, 0.24, Vector3(0, 1.52, 0), Vector3.ZERO, 1.55)      # 얼굴
-	cone.call(0.07, 0.125, 0.12, Vector3(0, 1.67, 0), Vector3.ZERO, 0.3)      # 두건
-	cone.call(0.018, 0.022, 2.5, Vector3(0.24, 1.3, -0.33), Vector3.ZERO, 0.5)  # 창
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = st.commit()
-	var pts := []
+	var at := []
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(absf(z) * 10.0) + 3
-	for i in 44:
-		pts.append(Vector3(-68.6 - float(i / 22) * 1.3 + rng.randf_range(-0.25, 0.25), 4.2, z - 8.8 + (i % 22) * 0.83 + rng.randf_range(-0.2, 0.2)))
-	mm.instance_count = pts.size()
-	for i in pts.size():
-		mm.set_instance_color(i, col.lerp(Color("#4a443d"), rng.randf_range(0.1, 0.7)))
+	for i in 30:
+		at.append(Vector3(-69.3 - float(i / 15) * 1.7 + rng.randf_range(-0.25, 0.25), 4.2, z - 8.6 + (i % 15) * 1.22 + rng.randf_range(-0.3, 0.3)))
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = Mannequin.crowd_mesh(0, true)
+	mm.instance_count = at.size()
+	for i in at.size():
+		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, PI * 0.5 + 0.35 * sin(float(i) * 2.4)), at[i]))
+	var m: ShaderMaterial = Mannequin.crowd_material(0)
+	var a := Folk.anim()
+	var idle: Vector4 = a.clips["idle"]
+	var kneel: Vector4 = a.clips["kneel"]
+	m.set_shader_parameter("anim_tex", a.tex)
+	var clip := PackedVector4Array()
+	var clip2 := PackedVector4Array()
+	for k in 8:
+		clip.append(Vector4(kneel.x, kneel.y, kneel.z, 2.0) if k == 5 else         # 5 = 무기를 버리는 동작(soldier.gdshader)
+			 Vector4(idle.x, idle.y, idle.z, 0.0))
+		clip2.append(Vector4(1, 0, 0, 0))
+	m.set_shader_parameter("clip", clip)
+	m.set_shader_parameter("clip2", clip2)
+	m.set_shader_parameter("han_col", col)
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm
-	var m: StandardMaterial3D = field.toon(Color.WHITE)
-	m.vertex_color_use_as_albedo = true
 	mi.material_override = m
 	add_child(mi)
-	_watch.append([mm, pts])
+	_watch.append(mm)
 
 
 func _pose_watch(k: float) -> void:
-	for w in _watch:
-		var mm: MultiMesh = w[0]
-		for i in w[1].size():
-			var p: Vector3 = w[1][i]
-			var late := clampf(k * 1.5 - 0.5 * float((i * 7) % 22) / 22.0, 0.0, 1.0)
-			# 무릎을 꿇고 앞으로 엎드린다
-			var b := Basis(Vector3.BACK, -0.75 * late).scaled(Vector3(1.0, 1.0 - 0.42 * late, 1.0)).rotated(Vector3.UP, 0.35 * sin(float(i) * 2.4) * (1.0 - late))
-			mm.set_instance_transform(i, Transform3D(b, p))
+	for mm in _watch:
+		for i in mm.instance_count:
+			var late := clampf(k * 1.5 - 0.5 * float((i * 7) % 15) / 15.0, 0.0, 1.0)
+			mm.set_instance_custom_data(i, Color(5 if late > 0.0 else 0, late, fposmod(0.21 + i * 0.618, 1.0), 0))
 
 
 func bow() -> void:

@@ -21,6 +21,7 @@ var bows = null                # 그 곁의 쇠뇌
 var _champ_said := false
 var champ_down := false
 var _helped := false
+var _knelt := 0                 # 이긴 뒤의 그림: 0 아직 · 1 제후의 군사들 · 2 다시 영웅
 var _sent := 0
 ## 남은 양식: 며칠째인지, 오늘이 얼마나 갔는지(0~1)
 var day := 1
@@ -187,6 +188,7 @@ func _spot_tick(delta: float) -> void:
 	elif foes_near > w:
 		hold_k = maxf(0.0, hold_k - delta / 40.0)
 	if was < 0.02 and hold_k >= 0.02:
+		battle.field.extra.scatter()
 		battle.hud.note("%s 끊고 있다 — 자리를 지켜라" % World.eul(String(s.name)), true)
 		Game.sfx("drum", -2.0, 1.1)
 	if hold_k > 0.12 and not _helped:
@@ -303,8 +305,26 @@ func on_rout() -> void:
 
 
 func on_win() -> Array:
-	battle.field.extra.bow()
 	return ["거록을 구했다", "제후의 장수들이 무릎으로 걸어 들어와, 감히 올려다보지 못했다"]
+
+
+## 이긴 뒤: 벽 위에서 구경하던 제후의 군사들이 차례로 무릎을 꿇는다
+func win_cam(t: float) -> Array:
+	if t < 1.4 or t > 5.0:
+		if t > 5.0 and _knelt == 1:
+			_knelt = 2
+			battle._cine_snap = true
+		return []
+	if _knelt == 0:
+		_knelt = 1
+		battle._cine_snap = true
+		battle.field.extra.bow()
+	var u := (t - 1.4) / 3.6
+	return [Vector3(-62.4 + 0.9 * u, 7.9 - 0.5 * u, -35.0 + 4.2 * u), Vector3(-70.2, 4.6, -24.5 + 3.0 * u)]
+
+
+func win_sec() -> float:
+	return 7.4
 
 
 func start_key() -> String:
