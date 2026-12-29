@@ -62,6 +62,8 @@ const Works = preload("res://src/render/works.gd")
 const Camp = preload("res://src/battle/camp.gd")
 const Rampart = preload("res://src/battle/rampart.gd")
 const People = preload("res://src/battle/people.gd")
+const Engines = preload("res://src/battle/engines.gd")
+var engines: Engines = null           # 성을 치는 것(운제 · 발석거 · 충차): 성을 두고 싸울 때 양옆에
 var city := {}                        # 적의 성(공성): 성 위의 군사 men · 깃발 cloth
 var home := {}                        # 우리 성(지키기)
 var porters: People = null            # 우리 진영에서 밥을 짓고 군량을 나르는 사람들
@@ -90,6 +92,8 @@ func _ready() -> void:
 	blocks = []
 	moat = layout == "siege" and scape.get("model", "") == "moat"
 	_holds = Vista.spots(layout, String(scape.get("model", ""))) if not scape.is_empty() else []
+	if layout in ["siege", "defend"]:
+		_holds.append_array(Engines.plots(layout, _flanks()))
 	_build_environment()
 	_build_ground()
 	if not layout in DRY and not bed_on:
@@ -102,7 +106,7 @@ func _ready() -> void:
 	if has_camp():
 		_build_zhao_camp()
 	if layout == "siege":
-		city = _build_city_wall()
+		city = _build_city_wall(Transform3D(Basis(), Vector3(0, 0, WALL_Z)), tints[1], String(scape.get("hanja", "")), {"spikes": not moat})
 		zhao_flags = city.cloth
 	if layout == "ambush":
 		_build_pass()
@@ -118,6 +122,9 @@ func _ready() -> void:
 		folk.setup(self, Transform3D(Basis(), Vector3(0, 0, WALL_Z)) if layout == "siege" else Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, HOME_Z)), int(scape.get("seed", 7)))
 		if layout == "defend":
 			folk.yard()
+		engines = Engines.new()
+		add_child(engines, false, Node.INTERNAL_MODE_BACK)
+		engines.build(self, folk.frame, tints[0 if layout == "siege" else 1], layout, _flanks(), not moat, int(scape.get("seed", 7)) + 3)
 	_build_reeds()
 	_build_rocks()
 	_build_grass()
@@ -131,6 +138,20 @@ func light(fx, dark := 0.0) -> void:
 			y.light(fx, dark)
 	if extra != null:
 		extra.light(fx)
+	if engines != null:
+		engines.fx = fx
+
+
+## 성을 치는 병기가 설 수 있는 쪽(그 땅의 명물이 왼쪽 곁에 있으면 오른쪽만)
+func _flanks() -> Array:
+	var model := String(scape.get("model", ""))
+	return [1.0] if model == "cliff" or model in Vista.LOW else [1.0, -1.0]
+
+
+## 싸움이 흐르는 동안: t = 싸움이 시작되고 흐른 초, tide = 우리 쪽으로 기운 전세(-100~100)
+func tend(t: float, tide: float) -> void:
+	if engines != null:
+		engines.advance(t, tide if layout == "siege" else -tide)
 
 
 # ---------- 빛과 하늘 ----------

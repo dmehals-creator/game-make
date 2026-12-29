@@ -1008,6 +1008,7 @@ func _phase_tick(delta: float) -> void:
 		"hold":
 			if war != null:
 				war.tick(delta)
+				field.tend(phase_t, war.army.tide)
 				if phase == "hold" and war.foe_bows_near():
 					_volley_tick(delta)
 				return

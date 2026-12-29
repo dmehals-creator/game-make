@@ -49,6 +49,13 @@ static func piece(id: String) -> ArrayMesh:
 				_ram(w)
 			"thrower":
 				_thrower(w)
+			"arm":
+				_arm(w)
+			"pulls":
+				_pulls(w)
+			"stone":
+				w.ink(Works.ROCK, Works.STONE)
+				w.lathe(Vector3(0, -0.26, 0), [Vector2(0.10, 0.0), Vector2(0.30, 0.12), Vector2(0.27, 0.38), Vector2(0.0, 0.54)], 7)
 			"spikes":
 				_spikes(w)
 			"home0", "home1", "home2":
@@ -163,7 +170,7 @@ static func _wall(w: Works, kind: int) -> void:
 				w.ink([Works.HEMP_D, Works.HEMP.darkened(0.1), Works.HEMP_D.darkened(0.12)][i % 3], Works.SACK)
 				var lay := 0 if i < 4 else (1 if i < 7 else 2)
 				var n: int = i if lay == 0 else (i - 4 if lay == 1 else i - 7)
-				w.sack(Vector3(-1.75 + n * 0.98 + lay * 0.45, 0.31 * lay, 2.72 - 0.12 * lay), PI * 0.5 + 0.1 * sin(i * 2.0), 1.3)
+				w.sack(Vector3(-1.70 + n * 1.12 + lay * 0.54, 0.30 * lay, 2.66 - 0.10 * lay), 0.12 * sin(i * 2.0), 1.2)
 		2:
 			# 떨어진 흙덩이와 금이 간 자리에 박힌 화살
 			w.ink(Works.MUD.darkened(0.02), Works.EARTH)
@@ -727,7 +734,7 @@ static func _ram(w: Works) -> void:
 			w.rope([Vector3(s * 0.55, 2.35, z), Vector3(s * 0.28, 1.58, z)], 0.035, 4)
 
 
-## 발석거(發石車): 여러 사람이 줄을 당겨 돌을 던진다. 앞은 +z
+## 발석거(發石車)의 틀: 여러 사람이 줄을 당겨 돌을 던진다. 앞은 +z. 팔(_arm)과 줄(_pulls)은 따로 움직인다(engines.gd)
 static func _thrower(w: Works) -> void:
 	w.ink(Works.LOG, Works.BARK)
 	for s in [-1.0, 1.0]:
@@ -737,22 +744,31 @@ static func _thrower(w: Works) -> void:
 	for z in [-1.2, 1.2]:
 		w.pole(Vector3(-1.2, 0.8, z), Vector3(1.2, 0.8, z), 0.085, 0.085, 6)
 	w.pole(Vector3(-0.95, 4.02, 0), Vector3(0.95, 4.02, 0), 0.12, 0.12, 8)
-	var piv := Vector3(0, 4.05, 0)
-	var arm := Vector3(0, -0.52, -0.86).normalized()
-	w.ink(Works.SAWN.darkened(0.16), Works.WOOD)
-	w.pole(piv - arm * 1.9, piv + arm * 4.6, 0.11, 0.065, 7)
-	w.ink(Works.CORD, Works.ROPE)
-	for i in 9:
-		var x := -0.72 + i * 0.18
-		w.rope(Works.hang(piv - arm * 1.85, Vector3(x * 1.7, 0.9 + 0.2 * sin(i * 2.0), 3.1 + 0.3 * sin(i * 1.4)), 0.12, 4), 0.018, 3)
-	var tip := piv + arm * 4.55
-	var bag := tip + Vector3(0, -0.95, 0.55)
-	for s in [-0.12, 0.12]:
-		w.rope([tip, bag + Vector3(s, 0.12, 0)], 0.02, 3)
 	w.ink(Works.ROCK, Works.STONE)
-	w.lathe(bag - Vector3(0, 0.2, 0), [Vector2(0.08, 0.0), Vector2(0.24, 0.12), Vector2(0.22, 0.32), Vector2(0.0, 0.44)], 7)
 	for i in 5:
 		w.lathe(Vector3(-1.9 + 0.36 * (i % 3), 0.28 * (i / 3), -2.2 - 0.3 * (i % 2)), [Vector2(0.10, 0.0), Vector2(0.23, 0.12), Vector2(0.20, 0.32), Vector2(0.0, 0.42)], 6)
+
+
+## 발석거의 팔(굴대가 원점, 잰 자세: 긴 팔이 뒤 아래로)과 돌주머니 끈
+static func _arm(w: Works) -> void:
+	var arm := Vector3(0, -0.5174, -0.8557)
+	w.ink(Works.SAWN.darkened(0.16), Works.WOOD)
+	w.pole(-arm * 1.9, arm * 4.6, 0.12, 0.07, 7)
+	w.ink(Works.LOG_D, Works.WOOD)
+	w.beam(-arm * 1.82 - Vector3(0.75, 0, 0), -arm * 1.82 + Vector3(0.75, 0, 0), 0.10, 0.10)
+	w.ink(Works.CORD, Works.ROPE)
+	for q in [0.5, 1.7, 2.9]:
+		w.lathe(arm * (q - 0.10), [Vector2(0.125, 0.0), Vector2(0.135, 0.10), Vector2(0.12, 0.20)], 7, Basis(Vector3.RIGHT, -2.1146))
+	for s in [-0.12, 0.12]:
+		w.rope([arm * 4.5, arm * 4.5 + Vector3(s, -0.80, 0.0)], 0.022, 3)
+
+
+## 당기는 줄 한 다발: 원점에서 아래로 1(길이는 놓을 때 늘인다)
+static func _pulls(w: Works) -> void:
+	w.ink(Works.CORD, Works.ROPE)
+	for i in 8:
+		var x := -0.72 + i * 0.2057
+		w.rope([Vector3(x * 0.85, 0, 0), Vector3(x * 1.15, -0.5, 0.05), Vector3(x * 1.55, -1.0 - 0.05 * sin(i * 2.0), 0)], 0.02, 3)
 
 
 ## 성 밑에 비스듬히 박은 말뚝 줄(x로 4m)
@@ -874,6 +890,15 @@ static func raise(f: Node3D, base: Transform3D, team: Color, name := "", opt := 
 	if not towers.is_empty():
 		put.call("bastion", towers, 11)
 		put.call("keep", towers.map(func(t: Transform3D) -> Transform3D: return t * spot.call(0.0, H + 1.0, -1.1)), 12)
+	if opt.get("spikes", false):
+		var row := []
+		for s in [-1.0, 1.0]:
+			var x := GW + 4.6
+			while x < minf(half, 110.0) - 4.0:
+				if bs.all(func(b: float) -> bool: return absf(s * x - b) > 8.2) and rng.randf() < 0.88:
+					row.append(spot.call(s * x + rng.randf_range(-0.2, 0.2), 0.0, 1.75, rng.randf_range(-0.05, 0.05), 0.82))
+				x += 4.1
+		put.call("spikes", row, 20)
 	put.call("gate", [spot.call(0.0, 0.0, 0.0)], 13)
 	put.call("road", [spot.call(0.0, 0.0, 0.0)], 14)
 	put.call("tower", [spot.call(0.0, GH, -4.4)], 15)

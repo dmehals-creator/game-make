@@ -44,6 +44,9 @@ static func spots(lay: String, model: String) -> Array:
 	var t: Vector3 = p.town
 	if t != Vector3.INF:
 		out.append(Rect2(t.x - TOWN.x - 6.0, t.z - TOWN.y - 6.0, TOWN.x * 2.0 + 12.0, TOWN.y + 16.0))
+		out.append(Rect2(t.x - 13.0, t.z, 26.0, 46.0))          # 성문 앞의 길
+	if lay == "siege":
+		out.append(Rect2(-8.0, -200.0, 16.0, 112.0))           # 성안의 큰길
 	if model == "cliff":
 		out.append(Rect2(-112.0, -150.0, 48.0, 190.0))
 	elif model == "moat" and lay == "siege":
