@@ -1321,6 +1321,7 @@ func _draw_ring(pid: String) -> void:
 
 ## 이름표 자리: 도시 위쪽에 놓되, 서로 겹치면 옆으로 비키고 화면 밖으로 나가지 않는다
 var _lab := {}
+var _lab_off := {}          # 작은 지도에 가려져 적지 않는 것
 var _lab_key := Vector4.INF
 
 
@@ -1373,6 +1374,17 @@ func _layout_labels() -> void:
 			if MapTerrain.big() and not Rect2(Vector2.ZERO, size).grow(20.0).has_point(prov_px(pid)):
 				continue
 			_lab[pid].position.x = clampf(_lab[pid].position.x, 8.0, size.x - _lab[pid].size.x - 8.0)
+	# 작은 지도에 걸리는 이름표: 도시까지 가려지면 적지 않고, 도시가 보이면 옆으로 비킨다(반쯤 잘린 글자가 남지 않게)
+	_lab_off.clear()
+	if _mini != null and not _mini_hidden():
+		var mr := _mini_rect().grow_side(SIDE_TOP, 40.0)
+		for pid in ids:
+			if not mr.intersects(_lab[pid]):
+				continue
+			if prov_px(pid).x > mr.position.x - 10.0:
+				_lab_off[pid] = true
+			else:
+				_lab[pid].position.x = mr.position.x - _lab[pid].size.x - 5.0
 
 
 ## 온 천하를 볼 때는 이름표를 작게(인장과 이름만)
@@ -1401,7 +1413,7 @@ func _draw_label(pid: String) -> void:
 	var nm: String = p.name
 	var ns := f.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 30)
 	var r := _label_rect(pid)
-	if not r.intersects(Rect2(Vector2(-40, -40), size + Vector2(80, 80))):
+	if _lab_off.has(pid) or not r.intersects(Rect2(Vector2(-40, -40), size + Vector2(80, 80))):
 		return
 	if _compact():
 		_draw_label_small(pid, r, fc, mine)
