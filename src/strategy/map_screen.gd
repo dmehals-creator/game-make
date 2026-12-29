@@ -1041,7 +1041,7 @@ func _side_overview() -> void:
 	side.add_child(_btn("인재 명부 — 모인 사람 %d / %d" % [rc[0], rc[1]], func() -> void: _dlg_roster(), SIDE_W - 60))
 	_gap(side, 8)
 	side.add_child(_lbl("땅을 누르면 자세히 보고 명령을 내립니다.", 22, Game.INK3, null, SIDE_W - 60))
-	side.add_child(_lbl("Q·E / LB·RB: 땅 고르기 · N / Back: 달을 넘긴다\nWASD / 오른쪽 막대: 지도 밀기 · M / 막대 누르기: 온 천하", 20, Game.INK3, null, SIDE_W - 60))
+	side.add_child(_lbl("Q·E / LB·RB: 땅 고르기 · N / Back: 달을 넘긴다\nWASD / 오른쪽 막대: 지도 밀기\nM / 오른쪽 막대 누르기: 온 천하 ↔ 앞줄", 20, Game.INK3, null, SIDE_W - 60))
 
 
 var _rear_open := false
@@ -4106,6 +4106,12 @@ func demo(kind: String, pid: String) -> void:
 		view.focus(sel)
 	if Game.has_arg("--map-wide"):
 		view.go_wide()
+	# 사진용: 옆 칸을 맨 아래까지 내려 둔다(조작 안내 줄)
+	if Game.has_arg("--side-end"):
+		(func() -> void:
+			for i in 3:
+				await get_tree().process_frame
+			(side.get_parent() as ScrollContainer).scroll_vertical = 99999).call()
 	if Game.arg_value("--map-zoom", "") != "":
 		view.goal_d = float(Game.arg_value("--map-zoom"))
 	if Game.arg_value("--map-look", "") != "":

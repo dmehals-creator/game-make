@@ -465,6 +465,7 @@ func sync() -> void:
 	for pid in cities:
 		cities[pid].rebuild()
 	_territory()
+	_lab_key = Vector4.INF          # 병사 수가 바뀌면 이름표의 너비도 달라진다
 	for i in w.roads.size():
 		var st: String = w.roads[i].get("state", "open")
 		if _road_state.get(i, "open") != st:
@@ -973,6 +974,7 @@ func _get_tooltip(at_position: Vector2) -> String:
 func _draw() -> void:
 	if w == null or not _built:
 		return
+	_layout_labels()          # 도시 이름표의 자리부터: 강과 산의 이름이 그 자리를 피해 앉는다
 	var fk := far_k()
 	if fk > 0.35:
 		_draw_regions((fk - 0.35) / 0.65)
