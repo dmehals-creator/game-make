@@ -154,7 +154,7 @@ func _process(delta: float) -> void:
 	while notes.size() > 0 and notes[0].t > NOTE_SEC:
 		notes.pop_front()
 	letterbox = move_toward(letterbox, letterbox_target, real * 2.5)
-	faces.lift = canvas.size.y * 0.11 * letterbox - 40.0 * minf(1.0, letterbox)
+	faces.lift = canvas.size.y * 0.11 * letterbox - 40.0 * minf(1.0, letterbox) + (64.0 if _sky() else 0.0)      # 하늘 시점에서는 명령 단추 위로
 	_place_faces()
 	if battle != null and battle.hero != null:
 		var k: int = battle.hero.kills

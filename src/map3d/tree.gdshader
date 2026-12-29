@@ -2,6 +2,7 @@
 shader_type spatial;
 render_mode diffuse_lambert, specular_disabled;
 uniform float deciduous = 0.0;
+uniform float calm = 0.0;          // 싸움터의 명물에 딸린 나무: 지도의 밝은 연두가 형광처럼 보이지 않게 가라앉힌다(battle/vista.gd)
 global uniform float map_month;
 global uniform float map_snow;
 global uniform vec2 map_south;
@@ -45,7 +46,8 @@ void fragment() {
 	float fp = max(fwidth(wp.x), fwidth(wp.z));
 	float near = 1.0 - smoothstep(0.03, 0.10, fp);
 	col *= mix(1.0, mix(0.70, 1.42, smoothstep(0.30, 0.66, dab)), leaf * near);
-	col = mix(col, col * vec3(1.22, 1.26, 1.24) + vec3(0.02, 0.03, 0.03), (1.0 - near) * leaf);
+	col = mix(col, col * vec3(1.22, 1.26, 1.24) + vec3(0.02, 0.03, 0.03), (1.0 - near) * leaf * (1.0 - calm));
+	col = mix(col, mix(col, vec3(dot(col, vec3(0.34))), 0.30) * 0.66, calm * leaf);
 	vec3 wn = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
 	col = mix(col, vec3(0.94, 0.95, 0.97), map_snow * (1.0 - 0.92 * smoothstep(map_south.x, map_south.y, wp.z)) * smoothstep(0.2, 0.7, wn.y) * 0.75 * leaf);
 	ALBEDO = pow(col, vec3(2.2));

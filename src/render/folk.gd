@@ -58,6 +58,7 @@ const MOVES := {
 	"tool": {"clip": "Walk", "step": true, "reach": {"R": ["DEF-spine.003", YOKE, Vector3(-0.8, -1.0, -0.1), Vector3(-0.030, -0.330, 0.300)]}},
 	"rest": {"clip": "Idle", "fps": 8.0, "reach": {"R": ["DEF-spine.003", YOKE, Vector3(-0.8, -1.0, -0.1), Vector3(-0.030, -0.330, 0.300)]}},
 	"kneel": {"clip": "Fixing_Kneeling", "part": 0.16, "frames": 16, "bend": {"DEF-spine.001": 4.0, "DEF-spine.002": 4.0, "DEF-spine.003": 2.0, "DEF-neck": 24.0}},      # 서 있다가 꿇어 엎드린다(되풀이하지 않음: 병사의 재질로만 씀)
+	"play": {"clip": "Fixing_Kneeling", "fps": 10.0, "span": [0.34, 0.60], "bend": {"DEF-neck": 6.0}},      # 앉아서 거문고를 탄다(동작의 가운데만 오간다: 일어서지 않는다)
 }
 ## 짐이 얹히는 오른 어깨 위(쉬는 자세)
 const YOKE := Vector3(-0.176, 1.522, -0.050)
@@ -201,6 +202,8 @@ static func pose(m: Dictionary, u: float) -> Array[Transform3D]:
 	var arms := {}
 	if m.has("part"):
 		tm *= float(m["part"])      # 동작의 앞부분만(서 있다가 꿇기까지)
+	if m.has("span"):
+		tm = src.length * lerpf(m["span"][0], m["span"][1], 0.5 - 0.5 * cos(u * TAU))
 	if m.has("from"):
 		var a2: Dictionary = d["anims"][m["from"]]
 		arms = {"anim": a2["anim"], "tr": Mannequin._bone_tracks(a2)}

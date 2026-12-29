@@ -400,8 +400,13 @@ func set_form(f: String, snap: bool = false) -> void:
 		army.place(inf[i], o + Vector2(sp.inf[i].x, -sp.inf[i].y), PI)
 	for i in bow.size():
 		army.place(bow[i], o + Vector2(sp.bow[i].x, minf(-sp.bow[i].y, 11.0)), PI)
+	# 기병은 두 줄이라 뒤로 7.5미터를 더 차지한다: 등 뒤가 강이면 뒤로 물리는 대신 옆으로 넓게 세운다(말이 물에 서지 않게)
+	var river: bool = not Battlefield.bed_on and not Battlefield.layout in Battlefield.DRY
 	for i in cav.size():
-		army.place(cav[i], o + Vector2(sp.cav[i].x, minf(-sp.cav[i].y, 10.0)), PI)
+		var c: Vector2 = sp.cav[i]
+		if river and c.y < -3.5:
+			c = Vector2(signf(c.x) * maxf(absf(c.x), 33.0), -3.5)
+		army.place(cav[i], o + Vector2(c.x, minf(-c.y, 10.0)), PI)
 	for u in ours:
 		for s in u.squads:
 			crowd.sq_round[s] = 1 if f == "circle" else 0

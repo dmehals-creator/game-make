@@ -1001,7 +1001,7 @@ func _side_overview() -> void:
 		var n := 0
 		for pid in rear:
 			n += int(w.provs[pid].troops)
-		var rb := _btn("그 밖에 %d곳   병 %s   %s" % [rear.size(), Rules.fmt(n), "접기 ▴" if _rear_open else "펼치기 ▾"], func() -> void:
+		var rb := _btn("그 밖에 %d곳   병 %s   %s" % [rear.size(), Rules.fmt(n), "접기 ▲" if _rear_open else "펼치기 ▼"], func() -> void:
 			_rear_open = not _rear_open
 			refresh())
 		rb.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -2426,9 +2426,11 @@ func _sight_btn(pid: String) -> Button:
 	for q in [_lbl("명물 「%s」" % s.get("name", ""), 23, Game.INK, Game.font_bold),
 			_lbl(("" if w.is_mine(pid) else "얻으면 ") + Rules.sight_line(w, pid), 20, Color("#2F6F62") if w.is_mine(pid) else Color("#7A5A12"), Game.font_bold)]:
 		q.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		# 두 가지 덕을 보는 명물은 글이 길다: 칸을 넘지 않게 조금 작게
-		if q.text.length() > 28:
-			q.add_theme_font_size_override("font_size", 17)
+		# 두 가지 덕을 보는 명물은 글이 길다: 칸을 넘지 않을 때까지 조금씩 작게
+		var fs: int = q.get_theme_font_size("font_size")
+		while fs > 14 and Game.font_bold.get_string_size(q.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > SIDE_W - 142.0:
+			fs -= 1
+		q.add_theme_font_size_override("font_size", fs)
 		v.add_child(q)
 	b.pressed.connect(func() -> void:
 		Game.sfx("ui_ok", -6.0)

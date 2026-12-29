@@ -6,6 +6,7 @@ extends Node3D
 const Kit := preload("res://src/map3d/kit.gd")
 const Works := preload("res://src/render/works.gd")
 const Rampart := preload("res://src/battle/rampart.gd")
+const People := preload("res://src/battle/people.gd")
 
 ## 전장 모양마다: 먼 성의 문이 서는 자리(지키는 싸움의 성은 우리 등 뒤 — battlefield.gd), 우뚝한 명물(대·다락·궁)이 서는 자리 [자리, 크기, 돌아선 각]
 const PLACE := {
@@ -101,6 +102,7 @@ func build(field: Node3D, lay: String, model: String, flag: Color, seed_v: int) 
 		o.position = a[0]
 		add_child(o)
 		Sight.build(model, o, Vector3.ZERO, flag)
+		_living(o)
 		var h: float = Sight.SPOTS[model][3] * float(a[1])
 		if a == BESIDE:
 			_shot = [a[0] + Vector3(31.0, 11.0, 19.0), a[0] + Vector3(0, 4.0 + h * 0.3, 0)]
@@ -114,6 +116,18 @@ func build(field: Node3D, lay: String, model: String, flag: Color, seed_v: int) 
 	if a != BESIDE:                      # 그림자가 닿지 않는 먼 곳이면 그림자를 셈하지 않는다(그림자는 110m까지)
 		for q in find_children("*", "GeometryInstance3D", true, false):
 			(q as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## 명물에 서 있는 사람들을 싸움터의 백성으로 세운다(크기는 그 명물에 맞춰)
+func _living(o: Node3D) -> void:
+	if Sight.stood.is_empty():
+		return
+	var p := People.new()
+	add_child(p, false, Node.INTERNAL_MODE_BACK)
+	p.setup(host, Transform3D.IDENTITY, 5)
+	for q in Sight.stood:
+		var at: Vector3 = o.transform * (q[2] as Vector3)
+		p.put(q[0], q[1], 0, at.x, at.z, float(q[3]) + o.rotation.y, at.y)["big"] = o.scale.x
 
 
 ## 먼 성: 네모난 성벽과 문루, 모서리의 치, 안쪽의 관아와 지붕들. c = 성문 앞면의 가운데
@@ -135,12 +149,23 @@ func _inside(k: Kit, flag: Color, rng: RandomNumberGenerator, big: bool) -> void
 	k.home()
 
 
-## 물의 재질을 싸움터 것으로 바꾼다(지도의 물은 지도 끝에서 사라지게 되어 있다)
+## 물과 나무의 재질을 싸움터 것으로 바꾼다(지도의 물은 지도 끝에서 사라지게 되어 있고, 지도의 나무는 싸움터의 빛에서 형광처럼 밝다)
 func _wet(n: Node) -> void:
 	for c in n.get_children():
 		if c is MeshInstance3D and c.material_override == Sight._water_mat():
 			c.material_override = _water()
+		elif c is MeshInstance3D and c.material_override == Sight._tree_mat():
+			c.material_override = _tree()
 		_wet(c)
+
+
+var _leaf: ShaderMaterial = null
+
+func _tree() -> ShaderMaterial:
+	if _leaf == null:
+		_leaf = Sight._tree_mat().duplicate()
+		_leaf.set_shader_parameter("calm", 1.0)
+	return _leaf
 
 
 var _pool: ShaderMaterial = null

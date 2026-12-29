@@ -114,6 +114,7 @@ static func build(id: String, parent: Node3D, at: Vector3, flag: Color) -> void:
 	var o := Node3D.new()
 	o.position = at
 	parent.add_child(o)
+	stood = []
 	match id:
 		"ochang":
 			_ochang(k, o, flag)
@@ -1278,13 +1279,12 @@ static func _stargazer(k: Kit, o: Node3D) -> void:
 
 
 # ------------------------------------------------------------------ 온 천하 한 장에 새로 들어온 다섯
-## 서 있는 사람 하나(옷자락·머리·상투)
-static func _figure(k: Kit, p: Vector3, robe: Color, s := 1.0, bow := false) -> void:
-	k.cyl(p, 0.44 * s, (0.85 if bow else 1.25) * s, robe, 8, 0.55)
-	var y := (0.85 if bow else 1.25) * s
-	var f := 0.30 * s if bow else 0.0
-	k.cyl(p + Vector3(0, y, f), 0.23 * s, 0.40 * s, Color(0.82, 0.65, 0.50), 8, 0.88)
-	k.box(p + Vector3(0, y + 0.38 * s, f), Vector3(0.30, 0.18, 0.28) * s, COAL, 0.8)
+## 명물에 서 있는 사람들: [갈래, 동작, 자리, 바라보는 쪽]. 갈래는 0 남정네 · 1 아낙 · 2 노인 · 3 아이, 동작은 folk.gd의 이름.
+## 여기서는 자리만 적어 두고, 진짜 사람은 지도(city.gd)와 싸움터(vista.gd)가 세운다. build를 부를 때마다 새로 적힌다
+static var stood: Array = []
+
+static func _person(p: Vector3, kind: int, act: String, yaw := 0.0) -> void:
+	stood.append([kind, act, p, yaw])
 
 
 ## 수무 — 녹대의 터: 층층이 쌓았던 대가 불에 타 검게 무너지고, 숯기둥 사이로 풀과 마른 나무가 자랐다
@@ -1327,7 +1327,7 @@ static func _ruinterrace(k: Kit, o: Node3D) -> void:
 	# 돌 틈의 풀과 마른 나무, 어린 소나무
 	for i in 24:
 		var p := Vector3(-12.0 + i * 1.04, [0.0, 3.0, 0.0, 5.8][i % 4], [7.2, 1.7, 9.6, -0.6][i % 4] + 0.6 * sin(i * 3.1))
-		k.blob(p, 0.42 + 0.14 * (i % 3), 0.62, Color(0.47, 0.50, 0.30).lightened(0.05 * (i % 3)), i + 5, 0.4, 6, 3)
+		k.blob(p, 0.42 + 0.14 * (i % 3), 0.62, Color(0.47, 0.50, 0.30).lightened(0.05 * (i % 3)), i + 5, 0.25, 6, 3)
 	for q in [Vector3(7.6, 3.0, -5.4), Vector3(-11.0, 0, 8.6)]:
 		_beam(k, q, q + Vector3(0.4, 3.2, 0.2), 0.20, Color(0.30, 0.25, 0.21))
 		for b in [Vector3(1.6, 1.7, 0.3), Vector3(-1.3, 2.0, 0.5), Vector3(0.5, 2.4, -1.1), Vector3(-0.5, 1.2, 1.2)]:
@@ -1357,9 +1357,9 @@ static func _goldterrace(k: Kit, o: Node3D, flag: Color) -> void:
 		k.pole(Vector3(sx * 5.4, 2.7, -0.9), 6.4, flag, 1.2, 2.2)
 	# 단 위의 스승과, 자리를 내려 절하는 임금
 	k.box(Vector3(0, 4.72, -2.9), Vector3(4.6, 0.10, 1.5), Color(0.72, 0.60, 0.34))
-	_figure(k, Vector3(0, 4.8, -3.2), Color(0.74, 0.72, 0.66), 1.05)
+	_person(Vector3(0, 4.82, -3.2), 2, "idle")
 	k.box(Vector3(0, 2.76, 0.2), Vector3(2.4, 0.08, 1.4), Color(0.72, 0.60, 0.34))
-	_figure(k, Vector3(0, 2.80, 0.4), Color(0.50, 0.13, 0.11), 1.05, true)
+	_person(Vector3(0, 2.84, 0.4), 0, "bow", PI)
 	# 앞마당: 담과 대문, 기다리는 선비들, 매어 둔 말과 수레
 	for sx in [-1.0, 1.0]:
 		k.box(Vector3(sx * 8.8, 0, 10.4), Vector3(10.4, 1.9, 0.7), Kit.PLASTER)
@@ -1369,9 +1369,8 @@ static func _goldterrace(k: Kit, o: Node3D, flag: Color) -> void:
 		k.box(Vector3(sx * 2.9, 0, 10.4), Vector3(0.62, 3.6, 0.62), Kit.RED)
 	k.box(Vector3(0, 3.3, 10.4), Vector3(7.0, 0.5, 0.7), Kit.TIMBER)
 	k.hip_roof(Vector3(0, 3.7, 10.4), 6.6, 1.6, 1.2, Kit.TILE, 0.8, 0.7)
-	var robes := [Kit.INDIGO, Color(0.55, 0.47, 0.34), Color(0.36, 0.42, 0.34), Color(0.62, 0.55, 0.46), Color(0.44, 0.30, 0.24)]
 	for i in 5:
-		_figure(k, Vector3(-3.4 + (i % 2) * 1.5, 0.22, 4.4 + i * 1.1), robes[i], 0.96, i == 0)
+		_person(Vector3(-3.4 + (i % 2) * 1.5, 0.22, 4.4 + i * 1.1), 0, ["bow", "idle", "fold", "talk", "idle"][i], PI + [0.0, 0.1, -0.2, 0.5, -0.4][i])
 	for i in 2:
 		var c := Vector3(6.4 + i * 3.8, 0.22, 6.6 - i * 1.4)
 		k.horse(c, PI * 0.5, [Color(0.42, 0.27, 0.16), Color(0.24, 0.20, 0.18)][i])
@@ -1394,8 +1393,9 @@ static func _goldterrace(k: Kit, o: Node3D, flag: Color) -> void:
 static func _judgetomb(k: Kit, o: Node3D) -> void:
 	var turf := Color(0.50, 0.53, 0.33)
 	k.cyl(Vector3(0, 0, -3.6), 9.6, 0.7, Kit.STONE.darkened(0.04), 28, 0.98)
-	k.cyl(Vector3(0, 0.7, -3.6), 9.0, 2.2, turf.darkened(0.06), 28, 0.86, 0.3)
-	k.cyl(Vector3(0, 2.9, -3.6), 7.74, 1.9, turf, 28, 0.74, 0.5)
+	# 마지막 값(눈이 쌓이는 만큼)은 0.3~0.7을 쓰지 말 것: 셰이더가 논밭의 작물로 알고 철마다 키를 바꾼다
+	k.cyl(Vector3(0, 0.7, -3.6), 9.0, 2.2, turf.darkened(0.06), 28, 0.86, 0.2)
+	k.cyl(Vector3(0, 2.9, -3.6), 7.74, 1.9, turf, 28, 0.74, 0.25)
 	k.cyl(Vector3(0, 4.8, -3.6), 5.73, 1.2, turf.lightened(0.05), 28, 0.42, 0.8)
 	k.cyl(Vector3(0, 6.0, -3.6), 2.4, 0.4, turf.lightened(0.08), 20, 0.2, 1.0)
 	# 앞의 돌길과 제상, 작은 사당
@@ -1484,17 +1484,18 @@ static func _bells(k: Kit, o: Node3D, flag: Color) -> void:
 	k.box(Vector3(-9.0, 1.4, 4.4), Vector3(0.24, 4.8, 0.24), Kit.RED)
 	k.cyl(Vector3(-9.0, 2.9, 4.4), 1.25, 1.5, Kit.RED, 14, 1.0)
 	k.cyl(Vector3(-9.0, 4.4, 4.4), 1.2, 0.06, Kit.CLOTH, 14, 1.0)
-	_figure(k, Vector3(-7.2, 1.4, 4.8), Color(0.72, 0.62, 0.40), 1.0)
+	_person(Vector3(-7.3, 1.4, 4.6), 0, "cheer", -PI * 0.5)
 	# 종 치는 사람 넷과 비파 자리 셋
-	var robes := [Color(0.62, 0.20, 0.14), Color(0.72, 0.62, 0.40), Color(0.30, 0.36, 0.40), Color(0.62, 0.20, 0.14)]
 	for i in 4:
-		_figure(k, Vector3(-6.2 + i * 3.7, 1.4, 0.7), robes[i], 1.0)
-		_beam(k, Vector3(-5.9 + i * 3.7, 2.5, 0.4), Vector3(-5.4 + i * 3.7, 3.1, -0.7), 0.06, Kit.TIMBER_L)
+		_person(Vector3(-6.2 + i * 3.7, 1.4, 0.7), i % 2, "call", PI + 0.15)
+		_beam(k, Vector3(-5.72 + i * 3.7, 3.10, 0.42), Vector3(-5.60 + i * 3.7, 3.36, -0.95), 0.05, Kit.TIMBER_L)
 	for i in 3:
 		var c := Vector3(-4.0 + i * 3.4, 1.44, 4.6)
 		k.box(c, Vector3(2.4, 0.08, 1.8), Color(0.78, 0.66, 0.38))
-		_figure(k, c + Vector3(0, 0.05, -0.4), [Color(0.44, 0.50, 0.42), Color(0.70, 0.45, 0.36), Color(0.36, 0.34, 0.46)][i], 1.0, true)
-		k.box(c + Vector3(0, 0.42, 0.52), Vector3(2.0, 0.16, 0.5), Kit.TIMBER, 1.0, Kit.TIMBER_L)
+		_person(c + Vector3(0, 0.08, -0.4), 1 - i % 2, "play")
+		k.box(c + Vector3(0, 0.30, 0.34), Vector3(2.0, 0.14, 0.44), Kit.TIMBER, 1.0, Kit.TIMBER_L)
+		for sx in [-0.8, 0.8]:
+			k.box(c + Vector3(sx, 0.08, 0.34), Vector3(0.12, 0.24, 0.36), Kit.TIMBER)
 	for sx in [-1.0, 1.0]:
 		k.pole(Vector3(sx * 11.8, 0.9, 8.6), 7.0, flag, 1.2, 2.4)
 	_stairs(k, Vector3(0, 0, 8.4), 5.0, 1.4, 2.6)

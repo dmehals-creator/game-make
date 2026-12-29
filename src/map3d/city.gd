@@ -34,6 +34,7 @@ var _houses := 0
 var _sight: Node3D                # 명물
 var _sight_id := ""
 var _sight_at := Vector3.ZERO
+var _sight_folk: Array = []          # 명물에 늘 서 있는 사람들(sight.gd의 stood)
 var _key_sight := ""
 var _blocks: Array = []           # 명물이 차지한 땅
 var _fields: Array = FIELDS
@@ -128,6 +129,7 @@ func rebuild() -> void:
 		_sight = Node3D.new()
 		add_child(_sight)
 		Sight.build(_sight_id, _sight, _sight_at, _flag())
+		_sight_folk = Sight.stood
 	var kinds: Array = p.builds
 	var free := maxi(0, Rules.free_slots(p)) if p.owner == w.player else 0
 	var want := {}
@@ -493,6 +495,8 @@ func _people(p: Dictionary) -> void:
 					_stand([Folk.MAN, Folk.MAN, Folk.WOMAN][rng.randi() % 3] if int(q[0]) == 1 else [Folk.MAN, Folk.WOMAN, Folk.ELDER, Folk.CHILD][rng.randi() % 4], "work" if int(q[0]) == 1 or _sight_id == "furnace" else ["talk", "idle", "bow"][rng.randi() % 3], Folk.BARE, at, q[2], rng.randf())
 				else:
 					_walk(rng, at, q[2], q[3])
+	for q in _sight_folk:
+		_stand(q[0], q[1], Folk.BARE, _sight_at + q[2], q[3], rng.randf())
 	for q in Sight.smokes(_sight_id, _sight_at):
 		_smoke(q[0], q[1])
 	for q in Sight.lights(_sight_id, _sight_at):

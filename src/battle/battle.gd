@@ -284,6 +284,13 @@ func _ready() -> void:
 		war.view.k = 1.0
 	elif jp == "hold":
 		_set_phase("hold")
+	elif jp == "view" and war != null:
+		# 사진용: 지휘 화면(하늘에서 본 싸움터)
+		_set_phase("hold")
+		get_tree().create_timer(0.5).timeout.connect(func() -> void:
+			war.view.open()
+			war.view.sel = war.army.alive_units(0)[-1]
+			war.view.k = 1.0)
 	elif jp == "flags":
 		_set_phase("hold")
 		meter = 100.0

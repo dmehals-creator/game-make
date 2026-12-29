@@ -867,7 +867,16 @@ func _draw_view() -> void:
 		var hp := to_screen(war.army.hill, 2.5)
 		_tag(hp + Vector2(0, 26), "언덕" + ("" if war.army.hill_owner < 0 else " — " + ["우리", "적"][war.army.hill_owner]), 20, Color(Game.INK, a))
 	var h := to_screen(battle.hero.pos2(), 1.0)
+	# 말 한마디(자막)가 떠 있으면 영웅의 표시와 부대의 표가 그 위로 비킨다
+	var said: Control = battle.hud.faces.sub
+	var over := Rect2()
+	if said.visible and not council:
+		over = Rect2(said.position, Vector2(said.size.x, S.y - said.position.y))
+		if over.grow(18.0).has_point(h):
+			h.y = over.position.y - 22.0
 	var keep: Array = [Rect2(h - Vector2(18, 18), Vector2(36, 36))]
+	if over.has_area():
+		keep.append(over)
 	# 다투는 자리(열전)
 	if battle.story != null:
 		for q in battle.story.rings():

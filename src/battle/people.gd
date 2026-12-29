@@ -162,7 +162,7 @@ func yard() -> void:
 
 
 ## 우리 진영의 살림: 화덕에서 밥을 짓는 사람과 군량을 나르는 사람(자리는 camp.gd의 ours와 맞춘다)
-## 『사기』 「고조본기」: "丁壯苦軍旅，老弱罷轉漕" — 장정은 싸움에, 늙고 약한 이는 군량 나르는 일에 지쳤다
+## 『사기』 「항우본기」: "丁壯苦軍旅，老弱罷轉漕" — 장정은 싸움에, 늙고 약한 이는 군량 나르는 일에 지쳤다
 func camp(bank: bool) -> void:
 	for q in [[-22.4, 5.2, 0.5], [22.6, 5.0, 2.2], [6.4, 4.2, 4.0]]:
 		var c := Vector2(q[0], q[1])
@@ -297,7 +297,7 @@ func _write() -> void:
 		if i >= mm.instance_count:
 			continue
 		n[k][f] = i + 1
-		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, d.yaw), at))
+		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, d.yaw).scaled(Vector3.ONE * float(d.get("big", 1.0))), at))
 		mm.set_instance_custom_data(i, Color(Folk.act(d.a), d.ph, d.r, d.p))
 		lo = lo.min(at)
 		hi = hi.max(at)
