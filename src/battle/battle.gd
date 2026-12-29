@@ -43,7 +43,7 @@ var _lift := 0.0                 # 한신을 화면 가운데보다 조금 아�
 var _zoom_save := 0.0            # 휠로 바꾼 거리는 손을 멈추면 한 번 저장한다
 var _end_tw: Tween = null          # 싸움이 끝난 뒤 결과 화면까지
 var triumph = null                 # 성을 두고 싸워 이긴 뒤의 볼거리(triumph.gd)
-var weather: Weather = null      # 날씨(지도에서 들어온 싸움만)
+var weather: Weather = null      # 날씨
 var _kick := Vector3.ZERO        # 칼이 맞으면 카메라가 칼 가는 쪽으로 툭 밀렸다 돌아온다(용수철)
 var _kick_v := Vector3.ZERO
 var _punch := 0.0                # 세게 맞는 순간 화면이 당겨지는 폭(시야각, 도)
@@ -225,9 +225,8 @@ func _ready() -> void:
 				mm.set_instance_color(i, ec)
 		if Battlefield.layout == "siege":
 			crowd.rout_goal = Vector2(0.0, Battlefield.WALL_Z - 6.0) if held == 1 else Vector2(0.0, 26.0)          # 문길 안쪽: 들어가면 사라진다
-	if campaign:
-		weather = Weather.new()
-		weather.choose(Game.arg_value("--sky", String(cfg.get("sky", "clear"))))      # 비책을 권할 때 날씨를 보므로 군대보다 먼저
+	weather = Weather.new()
+	weather.choose(Game.arg_value("--sky", String(cfg.get("sky", "clear"))) if campaign else "clear")      # 비책을 권할 때 날씨를 보므로 군대보다 먼저. 정형(classic)은 늘 맑은 날
 	_spawn_armies()
 	crowd.make_flags()
 	crowd.soldier_killed.connect(_on_killed)
