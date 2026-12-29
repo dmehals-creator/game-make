@@ -61,6 +61,8 @@ func goals(side: Control) -> void:
 			var o: String = wd.owner(pid)
 			var ok: bool = wd.is_mine(pid)
 			_row(v, ok, wd.pname(pid), "얻음" if ok else "%s · 병 %s" % [wd.fname(o), Rules.fmt(int(wd.provs[pid].troops))])
+		var two: int = wd.day([-205, 1])
+		_foot(v, "둘만 얻어도 %s이면 남은 성을 에워싸 둔 채 동쪽으로 나아간다" % World.key_text(two) if wd.now() < two else "두 곳을 얻으면 남은 성을 에워싸 둔 채 동쪽으로 나아간다")
 		_foot(v, "기한 %s · %s" % [World.key_text(wd.deadline()), wd.word("lose")])
 		return
 	v.add_child(m._lbl("목표 — 제후를 모아 팽성으로", 25, Game.INK, Game.font_bold))

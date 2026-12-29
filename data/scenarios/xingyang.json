@@ -1853,7 +1853,13 @@
     ],
     "char_active": [
      "suihe"
-    ]
+    ],
+    "faction_alive": [
+     "jiujiang"
+    ],
+    "char_faction": {
+     "yingbu": "jiujiang"
+    }
    },
    "order": 0,
    "speaker": "suihe",
@@ -2188,6 +2194,7 @@
   },
   {
    "id": "xy_wei_end",
+   "taken": true,
    "cond": {
     "owns": [
      "anyi"
@@ -2505,6 +2512,7 @@
   },
   {
    "id": "xy_zhao_fall",
+   "taken": true,
    "cond": {
     "owns": [
      "handan"
@@ -4449,20 +4457,36 @@
     "after_deadline": true
    },
    "order": 0,
-   "title": "둘로 굳은 천하",
-   "notice": true,
-   "text": "천하는 홍구를 사이에 두고 둘로 나뉜 채 굳어 갔다. 형양의 늙은 군사들은 어느 쪽 깃발 아래서 죽을지도 모르는 채 또 한 해를 맞는다.",
-   "effects": [
-    {
-     "end": "timeout"
-    }
-   ],
    "speaker": "zhangliang",
+   "title": "둘로 굳은 천하",
    "cast": [
     [
      "zhangliang",
      "xy_timeout"
     ]
+   ],
+   "text": "해가 몇 번을 바뀌어도 싸움은 끝나지 않는다. 형양의 늙은 군사들은 어느 쪽 깃발 아래서 죽을지도 모르는 채 또 한 해를 맞는다. 이대로 홍구를 사이에 두고 천하를 나누자는 말이 양쪽 군영에서 나온다.\n\n{left}",
+   "repeat": true,
+   "choices": [
+    {
+     "label": "한 해를 더 싸운다",
+     "go": true,
+     "hint": "기한이 열두 달 늘어난다.",
+     "effects": [
+      {
+       "more": 12
+      }
+     ]
+    },
+    {
+     "label": "천하를 둘로 나누고 돌아간다",
+     "hint": "이 판을 맺는다. 지금까지 걸어온 길은 기록첩에 남는다.",
+     "effects": [
+      {
+       "end": "timeout"
+      }
+     ]
+    }
    ]
   },
   {

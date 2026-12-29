@@ -68,6 +68,29 @@ static func finish_month(w: World) -> void:
 	_advance(w)
 	Encounters.month(w)
 	Events.check(w)
+	_returns(w)
+
+
+## 자리를 비운 사람이 약속한 달에 돌아온다. 돌아오는 장면(away_done 사건)이 따로 있으면 그 사건이 맡는다
+static func _returns(w: World) -> void:
+	if w.ended != "":
+		return
+	for cid in w.chars:
+		var c: Dictionary = w.chars[cid]
+		if c.status != "away" or int(c.away) > w.now():
+			continue
+		if (w.scen.get("events", []) as Array).any(func(e): return e.get("cond", {}).get("away_done", "") == cid and not w.fired.has(e.id)):
+			continue
+		c.away = 0
+		var home := Events.capital(w, c.faction) if c.faction != "" and w.alive(c.faction) else ""
+		if home == "":
+			c.status = "free"
+			c.faction = ""
+			continue
+		c.status = "active"
+		c.at = home
+		if c.faction == w.player:
+			w.say("%s 돌아왔다." % World.i_ga(c.name), "good")
 
 
 ## 봇·시험용: 적의 차례부터 다음 달 사건까지 한 번에(쳐들어온 싸움은 모두 맡김)

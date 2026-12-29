@@ -14,6 +14,8 @@ var saves := ""
 var scenario := "hanzhong"
 var keep := -1                     # --keep N: N달째의 판을 user://saves/keep_<씨앗>.sav로 남긴다(tests/saves/에 넣을 본보기)
 var econ := false
+var watch_all := false             # --watch-all: 우리 땅마다의 군사와 장수 수, 군사가 모이는 곳도 함께
+var watch := ""                    # --watch 땅id: 그 땅의 군사와 우리 쪽 승산을 달마다 적는다(왜 얻지 못하는지 볼 때)
 var errors := 0
 var ahead_n := 0
 var ahead_months := 0
@@ -26,6 +28,8 @@ var event_log: Dictionary = {}     # 사건마다 몇 판에서 일어났는가(
 var show_events := false
 var march := ""                    # --march never: 팽성에 가지 않는다 · always: 갈 수 있으면 간다
 var march_log: Array = []          # [달, 떠난 수, 우리 군사 전, 뒤, 패왕의 군사, 제후, 살아온 몫]
+var thin := 1.0                    # 지킬 군사를 얼마나 얇게 남길까(1 = 넉넉히)
+var more_n := 0                    # 기한을 늘린 횟수
 var act_log: Dictionary = {2: [], 3: [], 4: []}      # 막이 열린 달들(시작부터 몇 달째)
 
 
@@ -53,6 +57,10 @@ func _init() -> void:
 				march = a[i + 1]
 			"--keep":
 				keep = int(a[i + 1])
+			"--watch":
+				watch = a[i + 1]
+			"--watch-all":
+				watch_all = true
 			"--level":
 				World.level = int(a[i + 1])
 	# 규칙 파일 하나라도 읽히지 않으면 그 규칙 없이 판이 흘러가 '위반 0'으로 끝나 버린다(12/24에 실제로 있었던 일)
@@ -128,6 +136,8 @@ func _play(seed_value: int, w: World = null) -> Dictionary:
 			if a[0] == "build":
 				works[a[2]] = [w.provs[a[2]].project.kind, Rules.count(w.provs[a[2]], w.provs[a[2]].project.kind), int(w.provs[a[2]].slots)]
 		var step := Hegemon.plan(w) if Hegemon.on(w) else {}
+		if watch != "" and not w.is_mine(watch):
+			_watch(w)
 		if econ and not step.is_empty():
 			print("  %s 지침 %d(밑 %d) 본군 %s @%s · %s · 끌림 %s" % [w.date_text(), Hegemon.tired(w), int(Hegemon.floor_of(w)), Rules.fmt(int(w.chu_army.troops)), w.chu_army.at,
 				Hegemon.line(w, step), " ".join(PackedStringArray(step.list.slice(0, 3).map(func(x): return "%s %d" % [x.to, int(x.n)])))])
@@ -177,6 +187,25 @@ func _play(seed_value: int, w: World = null) -> Dictionary:
 	return row
 
 
+func _watch(w: World) -> void:
+	var p: Dictionary = w.provs[watch]
+	var near := PackedStringArray()
+	var top := 0.0
+	for q in w.neighbors(watch):
+		if not w.is_mine(q):
+			continue
+		var cs: Array = w.chars_at(q, w.player).filter(func(x): return not w.is_lord(x) and w.can_lead(x))
+		cs.sort_custom(func(a, b): return BattleCalc.lead(w.chars[a]) > BattleCalc.lead(w.chars[b]))
+		var o := 0.0
+		if not cs.is_empty():
+			o = BattleCalc.odds(w, Orders.make_attack(w, q, watch, cs[0], cs.slice(1, 3), int(w.provs[q].troops)))
+		top = maxf(top, o)
+		near.append("%s %s(%s) %.2f" % [q, Rules.fmt(int(w.provs[q].troops)), cs[0] if not cs.is_empty() else "-", o])
+	if watch_all:
+		print("    모이는 곳 %s · " % Rules.rally(w), " ".join(PackedStringArray(w.provs_of(w.player).map(func(x): return "%s%s %s(%d)" % [x, "*" if Rules.is_front(w, x) else "", Rules.fmt(int(w.provs[x].troops)), w.chars_at(x, w.player).size()]))))
+	print("  %s %s %s · 훈련 %d · 성벽 %d · %s · 민심 %d | %s | 승산 %.2f" % [w.date_text(), watch, Rules.fmt(int(p.troops)), int(p.train), int(p.wall), p.governor, int(p.support), " · ".join(near), top])
+
+
 ## 2막: 팽성으로 갈 것인가. 역사 봇은 봄이 되면 가고, 꾀 봇은 셋에 하나는 가지 않고 기다린다
 func _march(w: World, seed_value: int, rng: RandomNumberGenerator) -> void:
 	if w.act != 2 or Acts.march_why(w) != "":
@@ -221,10 +250,11 @@ func _resolve(w: World, rng: RandomNumberGenerator) -> void:
 			var e := Events.find(w, q.id)
 			var cs: Array = e.choices
 			var idx := rng.randi_range(0, cs.size() - 1)
-			if bot == "history":
-				for i in cs.size():
-					if cs[i].get("history", false):
-						idx = i
+			for i in cs.size():
+				if bot == "history" and cs[i].get("history", false) or bot != "random" and cs[i].get("go", false):
+					idx = i           # go: 기한이 되어도 한 해 더(이야기가 어디까지 이어지는지 보려고)
+					if cs[i].get("go", false):
+						more_n += 1
 			if q.id == "spy_caught":
 				var t: String = Events.fill(w, e.text) + Events.fill(w, cs[idx].hint)
 				if t.contains("{") or w.spy.is_empty():
@@ -256,6 +286,7 @@ func _think(w: World, rng: RandomNumberGenerator, history: bool) -> void:
 	_meets(w, rng)
 	_governors(w)
 	_builds(w)
+	_rally(w)
 	# 충성이 낮은 장수에게 상(할 일을 쓰지 않는다), 곡식이 모자라면 사고 남으면 판다
 	var low := w.chars_of(w.player).filter(func(x): return int(w.chars[x].loyalty) < 55)
 	if not low.is_empty() and w.gold() > 400:
@@ -283,8 +314,12 @@ func _one_order(w: World, rng: RandomNumberGenerator, history: bool) -> bool:
 	if Orders.can_scheme(w, "plank", _best(w, "int"), "") == "":
 		Orders.scheme(w, "plank", _best(w, "int"), "")
 		return true
-	# 2) 진창 기습(속임수가 먹혔을 때) 또는 이길 만한 싸움
+	# 2) 진창 기습(속임수가 먹혔을 때) 또는 이길 만한 싸움. 틀림없이 이길 자리가 있으면 뒤를 얇게 남기고라도 친다
 	var atk := _best_attack(w, 0.72 if history else 0.65, history)
+	if atk.is_empty():
+		thin = 0.3
+		atk = _best_attack(w, 0.9, history)
+		thin = 1.0
 	if not atk.is_empty():
 		Orders.attack(w, atk.from, atk.to, atk.leader, atk.lieuts, atk.troops)
 		return true
@@ -371,6 +406,16 @@ func _one_order(w: World, rng: RandomNumberGenerator, history: bool) -> bool:
 ## 형양: 버티면서 북쪽을 거둔다(생각하는 사람이 할 법한 순서)
 const NORTH := ["anyi", "pingyang", "jingxing", "handan", "lixia", "linzi"]
 const CORE := {"xingyang": 26000, "chenggao": 8000, "luoyang": 5000}
+
+## 뒤의 군사를 어디로 모을 것인가: 형양이 든든하면 한신이 있는 곳으로(옆 창의 「군사를 이 땅으로 모은다」)
+func _rally(w: World) -> void:
+	w.flags.erase("rally")
+	if w.act < 3 or not w.is_mine("xingyang") or int(w.provs.xingyang.troops) < 40000 or not w.active("hanxin") or w.chars.hanxin.faction != w.player:
+		return
+	var at: String = w.chars.hanxin.at
+	if w.is_mine(at) and NORTH.any(func(q): return not w.is_mine(q)):
+		w.flags["rally"] = at
+
 
 func _xingyang_order(w: World) -> String:
 	# 1) 다음 달 패왕이 치는데 버티기 어려우면: 이웃의 군사를 모으고, 징병하고, 깃발을 늘어놓는다
@@ -696,13 +741,13 @@ func _garrison(w: World, pid: String, going: String = "") -> int:
 	var t := 2000.0
 	for q in w.neighbors(pid):
 		var o: String = w.provs[q].owner
-		if q == going and scenario != "hanzhong":
+		if q == going:
 			continue      # 치러 가는 그 땅에서는 쳐들어올 사람이 없다
 		if o != w.player and w.at_war(w.player, o):
 			t = maxf(t, float(w.provs[q].troops) * 0.6)
 	if w.provs[pid].capital:
 		t = maxf(t, 3000.0)
-	return int(t)
+	return int(t * thin)
 
 
 func _best_attack(w: World, need: float, history: bool) -> Dictionary:
@@ -1015,6 +1060,6 @@ func _summary(rows: Array) -> void:
 			for i in 7:
 				t[i] += float(m[i]) / march_log.size()
 		print("     동벌초 %d판: 평균 %s · 떠난 군사 %d · 우리 군사 %d → %d · 패왕 %d · 제후 %.1f · 살아온 몫 %.2f" % [march_log.size(), World.key_text(roundi(t[0])), t[1], t[2], t[3], t[4], t[5], t[6]])
-	print("     '다음 달' 줄: 달마다 평균 %.1f가지" % (float(ahead_n) / maxf(1.0, ahead_months)))
+	print("     '다음 달' 줄: 달마다 평균 %.1f가지 · 기한을 늘린 횟수 %d" % [float(ahead_n) / maxf(1.0, ahead_months), more_n])
 	print("==== %s 봇 %d판: %s · 이긴 판 평균 %.1f달(가장 빠름 %s, 가장 늦음 %s) · 항우 침공 %d판 · 배신 %d번 · 규칙 위반 %d" % [bot, n, str(tally), avg,
 		str(months_win[0]) if not months_win.is_empty() else "-", str(months_win[-1]) if not months_win.is_empty() else "-", inv, bet, errors])

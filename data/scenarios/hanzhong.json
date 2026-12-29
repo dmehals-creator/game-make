@@ -1951,6 +1951,79 @@
    ]
   },
   {
+   "id": "act1_siege",
+   "cond": {
+    "from": [
+     -205,
+     1
+    ],
+    "act": 1,
+    "owns_any": {
+     "n": 2,
+     "of": [
+      "feiqiu",
+      "yueyang",
+      "gaonu"
+     ]
+    },
+    "owns_lt": {
+     "n": 3,
+     "of": [
+      "feiqiu",
+      "yueyang",
+      "gaonu"
+     ]
+    }
+   },
+   "order": 45,
+   "speaker": "xiaohe",
+   "title": "성 하나를 에워싸고",
+   "text": "삼진의 도읍 셋 가운데 둘에 붉은 깃발이 섰다. 하나가 남아 성문을 굳게 닫고 있다.\n\n소하가 말한다. 남은 성은 에워싸 두면 된다. 관중의 살림은 자신이 돌볼 터이니, 항우가 제나라에 묶여 있는 동안 동쪽을 보라고 한다.\n\n새 목표: 제후를 모아 봄에 팽성으로 간다. 낙양을 얻으면 길이 열린다. 남은 성은 언제든 칠 수 있다.\n\n(역사의 유방도 폐구를 에워싼 채 동쪽으로 나아갔다. 장한은 그 성에서 열 달을 버텼다.)",
+   "notice": true,
+   "effects": [
+    {
+     "act": 2
+    },
+    {
+     "flag": "act1_left"
+    }
+   ]
+  },
+  {
+   "id": "act1_late",
+   "cond": {
+    "act": 2,
+    "flags": [
+     "act1_left"
+    ],
+    "owns": [
+     "feiqiu",
+     "yueyang",
+     "gaonu"
+    ]
+   },
+   "order": 40,
+   "speaker": "hanxin",
+   "title": "삼진을 평정하다",
+   "cast": [
+    [
+     "hanxin",
+     "ev_victory"
+    ]
+   ],
+   "text": "에워싸 두었던 성의 문이 열렸다. 폐구·역양·고노에 모두 붉은 깃발이 섰다. 이제 등 뒤를 돌아볼 일이 없다.",
+   "notice": true,
+   "effects": [
+    {
+     "flag": "act1_won"
+    },
+    {
+     "loyalty": "all",
+     "delta": 3
+    }
+   ]
+  },
+  {
    "id": "defeat_nanzheng",
    "cond": {
     "lose": true,
@@ -1996,14 +2069,39 @@
    "id": "deadline",
    "cond": {
     "after_deadline": true,
-    "act": 1
+    "act": 1,
+    "owns_lt": {
+     "n": 2,
+     "of": [
+      "feiqiu",
+      "yueyang",
+      "gaonu"
+     ]
+    }
    },
+   "speaker": "xiaohe",
    "title": "때를 놓치다",
-   "text": "해가 두 번 바뀌는 동안 관중을 다 얻지 못했다. 항우는 제를 평정하고 서쪽을 돌아보았다.",
-   "notice": true,
-   "effects": [
+   "text": "해가 두 번 바뀌는 동안 관중을 다 얻지 못했다. 항우는 제나라를 거의 누르고 서쪽을 돌아본다.\n\n{left}\n\n소하가 장부를 펼쳐 보인다. 곳집에는 아직 한 해를 버틸 곡식이 있다고 한다.",
+   "repeat": true,
+   "choices": [
     {
-     "end": "timeout"
+     "label": "한 해를 더 싸운다",
+     "go": true,
+     "hint": "기한이 열두 달 늘어난다.",
+     "effects": [
+      {
+       "more": 12
+      }
+     ]
+    },
+    {
+     "label": "여기서 붓을 놓는다",
+     "hint": "이 판을 맺는다. 지금까지 걸어온 길은 기록첩에 남는다.",
+     "effects": [
+      {
+       "end": "timeout"
+      }
+     ]
     }
    ]
   },

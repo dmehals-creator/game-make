@@ -3099,9 +3099,11 @@ func _dlg_event(q: Dictionary) -> void:
 		return
 	var cast := _cast_of(e)
 	var two := cast.size() > 1
-	# 한 사람이면 글 옆에 크게, 두 사람이면 마주 보게
+	# 한 사람이면 글 옆에 크게, 두 사람이면 마주 보게. 녹음한 말이 없는 사건은 이야기를 이끄는 사람(speaker)을 세운다
+	var sp: String = e.get("speaker", "")
+	var face: String = cast[1 if two else 0][0] if not cast.is_empty() else (sp if w.chars.has(sp) and w.chars[sp].status != "dead" else "")
 	var bw := 300.0 if two else 380.0
-	var tw := 700.0 if two else (760.0 if not cast.is_empty() else 1030.0)
+	var tw := 700.0 if two else (760.0 if face != "" else 1030.0)
 	var v := _dialog("", 1120)
 	var row := _hbox(v, 28)
 	if two:
@@ -3110,8 +3112,8 @@ func _dlg_event(q: Dictionary) -> void:
 	tv.add_theme_constant_override("separation", 10)
 	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(tv)
-	if not cast.is_empty():
-		row.add_child(_bust_named(cast[1 if two else 0][0], bw, bw * 1.3))
+	if face != "":
+		row.add_child(_bust_named(face, bw, bw * 1.3))
 	tv.add_child(_lbl(w.date_text(), 22, Game.INK3))
 	tv.add_child(_lbl(e.title, 58, Game.INK, Game.font_brush, tw))
 	_hline(tv)

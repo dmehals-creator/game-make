@@ -146,10 +146,10 @@ func all_events() -> Array:
 	return out
 
 
-## 이 막의 기한(0 = 없음)
+## 이 막의 기한(0 = 없음). 기한이 되어도 「한 해 더」를 고르면 그만큼 늘어난다(사건의 effects에 적힌 more)
 func deadline() -> int:
 	var d = rule("deadline")
-	return day(d) if d is Array and d.size() == 2 else 0
+	return day(d) + int(flags.get("more", 0)) if d is Array and d.size() == 2 else 0
 
 
 ## 지금 이야기의 자료가 펼쳐진 지 몇 달째인가 · 판을 시작한 지 몇 달째인가

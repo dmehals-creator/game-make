@@ -104,6 +104,8 @@ static func begin(w: World, n: int) -> void:
 	if not on(w) or w.act >= n:
 		return
 	w.act = n
+	if n < 4:
+		w.flags.erase("more")                  # 늘려 둔 기한은 그 막에서만(형양과 해하는 한 기한을 함께 쓴다)
 	w.flags["act%d" % n] = w.now()
 	w.flags["act_show"] = "act%d" % n          # 화면이 아직 보여 주지 않은 막(그림자극과 큰 글씨 — acts_view.gd)
 	w.say("― %d막 「%s」 %s ―" % [n, NAMES[n], SEALS[n]], "act")
@@ -164,6 +166,7 @@ static func enter(w: World, id: String, how: Dictionary) -> void:
 	w.scen = d
 	w.shift = w.now() - World.key(int(d.start[0]), int(d.start[1]))
 	w.act = int(d.get("act", 3))
+	w.flags.erase("more")
 	w.flags["act%d" % w.act] = w.now()
 	# 두 자료에 같은 이름의 사건(머리글·승패)이 있다: 새 자료의 것이 다시 일어날 수 있게
 	for e in d.get("events", []):
@@ -179,6 +182,10 @@ static func enter(w: World, id: String, how: Dictionary) -> void:
 	_places(w, d)
 	Hegemon.start(w)
 	_weigh(w, d, how)
+	# 「그 땅을 얻었다」는 사건(taken)은 막이 열릴 때 이미 우리 땅이면 지나간 일로 친다
+	for e in d.get("events", []):
+		if e.get("taken", false) and Events.cond_ok(w, e.get("cond", {}), e.id):
+			w.fired[e.id] = w.now()
 	w.fix_governors()
 	for pid in w.provs:
 		if w.provs[pid].governor == "":

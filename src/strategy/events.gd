@@ -4,11 +4,29 @@ class_name Events
 extends RefCounted
 
 
-## 사건 글의 빈칸: 잡은 첩자의 {spy_from} · {spy_at} · {spy_by}
+## 사건 글의 빈칸: 잡은 첩자의 {spy_from} · {spy_at} · {spy_by}, 이 막에서 아직 이루지 못한 것 {left}
 static func fill(w: World, t: String) -> String:
+	if t.contains("{left}"):
+		t = t.replace("{left}", left(w))
 	if not t.contains("{spy_"):
 		return t
 	return t.replace("{spy_from}", w.fname(w.spy.get("from", ""))).replace("{spy_at}", w.pname(w.spy.get("at", ""))).replace("{spy_by}", w.cname(w.spy.get("by", "")))
+
+
+## 이 막의 목표에서 남은 것 한 줄(기한이 되었을 때 무엇이 모자랐는지 말해 준다)
+static func left(w: World) -> String:
+	var out := []
+	if Hegemon.on(w):
+		for g in Hegemon.goals(w):
+			if not g.ok:
+				out.append("%s(%s)" % [g.text, g.now])
+		if out.is_empty():
+			return "채비는 다 되었다. 목표 칸의 「해하로」를 누르면 마지막 싸움이 열린다."
+	else:
+		out = (w.rule("goal", {}).get("owns", []) as Array).filter(func(x): return not w.is_mine(x)).map(func(x): return w.pname(x))
+		if out.is_empty():
+			return ""
+	return "아직 남은 것: %s." % " · ".join(PackedStringArray(out))
 
 
 ## 사건의 글. 걸어온 길에 따라 달라지는 글은 자료의 alt([{flags, text}])에 적어 둔다(첫 번째로 맞는 것)
@@ -137,6 +155,8 @@ static func cond_ok(w: World, c: Dictionary, eid: String = "") -> bool:
 				n += 1
 		if n < int(c.owns_any.n):
 			return false
+	if c.has("owns_lt") and (c.owns_lt.of as Array).filter(func(x): return w.is_mine(x)).size() >= int(c.owns_lt.n):
+		return false
 	for pid in c.get("not_owns", []):
 		if w.is_mine(pid):
 			return false
@@ -338,6 +358,8 @@ static func apply_effects(w: World, effects: Array) -> void:
 			end_game(w, ef.end)
 		elif ef.has("act"):
 			Acts.begin(w, int(ef.act))
+		elif ef.has("more"):
+			w.flags["more"] = int(w.flags.get("more", 0)) + int(ef.more)      # 기한을 이만큼(달) 늘린다
 		elif ef.has("waited"):
 			w.flags["act_due"] = w.now()          # 이 소식을 다 읽은 뒤에 막이 넘어간다(Acts.due)
 		elif ef.has("own"):
@@ -388,6 +410,7 @@ static func apply_effects(w: World, effects: Array) -> void:
 			Plots.spy_choice(w, ef.spy)
 		elif ef.has("log"):
 			w.say(ef.log, "event")
+	w.fix_governors()                      # 떠난 사람이 그 땅의 태수로 남지 않게
 
 
 ## 사건으로 땅을 잃은 쪽의 장수들은 곁의 제 땅으로, 없으면 재야로
