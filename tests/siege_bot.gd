@@ -69,13 +69,16 @@ func act(h, delta: float) -> Array:
 						break
 			if not sg.lads.any(func(l): return l.on):
 				go = Vector2(18.0 * (1.0 if p.x >= 0.0 else -1.0), -86.0)          # 걸린 사다리가 없으면 문루 곁에서 문 앞을 본다
-			for k in 2:
+			var lone: bool = bot._style in ["solo", "idle", "hint"]          # 벽의 병기를 쓸 줄 모르고 칼만 휘두른다
+			for k in 0 if lone else 2:
 				if sg.lads[k].on and p.distance_to(Vector2(sg.lad_x(k), -85.0)) < 2.0:
 					if _cd <= 0.0:
 						_cd = 0.5
 						press.append("heavy")
 					return [bot._to_input(Vector2(0, 1), h.cam_yaw), press, []]
-			if _cd <= 0.0 and sg.boil_cd <= 0.0 and sg._under(p) != Vector2.INF:
+			if lone:
+				pass
+			elif _cd <= 0.0 and sg.boil_cd <= 0.0 and sg._under(p) != Vector2.INF:
 				_cd = 0.5
 				press.append("interact")
 			elif _cd <= 0.0 and not _sent and sg.clock > (45.0 if not Game.has_arg("--siege-jump") else 4.0) and not sg.ram.dead:

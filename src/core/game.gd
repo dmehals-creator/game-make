@@ -2,8 +2,8 @@ extends Node
 ## 전역(자동 로드 Game): 색, 글꼴, 입력 지도, 설정, 히트스톱·화면 흔들림, 소리, 시험 옵션
 
 ## 시험판 이름(처음 화면 맨 아래). 빌드 워크플로의 STAGE · STAGE_TITLE과 같아야 한다 — 다르면 빌드가 멈춘다
-const STAGE := "M4-3"
-const STAGE_TITLE := "온 천하 한 장"
+const STAGE := "M4-4"
+const STAGE_TITLE := "공성전 · 일기토 · 살아 움직이는 몸"
 
 # ---------- 색 (docs/design.md 8절) ----------
 const PAPER := Color("#EFE6D2")

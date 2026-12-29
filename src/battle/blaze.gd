@@ -355,8 +355,8 @@ func _build_fire() -> void:
 	sc.add_point(Vector2(1.0, 2.5))
 	_smoke.scale_amount_curve = sc
 	var g := Gradient.new()
-	g.set_color(0, Color(1.0, 0.82, 0.4, 1.0))
-	g.set_color(1, Color(0.8, 0.2, 0.05, 0.0))
+	g.set_color(0, Color(2.4, 1.6, 0.62, 1.0))
+	g.set_color(1, Color(1.1, 0.25, 0.05, 0.0))
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.vertex_color_use_as_albedo = true
@@ -421,6 +421,7 @@ void fragment() {
 	float tongue = n(q) * 0.72 + n(vec2(q.x * 2.3, q.y * 1.7) + 5.0) * 0.28;
 	float b = (1.0 - yy) * 0.92 + (tongue - 0.60) * 1.75 * smoothstep(0.0, 0.42, yy);
 	b -= smoothstep(0.10, 0.0, y + (n(vec2(x * 7.0 + s, 1.0)) - 0.5) * 0.10) * 0.8;      // 밑동은 갈대 사이로 스러진다
+	b -= smoothstep(0.70, 0.99, y + (n(vec2(x * 4.0 + s, t * 2.0)) - 0.5) * 0.26) * 1.5;      // 폭의 맨 위에서 싹둑 잘리지 않고 뾰족하게 스러진다
 	float e = fwidth(b) + 0.004;
 	// 붓결: 색의 경계가 결을 따라 갈라진다
 	float dry = (n(vec2(q.x * 5.0, q.y * 1.4)) - 0.5) * 0.17;
@@ -431,6 +432,9 @@ void fragment() {
 	c = mix(c, vec3(1.0, 0.76, 0.33), smoothstep(0.62 - e, 0.70 + e, b + dry));
 	c = mix(c, vec3(1.0, 0.92, 0.66), smoothstep(0.86, 0.98, b + dry) * v_front);
 	c *= mix(0.72, 1.0, smoothstep(0.0, 0.22, y));
+	// 속불은 1을 넘게 밝다: 번짐(battlefield.gd의 glow)이 붙어 불이 스스로 빛나 보인다
+	float core = smoothstep(0.34, 0.92, b + dry * 0.5) * smoothstep(0.02, 0.20, y);
+	c = mix(c, vec3(1.0, 0.70, 0.27), core * 0.34) * (1.0 + 0.95 * core);
 	ALBEDO = c;
 	float a = smoothstep(-e, e, b);
 	if (a < 0.08) discard;
@@ -470,13 +474,13 @@ void fragment() {
 	float b = 1.0 - d * 1.15 + (nz - 0.5) * 1.5 - v_life * 0.22 - smoothstep(0.72, 1.0, d) * 0.7;
 	// 덩어리마다 위쪽은 옅고 아래쪽은 짙다
 	float lit = smoothstep(-0.5, 0.75, -c.y * 0.55 + (nz - 0.5) * 1.9);
-	float tone = mix(0.035, 0.115, step(0.34, lit)) + 0.085 * step(0.66, lit);
+	float tone = mix(0.035, 0.115, smoothstep(0.30, 0.40, lit)) + 0.085 * smoothstep(0.62, 0.72, lit);
 	tone = mix(tone, tone + 0.20, smoothstep(0.35, 1.0, v_life));
 	vec3 col = vec3(tone * 1.03, tone * 0.97, tone * 0.90);
-	float glow = smoothstep(0.17, 0.0, v_life) * smoothstep(0.1, 0.9, c.y * 0.5 + 0.5);
+	float glow = smoothstep(0.30, 0.0, v_life) * smoothstep(0.1, 0.9, c.y * 0.5 + 0.5);
 	col = mix(col, vec3(0.62, 0.17, 0.05), glow * 0.7);
 	ALBEDO = col;
-	ALPHA = smoothstep(0.0, 0.20, b) * smoothstep(0.0, 0.07, v_life) * smoothstep(1.0, 0.62, v_life) * 0.90 * COLOR.a;
+	ALPHA = smoothstep(0.0, 0.30, b) * smoothstep(0.0, 0.07, v_life) * smoothstep(1.0, 0.62, v_life) * 0.88 * COLOR.a;
 }
 """
 	return s

@@ -430,8 +430,8 @@ static func _feat(w: World, a: Dictionary, us: Dictionary, grade: String, r: Dic
 
 
 ## 성을 연 길마다 성벽이 다치는 만큼(직접 싸웠을 때. 맡기면 10)
-const OPEN_COST := {"gate": 10.0, "wall": 6.0, "call": 4.0, "ruse": 0.0, "sortie": 6.0}
-const OPEN_SAY := {"gate": "충차로 문을 부수고 들어갔다", "wall": "벽을 넘어 빗장을 들었다", "call": "적장을 끌어내 꺾자 문이 열렸다", "ruse": "성안의 우리 사람이 문을 열었다", "sortie": "성 밖으로 나온 적을 깨뜨렸다"}
+const OPEN_COST := {"yield": 4.0, "gate": 10.0, "wall": 6.0, "call": 4.0, "ruse": 0.0, "sortie": 6.0}
+const OPEN_SAY := {"yield": "성 밖의 군사를 모두 잃은 성이 문을 열었다", "gate": "충차로 문을 부수고 들어갔다", "wall": "벽을 넘어 빗장을 들었다", "call": "적장을 끌어내 꺾자 문이 열렸다", "ruse": "성안의 우리 사람이 문을 열었다", "sortie": "성 밖으로 나온 적을 깨뜨렸다"}
 
 
 ## 싸움 결과를 세상에 넣는다

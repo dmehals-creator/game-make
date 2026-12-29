@@ -99,6 +99,9 @@ func setup(b) -> void:
 	battle = b
 	_fog = s.fog
 	load("res://src/battle/fx.gd").smoke_shade(Color(0.20, 0.215, 0.27) if id == "night" else Color.WHITE)
+	if id in ["clear", "dusk"]:
+		# 볕 속에 떠도는 먼지와 마른 풀씨
+		_fall(110, Vector3(26, 9, 26), Vector3(1.5, -0.22, 0.6), Vector2(0.034, 0.034), Color(1.0, 0.965, 0.87, 0.62), 0.55, true, Color(0.50, 0.40, 0.24, 0.55))
 	if id == "clear":
 		_air()
 		return

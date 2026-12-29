@@ -17,6 +17,19 @@
 ## 사건의 자료
 (`events.gd`): 조건 `cond`(on·from·until·flags·owns·`owns_any`{n,of}·`owns_lt`{n,of}·act·act_months·away_done·after …), 효과 `effects`(chu·gold·flag·act·`more`(기한을 열두 달처럼 늘림)·char_join·own·end …), 사건의 다른 열쇠 `alt`(못 일어나면 대신)·`silent`·`chained`·`repeat`·`taken`(막이 시작할 때 이미 이루어져 있으면 지나간 일로 침), 고르기의 `go`(모의 봇이 고름)·`history`, 글의 자리표 `{left}`(아직 남은 목표). 기한이 되면 끝내지 않고 「한 해를 더 싸운다 / 여기서 맺는다」를 물음(12/29). 사신처럼 떠난 사람(`away`)은 돌아오는 사건이 없어도 약속한 달에 돌아옴(`turn.gd`의 `_returns`).
 
+## 벼슬과 책사(12/29, M4-4)
+- `court.gd` 여섯 자리(책사 · 승상 · 대장군 · 어사대부 · 태복 · 치속내사 = `ORDER`·`SEATS`): 능력 하나로 재는 값 `worth`, 얻는 것 `gain`·`gain_text`, 나라에 드는 힘 `boon(w, 세력, 자리)`(**플레이어의 나라에만**). 내리고 거두는 데 할 일도 돈도 들지 않음. 처음 벼슬은 시나리오의 `posts`, 이야기에서 정해지는 벼슬과 떠난 사람의 빈자리는 `sync`(사건 뒤 · 달이 바뀔 때 · 싸움 뒤). 상태는 `w.posts`.
+- `advice.gd` 책사의 귀띔: `plan(w)` 이번 달 할 만한 일 셋 `{s, text, why, label, do}`, `run`(바로 되는 것), `on_attack · on_land · on_build · on_recruit · on_scheme · on_reward · on_trade · on_move · on_defend` 연 창에 대한 한마디. 지략 `KEEN`(72)부터 셈을, `DEEP`(88)부터 보이지 않는 것(적의 대계 · 떠날 마음)을 말함. **주사위 `w.rng`를 건드리지 않음**(귀띔을 봤다고 결과가 달라지면 안 됨) · 화면을 부르지 않음.
+- 화면 `court_view.gd`: 오른쪽 나라 칸의 벼슬 `seats`, 귀띔 `counsel`·`heed`, 창마다의 한 줄 `strip`·`tell`, 고르는 창 `dlg`. 책사가 있으면 창마다 86px이 더 들므로 스크롤의 높이는 `court.room(h)`로 잡을 것(안 하면 1080을 넘침 — `dlg_*` 시험이 잡음).
+- 곁에 없는 사람은 말하지 않음: `Court.absent`·`mouth`. 사건의 말은 `events.gd`가 대신할 사람을 세우고, 글 속의 이름은 `{i:사람}`(조사까지 붙음), 떠나 있어도 편지로 말하는 것은 사건의 `"afar"`. 장량은 206년 11월까지 한(韓)에 가 있음(`hanzhong.json`의 `away`).
+- 봇: `--bot counsel`은 귀띔대로만 함(지도 모의), 보기 `--posts fill|자리:사람,…`·`--map-dlg court [--seat 자리]`.
+
+## 민심 올리기(12/29, M4-4)
+`rules.gd`의 `RELIEF_*`(곡식 풀기 +15, 80까지, 할 일 하나, 한 땅에 한 달에 한 번) → `orders.gd`의 `can_relief`·`relief`, 맡긴 땅은 태수가 40 아래에서 스스로(`auto_relief`, 곡식이 석 달 치 넘게 남을 때만). 달 번호가 음수라 `p.fed`의 없는 값은 `Plots.NEVER`.
+
+## 성을 치고 지키는 싸움과 잇기(12/29, M4-4)
+출병할 때 그 땅의 성벽 `wall`이 있으면 공성(`battle_calc.gd`의 `prepare_direct`가 `wall`·`inside`를 넘김 — `inside`는 그 성에 우리 사람이나 밀정이 있음). 결과의 `opened`(어느 길로 열었나)에 따라 성벽이 덜 상하고(`OPEN_COST`), `duel`은 복기 글에, 맡긴 싸움의 일기토는 `bout()`(무예 `BRAVE` 84부터).
+
 ## 땅이 많아도 손이 덜 가게(12/27)
 옆 칸은 앞줄만(`Rules.is_front`), 뒤쪽 땅은 태수에게(`auto_new`), 남는 군사는 저절로 앞으로(`Rules.forward`, 모이는 땅 `w.flags["rally"]`), 장수 없는 뒤쪽이 공격받으면 태수가 막음(`map_screen.gd`의 `_govern_defend`), 잃으면 지는 땅에는 늘 `KEY_KEEP`. 인구가 받칠 수 있는 군사 `HOST_PER_POP`, 여러 해 싸움의 살림 `war_years`.
 

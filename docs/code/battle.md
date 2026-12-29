@@ -17,6 +17,25 @@
 ## 전투 흐름 `src/battle/battle.gd`
 `src/battle/battle.gd` 전투 흐름(intro → hold → signal_ready → flags → chase → victory/defeat), 조군 증원·총공격, 한군 예비대, 쇠뇌(조군·한군), 주먹밥, 카메라, 등급. 지도 싸움이면 물결·남은 힘(`ROUT_AT`)·적장 버릇(`LEADER_STYLE`)·한신 성장(`_apply_perks`). 극병 긴 찌르기 `_thrust_tick`(붉은 띠 예고), 방패 막기 `_shield_blocks`. `battlefield.gd` 땅(Poly Haven 질감 4종 섞기)·풀 14,000포기·갈대·바위·나무·강·산 고리·진영·깃발, 전장 모양 `Battlefield.layout`(""·field·siege 성벽·ambush 산길·defend), `ground_at()` 땅 높이·`camp_wall()` 목책·성벽·벼랑. `crowd.gd` 군중(배열·공간 해시·분대·사기·MultiMesh — 종류마다 가까운/먼 두 벌, 카메라 26m 안은 고운 모델, 찌르기 자세 고정 `lock_t`·막기 `block`·달아날 곳 `rout_goal`). `companion.gd` 함께 나온 동료(스스로 싸움·기운·필살기 여섯 종류, 표 `data/skills.json`; 전투 쪽 함수는 `battle.gd`의 `call_ally`·`ally_*`, 병사가 동료를 노리는 것은 `crowd.gd`의 `ally_pos`·과녁 번호 -3부터, 카드는 `hud.gd`의 `_draw_allies`). `officer.gd` 적장(버릇 mixed·fierce·spear·guard, 막는 자세). 방패병은 1.5초 안에 두 번 막으면 세 번째에 뚫림(`_shield_blocks`), 대기술이 맞으면 느린 화면. `fx.gd` 튐·칼 궤적(붓 획, `trail(누구, …)`)·고리(한 붓 동그라미)·얼룩·예고 원·화살 비 — 셰이더는 `_sh(종류, 코드)`로 한 번만 만들 것.
 
+## 성을 치고 지키는 싸움(12/29, M4-4) `siege.gd` · `bulwark.gd`
+- 땅의 셈은 `bulwark.gd`: 자리만으로 높이와 층이 정해짐 — `zone(p)` 0 성 밖 · 1 벽 위 · 2 성안 마당. 밖 ↔ 벽 위는 걸린 운제(`LAD_X` ±30), 벽 위 ↔ 마당은 계단(`STAIR` ±21), 밖 ↔ 마당은 열린 문. 장수만 문루 앞길(`on_gate`)로 벽의 두 쪽을 건너다님. `crowd.gd`는 평면 셈 그대로 두고 `Battlefield.parted(a, b)`(층이 달라 서로 칠 수 없나)만 물음. **땅을 바꾸면 `_rects`를 비울 것**(`open_gate`·`dock`이 비움).
+- 여는 길 `WAYS`: gate(충차가 `gate_max`번 치면) · wall(벽에 올라 `LATCH`에서 빗장) · call(문 앞에서 부른 일기토에서 이기면) · ruse(`TORCH` 뒤 횃불, 성안에 우리 사람이 있을 때만). `SORTIE`초까지 닫혀 있으면 적이 열고 나옴(sortie), 성 밖의 적이 모두 무너지면 스스로 엶(yield). 열린 길은 결과의 `opened`로 지도에 돌아가 성벽의 값이 달라짐(`BattleCalc.OPEN_COST`·`OPEN_SAY`).
+- 병기는 저절로 따라옴(보병이 곁에 있으면 빨리). 장수에게 「지켜라」면 `stay`.
+- 지키는 싸움(`mine`): 벽 위의 `guards`는 적장의 작전에 끌려 나가지 않음. 사다리 밀기(세게 세 번) · 돌과 끓는 물(E) · 불화살(쇠뇌 단추) · 기병 내보내기(돌격 단추, `sally`). 아래 줄의 단추는 `siege.keys()`, 지휘 화면의 단추 이름도 문이 닫힌 동안은 「기병 나가라」.
+- 무너진 적의 대장은 한신과 같은 층에 세움(`stand_of`) — 다른 층에 서면 뒤쫓기가 끝나지 않음(12/29에 겪음).
+- 싸움터의 성안은 `battlefield.gd`의 `_build_inner_city`, 벽과 문루 · 여닫는 문짝은 `rampart.gd`.
+- 옵션: `--jump battle --campaign siege|defend --wall 0~100 [--inside] [--way gate|wall|call|ruse] [--no-siege]`, 사진은 `--siege-shots --shots-of 이름,…`, `tests/siege_bot.gd`가 봇의 손.
+
+## 일기토(12/29, M4-4) `duel.gd`
+- 싸움터를 멈추고(`battle.gd`의 `_physics_process`가 `duel.on`이면 `tick`만) 두 사람만 움직임. 체력이 아니라 **기세 저울** 하나(`gauge` −1~+1). 흰 기운은 막아 되치기(`PARRY` 0.30초) · 붉은 기운은 피하기 · 빈틈에 세게. 적장의 버릇은 `HABIT`(항우 · 계포 · 번쾌는 저마다, 나머지는 성격으로).
+- 적이 부르거나(`_asks`) 우리가 가까이에서 부름(록온 단추, 성문 앞에서도 `siege.taunt()`). 거절하면 우리 사기가 조금 내림(유방만은 "꾀로 싸우지 힘으로는 싸우지 않는다"며 아무 일 없음). 싸움 하나에 한 번. 부름이 와 있을 때 동료 단추를 누르면 그 동료가 대신 나감(`proxy`, 책사는 못 나감).
+- 이기면 적 부대가 흔들리고, 정해진 끝이 있는 사람(항우 등)은 지면 물러날 뿐 죽지 않음. 지도에서 맡긴 싸움은 `BattleCalc.bout()`이 한 줄로.
+- 카메라는 두 사람의 옆(`_cam`), 뒤는 `battle.lens`로 흐리게.
+- 옵션: `--duel ask|never|yes`, 봇 `--duel-bot read|mash|ally|refuse`, `--duel-skill 0~1`, `--duel-only`(일기토만 보고 끝).
+
+## 살아 움직이는 몸(12/29, M4-4) `src/hero/vigor.gd`
+디즈니 12법칙을 자세 표 **위에 덧붙이기만** 하는 층: `warp`(예비 동작에 머물다 맞는 순간 가장 빠르게) · `swell`(과장) · `LAG`(몸통 → 팔 → 손) · `carry`(멈추면 쏠렸다 돌아옴, 숨, 사람마다 쉬는 자세 `MANNER`·`EASE`) · `bump`(눌렸다 늘어남, 부피는 그대로). 맞는 때와 닿는 거리는 건드리지 않음 → 난이도가 바뀌지 않음. 병사의 것은 `soldier.gdshader`의 `lively`. 앞뒤 견주기는 `tests/visual/motion_view.gd`(`Vigor.on = false`가 옛 움직임).
+
 ## 대계(12/24)
 한 싸움에 하나뿐인 큰 꾀: `src/battle/grand.gd`(작전 회의에서 비책 대신 고름, R로 꾀고 R로 터뜨림, 단계 FILL → SURGE → AFTER → DONE, 적이 몰래 꾸민 대계 `foe`·미끼 부대 `_bait`·알림 `_warn`·물러나기 `_pull_out`, 난이도 수치는 맨 위 상수) · `flood.gd`(말린 강·물머리·불어난 강) · `blaze.gd`(갈대 칸 BARE·REED·FIRE·ASH, 불의 벽, 맴도는 새 떼). 강과 갈대밭의 자리와 땅 높이는 `battlefield.gd`의 정적 함수(`lay_bed`·`in_trap`·`water_wall`·`fire_wall`·`parted`), 휩쓸린 병사는 `crowd.gd`의 `S_SWEPT`. 어느 땅에 강·갈대밭이 있는지와 적이 꾀를 쓸 확률은 `battle_calc.gd`의 `GROUND`·`ground`·`foe_grand`. 물·불이 길을 막는 동안에는 `grand.bars(a, b)`를 물어볼 것.
 

@@ -26,6 +26,8 @@ const RAM_SEC := 3.0                   # 한 번 치는 데 드는 때
 const SORTIE := 150.0                  # 이때까지 문이 닫혀 있으면 적이 열고 나온다
 const TORCH := 30.0                    # 꾀를 골랐을 때 성안의 우리 사람이 횃불을 올리는 때
 const HOLD_SEC := 150.0                # 지키는 싸움: 해가 질 때까지
+const LAST_SEC := 50.0                 # 문이 깨진 뒤에는 적어도 이만큼 더 버텨야 한다
+const TIRED := 235.0                   # 이보다 길어지면 밀리던 쪽이 지쳐 무너져 간다(한 판이 다섯 분을 넘지 않게)
 const BOIL_CD := 20.0
 const BURN_CD := 18.0
 const REACH := 6.5                     # 돌과 끓는 물이 미치는 거리(벽을 따라)
@@ -45,6 +47,10 @@ var lads := []
 var guards: Array = []                 # 벽 위의 부대(적장의 작전에 끌려 나가지 않는다)
 var boil_cd := 0.0
 var burn_cd := 6.0
+var heavy := 0.0                       # 지키는 싸움: 적이 우리보다 얼마나 센가(0 맞수보다 약함 ~ 1 두 배 넘음). 병기가 거듭 오고, 부서져도 덜 흔들린다
+var spare := 0                         # 충차가 부서져도 뒤에서 다시 끌어오는 수
+var _ram_back := 0.0
+var _broke := 0.0                      # 지키던 문이 깨진 때
 var stay := false                      # 장수가 지키라고 했다: 저절로 나아가지 않는다
 var stats := {"boil": 0, "tip": 0, "burn": 0, "rock": 0}
 var _taunted := -1.0                   # 적장을 이긴 뒤 문이 열리기까지
@@ -77,7 +83,11 @@ func setup(w) -> void:
 	mine = Bulwark.held == 0
 	var wall := clampf(float(battle.cfg.get("wall", 60.0)), 0.0, 100.0)
 	var lv := clampi(int(Game.settings.difficulty), 0, 2)
-	gate_max = roundf((4.0 + wall * 0.07) * [0.85, 1.0, 1.15][lv]) if not mine else roundf((9.0 + wall * 0.09) * [1.15, 1.0, 0.9][lv])
+	if mine:
+		var many: float = clampf(float(battle.cfg.get("ratio", 1.0)), 0.1, 4.0) * [0.85, 1.0, 1.15][lv]
+		heavy = clampf((many - 0.9) / 1.3, 0.0, 1.0)
+		spare = 2 if many > 2.0 else (1 if many > 1.25 else 0)
+	gate_max = roundf((4.0 + wall * 0.07) * [0.85, 1.0, 1.15][lv]) if not mine else roundf((8.0 + wall * 0.09) * [1.15, 1.0, 0.9][lv] * lerpf(1.0, 0.66, heavy))
 	way = Game.arg_value("--way", advice())
 	if why_not(way) != "":
 		way = "gate"
@@ -89,7 +99,7 @@ func setup(w) -> void:
 	var col: Color = Battlefield.tint(false)
 	ram = {"node": Works.alone(self, Rampart.piece("ram"), Transform3D.IDENTITY, _dye(col)), "z": RAM_FROM, "x": 0.0, "hp": 1.0, "swing": 0.0, "on": false, "dead": false, "fire": {}}
 	for k in 2:
-		lads.append({"node": Works.alone(self, Rampart.piece("ladder"), Transform3D.IDENTITY, _dye(col)), "z": LAD_FROM - 4.0 * k, "x": Bulwark.LAD_X[k], "on": false, "hp": 3, "lives": 2 if mine else 9, "fall": -1.0, "back": 0.0, "dead": Battlefield.moat, "wait": (14.0 if k == 0 else 40.0) if mine else 0.0})
+		lads.append({"node": Works.alone(self, Rampart.piece("ladder"), Transform3D.IDENTITY, _dye(col)), "z": LAD_FROM - 4.0 * k, "x": Bulwark.LAD_X[k], "on": false, "hp": 3, "lives": 2 + spare if mine else 9, "fall": -1.0, "back": 0.0, "dead": Battlefield.moat, "wait": (14.0 if k == 0 else 40.0) if mine else 0.0})
 		lads[k].node.visible = not Battlefield.moat
 	_build_doors()
 	_place()
@@ -298,6 +308,7 @@ func open(how: String) -> void:
 	var word: Array = {"gate": ["성문이 부서졌다", "문 안으로 — 성안의 군사가 막아선다"], "wall": ["빗장을 들어 올렸다", "문이 안에서 열린다"], "call": ["성문이 열린다", "장수를 잃은 성이 흔들린다"],
 		"ruse": ["횃불이 올랐다", "성안의 우리 사람이 문을 열었다"], "sortie": ["적이 문을 열고 나온다", "기다리다 못한 성안의 군사가 쏟아진다"]}[how]
 	if mine:
+		_broke = clock
 		battle.hud.banner("성문이 깨졌다", "문길에서 막아라 — 물러설 곳이 없다", false, 3.0)
 		battle.objective = "문길을 막아라"
 		army.add_tide(-16.0)
@@ -326,6 +337,8 @@ func open(how: String) -> void:
 # ---------- 매 프레임(war.tick) ----------
 func tick(delta: float) -> void:
 	clock += delta
+	if clock > TIRED and not army.over:
+		army.add_tide((1.0 if army.tide >= 0.0 else -1.0) * 1.7 * delta)
 	_door_tick(delta)
 	_tower_tick(delta)
 	_ram_tick(delta)
@@ -356,6 +369,7 @@ func _tower_tick(delta: float) -> void:
 			mi.material_override = _cut_mat if _cut > 0.0 else Works.material()
 	if _cut > 0.0:
 		_cut_mat.set_shader_parameter("near_cut", lerpf(6.0, 19.0, _cut))
+		_cut_mat.set_shader_parameter("cut_wide", _cut)
 	else:
 		_cut_mat = null
 
@@ -376,6 +390,19 @@ func _pushers(at: Vector2, r := 9.0) -> float:
 
 
 func _ram_tick(delta: float) -> void:
+	if ram.dead and spare > 0 and opened == "":
+		_ram_back -= delta
+		if _ram_back <= 0.0:
+			spare -= 1
+			ram.dead = false
+			ram.hp = 1.0
+			ram.z = RAM_FROM - 2.0
+			ram.on = false
+			ram.swing = 0.0
+			ram.node.scale = Vector3.ONE
+			battle.hud.banner("충차가 또 온다", "적이 새 충차를 밀고 온다", false, 2.2)
+			Game.sfx("drum", -2.0, 0.7)
+		return
 	if ram.dead or _door_t > 0.0 and ram.z > -70.0:
 		return
 	if opened != "":
@@ -431,7 +458,7 @@ func _lad_tick(k: int, delta: float) -> void:
 		if l.fall >= 1.0:
 			l.fall = -1.0
 			l.lives -= 1
-			l.back = 16.0
+			l.back = lerpf(16.0, 9.0, heavy)
 			battle.fx.dust(Vector3(l.x, 0.3, LAD_TO + 8.0), 5.0, 24, 2.0)
 			Game.sfx("fall", -2.0, 0.6)
 			if l.lives <= 0:
@@ -740,26 +767,54 @@ func _home_tick(delta: float) -> void:
 	_sally = maxf(0.0, _sally - delta)
 	if _sally > 0.0 and opened == "":
 		_sally_tick()
+	var end := HOLD_SEC if opened == "" else maxf(HOLD_SEC, _broke + LAST_SEC)
+	var left := maxi(0, int(ceilf(end - clock)))
+	battle.objective = ("해가 질 때까지 성을 지켜라  %d:%02d" if opened == "" else "해가 질 때까지 문길을 막아라  %d:%02d") % [left / 60, left % 60]
 	if opened == "":
-		var left := int(ceilf(HOLD_SEC - clock))
-		battle.objective = "해가 질 때까지 성을 지켜라  %d:%02d" % [maxi(0, left) / 60, maxi(0, left) % 60]
 		if clock > 12.0 and boil_cd <= 0.0 and _under(battle.hero.pos2()) != Vector2.INF:
 			war.tip("boil", "%s — 벽 아래로 돌과 끓는 물을 쏟는다" % Game.button_name("interact"), true)
-	var gone: bool = ram.dead and lads.all(func(l): return l.dead)
-	if (clock >= HOLD_SEC and opened == "" or gone) and not army.over:
+	var gone: bool = ram.dead and spare == 0 and lads.all(func(l): return l.dead)
+	if clock >= end and opened != "" and not army.over:
+		# 문이 깨진 채 해가 졌다: 마당을 누가 차지했나
+		var men := [0, 0]
+		for i in crowd.count:
+			if crowd.hp[i] > 0.0 and crowd.state[i] != Crowd.S_ROUT and Bulwark.zone(crowd.pos[i]) == 2:
+				men[crowd.team[i]] += 1
+		if men[1] > 24 and men[1] > men[0] * 1.3:
+			battle.hud.banner("성안을 내주었다", "해가 졌지만 적이 마당을 차지했다", false, 3.0)
+			army.over = true
+			war._on_tide_full(false)
+			return
+	if (clock >= end or gone and opened == "") and not army.over:
 		battle.hud.banner("해가 졌다" if not gone else "병기를 모두 부쉈다", "적이 성을 등지고 물러난다", true, 3.0)
 		army.over = true
 		war._on_tide_full(true)
 
 
-## 적이 무너졌다: 지키던 성이면 문을 열고 뒤쫓는다
+## 적이 무너졌다: 지키던 성이면 문을 열고 뒤쫓는다. 치던 성이면 — 문이 아직 닫혀 있어도 버틸 군사가 없으니 안에서 문을 연다
 func on_rout() -> void:
 	if not mine:
+		if opened == "":
+			opened = "yield"
+			_swing(true)
+			_door_t = 0.0
+			_door_way = "swing"
+			battle.hud.banner("성이 문을 열었다", "성 밖의 군사를 모두 잃은 성이 더 버티지 못한다", true, 2.6)
 		return
 	_swing(true)
 	if opened == "":
 		for i in 2:
 			create_tween().tween_property(_doors[i], "rotation:y", 1.3 if i == 0 else -1.3, 1.6).set_trans(Tween.TRANS_SINE)
+
+
+## 무너진 적의 대장이 나와 설 자리: 한신과 같은 쪽(성 밖이면 문 앞, 벽 위면 같은 벽 위)이라야 서로 만난다
+func stand_of(from: Vector2, want: Vector2) -> Vector2:
+	match Bulwark.zone(from):
+		0:
+			return want if Bulwark.zone(want) == 0 else Vector2(clampf(from.x * 0.4, -5.0, 5.0), -70.0)
+		1:
+			return want if Bulwark.zone(want) == 1 else Vector2(from.x + (9.0 if from.x < 0.0 else -9.0), from.y)
+	return want if Bulwark.zone(want) == 2 else Vector2(clampf(from.x, -8.0, 8.0), -98.0)
 
 
 ## 벽 위의 이 자리에서 쏟으면 어디에 떨어지나. 알맞은 과녁이 없으면 INF
@@ -856,15 +911,17 @@ func hit_ram(v: float) -> void:
 	if ram.hp > 0.0:
 		return
 	ram.dead = true
-	battle.hud.banner("충차가 부서졌다", "", true, 2.2)
+	_ram_back = lerpf(18.0, 11.0, heavy)
+	battle.hud.banner("충차가 부서졌다", "" if spare == 0 else "뒤에 또 하나가 있다", true, 2.2)
 	battle.fx.dust(Vector3(ram.x, 1.0, ram.z), 5.0, 30, 2.4)
 	battle.fx.fire(Vector3(ram.x, 0.8, ram.z), 2.6, 24.0, 1.5)
 	Game.sfx("fall", 0.0, 0.5)
 	var tw := create_tween()
 	tw.tween_property(ram.node, "scale", Vector3(1.12, 0.34, 1.12), 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
-	army.add_tide(14.0)
+	var k := lerpf(1.0, 0.4, heavy)          # 많은 적은 병기 하나에 덜 흔들린다
+	army.add_tide(14.0 * k)
 	for u in army.alive_units(1):
-		army.shock(u, 7.0, 12.0, "부서진 병기")
+		army.shock(u, 7.0 * k, 12.0 * k, "부서진 병기")
 
 
 ## 영웅이 사다리 머리에서 세게 쳤다(battle.strike가 부른다)
@@ -901,10 +958,11 @@ func shove(k: int, n: int) -> void:
 	battle.hud.banner("사다리를 넘어뜨렸다", "", true, 1.8)
 	Game.sfx("roar", -3.0)
 	Game.slowmo(0.4, 0.5)
-	army.add_tide(10.0)
+	var v := lerpf(1.0, 0.4, heavy)
+	army.add_tide(10.0 * v)
 	battle.hero.momentum = minf(100.0, battle.hero.momentum + 18.0)
 	for u in army.alive_units(1):
-		army.shock(u, 5.0, 8.0, "부서진 병기")
+		army.shock(u, 5.0 * v, 8.0 * v, "부서진 병기")
 
 
 ## 1: 기병을 내보낸다. 문이 잠깐 열린다(크게 얻고 크게 잃는다)

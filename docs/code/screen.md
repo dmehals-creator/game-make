@@ -11,6 +11,8 @@
 ## 서장과 막 사이(그림자극) `src/story/`
 `src/story/` 서장(그림자극). 막 사이는 `between.gd`. `xingyang.gd` 유방의 한 해(형양 시나리오를 처음 시작할 때, `main.gd`의 `PROLOGUES`·`seen_key`), `bigwind.gd` 형양을 이긴 판의 끝맺음(시나리오 자료의 `epilogue` → `map_screen.gd`의 신호 `epilogue` → `main.gd`가 틀고 지도로 돌아와 기록 창, 시험 `--prologue --era xingyang_end`), `tiptoe.gd` 한중을 이긴 판의 끝맺음(`--era hanzhong_end`, 한신·소하가 없는 판에서는 그 말을 뺌). 기록 창의 「이어지는 이야기」는 시나리오 자료의 `next` → 신호 `to_next`(지닌 보물은 `Encounters.pack`·`unpack`으로 따라감 — 이긴 판의 기록 창이 `Game.settings.bags[다음 시대]`에 적고 `main.gd`의 `start_campaign`이 읽음). 그림자극은 60fps가 아니어도 되니 사진은 `--jump prologue --era … --beat 말번호 --shot … --shot-frames 20,60`. `prologue.gd` 말 순서 `BEATS`와 장면마다 `_set_이름`(인형·소품 놓기)·`_act_이름`(움직임), 새 이야기를 처음 시작할 때 한 번(`Game.settings.seen_prologue`), 끝나면 `done`. `cut.gd` 납작한 도형 오리기(버드나무·말·수레·집·성문), 셰이더 셋(인형 `shade`·종이 막 `screen`·먹 테두리 `frame`). 생성형 AI 그림 없음.
 
+- 손과 소매(12/29에 고침): 그림자 인형의 소매 · 붓 · 손에 든 것은 꼭 `_limb(인형, "arm"|"elbow"|"hand"|"neck"|"head", "l"|"r")`에 달 것. 옛 관절(`d.j`)은 뼈보다 팔이 길어, 거기에 달면 팔을 굽힐 때마다 손이 소매 속으로 숨었다 나왔다 함. 확인은 `tests/shadow_check.tscn`(장면마다 손이 소매 끝 밖에 있는지, `문제 0`).
+
 ## 인물 그림 `portrait.gd`
 `src/ui/portrait.gd` 인물 그림(FACE·BUST·EYES, 눈 깜박임·입, `data/portraits.json`의 얼굴 자리) · `battle_faces.gd` 싸움 화면의 얼굴·자막·띠.
 

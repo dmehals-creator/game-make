@@ -53,6 +53,15 @@ https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2
 ## 지도에서 들어간 이름난 싸움의 결과 화면
 `--jump results --special jingxing|weishui|…|finale --scenario xingyang [--hero hanxin] [--lose]`. 지친 적과의 본보기 싸움 `--campaign field --foe-vigor 0.7`(1이면 멀쩡, 낮을수록 지침). 지도 없이 싸우는 본보기의 사람 자료는 `World.sample_char(id)`가 두 시나리오에서 찾음.
 
+## 공성전 · 일기토(12/29, M4-4)
+- 공성: `--jump battle --campaign siege --wall 60 [--way gate|wall|call|ruse] [--inside]`, 지키기 `--campaign defend`. 봇은 `-- --autotest --fast --campaign siege --ratio 1 --way gate --seed 1`(고른 길로), 명령 없이 혼자 싸우는 봇은 `--bot solo`. `성:` 줄에 문 · 사다리 · 충차가 찍힘. 볼거리 사진은 `--siege-shots --shots-of 이름,…`.
+- 일기토: `--duel ask|yes|never`(봇 시험에서 `--duel`을 주지 않으면 일기토가 열리지 않음 — 옛 판의 난이도와 견주려고), `--duel-bot read|mash|ally|refuse`, `--duel-skill 0~1`, `--duel-only`(일기토만).
+- 봇 싸움의 사진: `--fast`는 병사 그림을 건너뛰므로(`crowd.quick`) `autotest.gd`의 `_take`가 찍기 직전에 채움. 한 장면만 볼 때는 `--no3d --shots-list t24.3`(싸움 24.3초, 셈만 빨리 흘려 보내고 그때만 그림).
+
+## 벼슬과 책사(12/29, M4-4)
+`tests/rules_check.gd`(벼슬 · 귀띔 · 구휼 · 여는 길의 규칙), 지도 모의의 봇 `--bot counsel`(책사의 귀띔대로만), 창 시험 `dlg_*`(책사가 있으면 창마다 한 줄이 더 듦 → 넘침을 여기서 잡음). 보기 `--jump map --posts fill --map-dlg court`.
+형양 역사대로 봇 `sim_xy_history_1`의 기대는 `"victory": 6, "defeat": 1`: 씨앗 3에서 항우가 임금이 있는 낙양을 직접 빼앗음. 벼슬이 생겨 주사위의 차례가 바뀐 탓이고, 다른 씨앗 25개는 새 코드 25승 · 옛 코드 24승 1패로 지는 몫이 늘지 않았음(12/29).
+
 ## 열전
 `-- --autotest --bot plan|solo --story julu|pengcheng|gaixia|weishui|hanxia --seed N --fast`(한 판 1~2분), 사진 `-- --jump battle --story gaixia --phase hold [--story-at hush|hold|초] --shot 경로 --shot-frames 20,60,90`(쉼표로 여러 장, 찍기 직전까지는 입체 그림을 꺼 빨리 감), 결과 화면 `--jump results --story julu [--lose]`, 우리 힘 `--us-vigor N`. 싸움 한창때 사진: `--autotest --campaign field --no3d --shots 폴더 --shots-want 21_later --shots-after 초`.
 

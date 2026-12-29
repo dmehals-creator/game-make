@@ -5,6 +5,7 @@ extends Node3D
 const Battlefield = preload("res://src/battle/battlefield.gd")
 const Crowd = preload("res://src/battle/crowd.gd")
 const Army = preload("res://src/battle/army.gd")
+const Fallen = preload("res://src/render/fallen.gdshader")
 
 const RECT := Rect2(-64.0, -112.0, 128.0, 128.0)       # 자국을 적는 땅(x, z)
 const N := 256                                          # 그림 한 변의 점 수(한 점 = 0.5m)
@@ -50,7 +51,7 @@ func setup(b) -> void:
 		b.war.grand.blaze.shade(1.0 if b.weather.id == "snow" else 0.0, 1.0 if b.weather.id in ["rain", "mist"] else 0.0, tex)
 	_arrow_mm = _pool(_arrow_mesh(), ARROWS, false)
 	_spear_mm = _pool(_spear_mesh(), ARMS, true)
-	_shield_mm = _pool(_shield_mesh(), ARMS, true)
+	_shield_mm = _pool(_shield_mesh(), ARMS, true, 1.0)
 	b.crowd.fallen = PackedFloat32Array()
 	b.crowd.log_fallen = true
 	b.fx.traces = self
@@ -164,7 +165,7 @@ func _drop_spear(p: Vector2, d: Vector2, stuck: bool, us: bool) -> void:
 		at -= Vector3(sin(a), 0, cos(a)) * 1.1
 		at.y += 0.05
 	_spear_mm.set_instance_transform(_spear_n % ARMS, Transform3D(b, at))
-	_spear_mm.set_instance_color(_spear_n % ARMS, _tint(us))
+	_spear_mm.set_instance_custom_data(_spear_n % ARMS, _tint(us))
 	_spear_n += 1
 	_spear_mm.visible_instance_count = mini(_spear_n, ARMS)
 
@@ -175,7 +176,7 @@ func _drop_shield(p: Vector2, d: Vector2, us: bool) -> void:
 	var tilt := randf_range(1.28, 1.5) * (1.0 if randf() < 0.75 else -1.0)
 	var b := Basis(Vector3.UP, a) * Basis(Vector3.RIGHT, tilt) * Basis(Vector3.BACK, randf_range(-0.5, 0.5))
 	_shield_mm.set_instance_transform(_shield_n % ARMS, Transform3D(b, Vector3(p.x, y + 0.07, p.y)))
-	_shield_mm.set_instance_color(_shield_n % ARMS, _tint(us))
+	_shield_mm.set_instance_custom_data(_shield_n % ARMS, _tint(us))
 	_shield_n += 1
 	_shield_mm.visible_instance_count = mini(_shield_n, ARMS)
 
@@ -263,10 +264,10 @@ func _puff(horse: bool, sky: String) -> CPUParticles3D:
 
 
 # ---------- 물건의 생김새 ----------
-func _pool(mesh: Mesh, n: int, tint: bool) -> MultiMesh:
+func _pool(mesh: Mesh, n: int, tint: bool, shield := 0.0) -> MultiMesh:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = tint
+	mm.use_custom_data = tint          # 편의 빛깔
 	mm.mesh = mesh
 	mm.instance_count = n
 	mm.visible_instance_count = 0
@@ -274,18 +275,15 @@ func _pool(mesh: Mesh, n: int, tint: bool) -> MultiMesh:
 	mi.multimesh = mm
 	mi.custom_aabb = AABB(Vector3(-90, -4, -130), Vector3(180, 24, 170))
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if tint else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var m := StandardMaterial3D.new()
-	m.vertex_color_use_as_albedo = true
-	m.vertex_color_is_srgb = true
-	m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var m := ShaderMaterial.new()
+	m.shader = Fallen
+	m.set_shader_parameter("shield", shield)
 	mi.material_override = m
 	add_child(mi)
 	return mm
 
 
-## 상자 하나를 면으로. 물들일 곳(us/them 색)은 흰색으로 칠해 두면 색 곱이 옷 빛깔이 된다
+## 상자 하나를 면으로. 색의 알파 = 재질(fallen.gdshader): 1 편의 빛깔로 물든다(흰색으로 칠해 둘 것) · 0.75 쇠 · 0.5 나무 · 0.25 깃
 static func _box(st: SurfaceTool, at: Vector3, size: Vector3, col: Color, top := 1.0) -> void:
 	var h := size * 0.5
 	var v := []
@@ -307,14 +305,14 @@ static func _box(st: SurfaceTool, at: Vector3, size: Vector3, col: Color, top :=
 func _arrow_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_box(st, Vector3(0, 0.40, 0), Vector3(0.022, 0.80, 0.022), Color(0.30, 0.22, 0.15))
+	_box(st, Vector3(0, 0.40, 0), Vector3(0.022, 0.80, 0.022), Color(0.38, 0.28, 0.19, 0.5))
 	for a in 2:
 		var s := Vector3(1, 0, 0) if a == 0 else Vector3(0, 0, 1)
 		var v := [Vector3(0, 0.62, 0), Vector3(0, 0.79, 0), s * 0.036 + Vector3(0, 0.82, 0), s * 0.036 + Vector3(0, 0.67, 0)]
 		for m in [1.0, -1.0]:
 			for i in [0, 1, 2, 0, 2, 3]:
 				var q: Vector3 = v[i]
-				st.set_color(Color(0.74, 0.69, 0.60))
+				st.set_color(Color(0.74, 0.69, 0.60, 0.25))
 				st.set_normal(Vector3.UP)
 				st.add_vertex(Vector3(q.x * m, q.y, q.z * m))
 	return st.commit()
@@ -324,10 +322,45 @@ func _arrow_mesh() -> ArrayMesh:
 func _spear_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_box(st, Vector3(0, 0.17, 0), Vector3(0.012, 0.34, 0.012), Color(0.62, 0.64, 0.66), 6.5)
-	_box(st, Vector3(0, 0.40, 0), Vector3(0.09, 0.14, 0.09), Color(1, 1, 1), 0.7)
-	_box(st, Vector3(0, 1.42, 0), Vector3(0.045, 1.95, 0.045), Color(0.34, 0.24, 0.16))
+	var iron := Color(0.70, 0.72, 0.74, 0.75)
+	# 날: 뾰족한 잎 — 가운데 등이 솟은 마름모꼴
+	for m in [1.0, -1.0]:
+		for f in [1.0, -1.0]:
+			_face(st, [Vector3(0, 0.0, 0), Vector3(0.034 * m, 0.24, 0), Vector3(0, 0.25, 0.011 * f)], iron)
+			_face(st, [Vector3(0.034 * m, 0.24, 0), Vector3(0.012 * m, 0.38, 0), Vector3(0, 0.38, 0.014 * f), Vector3(0, 0.25, 0.011 * f)], iron)
+	_rod(st, 0.36, 0.47, 0.020, 0.024, iron, 6)
+	_rod(st, 0.45, 0.62, 0.030, 0.064, Color(1, 1, 1, 1), 8)
+	var wood := Color(0.40, 0.25, 0.16, 0.5)
+	_rod(st, 0.45, 2.36, 0.021, 0.019, wood, 6)
+	for y in [0.86, 0.92, 1.58, 1.64]:          # 자루를 감은 실
+		_rod(st, y, y + 0.035, 0.0245, 0.0245, Color(0.62, 0.17, 0.12, 0.25), 6)
+	_rod(st, 2.33, 2.42, 0.024, 0.020, Color(0.66, 0.50, 0.30, 0.75), 6)
 	return st.commit()
+
+
+## 둥근 막대(옆면만). 굽은 면처럼 빛을 받게 정점마다 바깥을 본다
+static func _rod(st: SurfaceTool, y0: float, y1: float, r0: float, r1: float, col: Color, seg: int) -> void:
+	for i in seg:
+		var a := TAU * float(i) / seg
+		var b := TAU * float(i + 1) / seg
+		var u := Vector3(cos(a), 0, sin(a))
+		var v := Vector3(cos(b), 0, sin(b))
+		for q in [[u, r0, y0], [v, r1, y1], [v, r0, y0], [u, r0, y0], [u, r1, y1], [v, r1, y1]]:
+			st.set_color(col)
+			st.set_normal(q[0])
+			st.add_vertex(q[0] * float(q[1]) + Vector3(0, q[2], 0))
+
+
+## 납작한 면 하나(점 셋이나 넷). 바깥(축에서 먼 쪽)을 보게
+static func _face(st: SurfaceTool, v: Array, col: Color) -> void:
+	var nrm: Vector3 = (v[1] - v[0]).cross(v[2] - v[0]).normalized()
+	var mid: Vector3 = (v[0] + v[1] + v[2]) / 3.0
+	if nrm.dot(Vector3(mid.x, 0, mid.z)) < 0.0:
+		nrm = -nrm
+	for i in ([0, 1, 2] if v.size() == 3 else [0, 1, 2, 0, 2, 3]):
+		st.set_color(col)
+		st.set_normal(nrm)
+		st.add_vertex(v[i])
 
 
 ## 방패: 살짝 굽은 네모 판과 테, 가운데 쇠 장식
@@ -338,6 +371,6 @@ func _shield_mesh() -> ArrayMesh:
 		var x := (k - 1) * 0.21
 		_box(st, Vector3(x, 0.0, -absf(k - 1.0) * 0.045), Vector3(0.215, 0.92, 0.035), Color(1, 1, 1))
 	for y in [-0.47, 0.47]:
-		_box(st, Vector3(0, y, 0.0), Vector3(0.66, 0.05, 0.07), Color(0.30, 0.20, 0.14))
-	_box(st, Vector3(0, 0.0, 0.035), Vector3(0.16, 0.20, 0.05), Color(0.80, 0.68, 0.42), 0.6)
+		_box(st, Vector3(0, y, 0.0), Vector3(0.66, 0.05, 0.07), Color(0.34, 0.23, 0.16, 0.5))
+	_box(st, Vector3(0, 0.0, 0.035), Vector3(0.16, 0.20, 0.05), Color(0.80, 0.68, 0.42, 0.75), 0.6)
 	return st.commit()

@@ -14,6 +14,7 @@ uniform float lamp = 0.0;          // 안에 켜 둔 불(밤 1)
 uniform float burn = 0.0;          // 타 버린 것
 global uniform float near_k;
 uniform float near_cut = 0.0;      // 카메라에 이보다 가까운 것은 성기게 비운다(싸움을 가리지 않게)
+uniform float cut_wide = 0.0;      // 0 = 화면 한복판만 비운다(옆에 걸친 집이 모래알처럼 부서져 보이지 않게) · 1 = 화면 끝까지
 
 varying flat vec3 v_team;
 varying flat float v_seed;
@@ -310,9 +311,13 @@ vec3 wk_hide(vec3 base, vec2 s, float rim) {
 }
 
 void fragment() {
-	if (near_cut > 0.0 && !IN_SHADOW_PASS && -VERTEX.z < near_cut * near_k) {
-		float n = fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715))));
-		if (n >= smoothstep(near_cut * near_k * 0.72, near_cut * near_k, -VERTEX.z)) { discard; }
+	if (near_cut > 0.0 && !IN_SHADOW_PASS) {
+		float side = abs(SCREEN_UV.x - 0.5) * 2.0;
+		float lim = near_cut * near_k * mix(mix(1.0, 0.2, smoothstep(0.40, 0.66, side)), 1.0, cut_wide);
+		if (-VERTEX.z < lim) {
+			float n = fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715))));
+			if (n >= smoothstep(lim * 0.72, lim, -VERTEX.z)) { discard; }
+		}
 	}
 	int id = int(v_pat + 0.5);
 	vec3 base = mix(v_base, v_team * (v_base.r + v_base.g + v_base.b) * 0.667, v_tint);

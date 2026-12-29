@@ -1212,6 +1212,8 @@ func _spawn_officer() -> void:
 	add_child(officer)
 	var p: Vector2 = hero.pos2() + hero.forward2() * 13.0
 	p = clamp_hero(p, hero.pos2() if crowd.walls else Vector2(0, 10))
+	if war != null and war.siege != null:
+		p = war.siege.stand_of(hero.pos2(), p)
 	officer.position = gpos(p, 0.0)
 	officer.yaw = atan2(hero.pos2().x - p.x, hero.pos2().y - p.y)
 	var s: int = crowd.add_squad(Crowd.ZHAO, 1, p + Vector2(0, -3.0), officer.yaw, 4, 3, 80.0, 5.0)
@@ -1515,6 +1517,22 @@ func _kick_tick(real: float) -> void:
 func _fit_quality() -> void:
 	Game.fit_view(get_viewport(), float(get_window().size.y), field.env, field.grass)
 	crowd.near_dist = float(Game.QUALITY[Game.quality_level()].near)
+
+
+## 뒤를 흐리는 눈(일기토): far = 이 거리부터 흐려진다(0 = 끔). 그림 품질 '낮음'에서는 쓰지 않는다
+var _lens: CameraAttributesPractical
+
+func lens(far: float, soft := 9.0, k := 0.075) -> void:
+	if far <= 0.0 or Game.quality_level() > 1:
+		cam.attributes = null
+		return
+	if _lens == null:
+		_lens = CameraAttributesPractical.new()
+		_lens.dof_blur_far_enabled = true
+	_lens.dof_blur_far_distance = far
+	_lens.dof_blur_far_transition = soft
+	_lens.dof_blur_amount = k
+	cam.attributes = _lens
 
 
 ## 화면 전체를 덮는 수묵 후처리 사각형을 카메라에 붙인다

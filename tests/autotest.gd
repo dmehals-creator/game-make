@@ -255,6 +255,13 @@ func _general(h, delta: float) -> void:
 			note("작전 회의: %s(적 %s, %s) · 비책 %s · 대계 「%s」 · 적장 %s" % [war.form, war.foe_form, war.form_note, war.plot, war.grand.id, war.temper])
 			war.view.close()
 		return
+	if battle.phase == "chase" and battle.officer != null and war.siege != null:
+		_log_cd -= delta
+		if _log_cd <= 0.0:
+			_log_cd = 15.0
+			var hp0: Vector2 = battle.hero.pos2()
+			var op0: Vector2 = battle.officer.pos2()
+			note("추격: 나 (%.0f, %.0f) 층 %d %s · 적장 (%.0f, %.0f) 층 %d 체력 %d · 문 %s" % [hp0.x, hp0.y, battle.Battlefield.Bulwark.zone(hp0), battle.hero.state, op0.x, op0.y, battle.Battlefield.Bulwark.zone(op0), int(battle.officer.hp), war.siege.opened])
 	if battle.phase != "hold":
 		return
 	var a = war.army
@@ -1224,6 +1231,10 @@ func _thrust_showing() -> bool:
 
 
 func _take(name: String) -> void:
+	if battle.crowd.quick:
+		battle.crowd._write_buffers()          # --fast에서는 병사를 그리지 않으므로 찍을 때만 채운다
+		battle.crowd._update_flags()
+		await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
 	img.save_png(_shots_dir.path_join(name + ".png"))

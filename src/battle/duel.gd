@@ -834,6 +834,7 @@ func _settle() -> void:
 	h.spin = 0.0
 	h.vel = Vector2.ZERO
 	battle.cine_cam = false
+	battle.lens(0.0)
 	battle.cam_yaw = _save.yaw
 	battle.officer = null
 	foe.queue_free()
@@ -917,6 +918,7 @@ func _camera(delta: float) -> void:
 		mid += back.rotated(PI * 0.5) * 0.0
 	battle.cine_pos = battle.gpos(mid + back * dist, hi)
 	battle.cine_look = battle.gpos(mid, look_y)
+	battle.lens(0.0 if step == "ring" else dist + 3.4)          # 둘러선 군사는 흐리게, 두 사람만 또렷하게
 	if step == "ring" and t < 0.45 or step == "charge" and t < 0.05 or step == "fight" and t < 0.05 or step == "last" and t < 0.05:
 		battle._cine_snap = step != "last"
 

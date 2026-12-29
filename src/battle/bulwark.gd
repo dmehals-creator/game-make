@@ -131,8 +131,10 @@ static func _allowed(pad: float) -> Array:
 static func walk(p: Vector2, prev: Vector2, pad: float) -> Vector2:
 	if p.y > LAD_A + 1.0 and prev.y > LAD_A + 1.0:
 		return p
+	# 성을 지키는 장수는 적의 사다리를 타고 내려가지 않는다: 사다리가 넘어지면 성 밖에 홀로 남기 때문이다
+	var stay := held == 0 and pad > 0.7 and not gate and prev.y < -83.4
 	for k in 2:
-		if ladder[k] and p.y < LAD_A and p.y > -85.0:
+		if ladder[k] and p.y < LAD_A and p.y > -85.0 and not stay:
 			var lx: float = LAD_X[k]
 			if absf(p.x - lx) < 1.45:
 				if absf(prev.x - lx) < 1.46:

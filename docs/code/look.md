@@ -28,6 +28,15 @@
 - 가까운/먼 모델을 가르는 거리는 그림 품질을 따름(`Game.QUALITY[..].near` 26 · 21 · 16m → `crowd.near_dist`). 정점 색은 셰이더에서 `pow(c, 2.2)`를 거쳐야 함.
 - 보기: `xvfb-run … godot --path . --resolution 1280x720 --script tests/visual/look_view.gd -- --out 폴더 --views close,foe,hero,heroback,ride --kinds 0,1,2,3,4 --heroes hanxin,yuji,foe_crest,kid --pose guard|run --warm 30`(싸움터와 같은 빛 · 먹선. `--warm`은 망토와 띠가 가라앉을 때까지, `--flash 0,0.3,1`은 영웅마다 맞았을 때의 번쩍임). 망토는 `--fixed-fps 60`으로 보아야 제 모습.
 
+## 빛과 재질(12/29, M4-4)
+— 그림 재료를 더하지 않고 셈으로만 고급스럽게. 영웅 · 장수 · 병사 · 망토 · 띠 · 얼굴 · 깃발이 **같은 빛**(`sheen.gdshaderinc`의 `light()`)을 받음.
+- `sheen.gdshaderinc`: 두 단으로 칠한 듯한 명암, 재질 `SH_CLOTH`·`SH_LACQUER`·`SH_STEEL`·`SH_GILT`…(x 번쩍임 · y 날카로움 · z 비단 윤기 · w 뒤에서 비치는 빛), `sh_bump`(높이로 면을 틀기), `sh_rim`(하늘빛이 도는 테두리), `sh_env`(하늘이 비침), `sh_dome`(아래를 보는 면의 그늘 → `AO`). **쓰는 셰이더의 `fragment()`는 `sh_mat`과 `sh_tan`을 꼭 채울 것**(비우면 쓰레기 값으로 번쩍임).
+- `relief.gdshaderinc`의 `gp_height`: 무늬 번호마다의 높이(미터)와 재질. 비늘이 점보다 잘아지면 `sh_px`로 거둠(어른거림 방지). 높이는 조각의 가장자리에서 0으로 이어져야 함(튀면 흰 점이 생김).
+- 이름 있는 장수의 꾸밈: 망토의 성(姓) 한 글자 `Wardrobe.CREST` → `cape.gdshader`의 `crest`, 옷단과 소맷부리의 금실 구름무늬 `body.gdshader`의 `sewn`(쉬는 자세의 높이 0.50~0.64 · 팔 0.485~0.580), 칼날의 마름모 암문(`garb_pattern`의 34).
+- 후처리 `ink_post.gdshader`: 거칠기 0.7~0.9는 **몸**으로 보고 가까울수록 제 빛깔과 부드러운 명암을 남김(새 재질을 만들 때 사람은 0.8, 땅과 건물은 1.0). 땅안개 · 구름 그늘 · 해무리는 `air`·`air_col`·`sun_dir`·`sun_col`(`weather.gd`의 `_air`, 날씨마다 `AIR`). 지휘 화면(하늘)에서는 `rise`가 안개를 걷음. 테두리 빛의 전역 값 `rim_sky`도 여기서 줌.
+- 번짐(glow)은 1을 넘는 밝기에만: 불의 속 · 불티 · 칼빛 · 해를 받은 쇠와 금. 종이빛은 1 아래라 번지지 않음. 그림 품질 '낮음'에서는 끔(`env`의 표시 `glow`를 보고 `Game.fit_view`가).
+- 일기토의 뒤 흐림은 `battle.lens(거리)`(0 = 끔). 해 그림자 그림은 '높음'에서 4096.
+
 ## 병사 굽기 `mannequin.gd` · `soldier.gdshader`
 `src/render/mannequin.gd` 위의 것들을 불러 병사(`crowd_mesh`, 다섯 병종 × 가까운 · 먼)와 장수(`body_mesh`)를 짓고, 군중용 애니메이션을 그림 한 장(뼈 행렬)으로 굽기(`bake`, "A+B"는 두 동작 잇기). 병종 표 `CROWD_CLIPS`. `soldier.gdshader`가 그 그림으로 GPU에서 뼈를 움직임(INSTANCE_CUSTOM = 동작·진행·난수·편+번쩍임). 머리·얼굴은 픽셀마다(`body_pattern.gdshaderinc`의 `head_color`).
 

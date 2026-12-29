@@ -223,7 +223,8 @@ func _build() -> void:
 	if council:
 		_build_council()
 		return
-	for d in [["charge", "cmd_charge", "돌격"], ["hold", "cmd_hold", "지켜라"], ["follow", "cmd_follow", "나를 따르라"]]:
+	var shut: bool = war.siege != null and war.siege.mine and war.siege.opened == ""          # 문을 닫고 지키는 동안
+	for d in [["charge", "cmd_charge", "기병 나가라" if shut else "돌격"], ["hold", "cmd_hold", "지켜라"], ["follow", "cmd_follow", "나를 따르라"]]:
 		var what: String = d[0]
 		var b := _btn("%s  %s" % [Game.button_name(d[1]), d[2]], func() -> void: _order_sel(what))
 		bar.add_child(b)
@@ -633,6 +634,13 @@ func _order_sel(what: String) -> void:
 		close()
 		return
 	match what:
+		"charge" when war.siege != null and war.siege.mine and war.siege.opened == "":
+			# 문을 닫고 지키는 동안: 기병은 문을 열고 나가 병기를 부순다. 보병은 벽을 넘어 나갈 수 없다
+			if sel.kind == Army.CAV:
+				war.siege.sally()
+			else:
+				battle.hud.pop("문이 닫혀 있다 — 사다리 머리나 문루를 눌러 옮기십시오", false)
+				return
 		"charge":
 			war.army.order(sel, Army.CHARGE if sel.kind != Army.BOW else Army.ATTACK, Vector2.INF, war.army.nearest_foe(sel))
 		"hold":
