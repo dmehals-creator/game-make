@@ -79,6 +79,12 @@ const AIR := {"clear": Vector4(0.62, 0.62, 0.70, 0.36), "rain": Vector4(0.95, 0.
 	"sand": Vector4(0.90, 0.35, 0.60, 0.30), "dusk": Vector4(0.75, 0.45, 1.25, 0.46), "night": Vector4(0.80, 0.30, 0.45, 0.42)}
 
 
+## 하늘 꼭대기의 빛깔(지평선은 SKY의 bg): 한낮은 옅은 옥빛, 해 질 녘은 보랏빛으로 넘어간다. a = 세기
+const ZENITH := {"clear": Color(0.760, 0.795, 0.785, 0.80), "rain": Color(0.500, 0.520, 0.540, 0.75), "mist": Color(0.835, 0.840, 0.830, 0.60), "snow": Color(0.640, 0.675, 0.725, 0.75),
+	"sand": Color(0.690, 0.565, 0.400, 0.70), "dusk": Color(0.420, 0.350, 0.455, 0.88), "night": Color(0.065, 0.085, 0.150, 0.75), "dawn": Color(0.560, 0.625, 0.745, 0.80), "storm": Color(0.400, 0.315, 0.205, 0.75)}
+var _top := Color(0, 0, 0, -1.0)          # 하루가 흐르거나 큰 바람이 불어 정해 둔 것이 있으면(a >= 0) ZENITH 대신
+
+
 ## 지금의 해와 하늘빛을 후처리와 몸의 테두리 빛에 옮긴다. up = 카메라가 하늘에 있는 만큼(지휘 화면에서는 안개를 걷는다)
 func _air(up := 0.0) -> void:
 	if battle == null or battle.post_mat == null:
@@ -90,6 +96,11 @@ func _air(up := 0.0) -> void:
 	p.set_shader_parameter("air_col", (f.env as Environment).fog_light_color)
 	p.set_shader_parameter("sun_dir", (f.sun_light as DirectionalLight3D).basis.z.normalized())
 	p.set_shader_parameter("sun_col", f.sun_light.light_color)
+	p.set_shader_parameter("zenith", _top if _top.a >= 0.0 else ZENITH.get(id, ZENITH["clear"]))
+	var to: Vector3 = f.sun_light.basis.z.normalized()
+	f.haze(1.0 - clampf((_fog.y - 90.0) / 210.0, 0.0, 1.0))
+	for h in f.hills:
+		h.set_shader_parameter("sun_xz", Vector2(to.x, to.z))
 	var sky: Color = (f.env as Environment).ambient_light_color.lerp(f.sun_light.light_color, 0.35)
 	RenderingServer.global_shader_parameter_set("rim_sky", Color(sky.r, sky.g, sky.b, a.w))
 
@@ -98,6 +109,7 @@ func _air(up := 0.0) -> void:
 func setup(b) -> void:
 	battle = b
 	_fog = s.fog
+	_top.a = -1.0
 	load("res://src/battle/fx.gd").smoke_shade(Color(0.20, 0.215, 0.27) if id == "night" else Color.WHITE)
 	if id in ["clear", "dusk"]:
 		# 볕 속에 떠도는 먼지와 마른 풀씨
@@ -202,6 +214,7 @@ func dawn(at: Vector3) -> void:
 	battle.post_mat.set_shader_parameter("paper", DAWN.paper)
 	Works.mood("lamp", 0.35)
 	_fog = DAWN.fog
+	_top = ZENITH.dawn
 	rise(0.0)
 	var m := ShaderMaterial.new()
 	m.shader = f._sun_shader()
@@ -240,6 +253,7 @@ func hour(k: float) -> void:
 	f.sun_light.rotation_degrees = (a.rot as Vector3).lerp(b.rot, u)
 	battle.post_mat.set_shader_parameter("paper", a.paper.lerp(b.paper, u))
 	Works.mood("lamp", 0.45 * u)
+	_top = (ZENITH.clear as Color).lerp(ZENITH.dusk, u)
 	_air()
 
 
@@ -287,6 +301,7 @@ func gust(k: float) -> void:
 	battle.post_mat.set_shader_parameter("paper", s.paper.lerp(STORM.paper, k))
 	_fog = (s.fog as Vector2).lerp(STORM.fog, pow(k, 0.6))
 	f.set_grass(1.0 + 3.4 * k, 0.0)
+	_top = (ZENITH.get(id, ZENITH["clear"]) as Color).lerp(ZENITH.storm, k)
 	Game.air("wind" if k > 0.03 else "", k)
 	rise(0.0 if battle.war == null or battle.war.view == null else smoothstep(0.0, 1.0, float(battle.war.view.k)))
 

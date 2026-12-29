@@ -396,6 +396,37 @@ void fragment() {
 	return mi
 
 
+## 나는 화살: 멀리서는 눈에 띄게 굵고, 카메라 곁을 스칠 때는 진짜 굵기로 가늘어진다(굵은 막대처럼 보이지 않게).
+## 대는 나무, 촉은 쇠, 뒤는 깃. 거칠기 0.25 = 먹선을 긋지 않는다(ink_post). half = 길이의 반(미터)
+static var _bolt_sh: Shader = null
+static func bolt_mat(half: float, burning := false) -> ShaderMaterial:
+	if _bolt_sh == null:
+		_bolt_sh = Shader.new()
+		_bolt_sh.code = """
+shader_type spatial;
+render_mode unshaded, cull_disabled, shadows_disabled;
+uniform float half_len = 0.575;
+uniform float burning = 0.0;
+varying float v_l;
+void vertex() {
+	float far = length((VIEW_MATRIX * MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz);
+	v_l = VERTEX.z / half_len;          // -1 촉 ~ 1 깃
+	VERTEX.xy *= clamp(far * 0.042, 0.26, 1.30) * (abs(v_l) > 0.5 && v_l > 0.0 ? 1.7 : 1.0);
+}
+void fragment() {
+	vec3 c = mix(vec3(0.060, 0.034, 0.018), vec3(0.030, 0.031, 0.034), step(v_l, -0.84));
+	c = mix(c, vec3(0.50, 0.46, 0.39), step(0.60, v_l));
+	ALBEDO = mix(c, vec3(1.0, 0.27, 0.022), burning);
+	ROUGHNESS = 0.25;
+}
+"""
+	var m := ShaderMaterial.new()
+	m.shader = _bolt_sh
+	m.set_shader_parameter("half_len", half)
+	m.set_shader_parameter("burning", 1.0 if burning else 0.0)
+	return m
+
+
 ## 화살 비: 가는 먹줄이 떨어져 땅에 박히고, 잠시 뒤 사라진다
 func arrows(at: Vector3, radius: float, count := 36) -> void:
 	var mm := MultiMesh.new()
@@ -411,10 +442,7 @@ func arrows(at: Vector3, radius: float, count := 36) -> void:
 		ends.append(Vector3(at.x + cos(a) * r, at.y + 0.2, at.z + sin(a) * r))
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.1, 0.09, 0.08)
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mi.material_override = m
+	mi.material_override = bolt_mat(0.45)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 	var tilt := Basis(Vector3.RIGHT, deg_to_rad(-70.0))
@@ -458,10 +486,7 @@ func volley(from: PackedVector2Array, at: Vector2, spread: float, fly: float, he
 		lag.append(randf() * 0.16)
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.09, 0.08, 0.07) if not fire else Color(1.0, 0.55, 0.16)
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mi.material_override = m
+	mi.material_override = bolt_mat(0.575, fire)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.extra_cull_margin = 60.0
 	add_child(mi)

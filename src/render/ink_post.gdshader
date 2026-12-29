@@ -28,6 +28,7 @@ uniform vec3 air = vec3(0.0);
 uniform vec3 air_col : source_color = vec3(0.937, 0.902, 0.824);
 uniform vec3 sun_dir = vec3(0.0, 1.0, 0.0);         // 해가 있는 쪽
 uniform vec3 sun_col : source_color = vec3(1.0, 0.94, 0.85);
+uniform vec4 zenith : source_color = vec4(0.760, 0.795, 0.785, 0.80);      // 하늘 꼭대기의 빛깔(a = 세기). 지평선의 빛깔은 배경색 그대로
 
 void vertex() {
 	POSITION = vec4(VERTEX.xy, 1.0, 1.0);
@@ -99,7 +100,7 @@ void fragment() {
 	vec3 pig = col * (0.60 + max(mx - 0.60, 0.0) * 0.42) / max(mx, 0.60);
 	pig = mix(vec3(dot(pig, vec3(0.299, 0.587, 0.114))), pig, 0.92);
 	vec3 accent = mix(tone, pig, smoothstep(mix(0.28, 0.06, body), mix(0.62, 0.38, body), sat));
-	vec3 outc = mix(col, accent, tone_mix);
+	vec3 outc = mix(col, accent, tone_mix * (1.0 - 0.75 * smoothstep(165.0, 215.0, z)));      // 먼 산은 제 빛깔(멀수록 푸른 먹)을 남긴다
 	// 빛의 온도: 그늘에는 푸른 먹빛, 밝은 곳에는 볕의 따뜻함
 	float gl = dot(outc, vec3(0.299, 0.587, 0.114));
 	outc *= mix(vec3(1.0), mix(vec3(0.93, 0.985, 1.09), vec3(1.030, 1.0, 0.955), smoothstep(0.06, 0.62, gl)), grade);
@@ -123,6 +124,16 @@ void fragment() {
 		float roll = 0.45 + 1.1 * vnoise(p * 0.052 + vec2(TIME * 0.055, TIME * 0.018));
 		float mist = (1.0 - exp(-thick * 0.030 * air.x * roll)) * smoothstep(14.0, 58.0, far);
 		outc = mix(outc, air_col, clamp(mist, 0.0, 0.78));
+		if (z > 600.0) {
+			// 하늘: 위로 갈수록 깊어지고, 넓은 붓으로 스친 구름이 천천히 흐른다
+			vec3 rd = ray / far;
+			outc = mix(outc, zenith.rgb, smoothstep(0.03, 0.66, rd.y) * zenith.a);
+			vec2 q = rd.xz / (max(rd.y, 0.0) + 0.17);
+			float puff = vnoise(q * vec2(0.9, 1.9) + vec2(TIME * 0.006, 3.0)) * 0.58 + vnoise(q * vec2(2.3, 4.6) + vec2(TIME * 0.010, 7.0)) * 0.28 + vnoise(q * vec2(6.1, 11.0) + vec2(TIME * 0.014, 1.0)) * 0.14;
+			float cover = smoothstep(0.47, 0.72, puff) * smoothstep(0.03, 0.20, rd.y);
+			outc = mix(outc, min(air_col * 1.07 + 0.015, vec3(1.0)), cover * 0.70);
+			outc *= 1.0 - 0.055 * smoothstep(0.40, 0.50, puff) * (1.0 - smoothstep(0.50, 0.60, puff)) * smoothstep(0.03, 0.20, rd.y);      // 구름 가의 옅은 먹
+		}
 		float sd = max(dot(normalize(ray), sun_dir), 0.0);
 		float halo = (pow(sd, 4.0) * 0.30 + pow(sd, 36.0) * 0.34) * air.z * smoothstep(10.0, 150.0, z);
 		outc = 1.0 - (1.0 - outc) * (1.0 - sun_col * halo);

@@ -613,13 +613,21 @@ func set_mist(c: Color) -> void:
 		m.set_shader_parameter("mist", c)
 
 
+## 안개가 짙을수록(k 0~1) 산도 묻힌다. 낮은 앞산부터: 그대로 두면 안개에 묻힌 성이 짙은 산 앞에 오려 붙인 듯 떠 보인다
+const HAZE := [[0.48, 0.64], [0.28, 0.86], [0.10, 0.92]]
+func haze(k: float) -> void:
+	for i in hills.size():
+		hills[i].set_shader_parameter("fade", lerpf(HAZE[i][0], HAZE[i][1], smoothstep(0.0, 0.62, k)))
+
+
 func _build_mountains() -> void:
 	var sh: Shader = load("res://src/render/mountain.gdshader")
-	# [반지름, 높이, 씨앗, 산 높이(0~1), 옅기(0=짙음), 한 바퀴 산줄기 수]
+	# [반지름, 높이, 씨앗, 산 높이(0~1), 옅기(0=짙음, HAZE의 앞 값), 한 바퀴 산줄기 수, 먹빛(멀수록 푸르다), 능선의 거칠기]
+	# 앞의 두 겹은 낮다: 싸울 때의 카메라는 내려다보므로 하늘이 좁아, 높으면 능선이 화면 밖으로 나가고 회색 장막만 남는다
 	var rings := [
-		[330.0, 175.0, 1.3, 0.8, 0.55, 18.0],
-		[265.0, 110.0, 4.1, 0.72, 0.36, 22.0],
-		[205.0, 70.0, 7.7, 0.66, 0.16, 28.0],
+		[330.0, 140.0, 1.3, 0.8, 0.48, 18.0, Color(0.215, 0.365, 0.490), 1.0],
+		[265.0, 72.0, 4.1, 0.72, 0.28, 22.0, Color(0.140, 0.245, 0.310), 1.1],
+		[205.0, 40.0, 7.7, 0.66, 0.10, 28.0, Color(0.120, 0.172, 0.165), 1.3],
 	]
 	for R in rings:
 		var mi := MeshInstance3D.new()
@@ -630,6 +638,9 @@ func _build_mountains() -> void:
 		m.set_shader_parameter("height", R[3])
 		m.set_shader_parameter("fade", R[4])
 		m.set_shader_parameter("freq", R[5])
+		m.set_shader_parameter("ink_col", R[6])
+		m.set_shader_parameter("rough", R[7])
+		m.set_shader_parameter("aspect", float(R[1]) / (TAU * float(R[0])))
 		hills.append(m)
 		mi.material_override = m
 		mi.position = MOUNTAIN_CENTER + Vector3(0, -2.0, 0)
