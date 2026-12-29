@@ -26,6 +26,7 @@ uniform float no_flip = 0.0;      // 1 = 기병(날아갈 때 통째로 구르�
 uniform vec2 head_mix = vec2(0.4, 0.75);   // 머리쓰개 세 갈래의 몫(누적)
 uniform float horse_from = 1000000.0;      // 이 번호부터는 말의 뼈: 쉬는 자리를 모델 공간에서 서 있는 말(미터)로 바꾼다
 uniform vec4 shield_line : source_color = vec4(0.10, 0.07, 0.06, 1.0);
+uniform float lively = 1.0;                // 움직임의 결(12법칙): 0이면 옛 움직임 그대로(tests/visual/motion_view.gd)
 uniform float rough = 0.8;                // 지도의 군사는 0.07(먹선을 거의 뺀다 — map_post.gdshader)
 
 varying vec3 v_rest;
@@ -78,6 +79,12 @@ void vertex() {
 		float u = clamp(t, 0.0, 1.0);
 		vec4 c2 = clip2[ai];
 		if (c2.z > 0.0) {
+			if (lively > 0.5) {
+				// 당긴 자세에 머물다 맞는 순간에 가장 빠르게, 치고 나서 잠깐 머문다. 맞는 때(c2.z)는 그대로
+				float a = u / c2.z;
+				float b = (u - c2.z) / (1.0 - c2.z);
+				u = u < c2.z ? pow(a, 1.7) * c2.z : c2.z + mix(b, b * b * (3.0 - 2.0 * b), 0.75) * (1.0 - c2.z);
+			}
 			u = u < c2.z ? u / c2.z * c2.y : c2.y + (u - c2.z) / (1.0 - c2.z) * (c2.x - c2.y);
 		} else {
 			u *= c2.x;
@@ -108,6 +115,53 @@ void vertex() {
 		mat3 rb = rot_x(-6.2831853 * u) * rot_z(sin(3.14159265 * u) * (rnd - 0.5) * 1.2);
 		v = rb * (v - base) + base;
 		nr = rb * nr;
+	}
+	if (lively > 0.5) {
+		// 뼈가 아니라 몸 통째로 눌리고 늘어나고(부피는 그대로) 기운다: 발은 땅에 붙고 위로 갈수록 크게
+		float sy = 1.0;
+		float lean = 0.0;       // 앞(+Z)으로
+		float side = 0.0;
+		float who = 0.7 + 0.6 * fract(rnd * 17.3);
+		if (ai == 0) {
+			float w = TIME * (0.55 + 0.3 * fract(rnd * 5.7)) + rnd * 40.0;
+			side = 0.016 * sin(w) + 0.006 * sin(w * 2.7);
+			sy = 1.0 + 0.007 * sin(TIME * 1.9 + rnd * 31.0);
+			lean = 0.012 * sin(w * 0.73 + 2.0);
+		} else if (ai == 1 || ai == 5) {
+			float ph = f / n * 12.5663706;
+			sy = 1.0 + 0.020 * sin(ph) * who;
+			lean = (ai == 5 ? 0.13 : 0.055) * who + 0.012 * sin(ph + 1.2);
+			if (no_flip > 0.5) {
+				// 말: 뻗을 때 길고 낮게, 모을 때 짧고 높게
+				float g = sin(f / n * 6.2831853);
+				sy = 1.0 + 0.030 * g;
+				v.z *= 1.0 - 0.045 * g;
+				lean = 0.02;
+			}
+		} else if (ai == 2) {
+			float u = clamp(t, 0.0, 1.0);
+			float hitu = max(clip2[ai].z, 0.3);
+			float pre = smoothstep(0.0, 0.32, u) * (1.0 - smoothstep(hitu * 0.72, hitu, u));      // 움츠림
+			float post = smoothstep(hitu * 0.80, hitu, u) * (1.0 - smoothstep(hitu + 0.10, 1.0, u));      // 내지름
+			sy = 1.0 - 0.055 * pre * who + 0.035 * post;
+			lean = (-0.085 * pre + 0.115 * post) * who * (no_flip > 0.5 ? 0.35 : 1.0);
+		} else if (ai == 3) {
+			float u = clamp(t, 0.0, 1.0);
+			sy = 1.0 - 0.115 * sin(u * 9.0) * exp(-u * 3.6);
+			lean = -0.16 * sin(3.14159265 * pow(u, 0.6)) * who * (no_flip > 0.5 ? 0.3 : 1.0);
+		} else if (ai == 4) {
+			sy = 1.0 - 0.10 * exp(-pow((clamp(t, 0.0, 1.0) - 0.82) * 14.0, 2.0));
+		} else if (ai == 6) {
+			// 날아가는 동안 몸이 늘어났다가 떨어지는 순간 납작
+			float u = clamp(t, 0.0, 1.0);
+			float air = sin(3.14159265 * u);
+			sy = 1.0 + 0.07 * air - 0.12 * smoothstep(0.90, 0.985, u) * (1.0 - smoothstep(0.985, 1.0, u));
+		}
+		float up = max(v.y, 0.0);
+		v.y *= sy;
+		v.xz *= 1.0 / sqrt(sy);
+		v.z += lean * up * (0.6 + 0.25 * up);
+		v.x += side * up;
 	}
 	if (ai == 5 && UV.y > 0.5 && UV.y < 1.5) {
 		v = vec3(0.0);  // 달아나는 병사는 무기를 버렸다

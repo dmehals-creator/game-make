@@ -185,6 +185,7 @@ func tick(delta: float, hero) -> void:
 	np = battle.clamp_hero(np, pos2())
 	global_position = Vector3(np.x, battle.ground_y(np), np.y)
 	doll.rotation.y = yaw + (TAU * clampf((t - 0.55) / 0.35, 0.0, 1.0) if state == "attack" and _pattern == "sweep" else 0.0)
+	doll.vigor.at_ease = state == "approach" and d > 16.0
 	doll.apply(pose, 30.0, delta)
 	doll.set_cape(_move.length() / 6.0)
 
@@ -247,7 +248,10 @@ func _attack_pose(p: Dictionary) -> Dictionary:
 		i += 1
 	var act: Dictionary = _st.acts[STROKES[_pattern][i]]
 	var peak: float = act["hits"][0][0]
-	return Doll.sample(act["keys"], clampf(peak + (t - float(hs[i][0])) * float(STROKE_RATE[_pattern]), 0.0, 1.0))
+	var s := Doll.sample(act["keys"], clampf(peak + (t - float(hs[i][0])) * float(STROKE_RATE[_pattern]), 0.0, 1.0))
+	# 예고 동안 조금씩 더 크게 당긴다(활시위처럼). 놓는 순간 제 크기로
+	var tele: float = p["tele"]
+	return Doll.Vigor.swell(s, _st.guard, 1.0 + 0.24 * smoothstep(0.05, tele, t) * (1.0 - smoothstep(tele, tele + 0.12, t)) + 0.06)
 
 
 ## 맞음. heavy면 휘청. 돌려줌: 죽었는지
@@ -267,6 +271,7 @@ func hurt(dmg: float, heavy: bool, from := Vector2.INF) -> bool:
 			stagger = 1.2
 			dmg *= 1.3
 	doll.set_flash(1.0)
+	doll.vigor.bump(-1.6 if heavy else -0.6)
 	if unbeaten:
 		weary += dmg / max_hp
 		if weary >= 1.0:

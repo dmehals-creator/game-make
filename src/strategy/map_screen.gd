@@ -1561,6 +1561,12 @@ func _side_orders_mine(pid: String) -> void:
 	if not db.disabled:
 		db.tooltip_text = "병사 +%s명(새 병사는 훈련 %d) · 돈 −%d · 민심 −%d · 할 일 하나\n한 땅에서 한 달에 한 번, 민심이 %d은 되어야 한다." % [Rules.fmt(n), int(Rules.RECRUIT_TRAIN), Rules.draft_price(n), int(Rules.DRAFT_SUPPORT), int(Orders.DRAFT_HEART)]
 	g.add_child(db)
+	if float(w.provs[pid].support) < Rules.RELIEF_TOP:
+		var rb := _order_btn("곡식 풀기", func() -> void: _do(Orders.relief(w, pid)), bw, Orders.can_relief(w, pid),
+			"할 일 1 · 곡식 −%s · 민심 +%d" % [Rules.fmt(Rules.relief_cost(w, pid)), int(Rules.RELIEF_GAIN)])
+		if not rb.disabled:
+			rb.tooltip_text = "창고를 열어 백성을 먹인다. 민심이 오르면 돈 · 곡식 · 병사가 더 들어온다.\n맡긴 땅은 민심이 %d 아래로 떨어지면 태수가 스스로 한다(곡식이 넉넉할 때)." % int(Rules.RELIEF_AUTO)
+		g.add_child(rb)
 
 
 func _side_orders_enemy(pid: String) -> void:

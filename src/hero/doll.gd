@@ -14,11 +14,13 @@ const Regalia = preload("res://src/render/regalia.gd")
 const Garb = preload("res://src/render/garb.gd")
 const Gear = preload("res://src/render/gear.gd")
 const Banner = preload("res://src/render/banner.gd")
+const Vigor = preload("res://src/hero/vigor.gd")
 
 const PALM := Vector3(-0.022, 0.07, 0.0)   # 손목에서 주먹 한가운데까지(손 뼈 기준)
 const JOINTS := ["hips", "torso", "head", "arm_r", "elbow_r", "wrist_r", "arm_l", "elbow_l", "wrist_l", "leg_r", "knee_r", "leg_l", "knee_l"]
 
 var j := {}
+var vigor := Vigor.new()        # 숨 · 쏠림 · 눌림 · 쉬는 자세(vigor.gd)
 var hips_base := 0.95
 var hips_y := 0.0
 var cape: MeshInstance3D = null       # 망토(cape.gd). 몸을 따라 끌려오며 나부낀다
@@ -68,6 +70,7 @@ func build(look: Dictionary) -> void:
 		var sx := -1.0 if side == "r" else 1.0
 		var leg := _joint("leg_" + side, hips, Vector3(sx * 0.12, -0.04, 0))
 		_joint("knee_" + side, leg, Vector3(0, -0.43, 0))
+	vigor.setup(String(look.get("face", "")), String(look.get("weapon", "sword")))
 	var cape_col = look.get("cape", cloth)
 	_make_body(cloth, armor, trim, look, cape_col)
 	if cape_col != null and look.has("mesh"):
@@ -304,10 +307,15 @@ func _flag_tick() -> void:
 ## 자세 적용: pose는 관절 이름 → Vector3(라디안), "hips_y"는 높이. rate가 0이면 바로.
 func apply(pose: Dictionary, rate: float, delta: float) -> void:
 	var k := 1.0 if rate <= 0.0 else 1.0 - exp(-rate * delta)
+	var live := rate > 0.0 and delta > 0.0 and Vigor.on
+	if live:
+		pose = vigor.carry(self, pose, hips_y, delta)
+		var sq: float = vigor.squash
+		skel.scale = Vector3(1.0 / sqrt(sq), sq, 1.0 / sqrt(sq)) if absf(sq - 1.0) > 0.003 else Vector3.ONE
 	for jn in JOINTS:
 		var target: Vector3 = pose.get(jn, Vector3.ZERO)
 		var cur: Vector3 = _cur[jn]
-		cur = cur.lerp(target, k)
+		cur = cur.lerp(target, 1.0 - exp(-rate * float(Vigor.LAG.get(jn, 1.0)) * delta) if live else k)
 		_cur[jn] = cur
 		(j[jn] as Node3D).rotation = cur
 	if two_hand:
@@ -472,6 +480,12 @@ func set_cape(speed: float) -> void:
 
 
 # ---------- 자세 모음 ----------
+## 몸짓 act의 진행 k(0~1)에서의 자세: 예비 동작에 머물다 빠르게, 큰 기술은 크게(vigor.gd). base = 선 자세
+static func act_pose(act: Dictionary, k: float, base: Dictionary) -> Dictionary:
+	var heavy: bool = act.get("heavy", false)
+	return Vigor.swell(sample(act["keys"], Vigor.warp(k, act["hits"], heavy)), base, 1.13 if heavy else 1.04)
+
+
 ## 섞기: a와 b를 t로
 static func mix_pose(a: Dictionary, b: Dictionary, t: float) -> Dictionary:
 	var out := {}

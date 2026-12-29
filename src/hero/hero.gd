@@ -437,6 +437,7 @@ func _run_action(delta: float, wish: Vector2) -> void:
 				battle.hurl(self, h, act["throw"])
 				continue
 			var n: int = battle.strike(self, String(h[1]), float(h[2]) * reach_k, float(h[3]), float(h[4]), float(h[5]), float(h[6]), act.get("heavy", false), String(act["name"]))
+			doll.vigor.bump(1.1 if act.get("heavy", false) else 0.55)
 			if act.has("quake"):
 				battle.quake(pos2() + forward2() * (1.6 if String(h[1]) == "ring" else 2.6), float(act["quake"]))
 			if n > 0:
@@ -500,7 +501,7 @@ func _animate(delta: float) -> void:
 	var pose: Dictionary
 	var rate := 22.0
 	if state == "action":
-		pose = Doll.sample(act["keys"], clampf(act_t / float(act["dur"]), 0.0, 1.0))
+		pose = Doll.act_pose(act, clampf(act_t / float(act["dur"]), 0.0, 1.0), _stand())
 		rate = 40.0
 	elif state == "guard":
 		pose = _block()
@@ -509,6 +510,7 @@ func _animate(delta: float) -> void:
 		var sp := vel.length() / float(info.speed)
 		run_phase = fmod(run_phase + delta * (1.4 + sp * 1.6), 1.0)
 		pose = _run(run_phase, sp)
+	doll.vigor.at_ease = state == "idle" and crowded == 0 and hurt_ago > 3.0
 	doll.apply(pose, rate, delta)
 	doll.rotation.y = yaw + spin
 	doll.set_cape(clampf(vel.length() / SPEED, 0.0, 1.5))
@@ -554,6 +556,7 @@ func take_hit(dmg: float, from: Vector2, small: bool = false) -> String:
 	damage_taken += dmg * m
 	hit_t = 0.12
 	hit_glow = 1.0
+	doll.vigor.bump(-0.6 if small else -1.4)
 	hurt_ago = 0.0
 	grit = minf(1.0, grit + (0.1 if small else 0.2))
 	if hp <= 0.0:

@@ -560,6 +560,40 @@ const AUTO_SPARE := 500
 const AUTO_GRAIN_MONTHS := 5.0
 
 
+## 곡식을 풀어 백성을 먹인다(12/29 운영자: 민심이 떨어졌을 때 올리는 방법). 근거는 history.md 30절.
+const RELIEF_GAIN := 15.0          # 민심이 오르는 만큼
+const RELIEF_TOP := 80.0           # 이만큼 높으면 더 풀지 않는다
+const RELIEF_PER_POP := 110.0      # 인구 1만 명에 드는 곡식
+const RELIEF_AUTO := 40.0          # 맡긴 땅의 태수는 민심이 이보다 낮으면 스스로 창고를 연다
+
+
+static func relief_cost(w: World, pid: String) -> int:
+	return int(clampf(roundf(float(w.provs[pid].pop) * RELIEF_PER_POP / 100.0) * 100.0, 1000.0, 6000.0))
+
+
+static func do_relief(w: World, pid: String) -> int:
+	var p: Dictionary = w.provs[pid]
+	var was := int(p.support)
+	w.factions[p.owner].grain = int(w.factions[p.owner].grain) - relief_cost(w, pid)
+	p.support = minf(100.0, float(p.support) + RELIEF_GAIN)
+	p.fed = w.now()
+	return int(p.support) - was
+
+
+## 맡긴 땅의 태수가 스스로: 곡식이 석 달 치 넘게 남을 때만, 두 달에 한 번, 한 달에 세 곳까지. 소식은 한 줄
+static func auto_relief(w: World) -> void:
+	var low := w.provs_of(w.player).filter(func(x): return is_auto(w, x) and float(w.provs[x].support) < RELIEF_AUTO and w.now() - int(w.provs[x].get("fed", -99)) >= 2)
+	low.sort_custom(func(a, b): return float(w.provs[a].support) < float(w.provs[b].support))
+	var done := []
+	for pid in low.slice(0, 3):
+		if w.grain() - relief_cost(w, pid) < grain_use(w, w.player) * 3:
+			break
+		do_relief(w, pid)
+		done.append(w.pname(pid))
+	if not done.is_empty():
+		w.say("태수가 창고를 열어 백성을 먹였다: %s (민심 +%d)" % [" · ".join(done), int(RELIEF_GAIN)], "econ")
+
+
 static func is_auto(w: World, pid: String) -> bool:
 	return bool(w.provs[pid].get("auto", false))
 
@@ -606,6 +640,7 @@ static func auto_pick(w: World, pid: String) -> String:
 
 ## 맡긴 땅의 공사를 시작한다. 한 달에 여러 곳에서 지어도 소식은 한 줄로.
 static func month_auto(w: World) -> void:
+	auto_relief(w)
 	var done := []
 	var mine := w.provs_of(w.player)
 	# 싸움터 옆부터(성벽이 먼저 서게)

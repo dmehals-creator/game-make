@@ -121,6 +121,33 @@ static func draft(w: World, pid: String) -> Dictionary:
 	return {"ok": true, "msg": "병사 %s명" % Rules.fmt(n), "troops": n}
 
 
+## 곡식을 푼다: 할 일 하나, 한 땅에 한 달에 한 번
+static func can_relief(w: World, pid: String) -> String:
+	if w.orders_left <= 0:
+		return "이번 달 할 일을 다 썼다"
+	if not w.is_mine(pid):
+		return "우리 땅이 아님"
+	var p: Dictionary = w.provs[pid]
+	if int(p.get("fed", -1)) == w.now():
+		return "이번 달에 이미 풀었다"
+	if float(p.support) >= Rules.RELIEF_TOP:
+		return "민심이 이미 높다"
+	if w.grain() < Rules.relief_cost(w, pid):
+		return "곡식이 모자란다(%s)" % Rules.fmt(Rules.relief_cost(w, pid))
+	return ""
+
+
+static func relief(w: World, pid: String) -> Dictionary:
+	var why := can_relief(w, pid)
+	if why != "":
+		return _fail(why)
+	var cost := Rules.relief_cost(w, pid)
+	var up := Rules.do_relief(w, pid)
+	w.orders_left -= 1
+	w.say("%s의 창고를 열어 백성을 먹였다. (곡식 −%s · 민심 +%d)" % [w.pname(pid), Rules.fmt(cost), up], "good")
+	return {"ok": true, "msg": "민심 +%d" % up}
+
+
 static func set_governor(w: World, pid: String, cid: String) -> Dictionary:
 	if not w.is_mine(pid):
 		return _fail("우리 땅이 아님")

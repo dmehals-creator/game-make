@@ -868,6 +868,8 @@ func _random(w: World, rng: RandomNumberGenerator) -> void:
 				Orders.cancel_build(w, pid)
 			4:
 				Orders.draft(w, pid)
+			5:
+				Orders.relief(w, pid)
 		var cs := w.chars_at(pid, w.player)
 		if not cs.is_empty() and rng.randf() < 0.3:
 			Orders.set_governor(w, pid, cs[rng.randi_range(0, cs.size() - 1)])

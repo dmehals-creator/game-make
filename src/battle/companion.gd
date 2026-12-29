@@ -254,6 +254,7 @@ func tick(delta: float, hero) -> void:
 	p = battle.clamp_hero(o.p, pos2())
 	global_position = Vector3(p.x, battle.ground_y(p) + float(o.lift), p.y)
 	doll.rotation.y = yaw + float(o.spin)
+	doll.vigor.at_ease = state == "idle" and _tgt < 0 and _calm > 2.5
 	doll.apply(o.pose, float(o.rate), delta)
 	doll.set_cape(clampf(_vel.length() / SPEED, 0.0, 1.5))
 	doll.set_flash((0.35 if fmod(t, 0.4) < 0.1 else 0.0) if state == "taunt" else 0.0)
@@ -416,7 +417,7 @@ func _attack_tick(delta: float, o: Dictionary, live: bool) -> void:
 	var lunge: float = _act.get("lunge", 0.0)
 	_vel = forward2() * (lunge / ((lt - lf) * dur)) if k >= lf and k <= lt else _vel.lerp(Vector2.ZERO, 1.0 - exp(-18.0 * delta))
 	o.p = pos2() + _vel * delta
-	o.pose = Doll.sample(_act["keys"], clampf(k, 0.0, 1.0))
+	o.pose = Doll.act_pose(_act, clampf(k, 0.0, 1.0), _st.guard)
 	o.rate = 36.0
 	if _act.has("spin"):
 		o.spin = float(_act["spin"]) * TAU * smoothstep(0.1, 0.8, k)
