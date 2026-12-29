@@ -20,6 +20,7 @@ const Weather = preload("res://src/battle/weather.gd")
 const Heroes = preload("res://src/hero/heroes.gd")
 const Story = preload("res://src/battle/story.gd")
 const Duo = preload("res://src/battle/duo.gd")
+const Triumph = preload("res://src/battle/triumph.gd")
 
 var field: Node3D
 var crowd: Node3D
@@ -40,6 +41,7 @@ var _near_t := 0.0
 var _lift := 0.0                 # 한신을 화면 가운데보다 조금 아래에 두어 머리 너머가 보이게
 var _zoom_save := 0.0            # 휠로 바꾼 거리는 손을 멈추면 한 번 저장한다
 var _end_tw: Tween = null          # 싸움이 끝난 뒤 결과 화면까지
+var triumph = null                 # 성을 두고 싸워 이긴 뒤의 볼거리(triumph.gd)
 var weather: Weather = null      # 날씨(지도에서 들어온 싸움만)
 var _kick := Vector3.ZERO        # 칼이 맞으면 카메라가 칼 가는 쪽으로 툭 밀렸다 돌아온다(용수철)
 var _kick_v := Vector3.ZERO
@@ -293,6 +295,10 @@ func _ready() -> void:
 				crowd.sq_morale[s] = -1.0
 		_set_phase("chase")
 		phase_t = 5.9
+	elif jp == "win":
+		# 사진용: 이긴 뒤의 볼거리
+		_set_phase("hold")
+		_set_phase("victory")
 	elif jp == "ally":
 		# 사진용: --ally-k 번째 동료의 필살기(--ally-t 초를 싸운 뒤)
 		_set_phase("hold")
@@ -885,6 +891,8 @@ func _set_phase(p: String) -> void:
 			hud.letterbox_target = 0.0
 			cine_cam = false
 			line_up()
+			if Battlefield.layout == "defend" and field.folk != null:
+				field.folk.hide_away()          # 아낙과 아이는 성안으로 피한다
 			hero.control = true
 			objective = "강가에서 버텨라"
 			meter_label = "조의 진이 빈 정도"
@@ -965,19 +973,37 @@ func _phase_tick(delta: float) -> void:
 		"intro" when campaign and _intro_cards():
 			pass
 		"intro":
-			var it := phase_t
 			var seen: Array = field.opening()
-			if not seen.is_empty():
-				it = maxf(0.0, phase_t - 2.2)
+			if phase_t - delta <= 0.0 and Battlefield.layout == "siege" and field.folk != null:
+				field.folk.flight()          # 성 밖의 백성이 성문으로 뛰어든다
+			# 앞의 그림들(성문의 백성 · 그 땅의 명물): 머물고, 다음 자리로 옮겨 간다
+			var t0 := 0.0
+			for i in seen.size() - 1:
+				t0 += float(seen[i][2]) + 1.2
+			var it := phase_t if seen.is_empty() else maxf(0.0, phase_t - t0 - float(seen[-1][2]) - 1.3)
 			cine_pos = Vector3((-10.0 + it * 2.5) * (1.0 if field.home.is_empty() else -1.0), 12.0 - it * 1.6, 30.0 - it * 3.0)
 			cine_look = Vector3(4.0, 1.0, -20.0 + it * 6.0)
 			if not seen.is_empty():
-				# 그 땅의 명물을 먼저 비추고, 싸움터를 가로질러 우리 군대 뒤로 날아온다
-				# (보는 곳이 카메라보다 늦게 따라와야 발밑을 내려다보지 않는다)
-				var fly := smoothstep(0.9, 3.0, phase_t)
-				cine_pos = (seen[0] as Vector3).lerp(cine_pos, fly) + Vector3(phase_t * 0.8, 6.0 * sin(fly * PI), 0)
-				cine_look = (seen[1] as Vector3).lerp(cine_look, smoothstep(1.4, 3.4, phase_t))
-			if phase_t > (3.4 if war == null else (2.6 if seen.is_empty() else 4.4)) or (phase_t > 0.6 and skip_pressed()):
+				if phase_t < t0:
+					var at := 0.0
+					for i in seen.size() - 1:
+						var stay: float = seen[i][2]
+						if phase_t < at + stay + 1.2 or i == seen.size() - 2:
+							var go := smoothstep(at + stay, at + stay + 1.2, phase_t)
+							cine_pos = (seen[i][0] as Vector3).lerp(seen[i + 1][0], go) + Vector3(0.45 * phase_t * (1.0 - go), 4.0 * sin(go * PI), 0)
+							cine_look = (seen[i][1] as Vector3).lerp(seen[i + 1][1], smoothstep(at + stay - 0.2, at + stay + 1.0, phase_t))
+							break
+						at += stay + 1.2
+				else:
+					# 싸움터를 가로질러 우리 군대 뒤로 날아온다(보는 곳이 카메라보다 늦게 따라와야 발밑을 내려다보지 않는다)
+					var u := phase_t - t0 - float(seen[-1][2])
+					var fly := smoothstep(0.0, 2.1, u)
+					cine_pos = (seen[-1][0] as Vector3).lerp(cine_pos, fly) + Vector3((phase_t - t0) * 0.8, 6.0 * sin(fly * PI), 0)
+					cine_look = (seen[-1][1] as Vector3).lerp(cine_look, smoothstep(0.5, 2.5, u))
+			var all := 3.4 if war == null else 2.6
+			if not seen.is_empty():
+				all = t0 + float(seen[-1][2]) + 3.2
+			if phase_t > all or (phase_t > 0.6 and skip_pressed()):
 				_set_phase("hold" if war == null else "council")
 		"hold":
 			if war != null:
@@ -1056,10 +1082,10 @@ func _phase_tick(delta: float) -> void:
 					_spawn_officer()
 				if officer != null and officer.dead:
 					_set_phase("victory")
-		"victory" when story != null:
-			if phase_t > 3.0 and _end_tw != null and _end_tw.is_valid() and skip_pressed():
+		"victory" when story != null or triumph != null:
+			if phase_t > (3.0 if story != null else 0.9) and _end_tw != null and _end_tw.is_valid() and skip_pressed():
 				_end_tw.set_speed_scale(60.0)
-			var last: Array = story.win_cam(phase_t)
+			var last: Array = story.win_cam(phase_t) if story != null else triumph.tick(phase_t)
 			if not last.is_empty():
 				if not cine_cam:
 					cine_cam = true
@@ -1224,7 +1250,9 @@ func _finish(win: bool) -> void:
 		result["grade_at"] = [Game.GRADE_A, Game.GRADE_B]
 		result["score_how"] = "처치(동료 몫까지) · 받아치기 · 살아남은 한군 · 덜 맞기"
 	var tw := create_tween()
-	tw.tween_interval((3.6 if story == null else story.win_sec()) if win else 2.6)
+	if win and Triumph.due(self):
+		triumph = Triumph.new(self)          # 성을 두고 싸워 이겼다: 성문 앞에서 백성이 맞는다
+	tw.tween_interval((story.win_sec() if story != null else (Triumph.LEN if triumph != null else 3.6)) if win else 2.6)
 	_end_tw = tw
 	tw.tween_callback(func() -> void: finished.emit(result))
 

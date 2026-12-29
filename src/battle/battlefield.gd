@@ -61,8 +61,10 @@ static var tints := [Color("#B3261E"), Color("#F4F1E8")]      # 막사와 휘장
 const Works = preload("res://src/render/works.gd")
 const Camp = preload("res://src/battle/camp.gd")
 const Rampart = preload("res://src/battle/rampart.gd")
+const People = preload("res://src/battle/people.gd")
 var city := {}                        # 적의 성(공성): 성 위의 군사 men · 깃발 cloth
 var home := {}                        # 우리 성(지키기)
+var folk: People = null               # 백성: 성문으로 뛰어드는 사람들 · 성 앞의 살림(성을 두고 싸울 때)
 var foe_camp: Camp = null             # 적진(언덕 위)
 var our_camp: Camp = null             # 우리 진
 static var moat := false              # 성벽 앞에 해자가 있다(외황) — 가운데 길로만 건넌다
@@ -109,6 +111,12 @@ func _ready() -> void:
 		extra.build(self)
 	else:
 		_build_han_camp()
+	if layout in ["siege", "defend"]:
+		folk = People.new()
+		add_child(folk, false, Node.INTERNAL_MODE_BACK)
+		folk.setup(self, Transform3D(Basis(), Vector3(0, 0, WALL_Z)) if layout == "siege" else Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, HOME_Z)), int(scape.get("seed", 7)))
+		if layout == "defend":
+			folk.yard()
 	_build_reeds()
 	_build_rocks()
 	_build_grass()
@@ -791,11 +799,18 @@ func _build_home() -> void:
 	make_flags(fpts, tints[1], 5.5)
 
 
-## 싸움을 여는 그림이 처음 바라볼 곳 [카메라 자리, 바라보는 곳]: 지키는 싸움이면 성벽 위에서 싸움터를 내다본다
+## 싸움을 여는 그림이 차례로 바라볼 곳들 [카메라 자리, 바라보는 곳, 머무는 초]. 그다음에 우리 군대 뒤로 날아온다.
+## 지키는 싸움이면 성벽 위에서 싸움터를 내다보고, 치는 싸움이면 성문으로 뛰어드는 백성 → 그 땅의 명물
 func opening() -> Array:
 	if not home.is_empty():
-		return [Vector3(25.5, 12.3, HOME_Z + 6.6), Vector3(9.0, 2.0, -26.0)]
-	return vista.shot() if vista != null else []
+		return [[Vector3(-22.6, 2.2, HOME_Z - 13.2), Vector3(-8.2, 2.4, HOME_Z - 3.0), 1.4], [Vector3(25.5, 12.3, HOME_Z + 6.6), Vector3(9.0, 2.0, -26.0), 0.6]]
+	var seen: Array = vista.shot() if vista != null else []
+	var out := []
+	if layout == "siege":
+		out.append([Vector3(9.4, 2.7, WALL_Z + 27.0), Vector3(-1.6, 3.7, WALL_Z), 1.4])
+	if not seen.is_empty():
+		out.append([seen[0], seen[1], 0.9 if out.is_empty() else 0.6])
+	return out
 
 
 # ---------- 갈대와 바위 ----------

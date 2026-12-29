@@ -828,8 +828,11 @@ static func raise(f: Node3D, base: Transform3D, team: Color, name := "", opt := 
 	var half: float = opt.get("half", 150.0)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(opt.get("seed", 7))
+	var made := []
 	var put := func(id: String, list: Array, sd := 1) -> MultiMeshInstance3D:
-		return Works.many(f, piece(id), list.map(func(t: Transform3D) -> Transform3D: return base * t), team, sd)
+		var mi := Works.many(f, piece(id), list.map(func(t: Transform3D) -> Transform3D: return base * t), team, sd)
+		made.append(mi)
+		return mi
 	var spot := func(x: float, y: float, z: float, yaw := 0.0, s := 1.0) -> Transform3D:
 		return Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * s), Vector3(x, y, z))
 	# 벽: 문 돈대에서 끝까지 토막의 수에 맞춰 조금 늘인다. 치 뒤도 벽이 지나간다
@@ -878,7 +881,7 @@ static func raise(f: Node3D, base: Transform3D, team: Color, name := "", opt := 
 	if name != "":
 		_board(f, base, name)
 	# 성 위의 살림
-	var out := {"men": [], "flags": [], "lamps": []}
+	var out := {"men": [], "flags": [], "lamps": [], "works": made}
 	if opt.get("props", true):
 		var lan := []
 		var bow := []
@@ -924,6 +927,14 @@ static func raise(f: Node3D, base: Transform3D, team: Color, name := "", opt := 
 			if not at[k].is_empty():
 				out.men.append(crew(f, [3, 0][k], at[k], team, k))
 	return out
+
+
+## 성의 휘장과 문 좌우의 깃발 천을 다른 군대의 색으로 바꾼다(빼앗은 성). city = raise가 돌려준 것
+static func hang(city: Dictionary, color: Color) -> void:
+	for mi in city.get("works", []):
+		var mm: MultiMesh = mi.multimesh
+		for i in mm.instance_count:
+			mm.set_instance_custom_data(i, Color(color.r, color.g, color.b, mm.get_instance_custom_data(i).a))
 
 
 ## 성안의 거리: 문에서 곧게 뻗은 큰길, 길을 바라보고 늘어선 집, 줄지은 골목, 높은 대 위의 관아.
