@@ -227,7 +227,7 @@ static func sight_line(w: World, pid: String) -> String:
 # ---------- 한 달 들어오는 것 ----------
 static func gold_income(w: World, pid: String) -> int:
 	var p: Dictionary = w.provs[pid]
-	return int((float(p.pop) * BASE_GOLD * support_factor(p) + count(p, "market") * market_unit(w, pid)) * Hegemon.tax(w, pid)) + int(p.get("well", 0)) + int(sight_v(w, pid, "gold"))
+	return int((float(p.pop) * BASE_GOLD * support_factor(p) + count(p, "market") * market_unit(w, pid)) * Hegemon.tax(w, pid) * (1.0 + Court.boon(w, p.owner, "chancellor"))) + int(p.get("well", 0)) + int(sight_v(w, pid, "gold"))
 
 
 static func grain_income(w: World, pid: String, harvest: bool = false) -> int:
@@ -236,7 +236,7 @@ static func grain_income(w: World, pid: String, harvest: bool = false) -> int:
 	var g := float(p.pop) * BASE_GRAIN * support_factor(p) + farms
 	if harvest:
 		g += farms * HARVEST_X
-	return int(g * Hegemon.tax(w, pid)) + int(sight_v(w, pid, "grain"))
+	return int(g * Hegemon.tax(w, pid) * (1.0 + Court.boon(w, p.owner, "chancellor"))) + int(sight_v(w, pid, "grain"))
 
 
 static func troop_income(w: World, pid: String) -> int:
@@ -250,7 +250,7 @@ static func grain_use(w: World, fid: String) -> int:
 	var t := float(w.troops_of(fid))
 	if has_skill_in(w, fid, "supply"):
 		t *= 0.9
-	return int(t * GRAIN_PER_TROOP)
+	return int(t * GRAIN_PER_TROOP * (1.0 - Court.boon(w, fid, "granary")))
 
 
 ## 한 달 동안 들어오는 돈 합계(화면 표시용)
@@ -380,7 +380,7 @@ static func month_economy(w: World) -> void:
 				rep.starve = true
 				w.stats["starve"] = int(w.stats.get("starve", 0)) + 1
 				w.say("곡식이 떨어졌다! 병사들이 굶주려 훈련과 민심이 떨어지고 도망치는 자가 나온다. 논밭을 늘려라.", "warn")
-	var drill := sight_sum(w, "train_all")
+	var drill := sight_sum(w, "train_all") + Court.boon(w, w.player, "coach")
 	var calm := sight_sum(w, "support_all")
 	for pid in w.provs:
 		var p: Dictionary = w.provs[pid]

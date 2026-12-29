@@ -26,6 +26,7 @@ var scheme_log: Dictionary = {}
 var lord_log: Dictionary = {}      # 패왕이 한 일: 걸음·싸움·쉼·유격에 돌아섬
 var event_log: Dictionary = {}     # 사건마다 몇 판에서 일어났는가(--events)
 var show_events := false
+var counsel_log: Dictionary = {}   # 책사가 하자고 한 일(--bot counsel)
 var march := ""                    # --march never: 팽성에 가지 않는다 · always: 갈 수 있으면 간다
 var march_log: Array = []          # [달, 떠난 수, 우리 군사 전, 뒤, 패왕의 군사, 제후, 살아온 몫]
 var thin := 1.0                    # 지킬 군사를 얼마나 얇게 남길까(1 = 넉넉히)
@@ -64,7 +65,7 @@ func _init() -> void:
 			"--level":
 				World.level = int(a[i + 1])
 	# 규칙 파일 하나라도 읽히지 않으면 그 규칙 없이 판이 흘러가 '위반 0'으로 끝나 버린다(12/24에 실제로 있었던 일)
-	for f in ["world", "rules", "battle_calc", "orders", "plots", "encounters", "events", "ai", "turn", "hegemon", "acts", "special", "talks", "lessons"]:
+	for f in ["world", "rules", "battle_calc", "orders", "plots", "encounters", "events", "ai", "turn", "hegemon", "acts", "special", "talks", "lessons", "court", "advice"]:
 		var code: GDScript = load("res://src/strategy/%s.gd" % f)
 		if code == null or not code.can_instantiate():
 			print("%s.gd를 읽지 못함 — 규칙 파일에서는 Game(자동 적재)을 부르지 말고 값을 넘겨받을 것" % f)
@@ -87,6 +88,31 @@ func _init() -> void:
 		rows.append(_play(int(s)))
 	_summary(rows)
 	quit(1 if errors > 0 else 0)
+
+
+## 책사가 하자는 대로만 두는 사람(12/29): 벼슬을 알맞게 채우고, 달마다 귀띔 셋 가운데 맨 위의 것부터 그대로 한다
+func _heed(w: World) -> void:
+	Court.fill(w)
+	for q in w.provs_of(w.player):
+		w.provs[q]["auto"] = true
+	var no := {}
+	for i in 24:
+		var did := false
+		for x in Advice.plan(w):
+			var id := str(x.do)
+			if no.has(id) or x.do.is_empty():
+				continue
+			no[id] = true
+			var r := Advice.run(w, x.do)
+			counsel_log[x.do.do] = int(counsel_log.get(x.do.do, 0)) + 1
+			if not r.get("ok", false):
+				_err(int(w.rng.seed), "책사의 말이 되지 않음: %s — %s" % [x.text, r.get("msg", "")])
+			if verbose:
+				print("    책사: %s (%s) → %s" % [x.text, x.why, r.get("msg", "")])
+			did = true
+			break
+		if not did or w.ended != "" or not w.incoming.is_empty() or not w.queue.is_empty():
+			return
 
 
 func _parse_seeds(t: String) -> Array:
@@ -119,6 +145,8 @@ func _play(seed_value: int, w: World = null) -> Dictionary:
 				_think(w, brain_rng, true)
 			"smart":
 				_think(w, brain_rng, false)
+			"counsel":
+				_heed(w)
 			"random":
 				_random(w, brain_rng)
 		_march(w, seed_value, brain_rng)
@@ -882,6 +910,15 @@ func _random(w: World, rng: RandomNumberGenerator) -> void:
 			Hegemon.promise(w, ls[rng.randi_range(0, ls.size() - 1)])
 		if rng.randf() < 0.3:
 			Hegemon.go_finale(w)
+	# 벼슬: 아무에게나 내리고 아무 자리나 거둔다. 책사가 있으면 그 말도 아무 때나 묻는다
+	if rng.randf() < 0.4:
+		var all: Array = w.chars.keys()
+		Court.appoint(w, Court.ORDER[rng.randi_range(0, 5)], all[rng.randi_range(0, all.size() - 1)])
+	if rng.randf() < 0.15:
+		Court.dismiss(w, Court.ORDER[rng.randi_range(0, 5)])
+	for x in Advice.plan(w):
+		if String(x.text) == "" or String(x.why) == "" or (String(x.label) == "") != x.do.is_empty():
+			_err(int(w.rng.seed), "책사의 말이 비었음: %s" % str(x))
 	var tries := 0
 	while w.orders_left > 0 and tries < 30:
 		tries += 1
@@ -1001,6 +1038,12 @@ func _invariants(w: World, seed_value: int) -> void:
 				_err(seed_value, "%s(%s)가 남의 땅 %s에 있음" % [cid, c.faction, c.at])
 		if c.status == "captive" and not w.factions.has(c.captor):
 			_err(seed_value, "%s 포로인데 잡은 세력 없음" % cid)
+	for s in w.posts:
+		var who: String = w.posts[s]
+		if Court.holder(w, s) != who:
+			_err(seed_value, "벼슬 %s에 곁에 없는 %s" % [s, who])
+		if w.posts.values().count(who) > 1 or w.is_lord(who):
+			_err(seed_value, "벼슬이 겹치거나 임금이 앉음 %s" % str(w.posts))
 	if w.orders_left < 0:
 		_err(seed_value, "할 일 수 음수")
 	if w.meets.size() > Encounters.MAX_OPEN:

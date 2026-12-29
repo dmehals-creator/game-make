@@ -72,6 +72,7 @@ static func finish_month(w: World) -> void:
 	Encounters.month(w)
 	Events.check(w)
 	_returns(w)
+	Court.sync(w)
 
 
 ## 자리를 비운 사람이 약속한 달에 돌아온다. 돌아오는 장면(away_done 사건)이 따로 있으면 그 사건이 맡는다
@@ -166,7 +167,7 @@ static func _loyalty(w: World) -> void:
 			continue
 		var lord := w.lord(c.faction)
 		var lcha := float(w.chars[lord].cha) if lord != "" and w.chars.has(lord) else 50.0
-		var target := 50.0 + lcha / 4.0 + float(c.gi) / 5.0
+		var target := 50.0 + lcha / 4.0 + float(c.gi) / 5.0 + Court.boon(w, c.faction, "censor")
 		var l := float(c.loyalty)
 		var step := (target - l) * 0.04
 		if absf(step) < 1.0 and absf(target - l) >= 1.0:

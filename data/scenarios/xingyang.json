@@ -3,6 +3,12 @@
  "title": "형양 — 버티는 자가 이긴다",
  "subtitle": "기원전 205년 5월 — 팽성에서 지고 돌아온 유방",
  "player": "han",
+ "posts": {
+  "chancellor": "xiaohe",
+  "general": "hanxin",
+  "censor": "zhouke",
+  "coach": "xiahouying"
+ },
  "start": [
   -205,
   5

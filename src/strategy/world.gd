@@ -42,6 +42,8 @@ var provs: Dictionary = {}
 var roads: Array = []
 var chars: Dictionary = {}
 var flags: Dictionary = {}
+## 벼슬: 자리 → 사람(court.gd)
+var posts: Dictionary = {}
 ## 이미 일어난 사건: id → 날짜 키
 var fired: Dictionary = {}
 ## 플레이어에게 보여 줄 사건(고를 것이 있으면 고를 때까지 남음): [{id, choose}]
@@ -210,6 +212,7 @@ func _init_from(id: String, d: Dictionary, seed_value: int) -> void:
 		chars[cid] = _person(cid, d.chars[cid])
 	if not old:
 		flags["act%d" % act] = now()
+	Court.start(self)
 	Hegemon.start(self)
 
 
@@ -239,7 +242,7 @@ func to_dict() -> Dictionary:
 		"orders_left": orders_left, "orders_bonus": orders_bonus, "chu": chu,
 		"factions": factions, "provs": provs, "roads": roads, "chars": chars, "flags": flags, "fired": fired,
 		"queue": queue, "incoming": incoming, "chu_army": chu_army, "schemes": schemes, "chronicle": chronicle,
-		"ended": ended, "stats": stats, "report": report, "joined": joined, "trade": trade,
+		"ended": ended, "stats": stats, "report": report, "joined": joined, "trade": trade, "posts": posts,
 		"meets": meets, "met": met, "later": later, "spy": spy, "agents": agents, "fresh": fresh, "rng_seed": rng.seed, "rng_state": rng.state}
 
 
@@ -272,6 +275,12 @@ static func from_dict(d: Dictionary) -> World:
 	w.rng.state = d.rng_state
 	w.began = int(d.get("began", w.day(sd.get("start", [-206, 4]))))
 	w._mend()
+	# 12/29에 생긴 벼슬: 그 전 저장에는 이야기에 정해진 벼슬부터 채운다
+	if d.has("posts"):
+		w.posts = d.posts.duplicate()
+	else:
+		Court.start(w)
+		Court.sync(w)
 	return w
 
 

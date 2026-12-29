@@ -411,6 +411,7 @@ static func apply_effects(w: World, effects: Array) -> void:
 		elif ef.has("log"):
 			w.say(ef.log, "event")
 	w.fix_governors()                      # 떠난 사람이 그 땅의 태수로 남지 않게
+	Court.sync(w)                          # 벼슬자리도
 
 
 ## 사건으로 땅을 잃은 쪽의 장수들은 곁의 제 땅으로, 없으면 재야로

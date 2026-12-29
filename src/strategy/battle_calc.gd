@@ -108,6 +108,7 @@ static func power(w: World, side: Dictionary, troops: float) -> float:
 		m *= float(ROAD_ATTACK.get(side.get("road", ""), 1.0))
 	if side.get("trapped", false):
 		m *= Plots.TRAP_POWER
+	m *= 1.0 + Court.boon(w, side.get("faction", ""), "general")        # 대장군(court.gd)
 	return p * m * float(side.get("vigor", 1.0))       # 지친 군대(hegemon.gd의 지침)
 
 
@@ -233,6 +234,7 @@ static func resolve(w: World, a: Dictionary) -> Dictionary:
 	var r := fight(w, att, def)
 	apply(w, a, r, def)
 	r["bout"] = bout(w, a, r, def)
+	Court.sync(w)                    # 싸움에서 잃은 사람의 벼슬자리를 비운다
 	return r
 
 
@@ -386,6 +388,7 @@ static func apply_direct(w: World, a: Dictionary, result: Dictionary) -> Diction
 	r["king"] = int(result.get("king", 0))
 	if r.king > 0 and Hegemon.on(w):
 		Hegemon.faced(w)
+	Court.sync(w)
 	return r
 
 

@@ -12,6 +12,9 @@ func _init() -> void:
 		_auto(id)
 		_opened(id)
 		_bout(id)
+		_court(id)
+		_advice(id)
+	_absent()
 	print("[규칙] 살핀 것 %d · 문제 %d" % [seen, bad])
 	quit(1 if bad > 0 else 0)
 
@@ -28,6 +31,115 @@ func _new(id: String, n: int = 7) -> World:
 	Turn.start(w)
 	w.factions[w.player].grain = 90000
 	return w
+
+
+## 벼슬: 처음 자리 · 한 사람 한 자리 · 힘이 드는 곳 · 거두기 · 떠난 사람의 자리 · 저장
+func _court(id: String) -> void:
+	var w := _new(id)
+	_ok(Court.holder(w, "chancellor") == "xiaohe", id + ": 승상이 소하가 아님")
+	_ok(Court.holder(w, "advisor") == "", id + ": 책사 자리가 처음부터 차 있음")
+	_ok(w.chars.xiaohe.title == "승상", id + ": 소하의 벼슬 이름이 " + w.chars.xiaohe.title)
+	var home: String = w.provs_of(w.player)[0]
+	var g0 := Rules.gold_income(w, home)
+	var u0 := Rules.grain_use(w, w.player)
+	var side := {"faction": w.player, "troops": 10000, "train": 50.0, "leader": "", "lieuts": [], "attacking": true}
+	var gen := Court.holder(w, "general")
+	var p0 := BattleCalc.power(w, side, 10000.0)
+	var others := w.chars_of(w.player).filter(func(x): return Court.can_sit(w, "advisor", x) == "" and Court.seat_of(w, x) == "")
+	_ok(others.size() >= 3, id + ": 벼슬을 줄 사람이 모자람")
+	var a: String = others[0]
+	w.chars[a].loyalty = 60
+	_ok(Court.appoint(w, "advisor", a).ok and Court.holder(w, "advisor") == a, id + ": 책사를 앉히지 못함")
+	_ok(int(w.chars[a].loyalty) == 60 + Court.FIRST and w.chars[a].title == "책사", "%s: 첫 벼슬의 충성 %d · 이름 %s" % [id, int(w.chars[a].loyalty), w.chars[a].title])
+	_ok(Court.appoint(w, "granary", a).ok and Court.holder(w, "advisor") == "" and int(w.chars[a].loyalty) == 60 + Court.FIRST, id + ": 옮긴 뒤에도 앞자리가 남거나 충성이 또 오름")
+	var saved := w.grain()
+	_ok(Rules.grain_use(w, w.player) <= u0 and w.grain() == saved, id + ": 치속내사가 있는데 곡식을 더 먹음")
+	_ok(Court.dismiss(w, "granary").ok and int(w.chars[a].loyalty) == 60 + Court.FIRST - Court.STRIP and w.chars[a].title == w.scen.chars[a].get("title", ""), "%s: 거둔 뒤 충성 %d · 이름 %s" % [id, int(w.chars[a].loyalty), w.chars[a].title])
+	_ok(not Court.appoint(w, "advisor", w.lord(w.player)).ok, id + ": 임금이 벼슬을 받음")
+	Court.dismiss(w, "chancellor")
+	_ok(Rules.gold_income(w, home) < g0, id + ": 승상이 없는데 돈이 그대로임")
+	if gen != "":
+		Court.dismiss(w, "general")
+		_ok(BattleCalc.power(w, side, 10000.0) < p0, id + ": 대장군이 없는데 힘이 그대로임")
+	var foe := side.duplicate()
+	foe.faction = "chu"
+	var f0 := BattleCalc.power(w, foe, 10000.0)
+	_ok(Court.fill(w) >= 3 and Court.empty_seats(w).is_empty(), "%s: 알맞게 채운 뒤에도 빈자리 %s" % [id, str(Court.empty_seats(w))])
+	_ok(is_equal_approx(BattleCalc.power(w, foe, 10000.0), f0), id + ": 적까지 대장군의 힘을 받음")
+	var seen_who := {}
+	for s in w.posts:
+		_ok(not seen_who.has(w.posts[s]), id + ": 한 사람이 두 자리")
+		seen_who[w.posts[s]] = true
+	var again := World.from_dict(w.to_dict())
+	_ok(again.posts == w.posts, id + ": 저장했다 불러오면 벼슬이 바뀜")
+	var d := w.to_dict()
+	d.erase("posts")
+	_ok(Court.holder(World.from_dict(d), "chancellor") == "xiaohe", id + ": 지난 저장에 처음 벼슬이 없음")
+	var adv := Court.holder(w, "advisor")
+	w.chars[adv].status = "free"
+	w.chars[adv].faction = ""
+	_ok(Court.holder(w, "advisor") == "" and Advice.plan(w).is_empty(), id + ": 떠난 책사가 말함")
+	Court.sync(w)
+	_ok(not w.posts.has("advisor"), id + ": 떠난 사람의 자리가 비지 않음")
+
+
+## 귀띔: 책사가 없으면 조용하고, 있으면 어느 땅 · 어느 창에서나 짧게 말한다. 말한 숫자는 게임의 주사위를 건드리지 않는다
+func _advice(id: String) -> void:
+	var w := _new(id)
+	w.factions[w.player].gold = 1500
+	_ok(Advice.plan(w).is_empty() and Advice.on_land(w, w.provs_of(w.player)[0]).is_empty(), id + ": 책사가 없는데 말함")
+	var line := 0
+	for cid in Court.fit(w, "advisor").filter(func(x): return Court.seat_of(w, x) in ["", "advisor"]).slice(0, 9):
+		Court.appoint(w, "advisor", cid)
+		var state := w.rng.state
+		var plan := Advice.plan(w)
+		_ok(not plan.is_empty(), "%s: 책사 %s 첫 달에 할 말이 없음" % [id, w.cname(cid)])
+		var says: Array = plan.map(func(x): return [x.text, x.why, x.label])
+		for pid in w.provs:
+			var s := Advice.on_land(w, pid)
+			_ok(w.provs[pid].offmap or not s.is_empty(), "%s: %s에 할 말이 없음" % [id, w.pname(pid)])
+			if not s.is_empty():
+				says.append([s.text, s.why])
+		for from in w.provs_of(w.player):
+			for to in w.neighbors(from):
+				if not w.is_mine(to) and not w.provs[to].offmap:
+					var b := Advice.best_attack(w, from, to)
+					if not b.is_empty():
+						for k in [1.0, 0.3]:
+							var st := {"leader": b.leader, "lieuts": b.lieuts, "troops": int(b.troops * k)}
+							var o := BattleCalc.odds(w, Orders.make_attack(w, from, to, b.leader, b.lieuts, st.troops)) if st.troops >= 1000 else 0.0
+							var s := Advice.on_attack(w, from, to, st, o)
+							says.append([s.text, s.why])
+				elif w.is_mine(to):
+					var s := Advice.on_move(w, from, to, 1000)
+					if not s.is_empty():
+						says.append([s.text, s.why])
+		for s in [Advice.on_recruit(w, cid), Advice.on_reward(w), Advice.on_trade(w), Advice.on_scheme(w, "song", cid, w.provs.keys().filter(func(q): return w.at_war(w.player, w.owner(q)))),
+				Advice.on_defend(w, {"to": w.provs_of(w.player)[0]}, 0.2), Advice.on_defend(w, {"to": w.provs_of(w.player)[0]}, 0.6), Advice.on_defend(w, {"to": w.provs_of(w.player)[0]}, 0.9)]:
+			says.append([s.text, s.why])
+		for t in says:
+			for x in t:
+				line += 1
+				_ok(x.length() <= 96 and not "%" in x.replace("%", "", ) and not "  " in x, "%s: 말이 길거나 어긋남(%d자) — %s" % [id, x.length(), x])
+				for hole in ["%s", "%d", "null", "()", "<"]:
+					_ok(not hole in x, "%s: 말에 빈틈 — %s" % [id, x])
+			_ok(String(t[0]) != "", id + ": 빈 말")
+		_ok(w.rng.state == state, id + ": 귀띔이 게임의 주사위를 굴림")
+		_ok(Advice.opening(w, "x") != "", id + ": 말머리가 없음")
+	print("[규칙] %s: 책사의 말 %d마디" % [id, line])
+
+
+## 12/29 운영자: 장량이 없는데 장량이 말한다 → 곁에 없는 우리 사람은 사건에서도 말하지 않는다
+func _absent() -> void:
+	var w := World.new_game("hanzhong", 3)
+	_ok(w.chars.zhangliang.status == "away" and int(w.chars.zhangliang.away) == World.key(-206, 11), "206년 4월에 장량이 곁에 있음")
+	_ok(Court.absent(w, "zhangliang") and not Court.absent(w, "xiaohe") and not Court.absent(w, "xiangyu"), "곁에 없는 사람을 가리지 못함")
+	Turn.start(w)
+	for q in w.queue:
+		var e := Events.find(w, q.id)
+		for c in e.get("cast", []):
+			_ok(not Court.absent(w, c[0]), "첫 달 사건 %s에서 곁에 없는 %s 말함" % [q.id, w.cname(c[0])])
+	_ok(Court.mouth(w) != "zhangliang" and not w.is_lord(Court.mouth(w)), "대신 말할 사람이 " + w.cname(Court.mouth(w)))
 
 
 func _relief(id: String) -> void:

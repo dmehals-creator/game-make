@@ -3,6 +3,11 @@
  "title": "한중에서 천하로",
  "subtitle": "기원전 206년 4월 — 한중에 갇힌 한왕 유방",
  "player": "han",
+ "posts": {
+  "chancellor": "xiaohe",
+  "censor": "zhouke",
+  "coach": "xiahouying"
+ },
  "start": [
   -206,
   4
