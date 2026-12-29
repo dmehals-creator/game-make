@@ -6,7 +6,7 @@
 https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip → 처음 한 번 `godot --headless --path . --editor --quit`(자원 가져오기).
 
 ## 시험 목록 한꺼번에(12/29)
-`tools/run_jobs.sh <godot> [tests/jobs.txt] [동시에=4] [이름 고르기]` — 자동 빌드(CI)와 같은 목록(창 · 단추 · 그림자극 · 지도 모의 · 왕복 72가지, 넷씩 약 8분). 하나만 보려면 `… tests/jobs.txt 4 '^press_'`. 기록은 `build/tests/<이름>.log`. 새 시험을 만들면 `tests/jobs.txt`에 한 줄.
+`tools/run_jobs.sh <godot> [tests/jobs.txt] [동시에=4] [이름 고르기]` — 자동 빌드(CI)와 같은 목록(창 · 단추 · 그림자극 · 지도 모의 · 왕복 73가지, 넷씩 약 8분). 하나만 보려면 `… tests/jobs.txt 4 '^press_'`. 기록은 `build/tests/<이름>.log`. 새 시험을 만들면 `tests/jobs.txt`에 한 줄.
 
 ## 봇 한 판
 `godot --headless --path . --fixed-fps 60 -- --autotest --seed 1`(약 40초, 이기면 종료 코드 0). 30판: `tools/bot_runs.sh <godot> 30 4`(약 10분).

@@ -53,6 +53,8 @@ var spare := 0                         # 충차가 부서져도 뒤에서 다시
 var _ram_back := 0.0
 var _broke := 0.0                      # 지키던 문이 깨진 때
 var _apart := 0.0                      # 무너진 적의 대장과 한신이 갈라서 있는 동안(초)
+var _still := 0.0          # 쫓는 동안 둘 다 다치지 않은 채 흐른 시간
+var _worn := 0.0
 var stay := false                      # 장수가 지키라고 했다: 저절로 나아가지 않는다
 var stats := {"boil": 0, "tip": 0, "burn": 0, "rock": 0}
 var _taunted := -1.0                   # 적장을 이긴 뒤 문이 열리기까지
@@ -830,9 +832,14 @@ func meet(o, hero, delta: float) -> void:
 	var h: Vector2 = hero.pos2()
 	var p: Vector2 = o.pos2()
 	_apart = _apart + delta if Bulwark.zone(h) != Bulwark.zone(p) or h.distance_to(p) > 30.0 else 0.0
-	if _apart < 9.0:
+	# 가까워도 서로 한 번도 맞지 않은 채 오래 서 있으면 무엇엔가 막힌 것이다
+	var worn: float = float(o.hp) + float(hero.hp)
+	_still = _still + delta if is_equal_approx(worn, _worn) else 0.0
+	_worn = worn
+	if _apart < 9.0 and _still < 16.0:
 		return
 	_apart = 0.0
+	_still = 0.0
 	var f: Vector2 = hero.forward2() * 11.0
 	var at := stand_of(h, battle.clamp_hero(h + f, h))
 	if at.distance_to(h) < 4.0:

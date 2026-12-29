@@ -44,7 +44,7 @@
 
 ## 6. 늘 쓰는 것
 - Godot 4.7.2(받는 곳은 docs/TESTING.md) → 처음 한 번 `godot --headless --path . --editor --quit`.
-- 고친 뒤: 읽히는지 `godot --headless --path . res://tests/parse.tscn`(5초) → 걸리는 시험만 `tools/run_jobs.sh <godot> tests/jobs.txt 4 '<이름 고르기>'` → 전부(72가지, 약 12분)는 올리기 전에 한 번. 자동 빌드도 같은 목록을 돌림.
+- 고친 뒤: 읽히는지 `godot --headless --path . res://tests/parse.tscn`(5초) → 걸리는 시험만 `tools/run_jobs.sh <godot> tests/jobs.txt 4 '<이름 고르기>'` → 전부(73가지, 약 12분)는 올리기 전에 한 번. 자동 빌드도 같은 목록을 돌림.
 - 새 한자를 쓰면 `python3 tools/check_glyphs.py`.
 - 올리기: main에 푸시하면 Actions가 시험하고, 맨 위 커밋 메시지에 `[release]`가 있으면 Releases에 올림(약 13분). 문서만 바꾼 푸시는 빌드하지 않음.
 

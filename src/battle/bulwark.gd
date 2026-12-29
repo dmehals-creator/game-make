@@ -203,14 +203,14 @@ static func way(p: Vector2, to: Vector2, lone := false) -> Vector2:
 	if a == b and (a != 1 or (p.x > 0.0) == (to.x > 0.0)):
 		if a == 0 and p.y < -78.0 and on_ladder(p):
 			return Vector2(p.x, -74.0)
-		return to
+		return _round(p, to) if a == 2 else to
 	if a != 1 and b != 1:
 		if not gate:
 			return to
 		var x := clampf(p.x, -2.6, 2.6)
 		if a == 0:
 			return Vector2(x, -98.0) if absf(p.x) < 3.7 and p.y < -77.6 else Vector2(x, -78.6)
-		return Vector2(x, -75.0) if absf(p.x) < 3.7 and p.y > -96.8 else Vector2(x, -96.0)
+		return Vector2(x, -75.0) if absf(p.x) < 3.7 and p.y > -96.8 else _round(p, Vector2(x, -96.0))
 	if a == 0 or a == 1 and b == 0:
 		var k := 0 if (p.x if a == 1 else to.x) < 0.0 else 1
 		if not ladder[k]:
@@ -222,7 +222,29 @@ static func way(p: Vector2, to: Vector2, lone := false) -> Vector2:
 	var sx := STAIR * signf(p.x if a == 1 else to.x)
 	if a == 1:
 		return Vector2(sx, STAIR_B - 1.5) if absf(p.x - sx) < 0.9 else Vector2(sx, -88.8)
-	return Vector2(sx, -88.5) if absf(p.x - sx) < 0.9 else Vector2(sx, STAIR_B - 1.4)
+	return Vector2(sx, -88.5) if absf(p.x - sx) < 0.9 else _round(p, Vector2(sx, STAIR_B - 1.4))
+
+
+## 마당에서는 계단이 벽처럼 가로막는다: 사이에 계단이 있으면 발치로 돌아간다(그대로 두면 계단을 사이에 두고 마주 서서 끝나지 않는다)
+static func _round(p: Vector2, to: Vector2) -> Vector2:
+	var dir := 1.0 if to.x > p.x else -1.0
+	for s in [-dir, dir]:
+		var c: float = s * STAIR
+		var a := 0.0 if absf(p.x - c) < 2.0 else signf(p.x - c)          # 계단의 어느 쪽인가(0 = 발치)
+		var b := 0.0 if absf(to.x - c) < 2.0 else signf(to.x - c)
+		if a == b:
+			continue
+		if a == 0.0:
+			if to.y < STAIR_B - 0.6:
+				continue
+			return Vector2(c + b * 3.4, STAIR_B - 1.9)
+		# 이 계단을 지나는 동안 가장 벽 쪽에 있을 때의 자리
+		var k0 := clampf((c - 2.7 - p.x) / (to.x - p.x), 0.0, 1.0)
+		var k1 := clampf((c + 2.7 - p.x) / (to.x - p.x), 0.0, 1.0)
+		if maxf(lerpf(p.y, to.y, k0), lerpf(p.y, to.y, k1)) < STAIR_B - 0.6:
+			continue
+		return Vector2(c + (a if p.y > STAIR_B - 1.0 else b) * 3.4, STAIR_B - 1.9)          # 이쪽 모퉁이 → 건너편 모퉁이
+	return to
 
 
 ## 달아날 곳. INF면 늘 하던 대로
