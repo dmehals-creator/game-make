@@ -27,11 +27,14 @@ const ROUTES := {
 	"pad_wits": {"sec": 9.0, "args": ["--jump", "battle", "--campaign", "field", "--allies", "chenping,fankuai", "--phase", "hold", "--gauge", "100"], "keys": "3:pad_lb,3.6:?view=true,3.7:ax4=1,3.9:pad_x,4.2:?wit!-,4.4:pad_b,4.5:?wit!-,4.6:ax4=0,4.8:pad_b,5:?wit=-,5.1:?view=true,5.2:ax4=1,5.4:pad_x,5.6:ax4=0,5.8:pad_a,6.2:?view=false,6.4:?wits=1"},
 	# 마우스: Tab → 책사 칸의 꾀 → 적 부대를 누른다. 고를 것이 없는 자리(우리 부대)를 누르면 꾀를 내려놓는다
 	"mouse_wits": {"sec": 9.0, "args": ["--jump", "battle", "--campaign", "field", "--allies", "fankuai,zhangliang", "--phase", "hold", "--gauge", "100"], "keys": "3:tab,3.6:?view=true,3.8:tap가짜 명령,4.1:?wit=forge,4.3:tap이간,4.6:?wit=feud,4.8:our0,5.1:?wit=-,5.2:?unit!-,5.4:tap가짜 명령,5.7:?wit=forge,5.9:foe,6.4:?view=false,6.6:?wits=1"},
+	# 넓은 지도: 작은 지도를 눌러 먼 땅으로, 「온 천하」와 「앞줄」 단추, 키보드 M, 키보드 D와 패드 오른쪽 막대로 밀기(누르고 있는 동안: +d … -d)
+	"map_wide": {"sec": 14.0, "args": ["--jump", "map", "--seed", "3"], "keys": "1:pad_a,1.6:pad_a,2.2:pad_a,2.8:pad_a,3.4:pad_a,4:pad_a,4.6:pad_a,5.4:?dlg=false,5.6:mini0.82x0.5,5.8:?look=96,6.6:?wide=false,6.7:miniwide,7.6:?wide=true,"
+		+ "7.7:minihome,8.6:?wide=false,8.7:m,9.6:?wide=true,9.7:m,10.6:?wide=false,10.7:mini0.4x0.5,10.8:?look=-30,10.9:+d,11.9:-d,12:?look!-30,12.1:mini0.4x0.5,12.2:?look=-30,12.3:ax2=1,13.2:ax2=0,13.3:?look!-30,13.4:?land="},
 	# 싸움이 끝난 화면: 칼을 쓰던 손이 첫 단추를 눌러 버리지 않고, 조금 뒤에는 단추가 잡힌다
 	"pad_end": {"sec": 3.0, "args": ["--jump", "results", "--campaign", "field", "--lose"], "keys": "0.2:pad_a,0.4:pad_a,0.6:pad_a,0.7:?focus=-,1.6:?focus~작전 회의부터,1.8:pad_right,2.1:?focus~물러난다"},
 }
 const PAD := {"pad_a": 0, "pad_b": 1, "pad_x": 2, "pad_y": 3, "pad_back": 4, "pad_start": 6, "pad_l3": 7, "pad_r3": 8, "pad_lb": 9, "pad_rb": 10, "pad_up": 11, "pad_down": 12, "pad_left": 13, "pad_right": 14}
-const KEYS := {"down": KEY_DOWN, "up": KEY_UP, "left": KEY_LEFT, "right": KEY_RIGHT, "ok": KEY_ENTER, "esc": KEY_ESCAPE, "space": KEY_SPACE, "tab": KEY_TAB, "z": KEY_Z, "x": KEY_X, "c": KEY_C}
+const KEYS := {"down": KEY_DOWN, "up": KEY_UP, "left": KEY_LEFT, "right": KEY_RIGHT, "ok": KEY_ENTER, "esc": KEY_ESCAPE, "space": KEY_SPACE, "tab": KEY_TAB, "z": KEY_Z, "x": KEY_X, "c": KEY_C, "m": KEY_M, "d": KEY_D}
 
 var n := 0
 var t := 0.0
@@ -159,6 +162,14 @@ func _spot(k: String) -> Vector2:
 		bad += 1
 		print("[%.1f] 단추를 못 찾음 — %s" % [t, k.trim_prefix("tap")])
 		return Vector2(-10, -10)
+	if k.begins_with("mini"):                 # 작은 지도의 자리(0~1), 또는 그 위의 두 단추
+		var v = m.map_ui.view
+		var r: Rect2 = v._mini_rect()
+		var at: Vector2 = v._mini_wide_btn().get_center() if k == "miniwide" else v._mini_home_btn().get_center()
+		if not k in ["miniwide", "minihome"]:
+			var q := k.trim_prefix("mini").split("x")
+			at = r.position + Vector2(float(q[0]), float(q[1])) * r.size
+		return v.get_global_transform() * at
 	var war = m.current.war
 	if k.begins_with("our"):
 		return war.view.to_screen(war.army.alive_units(0)[int(k.substr(3))].pos, 1.0)
@@ -178,6 +189,8 @@ func _state() -> Dictionary:
 		d["land"] = mu.sel
 		d["dlg"] = mu._dlg != null
 		d["pick"] = mu.pick_mode
+		d["look"] = roundi(mu.view.goal_t.x)
+		d["wide"] = mu.view.wide_k() > 0.5
 	var bt = m.get("current")
 	if bt != null and is_instance_valid(bt) and "phase" in bt:
 		d["phase"] = bt.phase
@@ -234,7 +247,13 @@ func _press(k: String) -> void:
 		a.axis = int(q[0])
 		a.axis_value = float(q[1])
 		Input.parse_input_event(a)
-	elif k.begins_with("click") or k.begins_with("tap") or k.begins_with("foe") or k.begins_with("our"):
+	elif k.begins_with("+") or (k.begins_with("-") and k.length() > 1):          # 누르고 있기 · 떼기
+		var h := InputEventKey.new()
+		h.keycode = KEYS[k.substr(1)]
+		h.physical_keycode = h.keycode
+		h.pressed = k.begins_with("+")
+		Input.parse_input_event(h)
+	elif k.begins_with("click") or k.begins_with("mini") or k.begins_with("tap") or k.begins_with("foe") or k.begins_with("our"):
 		var at := _spot(k)
 		if not k.begins_with("click"):
 			at = root.get_final_transform() * at          # 화면 안의 자리 → 창의 자리

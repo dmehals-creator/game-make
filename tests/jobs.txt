@@ -1,0 +1,73 @@
+# 시험 목록 — tools/run_jobs.sh가 읽는다. 오래 걸리는 것을 위에 둔다(여럿을 함께 돌릴 때 빨리 끝난다).
+# 이름 ; 제한 시간(초) ; 보여 줄 줄(정규식) ; 꼭 나와야 하는 글(없으면 비움) ; Godot 옵션(--headless --path . 뒤에 붙는다)
+
+# --- 지도의 창을 하나씩 다 열어 화면(1920×1080)을 넘치는 것이 없는지(작은 나라와 큰 나라). 시대마다 네 묶음
+dlg_xy_1;420;창\];넘침 0;--fixed-fps 60 -- --autotest --dialogs --scenario xingyang --part 1/4
+dlg_xy_2;420;창\];넘침 0;--fixed-fps 60 -- --autotest --dialogs --scenario xingyang --part 2/4
+dlg_xy_3;420;창\];넘침 0;--fixed-fps 60 -- --autotest --dialogs --scenario xingyang --part 3/4
+dlg_xy_4;420;창\];넘침 0;--fixed-fps 60 -- --autotest --dialogs --scenario xingyang --part 4/4
+dlg_hz_1;420;창\];넘침 0;--fixed-fps 60 -- --autotest --dialogs --part 1/4
+dlg_hz_2;420;창\];넘침 0;--fixed-fps 60 -- --autotest --dialogs --part 2/4
+dlg_hz_3;420;창\];넘침 0;--fixed-fps 60 -- --autotest --dialogs --part 3/4
+dlg_hz_4;420;창\];넘침 0;--fixed-fps 60 -- --autotest --dialogs --part 4/4
+
+# --- 지도 ↔ 싸움을 오가기: 보통 싸움 · 이름난 싸움(정형) · 해하(두 영웅) · 동벌초(팽성)에서 형양으로
+trip;600;왕복;[왕복] 통과;--fixed-fps 60 -- --autotest --trip --seed 1
+trip_jingxing;600;왕복;[왕복] 통과;--fixed-fps 60 -- --autotest --trip --special jingxing --scenario xingyang --bot plan --fast --seed 1
+trip_finale;600;왕복;[왕복] 통과;--fixed-fps 60 -- --autotest --trip --finale --scenario xingyang --hero hanxin --bot plan --fast --seed 1
+trip_march;600;왕복;[왕복] 통과;--fixed-fps 60 -- --autotest --trip --march --bot plan --fast --seed 1
+
+# --- 싸움: 이긴 뒤 다시 하기까지
+again;600;다시|끝;;--fixed-fps 60 -- --autotest --seed 4 --campaign field --allies guanying,fankuai --again 1
+
+# --- 화면의 단추만 마우스로 눌러 한 판을 끝까지: 막히는 곳과 눌리지 않는 단추
+long_xy;600;한 판;;--fixed-fps 30 --script tests/long_run.gd -- --jump map --no3d --seed 2 --scenario xingyang
+long_hz;600;한 판;;--fixed-fps 30 --script tests/long_run.gd -- --jump map --no3d --seed 2
+long_xy_win;300;한 판;끝 "victory";--fixed-fps 30 --script tests/long_run.gd -- --jump map --no3d --seed 2 --scenario xingyang --win-at 2
+long_xy_back;300;한 판;;--fixed-fps 30 --script tests/long_run.gd -- --jump map --no3d --seed 2 --scenario xingyang --undo-at 2 --lose-at 5 --stop 8
+long_hz_win;300;한 판;끝 "victory";--fixed-fps 30 --script tests/long_run.gd -- --jump map --no3d --seed 2 --win-at 3 --calm
+long_old;300;한 판;이어지는 이야기;--fixed-fps 30 --script tests/long_run.gd -- --jump map --no3d --seed 2 --from-save res://tests/saves/m4-2_month11.sav --win-at 2
+
+# --- 단추를 진짜로 눌러 보기(키보드 · 게임패드 · 마우스): 봇은 함수를 바로 부르므로 단추가 안 먹는 것은 이 시험만 안다
+press_pad_tour;240;단추 길|어긋남;맞음;--fixed-fps 30 --script tests/press.gd -- --route pad_tour
+press_pad_tale;240;단추 길|어긋남;맞음;--fixed-fps 30 --script tests/press.gd -- --route pad_tale
+press_key_tale;240;단추 길|어긋남;맞음;--fixed-fps 30 --script tests/press.gd -- --route key_tale
+press_pad_era;240;단추 길|어긋남;맞음;--fixed-fps 30 --script tests/press.gd -- --route pad_era
+press_pad_map;240;단추 길|어긋남;맞음;--fixed-fps 30 --script tests/press.gd -- --route pad_map
+press_map_wide;240;단추 길|어긋남;맞음;--fixed-fps 30 --script tests/press.gd -- --route map_wide
+press_pad_end;240;단추 길|어긋남;맞음;--fixed-fps 30 --script tests/press.gd -- --route pad_end
+press_key_wits;240;단추 길|어긋남;맞음;--fixed-fps 30 --script tests/press.gd -- --route key_wits
+press_pad_wits;240;단추 길|어긋남;맞음;--fixed-fps 30 --script tests/press.gd -- --route pad_wits
+press_mouse_wits;240;단추 길|어긋남;맞음;--fixed-fps 30 --script tests/press.gd -- --route mouse_wits
+
+# --- 그림자극: 서장 둘 · 끝맺음 둘 · 막과 막 사이 다섯(얼굴 · 목소리 · 눈입 조각이 빠진 것도 센다)
+play_hanxin;300;서장;;--fixed-fps 60 -- --autotest --prologue
+play_xingyang;300;서장;;--fixed-fps 60 -- --autotest --prologue --era xingyang
+play_hz_end;300;서장;;--fixed-fps 60 -- --autotest --prologue --era hanzhong_end
+play_xy_end;300;서장;;--fixed-fps 60 -- --autotest --prologue --era xingyang_end
+play_act2;300;서장;;--fixed-fps 60 -- --autotest --prologue --era act2
+play_march;300;서장;;--fixed-fps 60 -- --autotest --prologue --era march
+play_act3;300;서장;;--fixed-fps 60 -- --autotest --prologue --era act3
+play_act3_all;300;서장;;--fixed-fps 60 -- --autotest --prologue --era act3_all
+play_act3_wait;300;서장;;--fixed-fps 60 -- --autotest --prologue --era act3_wait
+
+# --- 천하 지도 모의: 규칙 위반이 하나라도 있으면 어긋남. 역사대로 두는 봇은 모두 이겨야 한다
+sim_hz_history_1;300;====;"victory": 7 };--script tests/strategy_sim.gd -- --bot history --seeds 1-7
+sim_hz_history_2;300;====;"victory": 7 };--script tests/strategy_sim.gd -- --bot history --seeds 8-14
+sim_hz_history_3;300;====;"victory": 6 };--script tests/strategy_sim.gd -- --bot history --seeds 15-20
+sim_xy_history_1;300;====;"victory": 7 };--script tests/strategy_sim.gd -- --bot history --seeds 1-7 --scenario xingyang
+sim_xy_history_2;300;====;"victory": 7 };--script tests/strategy_sim.gd -- --bot history --seeds 8-14 --scenario xingyang
+sim_xy_history_3;300;====;"victory": 6 };--script tests/strategy_sim.gd -- --bot history --seeds 15-20 --scenario xingyang
+sim_hz_smart_1;300;====;규칙 위반 0;--script tests/strategy_sim.gd -- --bot smart --seeds 1-7
+sim_hz_smart_2;300;====;규칙 위반 0;--script tests/strategy_sim.gd -- --bot smart --seeds 8-14
+sim_xy_smart_1;300;====;규칙 위반 0;--script tests/strategy_sim.gd -- --bot smart --seeds 1-7 --scenario xingyang
+sim_xy_smart_2;300;====;규칙 위반 0;--script tests/strategy_sim.gd -- --bot smart --seeds 8-14 --scenario xingyang
+sim_hz_random;300;====;규칙 위반 0;--script tests/strategy_sim.gd -- --bot random --seeds 1-3
+sim_xy_random;300;====;규칙 위반 0;--script tests/strategy_sim.gd -- --bot random --seeds 1-3 --scenario xingyang
+# 지난 시험판에서 저장한 판을 이어 할 수 있는지 · 쓰다가 멈춘 저장(정전 · 꺼짐)이 있어도 하던 판이 남는지
+sim_saves;300;====;규칙 위반 0;--script tests/strategy_sim.gd -- --bot smart --saves res://tests/saves/
+save;60;저장;문제 0;--script tests/save_check.gd
+
+# --- 자료: 얼굴 · 목소리, 글이 끝없이 다시 그려지지 않는지
+wrap;240;글 돌이;것 0;res://tests/wrap_loop.tscn
+people;120;목소리|초상|시나리오|문제;;--script tests/people_check.gd

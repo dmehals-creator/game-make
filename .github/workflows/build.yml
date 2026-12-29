@@ -25,8 +25,8 @@ concurrency:
 env:
   GODOT_VERSION: "4.7.2"
   # 시험판 이름: 묶음 파일 이름·Releases 태그·제목에 쓴다
-  STAGE: "M4-2"
-  STAGE_TITLE: "병사와 장수의 새 모습"
+  STAGE: "M4-3"
+  STAGE_TITLE: "온 천하 한 장"
 
 jobs:
   build:
@@ -71,66 +71,17 @@ jobs:
           done
           tail -3 build_import.log
 
-      - name: 얼굴·목소리 자료, 서장, 다시 하기 시험
+      - name: 스크립트가 모두 읽히는지, 글꼴에 없는 글자가 없는지
         run: |
-          t=tools/run_test.sh          # 종료 코드가 0이어도 스크립트 오류가 있으면 실패
-          $t 120 "읽기" "$GODOT" --headless --path . res://tests/parse.tscn       # 스크립트가 모두 읽히는지
-          $t 120 "목소리|초상|시나리오|문제" "$GODOT" --headless --path . --script tests/people_check.gd
-          $t 300 "서장" "$GODOT" --headless --path . --fixed-fps 60 -- --autotest --prologue
-          $t 300 "서장" "$GODOT" --headless --path . --fixed-fps 60 -- --autotest --prologue --era xingyang
-          $t 300 "서장" "$GODOT" --headless --path . --fixed-fps 60 -- --autotest --prologue --era hanzhong_end      # 한중을 이긴 판의 끝맺음
-          $t 300 "서장" "$GODOT" --headless --path . --fixed-fps 60 -- --autotest --prologue --era xingyang_end      # 이긴 판의 끝맺음
-          $t 600 "다시|끝" "$GODOT" --headless --path . --fixed-fps 60 -- --autotest --seed 4 --campaign field --allies guanying,fankuai --again 1
-          # 지도 창을 하나씩 다 열어 화면을 넘치는 것이 없는지(작은 나라와 큰 나라)
-          $t 400 "창\]" "$GODOT" --headless --path . --fixed-fps 60 -- --autotest --dialogs
-          $t 500 "창\]" "$GODOT" --headless --path . --fixed-fps 60 -- --autotest --dialogs --scenario xingyang
-
-      - name: 단추를 진짜로 눌러 보는 시험 (키보드·게임패드)
-        run: |
-          # 봇은 함수를 바로 부르므로, 단추가 안 먹는 것은 이 시험만 안다
-          # 앞 시험이 남긴 저장이 있으면 처음 화면의 첫 단추가 「이어 하기」로 바뀌므로, 갈래마다 빈 자리에서 시작한다
-          for r in pad_tale key_tale pad_era pad_map pad_end pad_tour key_wits pad_wits mouse_wits; do
-            XDG_DATA_HOME="$(mktemp -d)" tools/run_test.sh 240 "단추 길|어긋남" "$GODOT" --headless --path . --fixed-fps 30 --script tests/press.gd -- --route "$r"
-          done
-          # 화면의 단추만 마우스로 눌러 한 판을 끝까지: 막히는 곳과 눌리지 않는 단추(시대마다 하나씩)
-          long() { XDG_DATA_HOME="$(mktemp -d)" $PWD/tools/run_test.sh 600 "한 판" "$GODOT" --headless --path . --fixed-fps 30 --script tests/long_run.gd -- --jump map --no3d --seed 2 "$@"; }
-          long & a=$!
-          long --scenario xingyang & b=$!
-          wait $a; wait $b
-          long --scenario xingyang --win-at 2 & a=$!                # 이긴 판: 소식 → 끝맺음 그림자극 → 기록 창
-          long --scenario xingyang --undo-at 2 --lose-at 5 --stop 8 & b=$!      # 진 판: 기록 창의 「되돌아가기」로 몇 달 전에서 이어 하기
-          wait $a; wait $b
-          long --win-at 2                                          # 한중을 이긴 판: 끝맺음 → 기록 창의 「이어지는 이야기 — 형양」 → 형양의 지도
-          # 글꼴에 없는 글자가 없는지
+          tools/run_test.sh 120 "읽기" "$GODOT" --headless --path . res://tests/parse.tscn
           python3 tools/check_glyphs.py
 
-      - name: 봇 시험 (3판)
-        run: OUT=build/bot tools/bot_runs.sh "$GODOT" 3 2
+      - name: 시험 목록 (창 · 단추 · 그림자극 · 지도 모의 · 지도↔싸움 왕복)
+        # 무엇을 시험하는지는 tests/jobs.txt에. 넷씩 함께 돌리고, 하나라도 어긋나면 그 기록을 보여 주고 멈춘다
+        run: tools/run_jobs.sh "$GODOT" tests/jobs.txt 4
 
-      - name: 천하 지도 시험 (모의 40판 + 지도↔싸움 왕복 1판)
-        run: |
-          t=tools/run_test.sh
-          # 규칙 위반이 있으면 실패. 역사대로 두는 봇은 20판 모두 이겨야 한다.
-          SAVE_LOG=build/bot/sim_history.log $t 300 "====" "$GODOT" --headless --path . --script tests/strategy_sim.gd -- --bot history --seeds 1-20
-          grep -q '"victory": 20 }' build/bot/sim_history.log
-          SAVE_LOG=build/bot/sim_smart.log $t 300 "====" "$GODOT" --headless --path . --script tests/strategy_sim.gd -- --bot smart --seeds 1-20
-          # 쓰다가 멈춘 저장(정전 · 꺼짐)이 있어도 하던 판이 남는지, 지난 시험판에서 저장한 판을 이어 할 수 있는지
-          $t 60 "저장" "$GODOT" --headless --path . --script tests/save_check.gd
-          SAVE_LOG=build/bot/sim_saves.log $t 300 "====" "$GODOT" --headless --path . --script tests/strategy_sim.gd -- --bot smart --saves res://tests/saves/
-          SAVE_LOG=build/bot/trip.log $t 900 "왕복" "$GODOT" --headless --path . --fixed-fps 60 -- --autotest --trip --seed 1
-
-      - name: 형양 시험 (모의 16판 + 이름난 싸움 + 해하까지)
-        run: |
-          t=tools/run_test.sh; mkdir -p build/bot
-          sim() { SAVE_LOG="build/bot/xy_$1.log" $t 600 "====" "$GODOT" --headless --path . --script tests/strategy_sim.gd -- --bot "$1" --seeds "$2" --scenario xingyang; }
-          trip() { XDG_DATA_HOME="$(mktemp -d)" SAVE_LOG="build/bot/xy_trip_$1.log" $t 900 "왕복" "$GODOT" --headless --path . --fixed-fps 60 -- --autotest --trip "${@:2}" --scenario xingyang --bot plan --fast --seed 1; }
-          # 하나라도 어긋나면(규칙 위반 · 화면이 말한 대로 패왕이 움직이지 않음 · 스크립트 오류) 실패
-          sim history 1-8 & a=$!
-          sim smart 1-8 & b=$!
-          wait $a; wait $b
-          trip jingxing --special jingxing & a=$!
-          trip finale --finale --hero hanxin & b=$!
-          wait $a; wait $b
+      - name: 봇 시험 (정형 전투 3판)
+        run: OUT=build/bot tools/bot_runs.sh "$GODOT" 3 3
 
       - name: 내보내기
         run: |
@@ -195,6 +146,7 @@ jobs:
           name: logs-${{ github.run_number }}
           path: |
             build/bot/
+            build/tests/
             build_*.log
             build/exported_run.log
           retention-days: 7

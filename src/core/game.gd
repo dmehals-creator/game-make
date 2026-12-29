@@ -2,8 +2,8 @@ extends Node
 ## 전역(자동 로드 Game): 색, 글꼴, 입력 지도, 설정, 히트스톱·화면 흔들림, 소리, 시험 옵션
 
 ## 시험판 이름(처음 화면 맨 아래). 빌드 워크플로의 STAGE · STAGE_TITLE과 같아야 한다 — 다르면 빌드가 멈춘다
-const STAGE := "M4-2"
-const STAGE_TITLE := "병사와 장수의 새 모습"
+const STAGE := "M4-3"
+const STAGE_TITLE := "온 천하 한 장"
 
 # ---------- 색 (docs/design.md 8절) ----------
 const PAPER := Color("#EFE6D2")
@@ -223,8 +223,9 @@ func _setup_input() -> void:
 		"cmd_charge": [KEY_1], "cmd_hold": [KEY_2], "cmd_follow": [KEY_3], "cmd_volley": [KEY_4],
 		"ally_1": [KEY_Z], "ally_2": [KEY_X], "ally_3": [KEY_C],
 		"pause": [KEY_ESCAPE], "ui_ok": [KEY_ENTER],
-		# 천하 지도: 땅 고르기(왼쪽·오른쪽 차례), 달을 넘기기
-		"map_prev": [KEY_Q], "map_next": [KEY_E], "map_end": [KEY_N],
+		# 천하 지도: 땅 고르기(왼쪽·오른쪽 차례), 달을 넘기기, 온 천하 ↔ 앞줄, 지도 밀기
+		"map_prev": [KEY_Q], "map_next": [KEY_E], "map_end": [KEY_N], "map_wide": [KEY_M],
+		"pan_left": [KEY_A], "pan_right": [KEY_D], "pan_up": [KEY_W], "pan_down": [KEY_S],
 	}
 	var pads := {
 		"light": [JOY_BUTTON_X], "heavy": [JOY_BUTTON_Y], "dodge": [JOY_BUTTON_A], "guard": [JOY_BUTTON_B],
@@ -233,12 +234,15 @@ func _setup_input() -> void:
 		"cmd_volley": [JOY_BUTTON_DPAD_RIGHT], "pause": [JOY_BUTTON_START],
 		"cmd_view": [JOY_BUTTON_LEFT_SHOULDER], "stratagem": [JOY_BUTTON_LEFT_STICK],
 		"map_prev": [JOY_BUTTON_LEFT_SHOULDER], "map_next": [JOY_BUTTON_RIGHT_SHOULDER], "map_end": [JOY_BUTTON_BACK],
+		"map_wide": [JOY_BUTTON_RIGHT_STICK],
 	}
 	var axes := {
 		"move_left": [JOY_AXIS_LEFT_X, -1.0], "move_right": [JOY_AXIS_LEFT_X, 1.0],
 		"move_up": [JOY_AXIS_LEFT_Y, -1.0], "move_down": [JOY_AXIS_LEFT_Y, 1.0],
 		"cam_left": [JOY_AXIS_RIGHT_X, -1.0], "cam_right": [JOY_AXIS_RIGHT_X, 1.0],
 		"cam_up": [JOY_AXIS_RIGHT_Y, -1.0], "cam_down": [JOY_AXIS_RIGHT_Y, 1.0],
+		"pan_left": [JOY_AXIS_RIGHT_X, -1.0], "pan_right": [JOY_AXIS_RIGHT_X, 1.0],
+		"pan_up": [JOY_AXIS_RIGHT_Y, -1.0], "pan_down": [JOY_AXIS_RIGHT_Y, 1.0],
 		"command": [JOY_AXIS_TRIGGER_LEFT, 1.0], "chance": [JOY_AXIS_TRIGGER_RIGHT, 1.0],
 	}
 	var mouse := {"light": MOUSE_BUTTON_LEFT, "heavy": MOUSE_BUTTON_RIGHT}

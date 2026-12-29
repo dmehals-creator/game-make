@@ -939,13 +939,15 @@ func _set_phase(p: String) -> void:
 			say(hero_id, "b_chase", 2, 0.9)
 		"victory":
 			objective = "승리"
+			hud.banners.clear()          # 앞의 알림이 남아 있어도 이긴 글씨가 바로 나오게
 			Game.slowmo(0.25, 1.2)
 			if story != null:
 				var end: Array = story.on_win()
 				hud.banner(String(end[0]), String(end[1]), true, 4.5)
 			elif campaign:
 				var place := String(cfg.get("place", ""))
-				hud.banner(("%s 지켜 냈다" if cfg.get("defending", false) else "%s 얻었다") % World.eul(place), "", true, 3.5)
+				# 성문 앞의 볼거리로 넘어가면 문 위의 이름판이 보이게 그 전에 걷는다
+				hud.banner(("%s 지켜 냈다" if cfg.get("defending", false) else "%s 얻었다") % World.eul(place), "", true, Triumph.CUT + 0.5 if Triumph.due(self) else 3.5)
 			else:
 				hud.banner("오늘 조를 깨뜨렸다", "모여서 밥을 먹자", true, 3.5)
 			# 적장의 마지막 말이 끝난 뒤에 이긴 말. 지도 싸움에서 적장을 벴으면 둘 가운데 하나

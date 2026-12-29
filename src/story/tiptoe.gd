@@ -27,7 +27,7 @@ func _init() -> void:
 	}
 	names = {"liubang": "유방", "xiaohe": "소하", "hanxin": "한신", "xiangyu": "항우"}
 	cap_pale = []
-	cap_at = {"ash": Vector2(108, 70), "toes": Vector2(108, 70), "east": Vector2(108, 70)}
+	cap_at = {"ash": Vector2(108, 70), "toes": Vector2(108, 70), "east": Vector2(300, 70)}
 
 
 ## 이 판에서 곁에 없는 사람의 말은 뺀다(다시 보기·시험에서는 다 나온다)

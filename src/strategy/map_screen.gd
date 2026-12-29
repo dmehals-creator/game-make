@@ -513,9 +513,10 @@ func _toast_say(cid: String, text: String, sub: String = "") -> void:
 	tw.tween_callback(pc.queue_free)
 
 
-func _say_panel(cid: String, text: String, sub: String = "") -> PanelContainer:
+## small = 아래 띠(CHRON_H) 안에 두 줄이 다 들어가게 조금 작은 글씨로
+func _say_panel(cid: String, text: String, sub: String = "", small := false) -> PanelContainer:
 	var pc := PanelContainer.new()
-	pc.add_theme_stylebox_override("panel", _flat(Color(Game.PAPER, 0.97), Game.INK, 2, 10, 8))
+	pc.add_theme_stylebox_override("panel", _flat(Color(Game.PAPER, 0.97), Game.INK, 2, 10, 4 if small else 8))
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 14)
@@ -527,10 +528,10 @@ func _say_panel(cid: String, text: String, sub: String = "") -> PanelContainer:
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_theme_constant_override("separation", 0)
 	h.add_child(v)
-	v.add_child(_lbl(w.cname(cid), 22, Game.HAN, Game.font_bold))
-	v.add_child(_lbl("“%s”" % text, 27, Game.INK, Game.font_bold))
+	v.add_child(_lbl(w.cname(cid), 20 if small else 22, Game.HAN, Game.font_bold))
+	v.add_child(_lbl("“%s”" % text, 24 if small else 27, Game.INK, Game.font_bold))
 	if sub != "":
-		v.add_child(_lbl(sub, 21, Game.INK3))
+		v.add_child(_lbl(sub, 19 if small else 21, Game.INK3))
 	return pc
 
 
@@ -629,8 +630,8 @@ func _guide() -> void:
 	var g: Array = (GUIDE_XY if who == "zhangliang" else GUIDE)[k]
 	var said := Game.voice_text(who, g[0])
 	if said.length() > 34:
-		said = said.replace(". ", ".\n")        # 긴 말은 두 줄로 — 우리 땅을 덜 가리게
-	_guide_node = _say_panel(who, said, g[1])
+		said = said.replace(". ", ".\n")        # 긴 말은 두 줄로 — 연대기를 덜 가리게
+	_guide_node = _say_panel(who, said, g[1], said.contains("\n"))
 	_guide_node.set_meta("say", [who, g[0]])
 	_guide_node.modulate.a = 0.0
 	_guide_node.set_meta("said", false)
@@ -640,6 +641,7 @@ func _guide() -> void:
 
 ## 창이 열려 있거나 땅을 고르는 중, 다른 사람이 말하는 중에는 길잡이를 잠깐 숨긴다
 func _process(delta: float) -> void:
+	view.can_pan = _dlg == null and phase == "orders"
 	if is_instance_valid(_talk) and (_dlg != null or phase != "orders"):
 		_talk.leave()
 	if not is_instance_valid(_guide_node):
@@ -647,8 +649,8 @@ func _process(delta: float) -> void:
 	var on: bool = _dlg == null and pick_mode == "" and phase == "orders" and not view.touring() and banner.modulate.a < 0.05 \
 		and not (_say_node != null and is_instance_valid(_say_node))
 	_guide_node.modulate.a = move_toward(_guide_node.modulate.a, 1.0 if on else 0.0, delta * 4.0)
-	# 우리 땅(왼쪽 아래)을 가리지 않게 지도의 오른쪽 아래에
-	_guide_node.position = Vector2(size.x - SIDE_W - _guide_node.size.x - 24.0, size.y - CHRON_H - _guide_node.size.y - 24.0)
+	# 아래 띠의 오른쪽 빈자리에: 지도 위에 두면 우리 땅이나 작은 지도를 가려, 눌러도 눌리지 않았다(12/29)
+	_guide_node.position = Vector2(size.x - SIDE_W - _guide_node.size.x - 14.0, size.y - CHRON_H + (CHRON_H - _guide_node.size.y) * 0.5)
 	if on and _guide_node.modulate.a > 0.9 and not _guide_node.get_meta("said"):
 		_guide_node.set_meta("said", true)
 		var say: Array = _guide_node.get_meta("say")
@@ -1039,7 +1041,7 @@ func _side_overview() -> void:
 	side.add_child(_btn("인재 명부 — 모인 사람 %d / %d" % [rc[0], rc[1]], func() -> void: _dlg_roster(), SIDE_W - 60))
 	_gap(side, 8)
 	side.add_child(_lbl("땅을 누르면 자세히 보고 명령을 내립니다.", 22, Game.INK3, null, SIDE_W - 60))
-	side.add_child(_lbl("키보드 Q·E / 패드 LB·RB: 땅 고르기 · N / Back: 달을 넘긴다", 20, Game.INK3, null, SIDE_W - 60))
+	side.add_child(_lbl("Q·E / LB·RB: 땅 고르기 · N / Back: 달을 넘긴다\nWASD / 오른쪽 막대: 지도 밀기 · M / 막대 누르기: 온 천하", 20, Game.INK3, null, SIDE_W - 60))
 
 
 var _rear_open := false
@@ -1734,6 +1736,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 	if _dlg == null and (event.is_action_pressed("map_prev") or event.is_action_pressed("map_next")):
 		_cycle(1 if event.is_action_pressed("map_next") else -1)
+		get_viewport().set_input_as_handled()
+		return
+	if _dlg == null and phase == "orders" and event.is_action_pressed("map_wide"):
+		if sel != "" and pick_mode == "":
+			_select("")
+		if view.flip_wide():
+			Game.sfx("ui_ok", -8.0)
 		get_viewport().set_input_as_handled()
 		return
 	if _dlg == null and pick_mode != "" and pick_cursor != "" and (event.is_action_pressed("ui_accept") or event.is_action_pressed("ui_ok")):

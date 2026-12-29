@@ -362,6 +362,35 @@ func go_wide() -> void:
 	_rest = [goal_t, goal_d]
 
 
+## 키보드 M · 패드 오른쪽 막대 누르기: 온 천하 ↔ 앞줄. 옛 지도(한 화면에 다 들어온다)에서는 할 일이 없다
+func flip_wide() -> bool:
+	if _mini == null:
+		return false
+	if wide_k() > 0.5:
+		go_home()
+	else:
+		go_wide()
+	return true
+
+
+## 키보드 WASD · 패드 오른쪽 막대로 지도를 민다. 창이 떠 있거나 달을 넘기는 동안에는 화면(map_screen.gd)이 꺼 둔다
+var can_pan := false
+
+
+func _pan_keys(delta: float) -> void:
+	var v := Input.get_vector("pan_left", "pan_right", "pan_up", "pan_down")
+	if v == Vector2.ZERO or _drag or _mini_drag:
+		return
+	_tour.clear()
+	goal_t = _inside(goal_t + Vector3(v.x, 0, v.y) * goal_d * 0.9 * delta)
+	_keep_rest()
+
+
+## 카메라가 보는 곳은 땅 밖으로 나가지 않는다
+func _inside(p: Vector3) -> Vector3:
+	return Vector3(clampf(p.x, 6.0 - MapTerrain.W * 0.5, MapTerrain.W * 0.5 - 6.0), p.y, clampf(p.z, 6.0 - MapTerrain.H * 0.5, MapTerrain.H * 0.5 - 4.0))
+
+
 ## 도시를 차례로 잠깐씩 들렀다가 있던 자리로 돌아온다. stops = [[땅, 머무는 초], ...]
 var _tour: Array = []
 var _tour_t := 0.0
@@ -622,6 +651,8 @@ func _process(delta: float) -> void:
 	_t += delta
 	if not _built:
 		return
+	if can_pan:
+		_pan_keys(delta)
 	if not _tour.is_empty():
 		_tour_t -= delta
 		if _tour_t <= 0.0:
@@ -766,9 +797,7 @@ func _gui_input(event: InputEvent) -> void:
 		if _drag:
 			var u := cam_d * tan(deg_to_rad(FOV * 0.5)) * 2.0 / maxf(size.y, 1.0)
 			var d: Vector2 = event.position - _press
-			goal_t = _pan_from + Vector3(-d.x * u, 0, -d.y * u * 1.25)
-			goal_t.x = clampf(goal_t.x, 6.0 - MapTerrain.W * 0.5, MapTerrain.W * 0.5 - 6.0)
-			goal_t.z = clampf(goal_t.z, 6.0 - MapTerrain.H * 0.5, MapTerrain.H * 0.5 - 4.0)
+			goal_t = _inside(_pan_from + Vector3(-d.x * u, 0, -d.y * u * 1.25))
 			_keep_rest()
 			return
 		var h := _pick(event.position)
