@@ -395,11 +395,11 @@ static func look(id: String) -> Dictionary:
 
 static func _look(id: String) -> Dictionary:
 	if id == "xiangyu":
-		return {"cloth": Color("#6e1512"), "armor": Color(0.07, 0.065, 0.06), "trim": Color("#c08a2a"), "cape": Color("#1d1a1b"), "cap": true, "weapon": "ji"}
+		return {"cloth": Color("#6e1512"), "armor": Color(0.125, 0.118, 0.122), "trim": Color("#c08a2a"), "cape": Color("#1d1a1b"), "cap": true, "weapon": "ji"}
 	if id == "liubang":
-		return {"cloth": Color("#7d1d18"), "armor": Color(0.075, 0.066, 0.06), "trim": Color("#c9962f"), "cape": Color("#9c1f1a"), "head": "bun",
+		return {"cloth": Color("#7d1d18"), "armor": Color(0.150, 0.108, 0.092), "trim": Color("#c9962f"), "cape": Color("#9c1f1a"), "head": "bun",
 			"band": Color("#a3211b"), "beard": 1, "weapon": "sword"}
 	if id == "yuji":
 		return {"cloth": Color("#7c1836"), "trim": Color("#b5914c"), "cape": null, "armored": false, "lady": true, "hem": Color("#2b2830"), "hair": Color("#1a1719"),
 			"inner": Color("#d8d1c2"), "sash": Color("#6f9c88"), "ribbon": Color("#b8312c"), "jade": Color("#7fb493"), "skin": Color("#e6cbb4"), "weapon": "twin"}
-	return {"cloth": Game.HAN, "armor": Color(0.09, 0.08, 0.07), "trim": Game.GOLD, "cape": Game.HAN, "cap": true, "weapon": "sword"}
+	return {"cloth": Game.HAN, "armor": Color(0.155, 0.130, 0.116), "trim": Game.GOLD, "cape": Game.HAN, "cap": true, "weapon": "sword"}

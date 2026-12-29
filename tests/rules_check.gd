@@ -114,7 +114,7 @@ func _advice(id: String) -> void:
 					var s := Advice.on_move(w, from, to, 1000)
 					if not s.is_empty():
 						says.append([s.text, s.why])
-		for s in [Advice.on_recruit(w, cid), Advice.on_reward(w), Advice.on_trade(w), Advice.on_scheme(w, "song", cid, w.provs.keys().filter(func(q): return w.at_war(w.player, w.owner(q)))),
+		for s in [Advice.on_build(w, w.provs_of(w.player)[0]), Advice.on_recruit(w, cid), Advice.on_reward(w), Advice.on_trade(w), Advice.on_scheme(w, "song", cid, w.provs.keys().filter(func(q): return w.at_war(w.player, w.owner(q)))),
 				Advice.on_defend(w, {"to": w.provs_of(w.player)[0]}, 0.2), Advice.on_defend(w, {"to": w.provs_of(w.player)[0]}, 0.6), Advice.on_defend(w, {"to": w.provs_of(w.player)[0]}, 0.9)]:
 			says.append([s.text, s.why])
 		for t in says:
@@ -139,6 +139,14 @@ func _absent() -> void:
 		var e := Events.find(w, q.id)
 		for c in e.get("cast", []):
 			_ok(not Court.absent(w, c[0]), "첫 달 사건 %s에서 곁에 없는 %s 말함" % [q.id, w.cname(c[0])])
+	# 글 속의 이름도: 곁에 없으면 대신 말하는 사람의 이름으로, 있으면 그대로. 자료의 모든 글에 빈틈이 남지 않는다
+	_ok(Events.fill(w, "{i:zhangliang} 말한다") == World.i_ga(w.cname(Court.mouth(w))) + " 말한다", "글 속의 장량: " + Events.fill(w, "{i:zhangliang} 말한다"))
+	_ok(Events.fill(w, "{i:xiaohe} 말한다") == "소하가 말한다", "글 속의 소하: " + Events.fill(w, "{i:xiaohe} 말한다"))
+	for id in World.SCENARIOS:
+		var x := _new(id)
+		for e in x.scen.events:
+			var t := Events.text(x, e)
+			_ok(not t.contains("{") or t.contains("{spy_"), "%s 사건 %s의 글에 빈틈" % [id, e.id])
 	_ok(Court.mouth(w) != "zhangliang" and not w.is_lord(Court.mouth(w)), "대신 말할 사람이 " + w.cname(Court.mouth(w)))
 
 

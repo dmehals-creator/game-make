@@ -69,6 +69,14 @@ const T := {
 }
 
 
+## 망토의 등에 금실로 수놓은 성(姓): 뒤에서 보는 싸움터에서도 누구인지 한눈에 읽힌다(realm.json의 한자 이름 첫 글자)
+const CREST := {"liubang": "劉", "xiaohe": "蕭", "zhangliang": "張", "fankuai": "樊", "xiahouying": "夏", "caoshen": "曹", "zhoubo": "周", "guanying": "灌", "lishang": "酈", "liyiji": "酈", "luwan": "盧", "jixin": "紀", "hanxin": "韓", "zhanghan": "章", "zhangping": "章", "zhaoben": "趙", "neishibao": "內", "simaxin": "司", "dongyi": "董", "shenyang": "申", "weibao": "魏", "baizhi": "柏", "fengjing": "馮", "xiangyu": "項", "fanzeng": "范", "longju": "龍", "zhonglimei": "鍾", "jibu": "季", "xiangbo": "項", "chenping": "陳", "fanmu": "范", "libi": "李", "luojia": "駱", "shentujia": "申", "lujia": "陸", "wangling": "王", "shusuntong": "叔", "zhanger": "張", "zhouke": "周", "suihe": "隨", "pengyue": "彭", "yingbu": "英", "kuaitong": "蒯", "lizuoche": "李", "chenyu": "陳", "tianguang": "田", "tianheng": "田", "caojiu": "曹"}
+
+
+static func crest(id: String) -> String:
+	return String(CREST.get(id, ""))
+
+
 static func has(id: String) -> bool:
 	return T.has(id)
 

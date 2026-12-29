@@ -2,6 +2,8 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_lambert_wrap, specular_disabled;
 
+#include "res://src/render/sheen.gdshaderinc"
+
 uniform float wind = 1.0;
 global uniform float near_k;          // 바짝 붙은 것을 비우는 정도: 싸울 때 1, 볼거리 장면이면 0에 가깝게(battle.gd)
 uniform sampler2D ours : filter_linear_mipmap, hint_default_transparent;
@@ -55,6 +57,11 @@ void fragment() {
 	}
 	// 밑단에 묻은 흙먼지
 	c = mix(c, vec3(0.24, 0.17, 0.10), 0.22 * smoothstep(0.62, 1.0, UV.y));
+	// 얇은 비단: 해를 등지면 빛이 비쳐 물든다
+	vec3 up = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+	sh_mat = vec4(0.10, 0.25, 0.30, 0.55);
+	sh_tan = vec3(0.0);
 	ALBEDO = c;
+	EMISSION = sh_rim(NORMAL, VIEW, up, c) * 0.5;
 	ROUGHNESS = 0.6;
 }

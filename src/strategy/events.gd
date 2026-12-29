@@ -8,6 +8,14 @@ extends RefCounted
 static func fill(w: World, t: String) -> String:
 	if t.contains("{left}"):
 		t = t.replace("{left}", left(w))
+	# {i:사람} · {i:사람+사람} = 이름과 이/가. 곁에 없는 우리 사람이면 곁에 있는 사람(책사부터)이 대신 말한다
+	while t.contains("{i:"):
+		var a := t.find("{i:")
+		var b := t.find("}", a)
+		var ids := Array(t.substr(a + 3, b - a - 3).split("+")).filter(func(x): return not Court.absent(w, x))
+		if ids.is_empty():
+			ids = [Court.mouth(w)]
+		t = t.substr(0, a) + World.i_ga("·".join(PackedStringArray(ids.map(func(x): return w.cname(x))))) + t.substr(b + 1)
 	if not t.contains("{spy_"):
 		return t
 	return t.replace("{spy_from}", w.fname(w.spy.get("from", ""))).replace("{spy_at}", w.pname(w.spy.get("at", ""))).replace("{spy_by}", w.cname(w.spy.get("by", "")))

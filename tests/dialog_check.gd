@@ -6,9 +6,9 @@
 ## 형양(205년): --scenario xingyang 을 함께 주면 그 시대의 창과 사건을 본다
 extends Node
 
-const BIG := ["--map-people", "36", "--map-nums", "112858,1170454,264000"]
+const BIG := ["--map-people", "36", "--map-nums", "112858,1170454,264000", "--posts", "fill"]      # 책사의 귀띔까지 든 창
 const KINDS := [
-	["none"], ["attack"], ["move"], ["scheme"], ["recruit", "--join", "longju,xiangbo,jibu,xiangyu"], ["reward"], ["trade"], ["chronicle"], ["menu"],
+	["none"], ["court"], ["court", "--seat", "general"], ["attack"], ["move"], ["scheme"], ["recruit", "--join", "longju,xiangbo,jibu,xiangyu"], ["reward"], ["trade"], ["chronicle"], ["menu"],
 	["scheme", "--kind", "counter"], ["scheme", "--kind", "song"], ["scheme", "--kind", "supply"], ["scheme", "--kind", "bait"], ["scheme", "--kind", "north"],
 	["scheme", "--kind", "lure"], ["scheme", "--kind", "flood"], ["scheme", "--kind", "bluff"],
 	["roster", "--join", "hanxin", "--relics", "hanxin:strategy_book,hanxin:night_sword,hanxin:black_horse"],
@@ -21,7 +21,7 @@ const KINDS := [
 
 ## 형양에만 있는 창: 패왕의 마음 · 제후에게 · 땅의 약속 · 해하 · 이름난 싸움 · 거짓 봉화 · 패왕이 쳐들어옴
 const KINDS_XY := [
-	["none"], ["attack"], ["move"], ["scheme"], ["scheme", "--kind", "beacon"], ["scheme", "--kind", "song"], ["scheme", "--kind", "bait"], ["scheme", "--kind", "discord"], ["scheme", "--kind", "flood"],
+	["none"], ["court"], ["court", "--seat", "chancellor"], ["attack"], ["move"], ["scheme"], ["scheme", "--kind", "beacon"], ["scheme", "--kind", "song"], ["scheme", "--kind", "bait"], ["scheme", "--kind", "discord"], ["scheme", "--kind", "flood"],
 	["recruit", "--join", "longju,xiangbo,jibu,weibao"], ["reward"], ["trade"], ["chronicle"], ["menu"], ["defend"], ["defend", "--by-lord"], ["build"], ["facility"], ["join"], ["found"], ["report"], ["roster"],
 	["mind"], ["mind", "--rich"], ["lords"], ["lords", "--rich"], ["fief", "--join", "hanxin", "--rich"], ["fief", "--join", "pengyue", "--rich"], ["fief", "--join", "yingbu", "--rich"], ["finale", "--rich"], ["raid", "--rich"],
 	["special", "--special", "anyi"], ["special", "--special", "jingxing"], ["special", "--special", "lixia"], ["special", "--special", "weishui"], ["special", "--special", "sishui"],

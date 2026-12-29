@@ -3,6 +3,7 @@ shader_type spatial;
 render_mode cull_disabled, diffuse_lambert_wrap, specular_disabled;
 
 #include "res://src/render/garb_pattern.gdshaderinc"
+#include "res://src/render/sheen.gdshaderinc"
 
 uniform vec4 col : source_color = vec4(0.8, 0.75, 0.6, 1.0);
 uniform vec3 pt[12];
@@ -59,7 +60,10 @@ void fragment() {
 		c = mix(c * mix(0.78, 1.06, bp_noise(vec2(v_s.x * 40.0, v_s.y * 3.0))), gp_silk(c, v_s), 0.35) * mix(0.72, 1.0, smoothstep(0.004, 0.007, e));
 		NORMAL = FRONT_FACING ? NORMAL : -NORMAL;
 	}
+	vec3 up = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+	sh_mat = vec4(0.22, 0.34, 0.45, 0.22);
+	sh_tan = vec3(0.0);
 	ALBEDO = gp_flash(c, flash);
-	EMISSION = gp_glow(c, flash);
+	EMISSION = gp_glow(c, flash) + sh_rim(NORMAL, VIEW, up, c);
 	ROUGHNESS = 0.8;
 }

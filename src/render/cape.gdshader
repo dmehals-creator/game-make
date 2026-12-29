@@ -4,7 +4,10 @@ shader_type spatial;
 render_mode cull_disabled, diffuse_lambert_wrap, specular_disabled;
 
 #include "res://src/render/garb_pattern.gdshaderinc"
+#include "res://src/render/sheen.gdshaderinc"
 
+uniform sampler2D crest : filter_linear_mipmap, hint_default_transparent;
+uniform float crest_k = 0.0;
 uniform vec3 pts[63];
 uniform int cols = 7;
 uniform int rows = 9;
@@ -77,6 +80,7 @@ void vertex() {
 void fragment() {
 
 	vec2 m = vec2((UV.x - 0.5) * 2.0 * v_half, UV.y * len);      // 미터
+	float gold = 0.0;          // 금실인가
 	vec3 c = gp_cloth(col.rgb, vec2(UV.x * 1.4 + seed, m.y * 0.8));
 	c *= mix(0.52, 1.10, smoothstep(-0.95, 0.25, v_fold));
 	c *= mix(0.62, 1.0, smoothstep(0.0, 0.16, UV.y));             // 목두리 밑의 그늘
@@ -90,12 +94,35 @@ void fragment() {
 	float curl = gp_curl(g, 0.036, mod(floor((m.x + 0.5 * cell) / cell), 2.0) > 0.5 ? 1.0 : -1.0) * (1.0 - gp_fade(m * 40.0, 0.5, 1.1));
 	band = mix(band, line.rgb * 0.62, curl * step(low, 0.100));
 	c = mix(c, band * mix(0.75, 1.1, smoothstep(-0.9, 0.3, v_fold)), step(hem, 0.108));
+	// 등에 수놓은 성(姓) 한 글자와 두 겹 고리
+	if (crest_k > 0.0) {
+		vec2 g2 = vec2(-m.x, m.y - 0.430);
+		vec2 q = g2 / 0.270 + 0.5;
+		float gl = 0.0;
+		if (q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0) { gl = texture(crest, q).a; }
+		float rr = length(g2);
+		float loop = max(1.0 - smoothstep(0.0040, 0.0062, abs(rr - 0.160)), 1.0 - smoothstep(0.0020, 0.0036, abs(rr - 0.173)));
+		// 고리 사이를 잇는 구름 네 송이
+		vec2 a4 = abs(vec2(g2.x + g2.y, g2.x - g2.y)) * 0.70711;
+		loop = max(loop, max(gp_curl(vec2(a4.x - 0.201, a4.y), 0.025, 1.0), gp_curl(vec2(a4.y - 0.201, a4.x), 0.025, -1.0)) * 0.8);
+		float stitch = 0.80 + 0.20 * step(0.5, fract((m.x + m.y) * 210.0));
+		float k2 = max(gl, loop) * crest_k * smoothstep(1.02, 0.80, abs(UV.x - 0.5) * 2.0);
+		c = mix(c, line.rgb * stitch * mix(0.50, 1.12, smoothstep(-0.95, 0.25, v_fold)), k2 * 0.92);
+		gold = max(gold, k2);
+	}
 	float thread = max(1.0 - smoothstep(0.0030, 0.0050, abs(hem - 0.108)), 1.0 - smoothstep(0.0024, 0.0040, abs(hem - 0.012)));
 	c = mix(c, line.rgb, thread * 0.9);
+	gold = max(gold, thread);
 	if (!FRONT_FACING) {
+		gold = 0.0;
 		c = lining.rgb * mix(0.55, 1.05, smoothstep(-0.9, 0.6, -v_fold));
 	}
+	vec3 up = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+	sh_mat = mix(vec4(0.16, 0.30, 0.52, 0.30), vec4(1.10, 0.58, 0.20, 0.0), gold);          // 도톰한 비단: 비껴 보면 윤기, 해를 등지면 빛이 스민다
+	sh_tan = vec3(0.0);
+	AO = sh_dome(NORMAL, up);
+	AO_LIGHT_AFFECT = 0.0;
 	ALBEDO = gp_flash(c, flash * 0.8);
-	EMISSION = gp_glow(c, flash * 0.7);
+	EMISSION = gp_glow(c, flash * 0.7) + sh_rim(NORMAL, VIEW, up, c);
 	ROUGHNESS = 0.8;
 }

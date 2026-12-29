@@ -264,7 +264,12 @@ vec3 gp_fill(int id, vec3 base, vec2 s, vec3 p, vec3 n, vec3 cord, vec3 rim, vec
 		return gp_hair(base, s) + vec3(0.030, 0.032, 0.038) * ring * smoothstep(0.42, 0.78, bp_noise(vec2(s.x * 150.0 + 7.0, s.y * 9.0)));
 	}
 	if (id == 34) {
-		return base * mix(0.62, 1.45, smoothstep(0.35, 0.95, abs(cos(6.2831853 * s.x))));      // 등은 어둡고 날은 희다
+		// 등은 어둡고 날은 희다. 몸통에는 겹마름모의 은은한 무늬(월왕 구천의 검처럼 담금질로 새긴 암문)
+		float w = abs(cos(6.2831853 * s.x));
+		float dm = abs(fract(s.y * 24.0) - 0.5) * 2.0;
+		float mesh = 1.0 - smoothstep(0.05, 0.13, abs(abs(dm - w * 1.25) - 0.16));
+		mesh *= step(w, 0.80) * (1.0 - gp_fade(vec2(s.y * 24.0, w), 0.14, 0.34));
+		return base * mix(0.62, 1.45, smoothstep(0.35, 0.95, w)) * (1.0 - 0.34 * mesh);
 	}
 	if (id == 35) {
 		return gp_strap(base, s);

@@ -4,6 +4,7 @@ extends MeshInstance3D
 
 const Mannequin = preload("res://src/render/mannequin.gd")
 const Regalia = preload("res://src/render/regalia.gd")
+const Banner = preload("res://src/render/banner.gd")
 
 const LEN := 1.17          # 목두리에서 끝단까지(미터, 몸 크기 1일 때)
 const AIR := 1.25          # 공기가 천을 붙드는 힘
@@ -73,7 +74,7 @@ static func body_at(y: float) -> Vector3:
 	return Vector3(_bz[k], _bx[k], _br[k])
 
 
-func setup(skel: Skeleton3D, col: Color, line: Color, main: bool) -> void:
+func setup(skel: Skeleton3D, col: Color, line: Color, main: bool, crest := "") -> void:
 	_skel = skel
 	if not main:
 		cols = 5
@@ -89,6 +90,9 @@ func setup(skel: Skeleton3D, col: Color, line: Color, main: bool) -> void:
 	mat.set_shader_parameter("rows", rows)
 	mat.set_shader_parameter("len", LEN)
 	mat.set_shader_parameter("seed", randf() * 6.0)
+	if crest != "" and DisplayServer.get_name() != "headless":
+		mat.set_shader_parameter("crest", Banner.glyph(self, crest))
+		mat.set_shader_parameter("crest_k", 1.0)
 	material_override = mat
 	top_level = true
 	custom_aabb = AABB(Vector3(-2.6, -2.6, -2.6), Vector3(5.2, 5.2, 5.2))

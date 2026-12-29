@@ -13,6 +13,7 @@ const Lady = preload("res://src/render/lady.gd")
 const Regalia = preload("res://src/render/regalia.gd")
 const Garb = preload("res://src/render/garb.gd")
 const Gear = preload("res://src/render/gear.gd")
+const Wardrobe = preload("res://src/render/wardrobe.gd")
 const Banner = preload("res://src/render/banner.gd")
 const Vigor = preload("res://src/hero/vigor.gd")
 
@@ -82,7 +83,7 @@ func build(look: Dictionary) -> void:
 	elif cape_col != null:
 		cape = Cape.new()
 		add_child(cape)
-		cape.setup(skel, cape_col, trim, look.get("main", false))
+		cape.setup(skel, cape_col, trim, look.get("main", false), Wardrobe.crest(String(look.get("face", ""))))
 	if not look.has("mesh") and DisplayServer.get_name() != "headless" and (look.get("lady", false) or look.get("long", false)):
 		drape = Drape.new()
 		if look.get("lady", false):
@@ -148,6 +149,8 @@ func _make_body(cloth: Color, armor: Color, trim: Color, look: Dictionary, cape_
 		body_mat.set_shader_parameter("skin_col", Face3D.skin(face_id))
 	body_mat.set_shader_parameter("cord_col", trim)
 	body_mat.set_shader_parameter("collar_col", look.get("hem", Color(String((look.get("wear", {}) as Dictionary).get("collar", "#7d1f25")))))
+	if bool(look.get("armored", true)) and look.has("wear"):
+		body_mat.set_shader_parameter("sewn", 1.0)          # 옷단과 소맷부리의 금실 구름무늬
 	mi.material_override = body_mat
 	var grest: Array = Mannequin.data()["grest"]
 	if Face3D.has(face_id) and not look.has("mesh"):

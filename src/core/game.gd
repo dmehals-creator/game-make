@@ -431,7 +431,7 @@ func apply_volume() -> void:
 ## 그림 품질: 입체 그림을 그리는 크기의 몫(FSR로 키움) · 구석 그늘 · 그림자 결 · 풀. 글과 단추는 언제나 화면 크기 그대로 또렷하게 그린다.
 const QUALITY_NAMES := ["알아서", "높음", "보통", "낮음"]
 const QUALITY := [
-	{"scale": 1.0, "ssao": true, "shadow": 2048, "grass": 1.0, "near": 26.0},      # near = 이 거리(미터) 안의 병사는 자세한 모델
+	{"scale": 1.0, "ssao": true, "shadow": 4096, "grass": 1.0, "near": 26.0},      # near = 이 거리(미터) 안의 병사는 자세한 모델
 	{"scale": 0.8, "ssao": true, "shadow": 2048, "grass": 0.65, "near": 21.0},
 	{"scale": 0.64, "ssao": false, "shadow": 1024, "grass": 0.4, "near": 16.0}]
 const SMOOTH_FPS := 42.0        # 이보다 느린 때가 5초쯤 이어지면 '알아서'가 한 단계 낮춘다
@@ -491,6 +491,8 @@ func fit_view(vp: Viewport, px: float, env: Environment, grass: MultiMesh = null
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if k < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
 	vp.scaling_3d_scale = k
 	env.ssao_enabled = q.ssao
+	if env.has_meta("glow"):
+		env.glow_enabled = q.ssao          # 번짐도 '낮음'에서는 끈다
 	RenderingServer.directional_shadow_atlas_set_size(int(q.shadow), true)
 	if grass != null:
 		grass.visible_instance_count = int(grass.instance_count * float(q.grass))

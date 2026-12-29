@@ -19,6 +19,15 @@ uniform float line_k = 0.86;
 uniform float grain = 0.045;
 uniform float tone_mix = 0.8;
 uniform float flash = 0.0;
+// 사람의 몸(거칠기 0.7~0.9로 표시된 것): 가까울수록 제 빛깔과 부드러운 명암을 남기고, 먹선도 그 자리의 짙은 빛깔로 긋는다
+uniform float body_near = 14.0;
+uniform float body_far = 46.0;
+uniform float grade = 1.0;          // 빛의 온도: 그늘은 푸른 먹, 밝은 곳은 따뜻한 종이
+// 전장의 공기(weather.gd의 _air가 준다): x 땅에 깔린 안개 · y 흘러가는 구름의 그늘 · z 해 곁의 빛무리
+uniform vec3 air = vec3(0.0);
+uniform vec3 air_col : source_color = vec3(0.937, 0.902, 0.824);
+uniform vec3 sun_dir = vec3(0.0, 1.0, 0.0);         // 해가 있는 쪽
+uniform vec3 sun_col : source_color = vec3(1.0, 0.94, 0.85);
 
 void vertex() {
 	POSITION = vec4(VERTEX.xy, 1.0, 1.0);
@@ -70,6 +79,10 @@ void fragment() {
 	vec2 bd = min(uv, 1.0 - uv) * VIEWPORT_SIZE;
 	e *= step(w + 1.0, min(bd.x, bd.y));
 
+	// 몸인가: 선을 그은 자리에서는 이웃의 것도 본다
+	float rb = max(rough, rough2);
+	float body = smoothstep(0.68, 0.74, rb) * (1.0 - smoothstep(0.86, 0.92, rb)) * (1.0 - smoothstep(body_near, body_far, z));
+
 	vec3 col = texture(screen_tex, uv).rgb;
 	float lum = dot(col, vec3(0.299, 0.587, 0.114));
 	float mx = max(col.r, max(col.g, col.b));
@@ -79,19 +92,48 @@ void fragment() {
 	float l = clamp(lum * 1.12, 0.0, 0.999);
 	float band = floor(l * 4.0) / 3.0;
 	// 먼 산과 하늘은 단계를 짓지 않고 번지게 둔다(선염) — 단계를 지으면 산 아랫자락이 찢어진 종이처럼 끊겨 보인다
-	float soft = mix(band, l, mix(0.4, 0.92, smoothstep(110.0, 190.0, z)));
+	float soft = mix(band, l, mix(mix(0.4, 0.74, body), 0.92, smoothstep(110.0, 190.0, z)));
 	vec3 tone = mix(ink.rgb, paper.rgb, soft);
 	// 채도가 높은 곳(붉은 깃발, 한의 망토, 피)은 색을 남긴다
 	// 밝은 붉은색이 형광처럼 튀지 않게 주홍 안료의 밝기로 눌러 준다
 	vec3 pig = col * (0.60 + max(mx - 0.60, 0.0) * 0.42) / max(mx, 0.60);
 	pig = mix(vec3(dot(pig, vec3(0.299, 0.587, 0.114))), pig, 0.92);
-	vec3 accent = mix(tone, pig, smoothstep(0.28, 0.62, sat));
+	vec3 accent = mix(tone, pig, smoothstep(mix(0.28, 0.06, body), mix(0.62, 0.38, body), sat));
 	vec3 outc = mix(col, accent, tone_mix);
+	// 빛의 온도: 그늘에는 푸른 먹빛, 밝은 곳에는 볕의 따뜻함
+	float gl = dot(outc, vec3(0.299, 0.587, 0.114));
+	outc *= mix(vec3(1.0), mix(vec3(0.93, 0.985, 1.09), vec3(1.030, 1.0, 0.955), smoothstep(0.06, 0.62, gl)), grade);
+	// 명암을 조금 더 또렷하게(가운데 밝기는 그대로)
+	outc = mix(outc, outc * outc * (3.0 - 2.0 * outc), 0.22 * grade * step(gl, 1.0));
+	// 전장의 공기: 구름의 그늘이 들판을 천천히 지나가고, 먼 대열의 발밑은 옅은 안개에 잠긴다(그림의 안개 띠)
+	if (air.x + air.y + air.z > 0.001) {
+		vec4 vq = INV_PROJECTION_MATRIX * vec4(uv * 2.0 - 1.0, d0, 1.0);
+		vec3 ray = mat3(INV_VIEW_MATRIX) * (vq.xyz / vq.w);
+		vec3 eye = INV_VIEW_MATRIX[3].xyz;
+		vec2 p = eye.xz + ray.xz;
+		float cl = vnoise(p * 0.016 + vec2(TIME * 0.020, TIME * 0.007)) * 0.68 + vnoise(p * 0.043 + vec2(TIME * 0.034, 9.0)) * 0.32;
+		float cloud = smoothstep(0.46, 0.68, cl) * air.y * (1.0 - smoothstep(150.0, 260.0, z));
+		outc *= mix(vec3(1.0 + 0.10 * air.y), vec3(0.66, 0.71, 0.82), cloud);
+		float far = length(ray);
+		float y0 = max(eye.y, 0.0);
+		float y1 = max(eye.y + ray.y, 0.0);
+		float dy = y1 - y0;
+		dy = abs(dy) < 0.02 ? 0.02 : dy;
+		float thick = far * 1.25 / dy * (exp(-y0 / 1.25) - exp(-y1 / 1.25));
+		float roll = 0.45 + 1.1 * vnoise(p * 0.052 + vec2(TIME * 0.055, TIME * 0.018));
+		float mist = (1.0 - exp(-thick * 0.030 * air.x * roll)) * smoothstep(14.0, 58.0, far);
+		outc = mix(outc, air_col, clamp(mist, 0.0, 0.78));
+		float sd = max(dot(normalize(ray), sun_dir), 0.0);
+		float halo = (pow(sd, 4.0) * 0.30 + pow(sd, 36.0) * 0.34) * air.z * smoothstep(10.0, 150.0, z);
+		outc = 1.0 - (1.0 - outc) * (1.0 - sun_col * halo);
+	}
 	// 종이 결
 	float g = vnoise(uv * VIEWPORT_SIZE / 2.2) * 0.55 + vnoise(uv * VIEWPORT_SIZE / 16.0) * 0.45;
 	outc *= 1.0 - grain * (g - 0.5) * 2.0;
+	// 해를 받은 쇠와 금: 눌러 담지 않고 1을 넘겨 번지게 둔다
+	outc += col * body * clamp((mx - 0.95) * 1.5, 0.0, 1.0) * 0.55;
 	// 먹선
-	outc = mix(outc, ink.rgb, clamp(e, 0.0, 1.0) * line_k);
+	outc = mix(outc, mix(ink.rgb, pig * 0.20 + ink.rgb * 0.18, body * 0.62), clamp(e, 0.0, 1.0) * line_k);
 	// 가장자리를 살짝 어둡게
 	vec2 c = uv - 0.5;
 	outc *= 1.0 - dot(c, c) * 0.32;

@@ -74,12 +74,33 @@ func choose(k: String) -> void:
 	s = SKY[id]
 
 
+## 전장의 공기(ink_post): 땅에 깔린 안개 · 구름의 그늘 · 해 곁의 빛무리 · 몸의 테두리에 도는 하늘빛의 세기
+const AIR := {"clear": Vector4(0.62, 0.62, 0.70, 0.36), "rain": Vector4(0.95, 0.0, 0.0, 0.30), "mist": Vector4(1.25, 0.0, 0.25, 0.30), "snow": Vector4(0.80, 0.25, 0.15, 0.36),
+	"sand": Vector4(0.90, 0.35, 0.60, 0.30), "dusk": Vector4(0.75, 0.45, 1.25, 0.46), "night": Vector4(0.80, 0.30, 0.45, 0.42)}
+
+
+## 지금의 해와 하늘빛을 후처리와 몸의 테두리 빛에 옮긴다. up = 카메라가 하늘에 있는 만큼(지휘 화면에서는 안개를 걷는다)
+func _air(up := 0.0) -> void:
+	if battle == null or battle.post_mat == null:
+		return
+	var f = battle.field
+	var a: Vector4 = AIR.get(id, AIR["clear"])
+	var p: ShaderMaterial = battle.post_mat
+	p.set_shader_parameter("air", Vector3(a.x * (1.0 - up), a.y * (1.0 - 0.5 * up), a.z * (1.0 - up)))
+	p.set_shader_parameter("air_col", (f.env as Environment).fog_light_color)
+	p.set_shader_parameter("sun_dir", (f.sun_light as DirectionalLight3D).basis.z.normalized())
+	p.set_shader_parameter("sun_col", f.sun_light.light_color)
+	var sky: Color = (f.env as Environment).ambient_light_color.lerp(f.sun_light.light_color, 0.35)
+	RenderingServer.global_shader_parameter_set("rim_sky", Color(sky.r, sky.g, sky.b, a.w))
+
+
 ## 전장의 빛을 바꾸고 하늘에서 내리는 것을 얹는다
 func setup(b) -> void:
 	battle = b
 	_fog = s.fog
 	load("res://src/battle/fx.gd").smoke_shade(Color(0.20, 0.215, 0.27) if id == "night" else Color.WHITE)
 	if id == "clear":
+		_air()
 		return
 	var f = b.field
 	var e: Environment = f.env
@@ -119,6 +140,7 @@ func setup(b) -> void:
 		"sand":
 			_fall(760, Vector3(42, 11, 42), Vector3(17.0, -0.8, 5.0), Vector2(0.026, 2.6), Color(0.50, 0.37, 0.22, 0.42), 0.0, false, Color(0.96, 0.88, 0.72, 0.50))
 	air_back()
+	_air()
 
 
 ## 날씨의 소리(비·바람). 대계의 물소리·불소리가 끝나면 다시 부른다
@@ -215,6 +237,7 @@ func hour(k: float) -> void:
 	f.sun_light.rotation_degrees = (a.rot as Vector3).lerp(b.rot, u)
 	battle.post_mat.set_shader_parameter("paper", a.paper.lerp(b.paper, u))
 	Works.mood("lamp", 0.45 * u)
+	_air()
 
 
 ## 카메라가 하늘로 올라가면(지휘 화면) 안개를 걷고 내리는 것을 옅게 해 부대가 보이게 한다. k = 0(땅) ~ 1(하늘)
@@ -222,6 +245,7 @@ func rise(k: float) -> void:
 	var e: Environment = battle.field.env
 	e.fog_depth_begin = lerpf(_fog.x, 120.0, k)
 	e.fog_depth_end = lerpf(_fog.y, 300.0, k)
+	_air(k)
 	for m in _mats:
 		m.set_shader_parameter("thin", (1.0 - 0.72 * k) * (maxf(0.0, _gale) if m in _gale_mats else 1.0))
 

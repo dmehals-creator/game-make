@@ -29,6 +29,11 @@ common/physics_ticks_per_second=60
 
 [shader_globals]
 
+rim_sky={
+"type": "color",
+"value": Color(0.86, 0.9, 1, 0.34)
+}
+
 map_month={
 "type": "float",
 "value": 3.0

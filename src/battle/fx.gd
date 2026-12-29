@@ -63,6 +63,10 @@ void fragment() {
 	float tipline = smoothstep(0.8, 0.9, v) * UV2.y;
 	ALBEDO = mix(ink.rgb, red.rgb, tipline * 0.9);
 	ALPHA = body * smoothstep(dry - 0.16, dry + 0.12, hair) * mix(0.8, 0.92, UV2.y) * smoothstep(1.0, 0.7, UV.y);
+	// 갓 그은 획의 끝에 서는 칼빛: 가늘고 희게, 번짐이 붙을 만큼 밝다
+	float gleam = smoothstep(0.905, 0.945, v) * smoothstep(1.0, 0.965, v) * smoothstep(0.42, 0.0, UV.y);
+	ALBEDO = mix(ALBEDO, vec3(1.55, 1.48, 1.30) * mix(1.0, 1.35, UV2.y), gleam);
+	ALPHA = max(ALPHA, gleam * 0.95);
 }
 """)
 	tm.render_priority = PRIO
@@ -705,8 +709,8 @@ func fire(at: Vector3, radius: float, sec: float, glow: float = 1.0) -> Dictiona
 	q3.size = Vector2(0.13, 0.13)
 	em.mesh = q3
 	var g := Gradient.new()
-	g.set_color(0, Color(1.0, 0.82, 0.4, 1.0))
-	g.set_color(1, Color(0.8, 0.2, 0.05, 0.0))
+	g.set_color(0, Color(2.4, 1.6, 0.62, 1.0))
+	g.set_color(1, Color(1.1, 0.25, 0.05, 0.0))
 	em.color_ramp = g
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -818,7 +822,7 @@ void fragment() {
 	c = mix(c, vec3(0.96, 0.50, 0.11), smoothstep(0.17, 0.25, b));
 	c = mix(c, vec3(1.0, 0.80, 0.34), smoothstep(0.36, 0.46, b));
 	c = mix(c, vec3(1.0, 0.955, 0.74), smoothstep(0.62, 0.74, b));
-	ALBEDO = c;
+	ALBEDO = c * mix(1.0, 1.75, smoothstep(0.30, 0.80, b));          // 속불은 1을 넘게: 번짐(battlefield.gd의 glow)이 붙는다
 	ALPHA = smoothstep(0.0, 0.05, b) * 0.96;
 }
 """ if kind == "flame" else """

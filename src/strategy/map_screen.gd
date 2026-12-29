@@ -65,6 +65,7 @@ var _news_month := false
 var heg: HegemonView
 ## 막의 화면: 네 막의 띠 · 1막과 2막의 목표 · 「동벌초」 · 막이 바뀔 때의 큰 글씨
 var acts: ActsView
+var court: CourtView             # 벼슬과 책사의 귀띔
 
 
 func setup(world: World) -> void:
@@ -72,6 +73,7 @@ func setup(world: World) -> void:
 	World.level = clampi(int(Game.settings.difficulty), 0, 2)
 	heg = HegemonView.new(self)
 	acts = ActsView.new(self)
+	court = CourtView.new(self)
 
 
 func _ready() -> void:
@@ -456,8 +458,19 @@ func _cast_of(e: Dictionary) -> Array:
 			if w.chars.has(by):
 				out.append([by, "spy" if Game.voice_text(by, "spy") != "" else "ok"])
 		elif w.chars.has(c[0]) and Game.voice_text(c[0], c[1]) != "":
-			out.append(_ours_or_lord(c) if e.get("id", "") == "victory" else c)
+			if e.get("id", "") == "victory":
+				out.append(_ours_or_lord(c))
+			elif e.get("afar", false) or not Court.absent(w, c[0]):
+				out.append(c)          # 곁에 없는 우리 사람(떠난 장량 …)은 말하지 않는다. 글로 전하는 것(afar)만
 	return out
+
+
+## 녹음한 말이 없는 사건을 이끄는 사람. 곁에 없는 우리 사람이면 곁에 있는 사람(책사부터)이 대신 선다
+func _speaker_of(e: Dictionary) -> String:
+	var sp: String = e.get("speaker", "")
+	if not e.get("afar", false) and Court.absent(w, sp):
+		return Court.mouth(w)
+	return sp if w.chars.has(sp) and w.chars[sp].status != "dead" else ""
 
 
 ## 이긴 날의 말: 그 사람이 떠나고 없으면 임금이 대신한다
@@ -965,6 +978,8 @@ func _side_overview() -> void:
 	lh.add_child(lv)
 	lv.add_child(_lbl(f.name + " " + f.seal, 60, Game.INK, Game.font_brush))
 	lv.add_child(_lbl("%s %s" % [lord.get("title", ""), lord.name], 24, Game.INK3))
+	court.seats(side)
+	court.counsel(side)
 	_hline(side)
 	if Acts.on(w):
 		acts.ribbon(side)
@@ -1163,6 +1178,7 @@ func _side_province(pid: String) -> void:
 				side.add_child(_lbl(t, 22, Game.HAN, Game.font_bold, SIDE_W - 60))
 	if Hegemon.on(w):
 		heg.land_notes(side, pid)
+	court.strip(side, SIDE_W - 60, Advice.on_land(w, pid))
 	_hline(side)
 	# 시설
 	if not p.offmap:
@@ -1391,6 +1407,7 @@ func _dlg_build(pid: String) -> void:
 	var p: Dictionary = w.provs[pid]
 	var v := _dialog("짓기 — " + p.name, 1180, _close_dialog)
 	v.add_child(_rich("빈 칸 [b]%d[/b] · 돈 [b]%s[/b]금   [color=#6B645B]짓기는 할 일을 쓰지 않는다. 한 땅에 한 번에 하나씩.[/color]" % [maxi(0, Rules.free_slots(p)), Rules.fmt(w.gold())], 24))
+	court.strip(v, 1100, Advice.on_build(w, pid))
 	_hline(v)
 	var sv := _scroll(v, 640)
 	for k in Rules.FAC_ORDER:
@@ -3115,8 +3132,7 @@ func _dlg_event(q: Dictionary) -> void:
 	var cast := _cast_of(e)
 	var two := cast.size() > 1
 	# 한 사람이면 글 옆에 크게, 두 사람이면 마주 보게. 녹음한 말이 없는 사건은 이야기를 이끄는 사람(speaker)을 세운다
-	var sp: String = e.get("speaker", "")
-	var face: String = cast[1 if two else 0][0] if not cast.is_empty() else (sp if w.chars.has(sp) and w.chars[sp].status != "dead" else "")
+	var face: String = cast[1 if two else 0][0] if not cast.is_empty() else _speaker_of(e)
 	var bw := 300.0 if two else 380.0
 	var tw := 700.0 if two else (760.0 if face != "" else 1030.0)
 	var v := _dialog("", 1120)
@@ -3440,10 +3456,10 @@ func _attack_build(from: String, to: String, st: Dictionary, maxt: int) -> void:
 		r.get("name", "") if r.get("name", "") != "" else ROAD_NAMES.get(rk, rk),
 		"" if prize.is_empty() else "    [font_size=23][color=#7A5A12]얻으면 명물 「%s」 — %s[/color][/font_size]" % [prize.name, Rules.sight_line(w, to)]], 28))
 	# 이름난 싸움이면 알릴 말이 많으니 사람 칸을 조금 낮춘다
-	var chip_h := 196.0
+	var chip_h := 196.0 if Advice.who(w) == "" else 150.0
 	for hid in _heroes_all():
 		if not Special.find(w, Orders.make_attack(w, from, to, hid, [], 1000), false, hid).is_empty():
-			chip_h = 130.0
+			chip_h = 130.0 if Advice.who(w) == "" else 100.0
 			break
 	var ready := _ready_chars_at(from)
 	v.add_child(_lbl("대장", 22, Game.INK3))
@@ -3487,6 +3503,7 @@ func _attack_build(from: String, to: String, st: Dictionary, maxt: int) -> void:
 	v.add_child(info)
 	var odds_l := _rich("", 30, 980)
 	v.add_child(odds_l)
+	var tip := court.strip(v, 980)
 	var upd := func() -> void:
 		st.troops = int(sl.value)
 		var left := int(w.provs[from].troops) - int(st.troops)
@@ -3538,8 +3555,10 @@ func _attack_build(from: String, to: String, st: Dictionary, maxt: int) -> void:
 		info.text = "\n".join(PackedStringArray(lines))
 		if st.leader == "":
 			odds_l.text = "[color=#B3261E]대장을 정해야 한다.[/color]"
+			court.tell(tip, Advice.on_attack(w, from, to, st, 0.0))
 		else:
 			var o := BattleCalc.odds(w, a)
+			court.tell(tip, Advice.on_attack(w, from, to, st, o))
 			var col := "#2F6F62" if o >= 0.7 else ("#9A6B12" if o >= 0.4 else "#B3261E")
 			odds_l.text = "맡기면 이길 가능성 [b][color=%s]약 %s[/color][/b]" % [col, _pct(o)]
 	sl.value_changed.connect(func(_x: float) -> void: upd.call())
@@ -3751,6 +3770,7 @@ func _dlg_defend(i: int) -> void:
 	if foe == "xiangyu" and not there.is_empty():
 		v.add_child(_rich("직접 막으면 [b]항우가 몸소 나선다[/b] — 벨 수는 없지만, 붙들어 지치게 하면 물러난다%s." % (" (지침 +%d)" % roundi(Hegemon.wear(Hegemon.TIRED_FACE)) if by_lord else ""), 24, 920))
 	v.add_child(_rich("맡기면 지켜 낼 가능성 [b][color=%s]약 %s[/color][/b]" % [col, _pct(o)], 30, 920))
+	court.strip(v, 920, Advice.on_defend(w, a, o))
 	var h := _hbox(v, 14)
 	var go_auto := func() -> void:
 		view.targets = []
@@ -4112,6 +4132,12 @@ func demo(kind: String, pid: String) -> void:
 		for q in w.provs_of(w.player):
 			if Encounters.open_at(w, q).is_empty() and Encounters.find_open(w, oid).is_empty():
 				Encounters.put(w, oid, q)
+	# 사진용: 벼슬(--posts fill 알맞게 모두 · --posts advisor:zhangliang,…)
+	for pp in Game.arg_value("--posts", "").split(",", false):
+		if pp == "fill":
+			Court.fill(w)
+		else:
+			Court.appoint(w, String(pp).get_slice(":", 0), String(pp).get_slice(":", 1))
 	refresh()
 	if sel != "":
 		view.focus(sel)
@@ -4157,6 +4183,8 @@ func demo(kind: String, pid: String) -> void:
 		_pump()
 		return
 	match kind:
+		"court":
+			court.dlg(Game.arg_value("--seat", "advisor"))
 		"attack":
 			var ts := _attack_targets(at)
 			if not ts.is_empty():
@@ -4359,8 +4387,10 @@ func _move_build(from: String, to: String, st: Dictionary) -> void:
 	sl.value = int(st.troops)
 	sl.custom_minimum_size = Vector2(900, 36)
 	v.add_child(sl)
+	var tip := court.strip(v, 900)
 	var upd := func() -> void:
 		st.troops = int(sl.value)
+		court.tell(tip, Advice.on_move(w, from, to, int(st.troops)))
 		tl.text = "병사 %s명   (%s에 남는 병사 %s)" % [Rules.fmt(int(st.troops)), w.pname(from), Rules.fmt(int(w.provs[from].troops) - int(st.troops))]
 	sl.value_changed.connect(func(_x: float) -> void: upd.call())
 	upd.call()
@@ -4420,8 +4450,9 @@ func _dlg_recruit(recruiter: String = "") -> void:
 		rf.add_child(_face_chip(cid, "%s 매%d" % [w.cname(cid), int(w.chars[cid].cha)], cid == recruiter, func() -> void: _dlg_recruit(c)))
 	if ready.is_empty():
 		rf.add_child(_lbl("이번 달 움직일 수 있는 장수가 없다 — 다음 달에 다시 오자.", 22, Game.INK3))
+	court.strip(v, 1000, Advice.on_recruit(w, recruiter))
 	_hline(v)
-	var sv := _scroll(v, 480)
+	var sv := _scroll(v, court.room(480))
 	var people := Orders.recruitable(w)
 	if people.is_empty():
 		sv.add_child(_lbl("지금 등용할 사람이 없다.\n인재 찾기로 숨은 사람을 찾거나, 싸움에서 적장을 사로잡으면 여기에 나온다.", 24, Game.INK3, null, 980))
@@ -4617,6 +4648,7 @@ func _dlg_reward(picked: Array = [], fresh: bool = true) -> void:
 		var ids: Array = under.call(int(q[1]))
 		qf.add_child(_btn("%s %d명" % [q[0], ids.size()], func() -> void: _dlg_reward(ids, false), 0, "고를 사람이 없다" if ids.is_empty() else ""))
 	qf.add_child(_btn("고른 것 지우기", func() -> void: _dlg_reward([], false), 0, "" if not picked.is_empty() else "고른 사람이 없다"))
+	court.strip(v, 1160, Advice.on_reward(w))
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sc.follow_focus = true
@@ -4730,6 +4762,7 @@ func _dlg_trade() -> void:
 	lv.add_child(_rich("한 달에 +%s, 병사가 −%s%s" % [Rules.fmt(gin), Rules.fmt(use), months], 22, 430))
 	lv.add_child(_rich("이번 달에 더 사고팔 수 있는 양 [b]%s[/b]석\n[color=#6B645B]시장을 지을수록 늘어난다.[/color]" % Rules.fmt(left), 22, 430))
 	mid.add_child(_grain_chart(Vector2(600, 262)))
+	court.strip(v, 1040, Advice.on_trade(w))
 	_hline(v)
 	for mode in [1, -1]:
 		var row := _hbox(v, 10)
@@ -4840,8 +4873,9 @@ func _dlg_scheme(ctx_pid: String, kind: String = "", plotter: String = "") -> vo
 		var c: String = cid
 		var mark := " ★" if Orders.scheme_skill(kind, w.chars[cid].skill) else ""
 		pf.add_child(_face_chip(cid, "%s %s%d%s" % [w.cname(cid), String(names[st]).left(1), int(w.chars[cid][st]), mark], cid == plotter, func() -> void: _dlg_scheme(ctx_pid, kind, c)))
+	court.strip(v, 1120, Advice.on_scheme(w, kind, plotter, targets))
 	_hline(v)
-	var sv := _scroll(v, 330)
+	var sv := _scroll(v, court.room(330))
 	if plotter == "":
 		sv.add_child(_lbl("이번 달 움직일 수 있는 장수가 없다.", 24, Game.INK3))
 	else:

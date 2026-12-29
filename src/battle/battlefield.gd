@@ -169,6 +169,15 @@ func _build_environment() -> void:
 	env.ssao_enabled = true
 	env.ssao_radius = 1.6
 	env.ssao_intensity = 2.2
+	# 번짐: 1을 넘는 밝기(불 · 칼빛 · 해를 받은 쇠와 금)에만. 종이빛은 1 아래라 번지지 않는다
+	env.glow_enabled = true
+	env.set_meta("glow", true)
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
+	env.glow_intensity = 0.62
+	env.glow_strength = 0.92
+	env.glow_bloom = 0.0
+	env.glow_hdr_threshold = 1.0
+	env.glow_hdr_scale = 2.0
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_light_color = Game.PAPER

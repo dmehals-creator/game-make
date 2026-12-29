@@ -255,7 +255,7 @@ static func _shore(w: World, out: Array, pid: String, foe: String, s: float, why
 	if h[0] != "" and int(h[1]) >= 1500:
 		then = after.call(int(h[1]))
 		if then >= hold + 0.08 or then >= 0.5:
-			_add(out, "guard", s + (then - hold) * 10.0, "%s에 군사를 모으십시오" % name, "%s. 버틸 가망이 %s에서 %s로 오릅니다" % [why, _pc(hold), _pc(then)],
+			_add(out, "guard", s + (then - hold) * 10.0, "%s에 군사를 모으십시오" % name, "%s. 버틸 가망 %s → %s" % [why, _pc(hold), _pc(then)],
 				"%s에서 %s명을 보낸다" % [w.pname(h[0]), Rules.fmt(int(h[1]))], {"do": "move", "from": h[0], "to": pid, "troops": int(h[1])})
 	if then >= 0.7 or wit(w) < 60:
 		return
@@ -635,6 +635,10 @@ static func on_attack(w: World, from: String, to: String, st: Dictionary, odds: 
 				notes.append("군사를 %s명으로 늘리면 %s입니다" % [Rules.fmt(int(alt.troops)), _pc(alt.odds)])
 			else:
 				notes.append("부장을 %s 바꾸면 %s입니다" % [World.ro("·".join(PackedStringArray((alt.lieuts as Array).map(func(x): return w.cname(x))))), _pc(alt.odds)])
+		if notes.is_empty() and odds < 0.25:
+			var men := enough(w, from, to, st)
+			if men > 0:
+				notes.append("적어도 %s명은 있어야 해볼 만합니다" % Rules.fmt(men))
 		if notes.is_empty() and w.orders_left >= 2 and not Plots.sung(w, to):
 			var b := best_plotter(w, "song", to)
 			if b[0] != "" and float(b[1]) >= 0.45:
@@ -669,6 +673,15 @@ static func on_attack(w: World, from: String, to: String, st: Dictionary, odds: 
 	if notes.is_empty() and float(w.provs[to].wall) >= 50.0:
 		notes.append("성벽이 %d입니다. 몸소 나서신다면 성문 · 성벽 · 말 · 꾀 가운데 여는 길을 고르십시오" % int(w.provs[to].wall))
 	return _say(head, " · ".join(PackedStringArray(notes.slice(0, 2))), mood)
+
+
+## 이 대장과 부장이면 몇 명은 있어야 해볼 만한가(열에 여섯). 네 배로도 모자라면 0
+static func enough(w: World, from: String, to: String, st: Dictionary) -> int:
+	for k in [1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0]:
+		var n := ceili(int(st.troops) * float(k) / 1000.0) * 1000
+		if BattleCalc.odds(w, Orders.make_attack(w, from, to, st.leader, st.lieuts, n), 24) >= 0.6:
+			return n
+	return 0
 
 
 ## 땅을 골랐을 때(우리 땅 · 남의 땅)
@@ -747,6 +760,19 @@ static func _on_foe(w: World, pid: String) -> Dictionary:
 	if o >= 0.45:
 		return _say("꾀를 먼저 쓰고 치십시오.", line)
 	return _say("힘으로는 아직 이르겠습니다.", line, "warn")
+
+
+## 짓기 창
+static func on_build(w: World, pid: String) -> Dictionary:
+	if who(w) == "":
+		return {}
+	var kind := Rules.auto_pick(w, pid)
+	if kind == "":
+		return _say("지금은 더 지을 것이 없습니다.")
+	var f := Rules.fac(w, kind)
+	if w.gold() < Rules.build_cost(w, pid, kind):
+		return _say("돈부터 모으십시오.", "%s 지으려면 %d금이 듭니다" % [World.eul(f.name), Rules.build_cost(w, pid, kind)], "warn")
+	return _say("%s 지으십시오." % World.eul(f.name), build_why(w, pid, kind), "good")
 
 
 ## 등용 창: 고른 사람이 가장 알맞은가

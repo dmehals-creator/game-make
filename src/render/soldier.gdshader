@@ -10,7 +10,7 @@
 shader_type spatial;
 render_mode diffuse_lambert_wrap, specular_disabled, cull_disabled;
 
-#include "res://src/render/garb_pattern.gdshaderinc"
+#include "res://src/render/relief.gdshaderinc"
 
 uniform sampler2D anim_tex : filter_nearest, repeat_disable;
 uniform vec4 clip[8];
@@ -241,6 +241,28 @@ void fragment() {
 	} else {
 		col = v_col;
 	}
+	// 빛: 영웅과 같은 법(sheen). 수백 명이므로 비늘의 도드라짐은 코앞에서만, 번쩍임은 영웅보다 낮게
+	vec4 mat = SH_SKIN;
+	vec2 tilt = vec2(0.0);
+	vec3 n = NORMAL;
+	vec3 up = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+	sh_tan = vec3(0.0);
+	if (id >= 20) {
+		float close = 1.0 - smoothstep(0.0045, 0.0105, sh_px(VERTEX, PROJECTION_MATRIX[1][1], VIEWPORT_SIZE.y));
+		float h = gp_height(id, v_col, v_uv, v_rest, mat, tilt);
+		if (close > 0.01) {
+			n = sh_bump(n, VERTEX, h * close);
+			n = normalize(n + vec3(tilt * close, 0.0));
+		}
+		mat.x *= mix(0.30, 0.72, close);
+	} else if (id == 7) {
+		mat = vec4(0.16, 0.30, 0.10, 0.0);          // 말의 털: 등과 엉덩이에 옅은 윤기
+	}
+	sh_mat = mat;
+	NORMAL = n;
+	AO = sh_dome(n, up);
+	AO_LIGHT_AFFECT = 0.0;
+	EMISSION = sh_rim(n, VIEW, up, col) * (id == 7 ? 0.22 : 0.42) + sh_env(n, VIEW, up, mat, col) * 0.7;
 	// 확 밝았다가 빨리 꺼진다. 끝까지 하얗게 덮으면 갑옷이 지워져 석고상처럼 보인다
 	ALBEDO = mix(col, mix(flash_col.rgb, col * 2.4, 0.45), v_flash * v_flash * 0.85);
 	ROUGHNESS = rough;
