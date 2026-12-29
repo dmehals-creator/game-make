@@ -1,0 +1,107 @@
+extends RefCounted
+## 시험: 성을 두고 싸우는 봇. 치는 싸움이면 고른 길(--way)로 성을 열고, 지키는 싸움이면 벽 위를 오가며 막는다(autotest.gd가 부른다)
+
+const Army = preload("res://src/battle/army.gd")
+const Bulwark = preload("res://src/battle/bulwark.gd")
+
+var bot = null
+var _order_t := 0.0
+var _cd := 0.0
+var _seen := ""
+var _look := 0.0
+var _sent := false
+
+
+## 이 봇이 맡을 때인가: 성 밖의 적을 깨뜨린 뒤, 또는 지키는 싸움
+func mine(war) -> bool:
+	if war == null or war.siege == null or bot.battle.phase != "hold":
+		return false
+	var sg = war.siege
+	return sg.mine or sg.opened != "" or sg.clock > 55.0 or not war.army.alive_units(1).any(func(u): return not u in sg.guards)
+
+
+func command(war, delta: float) -> void:
+	var sg = war.siege
+	var now := "%s·%s" % [sg.opened, sg.lads.map(func(l): return l.on)]
+	if now != _seen:
+		_seen = now
+		bot.note("성: %.0f초 문 %s(%.0f%%) 사다리 %s 충차 %.0f" % [sg.clock, sg.opened, sg.gate_hp * 100.0, str(sg.lads.map(func(l): return l.on)), sg.ram.z])
+	_look -= delta
+	if _look <= 0.0 and Game.has_arg("--log-units"):
+		_look = 10.0
+		for t in 2:
+			bot.note("  %s %s" % [["우리", "적"][t], " | ".join(war.army.alive_units(t).map(func(u): return "%s %d 사%d 맞%.1f 명%d(%s) %d,%d→%d,%d" % [u.name, u.men, u.morale, u.engaged, u.order, u.by, u.pos.x, u.pos.y, u.goal.x, u.goal.y]))])
+		bot.note("  영웅 %s 체력 %.0f · 떨어진 %s" % [str(bot.battle.hero.pos2().round()), bot.battle.hero.hp, str(war.crowd.fallen_off)])
+	_order_t -= delta
+	if _order_t > 0.0 or sg.mine:
+		return
+	_order_t = 9.0
+	war.command("charge")
+
+
+func act(h, delta: float) -> Array:
+	var b = bot.battle
+	var war = b.war
+	var sg = war.siege
+	var c = b.crowd
+	var p: Vector2 = h.pos2()
+	var press := []
+	_cd -= delta
+	var aim := Vector2.INF
+	var bd := 7.0 if Bulwark.zone(p) != 0 or sg.opened != "" else 5.0
+	for j in c.query(p, bd, 1):
+		if c.state[j] == c.S_ROUT or c.state[j] == c.S_FLY or Bulwark.sheer(p, c.pos[j]):
+			continue
+		if c.pos[j].distance_to(p) < bd:
+			bd = c.pos[j].distance_to(p)
+			aim = c.pos[j]
+	var go := p
+	if sg.mine:
+		if sg.opened != "":
+			go = Vector2(0, -97.0)
+		else:
+			go = Vector2(sg.lad_x(1), -86.4)
+			for k in 2:
+				if sg.lads[k].on:
+					go = Vector2(sg.lad_x(k), -85.6)
+					if (p.x > 0.0) == (go.x > 0.0):
+						break
+			if (p.x > 0.0) != (go.x > 0.0) and not sg.lads.any(func(l): return l.on):
+				go = Vector2(18.0 * signf(p.x), -86.0)
+			for k in 2:
+				if sg.lads[k].on and p.distance_to(Vector2(sg.lad_x(k), -85.0)) < 2.0:
+					if _cd <= 0.0:
+						_cd = 0.5
+						press.append("heavy")
+					return [bot._to_input(Vector2(0, 1), h.cam_yaw), press, []]
+			if _cd <= 0.0 and sg.boil_cd <= 0.0 and sg._under(p) != Vector2.INF:
+				_cd = 0.5
+				press.append("interact")
+			elif _cd <= 0.0 and not _sent and sg.clock > 45.0 and not sg.ram.dead:
+				_sent = true
+				press.append("cmd_charge")
+			elif _cd <= 0.0 and sg.burn_cd <= 0.0 and sg.clock > 14.0:
+				_cd = 1.0
+				press.append("cmd_volley")
+	elif sg.opened != "":
+		go = Vector2(0, -100.0)
+	else:
+		match sg.way:
+			"wall":
+				go = Vector2(18.2, -87.4) if sg.lads[1].on else Vector2(30.0, maxf(sg.lads[1].z + 5.0, -73.0))
+			"call":
+				go = Vector2(0, -66.0)
+				if b.duel.can_call and _cd <= 0.0:
+					_cd = 1.0
+					press.append("lock")
+			"ruse":
+				go = Vector2(0, -62.0)
+			_:
+				go = Vector2(4.5, maxf(sg.ram.z + 3.5, -73.0))
+	if aim != Vector2.INF and bd < (4.0 if sg.opened == "" else 7.0):
+		if bd < 3.0 and _cd <= 0.0:
+			_cd = 0.17
+			press.append("ultimate" if h.momentum >= 100.0 and c.query(p, 8.0, 1).size() >= 6 else ("heavy" if randf() < 0.25 else "light"))
+		return [bot._to_input((aim - p).normalized(), h.cam_yaw) if bd > 1.8 else Vector2.ZERO, press, []]
+	var to: Vector2 = Bulwark.way(p, go) - p
+	return [bot._to_input(to.normalized(), h.cam_yaw) if to.length() > 0.8 else Vector2.ZERO, press, []]

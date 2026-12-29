@@ -50,6 +50,8 @@ func mine() -> Array:
 	if team == 1 and battle.story != null and list.size() > 1:
 		for u in battle.story.posts():
 			list.erase(u)
+	if battle.war != null and battle.war.siege != null and team == 1:
+		return list.filter(func(u): return not battle.war.siege.posted(u))
 	return list
 
 

@@ -300,6 +300,8 @@ func _think(delta: float, o: Dictionary, hero, live: bool) -> void:
 		goal = battle.officer.pos2()
 		stop = 2.5
 		foe = true
+	if battle.crowd.walls:
+		goal = battle.Battlefield.Bulwark.way(p, goal)
 	var to := goal - p
 	var d := to.length()
 	if foe and d <= stop + 0.4 and _cd <= 0.0:
@@ -345,6 +347,8 @@ func _stand(delta: float, o: Dictionary, hero, live: bool) -> void:
 				yaw = atan2(to2.x, to2.y)
 				Game.sfx("swing", -11.0, 0.7)
 				return
+	if battle.crowd.walls:
+		goal = battle.Battlefield.Bulwark.way(p, goal)
 	var to := goal - p
 	var d := to.length()
 	var sp := SPEED * speed_k * clampf((d - 0.5) / 1.5 + 0.35, 0.0, 1.0) * (1.35 if d > 8.0 else 1.0) if d > 0.5 else 0.0
@@ -382,6 +386,8 @@ func _find(hp2: Vector2) -> int:
 		if c.state[j] == Crowd.S_FLY or (c.state[j] == Crowd.S_ROUT and not chase):
 			continue
 		var q: Vector2 = c.pos[j]
+		if c.walls and battle.Battlefield.Bulwark.sheer(p, q):
+			continue
 		if q.distance_to(hp2) > LEASH:
 			continue
 		# 두 동료가 한 병사에게 몰리지 않게 조금 흩뜨린다

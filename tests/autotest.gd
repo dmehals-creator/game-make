@@ -32,6 +32,7 @@ var _dodged := {}
 var _serial := 0
 var _last_pat_t := 99.0
 const Army = preload("res://src/battle/army.gd")
+const SiegeBot = preload("res://tests/siege_bot.gd")
 var _style := "plan"
 var _cmd_cd := 1.0
 var _seen_plan := ""
@@ -308,6 +309,9 @@ func _general(h, delta: float) -> void:
 			note("적의 꾀에 걸림: %s · %s" % [k.u.name, k.kind])
 		if _style in ["plan", "hint"] and float(war.wits.FOE_SEC[k.kind]) - float(k.t) > 1.8:
 			a.order(k.u, Army.HOLD, k.u.pos)
+	if _siege_bot().mine(war):
+		_sb.command(war, delta)
+		return
 	if _style == "hint" and not battle.war.chance.is_empty() and float(battle.war.chance.t) > 1.0:
 		battle.war.take_chance()
 	if _style in ["solo", "idle", "hint"]:
@@ -702,7 +706,19 @@ func _pick(list: Array, at: Vector2, kinds: Array):
 
 
 ## 돌려줌: [이동(화면 기준 입력), 누른 버튼들, 누르고 있는 버튼들]
+var _sb = null
+
+
+func _siege_bot():
+	if _sb == null:
+		_sb = SiegeBot.new()
+		_sb.bot = self
+	return _sb
+
+
 func _fight(h, delta: float) -> Array:
+	if _siege_bot().mine(battle.war):
+		return _sb.act(h, delta)
 	var press := []
 	var hold := []
 	var p: Vector2 = h.pos2()

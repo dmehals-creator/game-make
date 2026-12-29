@@ -32,6 +32,7 @@ var _dist := 72.0
 var _press_at := Vector2.INF
 var _press_unit = null
 var _form_btn := {}
+var _way_btn := {}
 var _plot_btn := {}
 var _grand_btn := {}
 var _tight := false             # 대계 칸이 놓여 칸이 많은 작전 회의
@@ -386,7 +387,7 @@ func _plot_tip() -> String:
 func _build_council() -> void:
 	var S := canvas.get_viewport_rect().size
 	# 대계 칸까지 놓이면 칸이 하나 더 많다: 날씨 줄이 붙어도 화면(1080)을 넘지 않게 조금씩 좁힌다
-	_tight = war.grand.ORDER.any(func(p): return war.grand.has_land(p))
+	_tight = war.siege != null or war.grand.ORDER.any(func(p): return war.grand.has_land(p))
 	side = PanelContainer.new()
 	side.add_theme_stylebox_override("panel", _sb(Color(Game.PAPER, 0.95), Color(Game.INK, 0.9), 2, 18 if _tight else 22))
 	side.position = Vector2(26, 16 if _tight else 26)
@@ -442,6 +443,8 @@ func _build_council() -> void:
 	var fixed: String = battle.story.grand_plan() if battle.story != null else ""
 	if fixed != "":
 		war.grand.pick(fixed)
+	if war.siege != null:
+		_siege_cards(v, W)
 	v.add_child(_lab(("비책 — 싸우다가 %s로 한 번 쓴다" if fixed == "" else "이 싸움의 대계 — 때가 오면 %s로 쓴다") % Game.button_name("stratagem"), 22, Game.INK3))
 	var g := GridContainer.new()
 	g.columns = 2
@@ -504,6 +507,33 @@ func _card(name: String, small: String, text: String, w: float, cb: Callable) ->
 	return b
 
 
+## 성을 여는 네 길(치는 싸움), 지키는 싸움의 쓰임새
+func _siege_cards(v: VBoxContainer, W: float) -> void:
+	var sg = war.siege
+	if sg.mine:
+		v.add_child(_lab("지키는 싸움 — %s 끓는 물 · 세게 쳐서 사다리 밀기 · 4 불화살 · 1 기병. 해가 질 때까지 버티거나 병기를 모두 부수면 이긴다." % Game.button_name("interact"), 20, Color("#23435c"), Game.font_bold, W))
+		return
+	v.add_child(_lab("여는 길 — 하나를 고르면 병기와 부대가 그리로 간다(싸우다가 다른 길로도 열린다)", 21, Game.INK3))
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 10)
+	g.add_theme_constant_override("v_separation", 6)
+	v.add_child(g)
+	for w in sg.ORDER:
+		var id: String = w
+		var no: String = sg.why_not(w)
+		var b := _card(sg.WAYS[w].name, "", no if no != "" else sg.WAYS[w]["do"], (W - 10.0) * 0.5, func() -> void: _pick_way(id))
+		b.disabled = no != ""
+		b.modulate.a = 1.0 if no == "" else 0.5
+		g.add_child(b)
+		_way_btn[w] = b
+
+
+func _pick_way(id: String) -> void:
+	war.siege.pick(id)
+	_mark_cards()
+
+
 func _pick_form(f: String) -> void:
 	if war.form == f:
 		return
@@ -525,6 +555,8 @@ func _pick_grand(p: String) -> void:
 
 
 func _mark_cards() -> void:
+	for w in _way_btn:
+		_mark(_way_btn[w], w == war.siege.way)
 	for f in _form_btn:
 		_mark(_form_btn[f], f == war.form)
 	for p in _plot_btn:

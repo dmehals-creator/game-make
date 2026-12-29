@@ -31,6 +31,8 @@ static func piece(id: String) -> ArrayMesh:
 				_keep(w)
 			"gate":
 				_gate(w)
+			"gate_bare":
+				_gate(w, false)          # 문짝 없이: 여닫는 문은 siege.gd가 단다
 			"tower":
 				_tower(w)
 			"wing":
@@ -338,7 +340,7 @@ static func _banner(w: Works, o: Vector3, wide: float, tall: float) -> void:
 
 # ---------- 문 ----------
 ## 문 돈대와 문길. 문짝은 안으로 반쯤 열려 있다
-static func _gate(w: Works) -> void:
+static func _gate(w: Works, leaves := true) -> void:
 	var zf := 2.6                       # 앞면 위
 	var out := 1.25                     # 앞면이 바닥으로 갈수록 나온 만큼
 	var zb := -9.8
@@ -395,7 +397,7 @@ static func _gate(w: Works) -> void:
 	for i in 9:
 		w.lathe(Vector3(-4.0 + i, TALL + 0.24, front - 0.31), [Vector2(0.12, 0.0), Vector2(0.10, 0.06), Vector2(0.0, 0.10)], 7, Basis(Vector3.RIGHT, PI * 0.5))
 	# 문짝: 붉은 옻칠 널에 쇠띠와 청동 못. 안으로 열렸다
-	for s in [-1.0, 1.0]:
+	for s in ([-1.0, 1.0] if leaves else []):
 		var hinge := Vector3(s * (MOUTH - 0.36), 0.12, front - 1.55)
 		var d := Vector3(-s * cos(1.18), 0, -sin(1.18))
 		var far: Vector3 = hinge + d * 3.92
@@ -899,7 +901,7 @@ static func raise(f: Node3D, base: Transform3D, team: Color, name := "", opt := 
 					row.append(spot.call(s * x + rng.randf_range(-0.2, 0.2), 0.0, 1.75, rng.randf_range(-0.05, 0.05), 0.82))
 				x += 4.1
 		put.call("spikes", row, 20)
-	put.call("gate", [spot.call(0.0, 0.0, 0.0)], 13)
+	put.call("gate" if opt.get("leaves", true) else "gate_bare", [spot.call(0.0, 0.0, 0.0)], 13)
 	put.call("road", [spot.call(0.0, 0.0, 0.0)], 14)
 	put.call("tower", [spot.call(0.0, GH, -4.4)], 15)
 	put.call("wing", [spot.call(-12.6, GH, -4.2), spot.call(12.6, GH, -4.2)], 16)

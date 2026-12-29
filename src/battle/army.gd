@@ -196,7 +196,7 @@ func nearest_foe(u: Unit, prefer: Array = [1.0, 1.0, 1.0]) -> Unit:
 	var best: Unit = null
 	var bd := 1e9
 	for v in units:
-		if v.team == u.team or v.broken:
+		if v.team == u.team or v.broken or crowd.walls and u.kind != BOW and Battlefield.parted(u.pos, v.pos):
 			continue
 		var d: float = v.pos.distance_to(u.pos) * prefer[v.kind]
 		if d < bd:
@@ -332,7 +332,7 @@ func order_all(team: int, what: int, by: String = "player") -> void:
 
 
 static func clamp_field(p: Vector2) -> Vector2:
-	return Vector2(clampf(p.x, -58.0, 58.0), clampf(p.y, -92.0, 12.0))
+	return Vector2(clampf(p.x, -58.0, 58.0), clampf(p.y, -92.0 if not Battlefield.Bulwark.on else -108.0, 12.0))
 
 
 # ---------- 매 프레임 ----------
@@ -749,7 +749,7 @@ func _chase(u: Unit, _delta: float) -> void:
 
 # ---------- 쇠뇌 ----------
 func reach_of(u: Unit) -> float:
-	return (RANGE + (HILL_RANGE if on_hill(u.pos) else 0.0) + (3.0 if formation[u.team] == "geese" else 0.0)) * sky("reach")
+	return (RANGE + (HILL_RANGE if on_hill(u.pos) or crowd.walls and Battlefield.Bulwark.zone(u.pos) == 1 else 0.0) + (3.0 if formation[u.team] == "geese" else 0.0)) * sky("reach")
 
 
 func _run_bow(u: Unit, delta: float) -> void:
@@ -857,6 +857,8 @@ func _volley_land(a: Dictionary) -> void:
 		p *= SHIELD_UP
 	if Battlefield.in_reeds(v.pos):
 		p *= REED_SHOT
+	if crowd.walls and Battlefield.Bulwark.zone(v.pos) == 1:
+		p *= 0.55              # 성가퀴 뒤에 몸을 숨긴다
 	var hits := 0
 	crowd.killer = "쇠뇌"
 	for k in int(a.n):

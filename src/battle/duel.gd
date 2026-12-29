@@ -130,9 +130,11 @@ func field_tick(delta: float) -> void:
 		speak(battle.foe_id, foe_name(), "여기 장수가 있느냐! 나와서 겨루자!" if battle.foe_id != "xiangyu" else "나와라! 우리 둘이 자웅을 가리자!", 3.0)
 		return
 	var u = lead_unit()
-	can_call = u != null and calls < 2 and _call_cd <= 0.0 and u.pos.distance_to(battle.hero.pos2()) < NEAR_CALL and war.clock > 6.0
+	can_call = u != null and calls < 2 and _call_cd <= 0.0 and u.pos.distance_to(battle.hero.pos2()) < NEAR_CALL and war.clock > 6.0 and not Battlefield.parted(battle.hero.pos2(), u.pos)
+	var gate: float = war.siege.taunt() if war.siege != null and calls < 2 and _call_cd <= 0.0 else -1.0
+	can_call = can_call or gate >= 0.0          # 성문 앞에서 벽 위를 보고 부른다
 	if can_call and battle.hero._pressed("lock"):
-		call_out()
+		call_out(maxf(gate, 0.0))
 
 
 ## 우리가 이름을 부른다. 나올지는 적장의 성격과 전세에 달렸다. more = 성문 앞에서처럼 더 잘 나오는 까닭
@@ -832,6 +834,8 @@ func _settle() -> void:
 	Game.music("battle", -8.0)
 	var army = war.army
 	war.stats["duel"] = 1 if win else -1
+	if war.siege != null:
+		war.siege.on_duel(win)
 	if win:
 		battle.result_duel = {"id": battle.foe_id, "fate": fate()}
 		army.add_tide(18.0)

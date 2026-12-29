@@ -184,6 +184,10 @@ func _ready() -> void:
 	else:
 		foe_id = "chenyu"
 	foe_voice = ["foe_a", "foe_b"][randi() % 2]
+	var held := 0 if campaign and cfg.get("defending", false) else 1
+	Battlefield.Bulwark.lay(War.Siege.fits(self), held)
+	if Battlefield.Bulwark.on:
+		lay = "siege"          # 지키는 싸움도 같은 성벽에서: 우리가 벽 위에 선다
 	Battlefield.layout = lay
 	Battlefield.hill = Vector2.INF
 	if campaign:
@@ -194,7 +198,7 @@ func _ready() -> void:
 	# 마른 갈대밭: 늦가을부터 이른 봄까지, 강이 없는 들
 	var reeds: bool = campaign and lay in ["field", "siege", "defend"] and (bool(cfg.get("reeds", false)) or Game.has_arg("--reeds")) and story == null
 	Battlefield.lay_bed(String(cfg.get("place", "")), river, reeds)
-	if river or reeds:
+	if river or reeds or Battlefield.Bulwark.on and held == 0:
 		Battlefield.hill = Vector2.INF
 	# 싸우는 땅의 모습: 먼 성(또는 성벽 너머의 거리)과 그 땅의 명물. 성의 깃발은 지키는 쪽의 색
 	var sight := Game.arg_value("--vista", String(cfg.get("sight", "")))
@@ -220,7 +224,7 @@ func _ready() -> void:
 			for i in mm.instance_count:
 				mm.set_instance_color(i, ec)
 		if Battlefield.layout == "siege":
-			crowd.rout_goal = Vector2(0.0, Battlefield.WALL_Z - 6.0)          # 문길 안쪽: 들어가면 사라진다
+			crowd.rout_goal = Vector2(0.0, Battlefield.WALL_Z - 6.0) if held == 1 else Vector2(0.0, 26.0)          # 문길 안쪽: 들어가면 사라진다
 	if campaign:
 		weather = Weather.new()
 		weather.choose(Game.arg_value("--sky", String(cfg.get("sky", "clear"))))      # 비책을 권할 때 날씨를 보므로 군대보다 먼저
@@ -237,6 +241,12 @@ func _ready() -> void:
 	add_child(hero)
 	hero.position = Vector3(START.x, 0, START.y)
 	hero.yaw = PI
+	if war != null and war.siege != null and war.siege.mine:
+		var post: Vector2 = war.siege.post()
+		hero.position = gpos(post, 0.0)
+		_start_at = post
+		hero.yaw = 0.0
+		cam_yaw = PI
 	hero.died.connect(_on_hero_died)
 	if not cfg.is_empty():
 		_apply_perks()
@@ -566,9 +576,44 @@ func _campaign_rout() -> void:
 	Game.sfx("roar", 0.0)
 	Game.music("chase", -8.0)
 	Game.add_shake(0.6)
+	if war != null and war.siege != null:
+		war.siege.on_rout()
 	_set_phase("chase")
 	if story != null:
 		story.on_rout()
+
+
+## 성벽과 문루의 몸 속으로 카메라가 들어가지 않게: 문길에서는 가까이 붙고, 벽에 막히면 위로 뜬다
+func _off_wall(pos: Vector3) -> Vector3:
+	var B := Battlefield.Bulwark
+	var h := cam_focus
+	var z := B.zone(hero.pos2())
+	if absf(h.x) < 4.6 and h.z < -79.0 and h.z > -95.5:
+		var k := 1.0
+		for i in 8:
+			k = 1.0 - i * 0.1
+			var q := h.lerp(pos, k)
+			if absf(q.x) < 3.9 and q.y < 5.4 or q.z > -78.6 or q.z < -96.0:
+				break
+		var r := h.lerp(pos, k)
+		if r.z < -79.4 and r.z > -95.0:
+			r.y = minf(r.y, 5.2)
+		return r
+	if z == 1:
+		return pos
+	var tall := 0.0
+	for i in 8:
+		var q := h.lerp(pos, (i + 1) / 8.0)
+		if q.z < -81.0 and q.z > -92.5:
+			tall = maxf(tall, (18.5 if absf(q.x) < 15.0 else 11.0) - q.y)
+	if tall <= 0.0:
+		return pos
+	# 벽 앞에서 벽을 등지고 볼 때 · 마당에서 벽을 등질 때: 벽에 닿기 전까지 당긴다
+	var edge := -80.4 if h.z > -84.0 else -94.4
+	var t := clampf((edge - h.z) / (pos.z - h.z), 0.25, 1.0) if absf(pos.z - h.z) > 0.1 else 1.0
+	var out := h.lerp(pos, t)
+	out.y += (1.0 - t) * 2.2
+	return out
 
 
 # ---------- 부대 싸움이 부르는 것(army.gd · mind.gd) ----------
@@ -990,7 +1035,7 @@ func _phase_tick(delta: float) -> void:
 			pass
 		"intro":
 			var seen: Array = field.opening()
-			if phase_t - delta <= 0.0 and Battlefield.layout == "siege" and field.folk != null:
+			if phase_t - delta <= 0.0 and Battlefield.layout == "siege" and field.folk != null and not cfg.get("defending", false):
 				field.folk.flight()          # 성 밖의 백성이 성문으로 뛰어든다
 			# 앞의 그림들(성문의 백성 · 그 땅의 명물): 머물고, 다음 자리로 옮겨 간다
 			var t0 := 0.0
@@ -1095,7 +1140,10 @@ func _phase_tick(delta: float) -> void:
 			if war != null and war.king != null:
 				war.king.chase(delta)          # 벨 수 없는 항우: 뒤를 막다가 군사를 물린다
 			else:
-				if not result_duel.is_empty():
+				if war != null and war.siege != null and war.siege.mine:
+					if phase_t > 7.0:
+						_set_phase("victory")          # 성을 지켜 냈다: 적은 제 진으로 물러난다
+				elif not result_duel.is_empty():
 					if phase_t > 5.5:
 						_set_phase("victory")          # 대장은 이미 일기토에서 꺾였다
 				elif officer == null and phase_t > (6.0 if story == null else 4.0):
@@ -1163,7 +1211,7 @@ func _spawn_officer() -> void:
 		officer.set_style(st)
 	add_child(officer)
 	var p: Vector2 = hero.pos2() + hero.forward2() * 13.0
-	p = clamp_hero(p)
+	p = clamp_hero(p, hero.pos2() if crowd.walls else Vector2(0, 10))
 	officer.position = gpos(p, 0.0)
 	officer.yaw = atan2(hero.pos2().x - p.x, hero.pos2().y - p.y)
 	var s: int = crowd.add_squad(Crowd.ZHAO, 1, p + Vector2(0, -3.0), officer.yaw, 4, 3, 80.0, 5.0)
@@ -1401,6 +1449,8 @@ func _update_camera(delta: float) -> void:
 	cam_focus = cam_focus.lerp(goal, 1.0 - exp(-10.0 * real))
 	var back := Vector3(sin(cam_yaw), 0, cos(cam_yaw))
 	var pos := cam_focus + back * cos(cam_pitch) * cam_dist + Vector3(0, -sin(cam_pitch) * cam_dist, 0)
+	if Battlefield.Bulwark.on:
+		pos = _off_wall(pos)
 	pos.y = maxf(pos.y, Battlefield.ground_at(pos.x, pos.z) + 0.8)      # 언덕 속으로 들어가지 않게
 	# 카메라에 바짝 붙은 깃발과 막사는 싸울 때만 성기게 비운다(볼거리 장면에서는 앞을 채우는 그림이 된다)
 	var nk := 0.12 if cine_cam or fixed_cam.size() >= 6 else 1.0
@@ -1484,7 +1534,7 @@ static func add_post(camera: Camera3D) -> ShaderMaterial:
 
 # ---------- 영웅이 부르는 것 ----------
 func clamp_hero(p: Vector2, prev: Vector2 = Vector2(0, 10)) -> Vector2:
-	p = Vector2(clampf(p.x, -62.0, 62.0), clampf(p.y, -100.0, 15.6))
+	p = Vector2(clampf(p.x, -62.0, 62.0), clampf(p.y, -100.0 if not crowd.walls else -109.0, 15.6))
 	if story != null:
 		p = story.fence(p, prev)
 	# 집과 수레(열전의 전장): 둥근 자리마다 밀려난다
@@ -1519,6 +1569,8 @@ func auto_target(p: Vector2, f: Vector2):
 	var best = null
 	var bd := 5.0
 	for j in crowd.query(p, 5.0, Crowd.ZHAO):
+		if crowd.walls and Battlefield.Bulwark.sheer(p, crowd.pos[j]):
+			continue
 		var d: Vector2 = crowd.pos[j] - p
 		var score := d.length() - f.dot(d.normalized()) * 1.5
 		if score < bd:
@@ -1536,6 +1588,8 @@ const MOMENTUM_HIT := {"front": 0.12, "side": 0.35, "back": 0.45, "open": 0.75, 
 func strike(src, shape: String, rng: float, half: float, dmg: float, knock: float, lift: float, heavy: bool, name: String) -> int:
 	if duel != null and duel.on:
 		return duel.hero_hits(rng, heavy)
+	if heavy and war != null and war.siege != null:
+		war.siege.heavy_at(src.pos2(), src.forward2(), rng)
 	var p: Vector2 = src.pos2()
 	var f: Vector2 = src.forward2()
 	var center := p - f * rng * 0.5 if shape == "line" else p
@@ -1546,6 +1600,8 @@ func strike(src, shape: String, rng: float, half: float, dmg: float, knock: floa
 	var firm := 0                  # 대열이 선 병사 몇에게 닿았나
 	var swept := {}                # 부대 싸움: 분대 → [맞은 쪽, 몇 명]
 	for j in cands:
+		if crowd.walls and Battlefield.Bulwark.sheer(p, crowd.pos[j]):
+			continue
 		var d: Vector2 = crowd.pos[j] - p
 		if _in_shape(shape, d, f, rng, half, cos_half, 0.4):
 			var kdir := d.normalized() if d.length() > 0.05 else f
@@ -1806,7 +1862,7 @@ func officer_strike(o, rng: float, half: float, dmg: float) -> void:
 		dmg *= o.might
 	var d: Vector2 = hero.pos2() - o.pos2()
 	var dist := d.length()
-	if dist > rng + 0.5:
+	if dist > rng + 0.5 or crowd.walls and Battlefield.Bulwark.sheer(hero.pos2(), o.pos2()):
 		return
 	if half < 179.0 and dist > 0.8 and o.forward2().dot(d / dist) < cos(deg_to_rad(half)):
 		return
@@ -1968,6 +2024,9 @@ func command(name: String) -> void:
 		return
 	if hero.state in ["idle", "move"]:
 		hero._start("order", Vector2.ZERO)
+	if name == "charge" and war != null and phase == "hold" and war.siege != null and war.siege.sally():
+		say(hero_id, "b_charge", 2)
+		return
 	if war != null and phase == "hold" and name in ["charge", "hold", "follow"]:
 		war.command(name)
 		hud.pop({"charge": "모두 돌격", "hold": "모두 지켜라", "follow": "나를 따르라"}[name], name == "charge")
@@ -1986,6 +2045,8 @@ func command(name: String) -> void:
 			hud.pop("지켜라", false)
 			say(hero_id, "b_hold", 2)
 			Game.sfx("drum", -2.0)
+		"volley" when war != null and war.siege != null and war.siege.burn():
+			pass
 		"volley":
 			if han_volley_cd > 0.0:
 				hud.pop("쇠뇌를 다시 메기는 중 · %d초" % ceili(han_volley_cd), false)
@@ -2003,6 +2064,8 @@ func command(name: String) -> void:
 
 
 func interact() -> void:
+	if war != null and war.siege != null and phase == "hold" and war.siege.boil():
+		return
 	if phase == "signal_ready":
 		hero._start("order", Vector2.ZERO)
 		_set_phase("flags")
@@ -2295,7 +2358,7 @@ var _start_at := START
 func line_up() -> void:
 	if war == null or hero == null:
 		return
-	if hero.pos2().distance_to(_start_at) < 0.6:
+	if hero.pos2().distance_to(_start_at) < 0.6 and not (war.siege != null and war.siege.mine):
 		var to: Vector2 = war.front_spot(START)
 		if to.distance_to(_start_at) > 0.1:
 			_start_at = to
@@ -2420,6 +2483,8 @@ func ally_strike(a, shape: String, rng: float, half: float, dmg: float, knock: f
 	var shaken := {}
 	crowd.killer = "동료"
 	for j in crowd.query(center, rng + 1.2, Crowd.ZHAO):
+		if crowd.walls and Battlefield.Bulwark.sheer(p, crowd.pos[j]):
+			continue
 		var d: Vector2 = crowd.pos[j] - p
 		if not _in_shape(shape, d, f, rng, half, cos_half, 0.4):
 			continue

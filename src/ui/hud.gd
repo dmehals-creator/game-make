@@ -521,6 +521,8 @@ func _draw_hud() -> void:
 			if battle.story != null and battle.phase == "hold":
 				_draw_story(S)
 			_draw_grand(S)
+			if battle.war.siege != null:
+				battle.war.siege.draw(self, S)
 			_draw_plan(S)
 			_draw_chance(S)
 			battle.duel.draw_ask(self, S)

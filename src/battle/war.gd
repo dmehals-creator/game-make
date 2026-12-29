@@ -12,6 +12,7 @@ const Gift = preload("res://src/battle/gift.gd")
 const Grand = preload("res://src/battle/grand.gd")
 const Wits = preload("res://src/battle/wits.gd")
 const King = preload("res://src/battle/king.gd")
+const Siege = preload("res://src/battle/siege.gd")
 
 ## 부대 싸움에서 한신이 맞는 아픔(정형 연습의 몇 배). 혼자 뛰어들면 버티지 못하게
 const HERO_HURT := 2.0
@@ -67,6 +68,7 @@ var army = null
 var mind = null
 var grand = null               # 대계(grand.gd): 수공·화공
 var view = null
+var siege = null               # 성을 두고 벌이는 싸움(siege.gd): 문 · 벽 · 말 · 꾀
 var king = null                # 몸소 나온 항우(king.gd): 적의 대장이 항우인 지도 싸움에만
 var wits = null                # 책사의 꾀(wits.gd): 간파 · 가짜 명령 · 이간 · 항복 권고 …
 var temper := "guard"
@@ -172,7 +174,7 @@ func spawn() -> void:
 	if battle.any_perk("cheer"):
 		m_us += 7.0             # 직실의 흰 비단
 	plot_left = 2 if battle.any_perk("plot") else 1
-	var siege: bool = Battlefield.layout == "siege"
+	var keep: bool = Battlefield.layout == "siege" and (not Battlefield.Bulwark.on or Battlefield.Bulwark.held == 1)
 	# 우리: 좌군·중군·우군·쇠뇌대·기병대(병력이 넉넉하면 예비대도)
 	for d in [["좌군", Army.INF, 50], ["중군", Army.INF, 50], ["우군", Army.INF, 50], ["쇠뇌대", Army.BOW, 45], ["기병대", Army.CAV, 30]]:
 		army.add_unit(0, d[1], d[0], Vector2.ZERO, PI, d[2], m_us, 1.0 + 0.1 * (2 - lv), 26.0)
@@ -190,13 +192,16 @@ func spawn() -> void:
 	crowd.lone_edge = float(Game.arg_value("--lone-edge", str(LONE_EDGE)))
 	crowd.awe = float(Game.arg_value("--awe", str(AWE)))
 	# 적은 세 번에 나누어 온다: 선봉 → 본대 → 친위대. 힘이 약한 적은 뒤가 없다
-	var n_inf := clampi(int(round((2.4 if siege else 3.2) * k)), 2, 5)
-	var n_bow := 1 + (1 if k > 1.3 or siege else 0)
+	var n_inf := clampi(int(round((2.4 if keep else 3.2) * k)), 2, 5)
+	var n_bow := 1 + (1 if k > 1.3 or keep else 0)
 	var n_cav := (1 if k > 0.6 else 0) + (1 if k > 1.3 and temper != "guard" else 0)
 	for i in n_inf:
 		army.add_unit(1, Army.INF, ["선봉", "왼쪽 선봉", "오른쪽 선봉", "왼쪽 뒷줄", "오른쪽 뒷줄"][i], Vector2(0, -34), 0.0, 60, m_em, hp, 34.0)
 	for i in n_bow:
 		army.add_unit(1, Army.BOW, "쇠뇌대" if n_bow == 1 else ["왼쪽 쇠뇌대", "오른쪽 쇠뇌대"][i], Vector2(0, -44), 0.0, 45 if n_bow == 1 else 32, m_em, hp, 26.0)
+	if Battlefield.Bulwark.on and Battlefield.Bulwark.held == 1:
+		for nm in ["왼쪽 벽 지기", "오른쪽 벽 지기"]:
+			army.add_unit(1, Army.INF, nm, Vector2(0, -44), 0.0, 24, m_em, hp, 30.0)
 	for i in n_cav:
 		army.add_unit(1, Army.CAV, "기병대" if n_cav == 1 else ["왼쪽 기병대", "오른쪽 기병대"][i], Vector2(0, -40), 0.0, 30, m_em, hp * 1.05, 40.0)
 	waves = []
@@ -207,10 +212,10 @@ func spawn() -> void:
 		side = "왼쪽" if randf() < 0.5 else "오른쪽"
 	var main := []
 	# 옆에서 나타나는 본대는 그것만으로 매섭다: 보병이 한 부대 적다
-	for i in clampi(int(round((2.2 if siege else 2.6) * k)) - (1 if side != "" else 0), 1, 4):
+	for i in clampi(int(round((2.2 if keep else 2.6) * k)) - (1 if side != "" else 0) - (1 if keep and Battlefield.Bulwark.on else 0), 1, 4):
 		main.append([Army.INF, ["본대", "왼쪽 본대", "오른쪽 본대", "본대 뒷줄"][i], 60, m_em + 3.0, hp, 36.0])
 	# 신중한 장수가 지키는 성: 성벽 아래의 쇠뇌 두 부대를 믿고, 뒤이어 나오는 것은 보병뿐이고 후군도 없다(더하면 지휘를 잘해도 진다)
-	var walled: bool = siege and temper == "guard"
+	var walled: bool = keep and temper == "guard"
 	if k >= 0.9 and temper != "guard":
 		main.append([Army.CAV, "별동 기병", 30, m_em + 3.0, hp * 1.05, 40.0])
 	if temper == "guard" and k >= 0.9 and not walled:
@@ -240,6 +245,11 @@ func spawn() -> void:
 	_place_foes()
 	set_form(best_form(), true)
 	plot = best_plot()
+	if Battlefield.Bulwark.on:
+		siege = Siege.new()
+		battle.add_child(siege)
+		siege.setup(self)
+		siege.arrange()
 
 
 func best_form() -> String:
@@ -493,6 +503,8 @@ func tick(delta: float) -> void:
 		_rally_tick()
 	elif battle.story != null and battle.story.no_chase():
 		battle.story.tick(delta)          # 이야기가 스스로 끝맺을 때까지
+	if siege != null and not army.over:
+		siege.tick(delta)
 	grand.tick(delta)
 	wits.tick(delta)
 	if king != null:
@@ -780,7 +792,7 @@ var _fresh := 0                # 그 물결의 첫 부대 번호
 var _came := 0.0               # 그 물결이 온 때
 
 func _wave_tick(delta: float) -> void:
-	if waves.is_empty() or grand.showing():
+	if waves.is_empty() or grand.showing() or siege != null and not siege.mine and siege.opened == "":
 		return
 	var v: Dictionary = waves[0]
 	# 뒷물결은 앞 물결이 맞붙은 때부터 센다: 신중한 장수가 느릿느릿 다가와도 두 물결이 한꺼번에 덮치지 않는다
@@ -794,12 +806,12 @@ func _wave_tick(delta: float) -> void:
 		var from := _wave_spot(v, 0)
 		var where: String = "북쪽" if v.side == "" else String(v.side)
 		if Battlefield.layout == "siege":
-			where = "성문"
+			where = "성문" if siege == null else ("성안" if not siege.mine else "남쪽")
 		where = String(v.get("where", where))
 		battle.hud.banner("%s에 먼지가 인다" % where if where != "성문" else "성문이 열린다", "적의 %s 온다" % World.i_ga(v.name), false, 2.6)
 		battle.foe_say("m_assault")
 		Game.sfx("drum", -2.0, 0.75)
-		var to: Vector2 = v.get("to", Vector2(0, -12))
+		var to: Vector2 = v.get("to", Vector2(0, -12) if siege == null else (Vector2(0, -92) if not siege.mine else Vector2(0, -60)))
 		battle.fx.path_arrow([from, from.lerp(to, 0.55)], Color(0.72, 0.14, 0.1), 7.0, battle.ground_y, 9.0)
 	if v.t > 0.0:
 		return
@@ -812,7 +824,7 @@ func _wave_tick(delta: float) -> void:
 	for i in n:
 		var q: Array = v.units[i]
 		var at := _wave_spot(v, i)
-		var aim: Vector2 = v.get("to", Vector2(0, -8))
+		var aim: Vector2 = v.get("to", Vector2(0, -8) if siege == null else (Vector2(0, -70) if not siege.mine else Vector2(0, -84)))
 		var u = army.join_unit(1, q[0], q[1], at, Crowd.yaw_of(aim - at), q[2], q[3], q[4], q[5])
 		if u == null:
 			continue
@@ -820,6 +832,9 @@ func _wave_tick(delta: float) -> void:
 			crowd.sq_round[s] = 1 if foe_form == "circle" else 0
 		if i % 2 == 0:
 			battle.fx.dust(battle.gpos(u.pos, 0.0), 7.0, 26, 2.4)
+		if siege != null:
+			army.order(u, Army.MOVE, at.lerp(aim, 0.25), null, "mind")
+			continue
 		# 다가와서 줄을 맞춘 뒤 적장의 뜻대로 움직인다
 		army.order(u, Army.MOVE, Army.clamp_field(at.lerp(Vector2(at.x * 0.7, -30.0 if not Battlefield.trap_on() else -38.0), 0.75) if not v.has("to") else at.lerp(aim, 0.4)), null, "mind")
 	battle._rebuild_flags()
@@ -834,10 +849,10 @@ var _wave_no := 1
 var _rallied := 0
 var _returned := 0
 func _rally_tick() -> void:
-	if battle.story != null or waves.is_empty() or _rallied >= _wave_no or clock < 12.0 or battle.phase != "hold" or grand.showing():
+	if battle.story != null or siege != null and (siege.mine or siege.opened == "") or waves.is_empty() or _rallied >= _wave_no or clock < 12.0 or battle.phase != "hold" or grand.showing():
 		return
 	for u in army.units:
-		if u.team == 1 and u.kind != Army.CAV and not u.broken:
+		if u.team == 1 and u.kind != Army.CAV and not u.broken and not (siege != null and u in siege.guards):
 			return
 	_rallied = _wave_no
 	var lost := -_returned
@@ -880,6 +895,8 @@ var log_rally := []
 
 ## 뒷물결이 들어서는 자리
 func _wave_spot(v: Dictionary, i: int) -> Vector2:
+	if siege != null:
+		return siege.wave_spot(i)
 	var step := float((i + 1) / 2) * (1.0 if i % 2 == 0 else -1.0)
 	if v.has("spots"):
 		return v.spots[mini(i, v.spots.size() - 1)]
@@ -963,6 +980,8 @@ func command(name: String) -> void:
 			army.order_all(0, Army.HOLD)
 		"follow":
 			army.order_all(0, Army.FOLLOW)
+	if siege != null:
+		siege.on_command(name)
 
 
 # ---------- 적의 작전 ----------

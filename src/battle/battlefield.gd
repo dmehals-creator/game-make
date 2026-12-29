@@ -63,6 +63,7 @@ const Camp = preload("res://src/battle/camp.gd")
 const Rampart = preload("res://src/battle/rampart.gd")
 const People = preload("res://src/battle/people.gd")
 const Engines = preload("res://src/battle/engines.gd")
+const Bulwark = preload("res://src/battle/bulwark.gd")
 var engines: Engines = null           # 성을 치는 것(운제 · 발석거 · 충차): 성을 두고 싸울 때 양옆에
 var city := {}                        # 적의 성(공성): 성 위의 군사 men · 깃발 cloth
 var home := {}                        # 우리 성(지키기)
@@ -106,8 +107,10 @@ func _ready() -> void:
 	if has_camp():
 		_build_zhao_camp()
 	if layout == "siege":
-		city = _build_city_wall(Transform3D(Basis(), Vector3(0, 0, WALL_Z)), tints[1], String(scape.get("hanja", "")), {"spikes": not moat})
+		city = _build_city_wall(Transform3D(Basis(), Vector3(0, 0, WALL_Z)), tint(true), String(scape.get("hanja", "")), {"spikes": not moat and not Bulwark.on, "men": 60 if not Bulwark.on else 0, "leaves": not Bulwark.on})
 		zhao_flags = city.cloth
+		if Bulwark.on:
+			_build_inner_city()
 	if layout == "ambush":
 		_build_pass()
 	elif SPECIAL.has(layout):
@@ -124,7 +127,7 @@ func _ready() -> void:
 			folk.yard()
 		engines = Engines.new()
 		add_child(engines, false, Node.INTERNAL_MODE_BACK)
-		engines.build(self, folk.frame, tints[0 if layout == "siege" else 1], layout, _flanks(), not moat, int(scape.get("seed", 7)) + 3)
+		engines.build(self, folk.frame, tint(false) if layout == "siege" else tints[1], layout, _flanks(), not moat, int(scape.get("seed", 7)) + 3)
 	_build_reeds()
 	_build_rocks()
 	_build_grass()
@@ -432,6 +435,8 @@ static func water_wall(p: Vector2, prev: Vector2, pad: float) -> Vector2:
 
 ## 불어난 강이나 불길이 두 자리를 갈라놓았는가
 static func parted(a: Vector2, b: Vector2) -> bool:
+	if Bulwark.on and Bulwark.parted(a, b):
+		return true
 	return (torrent or ablaze) and (a.y > trap_z(a.x)) != (b.y > trap_z(b.x))
 
 
@@ -486,6 +491,8 @@ func mound_height(p: Vector3) -> float:
 
 ## 땅 높이(조나라 진 언덕만 솟아 있다). 군중·영웅·부장이 함께 쓴다.
 static func ground_at(x: float, z: float) -> float:
+	if Bulwark.on and z < -76.2:
+		return Bulwark.height(x, z)
 	var up := 0.0
 	if bed_on:
 		var bd := absf(z - bed_c.x - bed_c.y * sin(x * bed_c.z + bed_c.w))
@@ -516,6 +523,14 @@ static func camp_wall(p: Vector2, prev: Vector2, pad: float, flee := false) -> V
 		p = water_wall(p, prev, pad)
 	if ablaze:
 		p = fire_wall(p, prev)
+	if Bulwark.on:
+		var edge := Vista.MOAT_Z + Vista.MOAT_HALF + 1.2 + pad
+		if moat and p.y < edge and p.y > Bulwark.Z + 0.5:
+			if prev.y < edge and absf(prev.x) <= MOAT_GAP:
+				p.x = clampf(p.x, -MOAT_GAP, MOAT_GAP)
+			elif absf(p.x) > MOAT_GAP - pad:
+				p.y = edge
+		return Bulwark.walk(p, prev, pad)
 	if layout == "siege":
 		# 성벽: 문 돈대와 치는 앞으로 튀어나왔고, 달아나는 적은 문길로 들어간다
 		var ax := absf(p.x)
@@ -730,6 +745,33 @@ func _build_city_wall(at := Transform3D(Basis(), Vector3(0, 0, WALL_Z)), team: C
 	return c
 
 
+## 문 안의 마당과 거리, 벽을 오르내리는 계단(bulwark.gd의 셈과 같은 자리)
+func _build_inner_city() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(scape.get("seed", 7)) + 5
+	Rampart.streets(self, Transform3D(Basis(), Vector3(0, 0, WALL_Z)), tint(true), rng, Rect2(-52, -96, 104, 66), Vector3(0, 0, -62), 1.0)
+	var w := Works.new()
+	var n := 18
+	var dz := (Bulwark.STAIR_B - Bulwark.STAIR_A) / n
+	w.ink(Works.ROCK.darkened(0.04), Works.STONE)
+	for i in n:
+		var h := Bulwark.TOP * (1.0 - (i + 0.5) / n)
+		w.box(Vector3(0, 0, dz * (i + 0.5)), Vector3(2.9, h, absf(dz) + 0.02))
+	w.ink(Works.MUD.darkened(0.06), Works.EARTH)
+	for s in [-1.0, 1.0]:
+		for i in 6:
+			var h2 := Bulwark.TOP * (1.0 - i / 6.0)
+			w.box(Vector3(s * 1.62, 0, dz * 3.0 * (i + 0.5)), Vector3(0.36, h2 + 0.5, absf(dz) * 3.0 + 0.02))
+	var m := w.mesh()
+	for s in [-1.0, 1.0]:
+		Works.alone(self, m, Transform3D(Basis(), Vector3(s * Bulwark.STAIR, 0, Bulwark.STAIR_A)))
+
+
+## 성을 가진 편(inside)과 치는 편의 색
+static func tint(inside: bool) -> Color:
+	return tints[Bulwark.held if inside else 1 - Bulwark.held]
+
+
 # ---------- 산길(기습) ----------
 ## 양옆 벼랑과 남쪽 산(가운데로 지나온 길). 우리는 골짜기에서 쏟아져 나와 적 진을 친다.
 func _build_pass() -> void:
@@ -791,8 +833,8 @@ func _build_han_camp() -> void:
 		if way == "land" and absf(x) < 9.0:
 			continue
 		fpts.append(Vector3(x, 0, HAN_CAMP.z + (3.5 if way == "land" else 0.25) + randf_range(-0.4, 0.4)))
-	han_flags = make_flags(fpts, Game.ours, 5.0)
-	our_camp = Camp.ours(self, tints[0], way)
+	han_flags = make_flags(fpts, Game.ours if Bulwark.held == 1 else tints[1], 5.0)
+	our_camp = Camp.ours(self, tints[0 if Bulwark.held == 1 else 1], way)
 	our_camp.raise()
 	if way in ["bank", "land"]:
 		porters = People.new()

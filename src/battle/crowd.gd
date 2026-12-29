@@ -5,6 +5,7 @@ extends Node3D
 
 const Mannequin = preload("res://src/render/mannequin.gd")
 const Battlefield = preload("res://src/battle/battlefield.gd")
+const Bulwark = preload("res://src/battle/bulwark.gd")
 const Banner = preload("res://src/render/banner.gd")
 ## 카메라에서 이 거리 안의 병사는 얼굴·손까지 보이는 모델로 그린다(그림 품질마다 다르다 — Game.QUALITY의 near)
 var near_dist := 26.0
@@ -155,6 +156,10 @@ var zhao_flag_col := Color("#F4F1E8")
 var sq_flag := {}                      # 깃발 빛이 다른 분대(제후의 군사): 분대 → 색
 ## 무너진 조군이 달아나는 곳(공성: 성문). INF면 북서쪽 전장 밖으로.
 var rout_goal := Vector2.INF
+## 성을 두고 싸운다(bulwark.gd): 층이 다른 곳과는 칼을 섞지 않고, 문 · 운제 · 계단으로 돌아간다
+var walls := false
+var fallen_off := [0, 0]               # 벽에서 떨어진 수(편마다)
+var kb_hero := PackedByteArray()       # 마지막으로 민 사람이 영웅인가(벽에서 떨어뜨린 공)
 var flag_poles: MultiMeshInstance3D
 ## 불어난 강물(flood.gd). 여기에 휩쓸린 병사는 물결을 타고 떠내려간다
 var water = null
@@ -395,7 +400,7 @@ func nearest_enemy(i: int, r: float) -> int:
 				if team[j] != enemy or state[j] == S_ROUT:
 					continue
 				var d := pos[j].distance_squared_to(p)
-				if d < bd:
+				if d < bd and not (walls and Bulwark.sheer(p, pos[j])):
 					bd = d
 					best = j
 	return best
@@ -611,8 +616,11 @@ func _update_soldier(i: int, delta: float) -> void:
 		return
 	if stt == S_ROUT:
 		var away := sq_rout_dir[s]
-		if team[i] == ZHAO and rout_goal != Vector2.INF:
-			var tg := rout_goal - p
+		var out := rout_goal if team[i] == ZHAO else Vector2.INF
+		if walls:
+			out = Bulwark.flee(team[i], p)
+		if out != Vector2.INF:
+			var tg := out - p
 			if tg.length() < 5.5:
 				# 성문 안으로 들어가면 사라진다(처치 수에 넣지 않음)
 				state[i] = S_DEAD
@@ -656,6 +664,8 @@ func _update_soldier(i: int, delta: float) -> void:
 			tgt[i] = -1
 		elif team[i] == ZHAO and hero_alive:
 			var dh := hero_pos.distance_to(p)
+			if walls and dh < engage_r and Bulwark.sheer(p, hero_pos):
+				dh = 99.0
 			if dh < engage_r and (tgt[i] < 0 or dh < pos[tgt[i]].distance_to(p) * 0.8 or rnd[i] < 0.45):
 				tgt[i] = -2
 		if team[i] == ZHAO and tgt[i] != -2 and sq_quiet[s] == 0 and sq_feud[s] < 0:
@@ -663,6 +673,8 @@ func _update_soldier(i: int, delta: float) -> void:
 				if ally_up[q] == 0:
 					continue
 				var da := ally_pos[q].distance_to(p)
+				if walls and da < engage_r and Bulwark.sheer(p, ally_pos[q]):
+					continue
 				if da < engage_r and (tgt[i] == -1 or (tgt[i] >= 0 and (da < pos[tgt[i]].distance_to(p) * 0.8 or rnd[i] > 0.72))):
 					tgt[i] = -3 - q
 					break
@@ -708,6 +720,9 @@ func _update_soldier(i: int, delta: float) -> void:
 		speed = 4.2
 	var firm := ranks and t <= -2 and sq_open[s] <= 0.0
 	var reach := REACH + (0.5 if t <= -2 else 0.0) + (0.7 if kd == 4 else 0.0) + (0.55 if firm else 0.0)
+	if has_t and walls and Bulwark.sheer(p, tp):
+		has_t = false
+		tgt[i] = -1
 	if has_t:
 		var to := tp - p
 		var d := to.length()
@@ -731,6 +746,8 @@ func _update_soldier(i: int, delta: float) -> void:
 			want = to / d * speed
 	else:
 		var sp := sq_anchor[s] + _rot(slot[i], sq_face[s])
+		if walls:
+			sp = Bulwark.way(p, sp)
 		var to2 := sp - p
 		var d2 := to2.length()
 		if d2 > 0.25:
@@ -791,6 +808,8 @@ func _ride(i: int, s: int, p: Vector2, mode: int, delta: float) -> bool:
 			return false
 	else:
 		var sp := sq_anchor[s] + _rot(slot[i], sq_face[s])
+		if walls:
+			sp = Bulwark.way(p, sp)
 		var to := sp - p
 		var d := to.length()
 		var top: float = (RUN[4] if mode == M_CHARGE else MARCH[4]) * sq_speed[s] * (0.94 + rnd[i] * 0.12)
@@ -926,7 +945,23 @@ func _clamp_field(p: Vector2, i: int) -> Vector2:
 		return p
 	p.x = clampf(p.x, ORIGIN.x + 2.0, ORIGIN.x + GW * CELL - 2.0)
 	p.y = clampf(p.y, ORIGIN.y + 2.0, RIVER_Z - 6.2)
+	if walls and kb[i].length_squared() > 9.0:
+		var down := Bulwark.over(pos[i], p)
+		if down != Vector2.INF:
+			_topple(i)
+			return down
 	return Battlefield.camp_wall(p, pos[i], 0.6, state[i] == S_ROUT and team[i] == ZHAO)
+
+
+## 벽 위에서 밀려 떨어진다: 아홉 자를 굴러 땅에서 멎는다
+func _topple(i: int) -> void:
+	if state[i] != S_DEAD:
+		if state[i] != S_FLY:
+			_kill(i, kb[i].normalized(), 1.5, kb_hero[i] == 1 if i < kb_hero.size() else false)
+			fallen_off[team[i]] += 1
+		state[i] = S_FLY
+		hgt[i] = Bulwark.TOP
+		kb[i] = kb[i].limit_length(5.0)
 
 
 ## 물에 휩쓸린다: 쓰러진 것으로 셈하고(사기·부대장·기수까지) 몸은 물결을 타고 떠내려간다
@@ -1145,6 +1180,10 @@ func damage(j: int, amount: float, dir: Vector2, knock: float, lift: float, by_h
 	hp[j] -= amount
 	flash[j] = maxf(flash[j], 0.9 if by_hero else float(GLOW.get(killer, 0.14)))
 	kb[j] += dir * knock
+	if walls:
+		if kb_hero.size() < count:
+			kb_hero.resize(count + 64)
+		kb_hero[j] = 1 if by_hero else 0
 	if hp[j] <= 0.0:
 		lock_t[j] = 0.0
 		_kill(j, dir, lift, by_hero)

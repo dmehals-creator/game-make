@@ -23,7 +23,7 @@ var _crew := false
 
 ## 이 싸움에 있을까
 static func due(battle) -> bool:
-	return battle.campaign and battle.story == null and Battlefield.layout in ["siege", "defend"] and battle.field.folk != null
+	return battle.campaign and battle.story == null and Battlefield.layout in ["siege", "defend"] and battle.field.folk != null and not (Battlefield.Bulwark.on and Battlefield.Bulwark.held == 0)
 
 
 func _init(battle) -> void:

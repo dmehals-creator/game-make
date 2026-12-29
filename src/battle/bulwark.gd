@@ -1,0 +1,193 @@
+extends RefCounted
+## 성을 두고 싸울 때의 땅: 어디를 걸을 수 있고, 얼마나 높고, 저리로 가려면 어디를 거쳐야 하는가.
+## 벽은 z −84에서 북쪽으로. 바깥(0) · 벽 위(1) · 성안 마당(2) 세 층이고, 층은 자리만으로 정해진다(crowd.gd의 평면 셈을 그대로 쓴다).
+## 바깥 ↔ 벽 위는 걸린 운제로, 벽 위 ↔ 마당은 안쪽 계단으로, 바깥 ↔ 마당은 열린 문으로만 지나간다.
+
+const Z := -84.0
+const TOP := 9.0
+const LAD_X := [-30.0, 30.0]
+const LAD_A := -76.2               # 사다리의 발치
+const LAD_B := -82.7               # 성가퀴에 걸린 끝
+const STAIR := 21.0
+const STAIR_A := -91.0             # 계단의 위 · 아래
+const STAIR_B := -103.0
+const END := 61.0                  # 벽 위의 싸움이 미치는 끝
+const LATCH := 18.4                # 벽 위에서 빗장을 드는 자리(문루 곁의 끝)
+const DEPTH := -110.8              # 마당의 북쪽 끝
+const YARD := 34.0
+
+static var on := false
+static var held := 1               # 성을 가진 편
+static var gate := false           # 문이 열렸나
+static var ladder := [false, false]
+static var _rects := {}
+
+
+static func lay(yes: bool, team := 1) -> void:
+	on = yes
+	held = team
+	gate = false
+	ladder = [false, false]
+	_rects = {}
+
+
+static func open_gate(yes: bool) -> void:
+	gate = yes
+	_rects = {}
+
+
+static func dock(k: int, yes: bool) -> void:
+	ladder[k] = yes
+	_rects = {}
+
+
+## 0 바깥 · 1 벽 위 · 2 성안
+static func zone(p: Vector2) -> int:
+	if p.y >= -79.4:
+		return 0
+	var ax := absf(p.x)
+	if ax < 4.6:
+		return 0 if p.y > -88.0 else 2
+	if p.y > -84.2:
+		return 1 if on_ladder(p) else 0
+	if p.y > STAIR_A - 0.2:
+		return 1
+	return 1 if absf(ax - STAIR) < 1.7 and p.y > -97.0 else 2
+
+
+static func on_ladder(p: Vector2) -> bool:
+	return p.y < LAD_A and p.y > -84.8 and (ladder[0] and absf(p.x - LAD_X[0]) < 1.3 or ladder[1] and absf(p.x - LAD_X[1]) < 1.3)
+
+
+static func height(x: float, z: float) -> float:
+	if z > LAD_A or z < STAIR_B:
+		return 0.0
+	var ax := absf(x)
+	if ax < 4.6:
+		return 0.0
+	if z > -84.2:
+		if on_ladder(Vector2(x, z)):
+			return (TOP + 0.3) * clampf((LAD_A - z) / (LAD_A - LAD_B), 0.0, 1.0)
+		return 0.0
+	if z > STAIR_A:
+		return TOP if ax > 15.6 else 10.4
+	if absf(ax - STAIR) < 1.8:
+		return TOP * clampf((z - STAIR_B) / (STAIR_A - STAIR_B), 0.0, 1.0)
+	return 0.0
+
+
+## 높이가 크게 달라 칼이 닿지 않는가
+static func sheer(a: Vector2, b: Vector2) -> bool:
+	return on and absf(height(a.x, a.y) - height(b.x, b.y)) > 2.6
+
+
+## 걸어서 갈 수 없는 곳인가(부대가 과녁을 고를 때)
+static func parted(a: Vector2, b: Vector2) -> bool:
+	var za := zone(a)
+	var zb := zone(b)
+	if za == 1 or zb == 1:
+		return za != zb or (a.x > 0.0) != (b.x > 0.0)
+	return za != zb and not gate
+
+
+## [x0, x1, z0, z1]
+static func _allowed(pad: float) -> Array:
+	if _rects.has(pad):
+		return _rects[pad]
+	var r := [[-200.0, 200.0, -78.6 + pad, 200.0], [-45.8 + pad, 45.8 - pad, -80.1 + pad, -70.0]]
+	if gate:
+		r.append([-4.4 + pad, 4.4 - pad, -97.0, -76.0])
+	for s in [-1.0, 1.0]:
+		var a: float = 16.4 + pad * 0.6
+		r.append([a, END, -90.5 + pad * 0.4, -84.6 - pad * 0.3] if s > 0.0 else [-END, -a, -90.5 + pad * 0.4, -84.6 - pad * 0.3])
+		r.append([s * STAIR - 1.1, s * STAIR + 1.1, STAIR_B - 2.0, -88.0])
+		r.append([STAIR + 1.8 + pad, YARD, DEPTH, -94.6 - pad] if s > 0.0 else [-YARD, -STAIR - 1.8 - pad, DEPTH, -94.6 - pad])
+	r.append([-STAIR + 1.8 + pad, STAIR - 1.8 - pad, DEPTH, -94.6 - pad])
+	r.append([-YARD, YARD, DEPTH, STAIR_B - 0.4])
+	_rects[pad] = r
+	return r
+
+
+static func walk(p: Vector2, prev: Vector2, pad: float) -> Vector2:
+	if p.y > LAD_A + 1.0 and prev.y > LAD_A + 1.0:
+		return p
+	for k in 2:
+		if ladder[k] and p.y < LAD_A and p.y > -85.0:
+			var lx: float = LAD_X[k]
+			if absf(p.x - lx) < 1.45:
+				if absf(prev.x - lx) < 1.46:
+					return Vector2(clampf(p.x, lx - 0.85, lx + 0.85), p.y)
+				p.x = lx + signf(prev.x - lx) * 1.46
+	var rs := _allowed(pad)
+	for r in rs:
+		if p.x >= r[0] and p.x <= r[1] and p.y >= r[2] and p.y <= r[3]:
+			return p
+	var best := p
+	var bd := 1e9
+	for pass_ in 2:
+		for r in rs:
+			if pass_ == 0 and (prev.x < r[0] - 0.05 or prev.x > r[1] + 0.05 or prev.y < r[2] - 0.05 or prev.y > r[3] + 0.05):
+				continue
+			var q := Vector2(clampf(p.x, r[0], r[1]), clampf(p.y, r[2], r[3]))
+			var d := q.distance_squared_to(p)
+			if d < bd:
+				bd = d
+				best = q
+		if bd < 1e8:
+			break
+	return best
+
+
+## p에서 to로 가려면 지금 어디를 보고 걸어야 하는가(갈 길이 없으면 to 그대로)
+static func way(p: Vector2, to: Vector2) -> Vector2:
+	var a := zone(p)
+	var b := zone(to)
+	# 계단에 선 몸은 옆으로 내려설 수 없다: 그 계단을 다시 오를 것이 아니면 먼저 발치까지 내려간다
+	if a == 2 and p.y > STAIR_B and absf(absf(p.x) - STAIR) < 1.5 and (b != 1 or (p.x > 0.0) != (to.x > 0.0)):
+		return Vector2(STAIR * signf(p.x), STAIR_B - 1.6)
+	if a == b and (a != 1 or (p.x > 0.0) == (to.x > 0.0)):
+		if a == 0 and p.y < -78.0 and on_ladder(p):
+			return Vector2(p.x, -74.0)
+		return to
+	if a != 1 and b != 1:
+		if not gate:
+			return to
+		var x := clampf(p.x, -2.6, 2.6)
+		if a == 0:
+			return Vector2(x, -98.0) if absf(p.x) < 3.7 and p.y < -77.6 else Vector2(x, -78.6)
+		return Vector2(x, -75.0) if absf(p.x) < 3.7 and p.y > -96.8 else Vector2(x, -96.0)
+	if a == 0 or a == 1 and b == 0:
+		var k := 0 if (p.x if a == 1 else to.x) < 0.0 else 1
+		if not ladder[k]:
+			return to
+		var lx: float = LAD_X[k]
+		if a == 0:
+			return Vector2(lx, -86.5) if absf(p.x - lx) < 0.8 and p.y < -74.8 else Vector2(lx, -75.2)
+		return Vector2(lx, -74.0) if absf(p.x - lx) < 0.8 else Vector2(lx, -85.6)
+	var sx := STAIR * signf(p.x if a == 1 else to.x)
+	if a == 1:
+		return Vector2(sx, STAIR_B - 1.5) if absf(p.x - sx) < 0.9 else Vector2(sx, -88.8)
+	return Vector2(sx, -88.5) if absf(p.x - sx) < 0.9 else Vector2(sx, STAIR_B - 1.4)
+
+
+## 달아날 곳. INF면 늘 하던 대로
+static func flee(team: int, p: Vector2) -> Vector2:
+	match zone(p):
+		1:
+			return Vector2(signf(p.x) * (END + 1.0), -87.6)
+		2:
+			return Vector2(p.x * 0.7, -120.0)
+	if team == held:
+		return Vector2(0.0, Z + 1.5)
+	return Vector2(p.x * 0.9, 17.0) if team == 1 else Vector2.INF
+
+
+## 벽 위에서 세게 밀린 몸이 모서리를 넘었는가: 떨어질 자리, 아니면 INF
+static func over(was: Vector2, p: Vector2) -> Vector2:
+	if was.y > -84.2 or was.y < STAIR_A or absf(was.x) < 16.0:
+		return Vector2.INF
+	if p.y > -84.75 and not on_ladder(p):
+		return Vector2(p.x, -79.8)
+	if p.y < -90.35 and absf(absf(p.x) - STAIR) > 1.9:
+		return Vector2(p.x, -95.8)
+	return Vector2.INF

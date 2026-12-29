@@ -3844,7 +3844,7 @@ func _scene_setup(a: Dictionary, defending: bool, hero: String = "") -> Dictiona
 	var cfg := {"place": p.name, "hanja": w.phanja(a.to), "close": Talks.close(w, allies + [hero]), "allies": allies, "relics": relics, "sung": s.sung and not defending, "trapped": s.trapped, "sky": s.sky, "river": s.ground == "river", "reeds": s.ground == "reeds", "foe_grand": "" if defending else s.foe_grand, "prov": a.to, "kind": s.kind, "terrain": p.terrain, "defending": defending, "crossbow": xbow,
 		"us_troops": int(p.troops) if defending else int(a.troops), "them_troops": int(a.troops) if defending else int(s.def_troops),
 		"us_train": float(p.train) if defending else float(a.train), "them_train": float(a.train) if defending else float(s.def_train),
-		"wall": float(p.wall), "surprise": a.get("surprise", false),
+		"wall": float(p.wall), "inside": not defending and Plots.agent(w, them_f), "surprise": a.get("surprise", false),
 		"them_name": f.name, "them_color": f.color, "them_seal": f.seal,
 		"them_leader": w.cname(them_leader) if them_leader != "" else "", "them_id": them_leader, "them_lord": them_leader != "" and w.is_lord(them_leader),
 		"them_wit": wit.wit, "them_wit_id": wit.id, "them_wit_name": wit.name,

@@ -46,7 +46,7 @@ func tick(delta: float) -> void:
 	if gone or war.army.over or war.grand.showing():
 		return
 	if not came:
-		if (war.waves.is_empty() and war.clock - war._came > 3.0 or war.clock > LATE) and battle.officer == null and battle.hero.state != "dead":
+		if (war.siege == null or war.siege.opened != "") and (war.waves.is_empty() and war.clock - war._came > 3.0 or war.clock > LATE) and battle.officer == null and battle.hero.state != "dead":
 			_enter()
 		return
 	if here():
@@ -66,6 +66,8 @@ func _enter(cover := false) -> void:
 	need = 1 if cover else int(BOOK.times[lv])
 	var h: Vector2 = battle.hero.pos2()
 	var at := Vector2(clampf(h.x + 5.0, -30.0, 30.0), minf(h.y - 17.0, -38.0))
+	if war.siege != null:
+		at = Vector2(0, -105.0) if not war.siege.mine else Vector2(0, -72.0)
 	if cover:
 		at = battle.clamp_hero(h + battle.hero.forward2() * 13.0)
 	var look: Dictionary = Heroes.look("xiangyu")
