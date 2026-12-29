@@ -1,0 +1,35 @@
+# 코드 지도 — 그림(몸 · 얼굴 · 군영과 성과 백성 · 3D 지도 · 셰이더)
+
+절을 찾아 그 절만 읽을 것: `grep -n "^## " docs/code/look.md`. 고친 규칙과 새로 알아낸 함정은 여기에 적음(CLAUDE.md에는 적지 않음).
+
+## 3D 천하 지도 `src/map3d/`
+`src/map3d/` 3D 천하 지도. `terrain.gd`(시나리오 자료의 산줄기·강·길 → 땅 높낮이, 숲, 물) · `kit.gd`(집·성벽·망루·논밭을 면으로 쌓는 재료) · `city.gd`(땅의 시설·성벽·인구·민심을 보고 지은 만큼 도시를 세움, 크기 등급 `grade`, 짓는 모습 `show_build`) · 거리의 사람은 `city.gd`의 `_people`(몸은 `src/render/folk.gd`, 셰이더 `folk_map.gdshader`), 소달구지 `Kit.ox_cart`·`cart.gdshader` · 셰이더(계절·눈은 전역 변수 `map_month`, `map_post` 먹선 — 거칠기 0.07인 것은 사람으로 보고 선을 옅게). Kit 도형의 맨 끝 값(지붕)에 **0.3~0.7을 쓰지 말 것**: 셰이더가 곡식으로 보고 철마다 키와 빛깔을 바꿈(12/28에 무덤과 뽕나무가 갈라져 보인 까닭).
+
+## 초상 얼굴(12/25)
+`tools/ai/face3d.py`(초상 → `assets/faces/<인물>.webp`·`data/faces3d.json`) → `src/render/face3d.gd`(머리뼈에 붙임, 살빛 `TONE`)·`wardrobe.gd`(사람마다 머리 모양·관·수염·옷깃·긴 옷). `Doll.build`의 모습에 `"face": 인물id`를 주면 됨. 병사는 쓰지 않음. 확인 `tests/visual/face_view.gd`. `doll.gd`에서는 자동 적재 `Game`의 **변수**(font·ours 같은)를 부르지 말 것 — 그림 시험(`--script`)이 깨짐(상수는 됨).
+
+## 군영 · 성 · 백성(12/28, M4-3)
+— 모두 코드로 짓고, 싸움의 셈에는 들어가지 않음(싸우는 자리 x ±62 밖이거나 싸움이 시작되면 비켜남). 근거는 history.md 29절.
+- 목수 `src/render/works.gd`(+ `works.gdshader`: 통나무 · 널 · 기와 · 이엉 · 흙벽 · 천, 눈 · 비 · 그을림 · 등불) → 군영 `src/battle/camp.gd` · 성 `rampart.gd` · 마을 `village.gd` · 성을 치는 병기 `engines.gd`(전세만큼 다가감). 색은 꼭 `ink(색, 무늬)`로(정점의 알파 = 편의 빛깔을 받는 만큼).
+- 백성 `src/render/folk.gd`(몸 넷 · 동작 스물하나 · 들고 가는 것 아홉, `folk.gdshaderinc`) → 싸움터 `src/battle/people.gd`(장면 `flight`·`yard`·`on_wall`·`camp`·`hide_out`·`welcome`), 이긴 뒤의 볼거리 `triumph.gd`. 여자와 아이의 옷은 늘 온몸을 덮는 한나라 옷으로.
+- 땅의 자리는 `battlefield.gd`: 지키는 싸움의 우리 성 `home`(등 뒤 `HOME_Z`), 성을 칠 때 적의 뒤쪽 진 `SIEGE_CAMP`, 여는 그림 `opening()`(카메라 · 볼 곳 · 머무는 초의 목록), 매 순간 `tend(t, 전세)`. `battlefield.gd`가 vista · camp · rampart · people · engines를 부르므로 거꾸로 부르면 돌고 돎.
+- 카메라가 바짝 붙는 장면에서는 셰이더 전역 `near_k`를 낮춤(가까운 것을 솎아 내는 거리 — `battle.gd`의 `_update_camera`).
+- 보기: `tests/visual/folk_view.gd -- --out 파일 --who "0:walk:5,1:give:2" [--gap N --turn N --far 1]`(갈래 : 동작 : 들고 가는 것), `tests/visual/works_view.gd`, 싸움터 `--jump battle --campaign siege|defend --at xingyang --phase hold|win --cam …`.
+
+## 그림의 바탕
+밤·동틀 녘은 `weather.gd`(`SKY.night`·`dawn()`, `dark`이면 글자가 종이색), 불 `fx.fire(…, glow)`·먼지와 연기 색 `smoke_shade`, 나무 `trees.gd`, 싸운 자리의 흔적 `traces.gd`(땅의 자국 그림 `scar`를 땅·풀 셰이더가 읽음 · 꽂힌 화살·창·방패 · 말 먼지, 셈에는 영향 없음). 잎·풀·갈대는 재질 거칠기 0.25로 두면 먹선이 안 그어짐.
+
+## 몸 짓기(12/26, M4-2)
+— 사람 모델(Quaternius, CC0)에서는 머리 · 손발 · 뼈대만 쓰고 나머지는 코드가 겹겹이 지음. 자리는 쉬는 자세(T자, +Z 앞 · +X 인물의 왼쪽). 부르는 차례: garb ← gear ← wardrobe ← regalia ← lady ← mannequin ← (cape · banner · ribbon · drape) ← doll(거꾸로 preload하면 돌고 돎).
+- `garb.gd` 겉면 짓기(`loft` 고리 잇기 · `hoop` 띠 · `cuff`), 무늬 번호 `P_…`(20부터, `garb_pattern.gdshaderinc`와 같은 값), 늘어지는 천의 표시 `HANG`·`DROOP`. `gear.gd` 무기 · 방패 · 살통, `steed.gd` 말의 마구, `banner.gd` + `flag.gdshader` 깃발(글자는 작은 화면에 그림 — 땅에 붙는 도우미 노드는 꼭 `INTERNAL_MODE_BACK`으로: 열전의 땅들이 `get_child_count()`로 방금 넣은 깃대를 찾음).
+- `regalia.gd` 장수와 책사의 차림, `wardrobe.gd` 사람마다의 표(머리 · 관 · 수염 · 옷깃 · `mail`·`tone`·`bulk`·`sash`), `lady.gd` 우희, `face3d.gd`의 `BARE`(이마가 드러난 얼굴은 이마를 입체로 이음).
+- 움직이는 천: `cape.gd/.gdshader` 망토, `drape.gd` + `drape.gdshaderinc` 긴 치마와 넓은 소매(다리를 감싼 볼록한 줄), `ribbon.gd/.gdshader` 비단 띠와 묶은 머리(`wall`=치마를 뚫지 않기, `back`=등 뒤에 머물기, `hug`, `tie`).
+- 번쩍임(맞을 때 · 피할 때 · 벼를 때)은 `garb_pattern.gdshaderinc`의 `gp_flash`·`gp_glow` 한 곳: 하얗게 지우지 말고 제 빛깔을 밝힐 것(무늬가 남게).
+- 가까운/먼 모델을 가르는 거리는 그림 품질을 따름(`Game.QUALITY[..].near` 26 · 21 · 16m → `crowd.near_dist`). 정점 색은 셰이더에서 `pow(c, 2.2)`를 거쳐야 함.
+- 보기: `xvfb-run … godot --path . --resolution 1280x720 --script tests/visual/look_view.gd -- --out 폴더 --views close,foe,hero,heroback,ride --kinds 0,1,2,3,4 --heroes hanxin,yuji,foe_crest,kid --pose guard|run --warm 30`(싸움터와 같은 빛 · 먹선. `--warm`은 망토와 띠가 가라앉을 때까지, `--flash 0,0.3,1`은 영웅마다 맞았을 때의 번쩍임). 망토는 `--fixed-fps 60`으로 보아야 제 모습.
+
+## 병사 굽기 `mannequin.gd` · `soldier.gdshader`
+`src/render/mannequin.gd` 위의 것들을 불러 병사(`crowd_mesh`, 다섯 병종 × 가까운 · 먼)와 장수(`body_mesh`)를 짓고, 군중용 애니메이션을 그림 한 장(뼈 행렬)으로 굽기(`bake`, "A+B"는 두 동작 잇기). 병종 표 `CROWD_CLIPS`. `soldier.gdshader`가 그 그림으로 GPU에서 뼈를 움직임(INSTANCE_CUSTOM = 동작·진행·난수·편+번쩍임). 머리·얼굴은 픽셀마다(`body_pattern.gdshaderinc`의 `head_color`).
+
+## 수묵 후처리와 땅의 셰이더 `src/render/*.gdshader`
+`src/render/*.gdshader` 수묵 후처리(`ink_post`), 땅(`ground` 질감 섞기·바둑판 무늬 숨기기)·풀(`grass` 바람)·강·산·깃발·병사·몸(`body`). 화면 전체 후처리는 불투명 물체 뒤에 그려지므로 반투명 효과는 render_priority 10. 계단 현상은 SMAA로 없앰(MSAA를 켜면 후처리가 읽는 깊이·법선이 비어 먹선이 사라짐). 글자 굵기는 `FontVariation.variation_opentype`에 `name_to_tag("wght")`로 넣어야 먹음.

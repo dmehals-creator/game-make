@@ -396,11 +396,14 @@ func _draw_ally_tags() -> void:
 
 
 # ---------- 그리기 도우미 ----------
+var _on_paper := false          # 종이판 위에 쓰는 동안: 밤에도 먹빛 그대로(종이색으로 바꾸면 판에 묻힌다)
+
+
 func _t(pos: Vector2, s: String, size: int, c: Color, f: Font = null, align := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0, outline := 0) -> void:
 	var fo: Font = f if f != null else Game.font_bold
 	if outline > 0:
 		var edge := Color(0.937, 0.902, 0.824, c.a * 0.9)
-		if battle != null and battle.weather != null and battle.weather.dark:
+		if not _on_paper and battle != null and battle.weather != null and battle.weather.dark:
 			# 어두운 싸움터에서는 밝은 글씨에 어두운 테두리
 			edge = Color(0.04, 0.045, 0.07, c.a * 0.88)
 			c = Color(Game.PAPER, c.a) if c.s < 0.4 and c.v < 0.6 else Color(c.lightened(0.34), c.a)
@@ -1078,7 +1081,9 @@ func _draw_hero(S: Vector2) -> void:
 			canvas.draw_rect(Rect2(24.0, ay, 366, 36), Color(0.937, 0.902, 0.824, 0.9))
 			canvas.draw_rect(Rect2(24.0, ay, 366.0 * fk, 36), gc1)
 			# 띠가 반쯤 찼을 때도 읽히게: 먹 글자에 종이빛 테두리
+			_on_paper = true
 			_t(Vector2(24.0, ay + 26.0), g.text, 20, Game.INK, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, 366.0, 9)
+			_on_paper = false
 	# 투지: 맞고 에워싸일수록 찬다. 다 차면 떨쳐 내기
 	var gx := x + 312.0
 	_t(Vector2(gx, y + 118), "투지", 18, Game.HAN if h.grit >= 1.0 else Game.INK3, Game.font_bold)
@@ -1093,7 +1098,9 @@ func _draw_kills(S: Vector2) -> void:
 	var sc := 1.0 + kill_flash * 0.15
 	_panel(Rect2(x + 26, y + 6, 226, 126))
 	_t(Vector2(x + 42, y + 42), "처치", 24, Game.INK2, Game.font_bold)
+	_on_paper = true
 	_brush(Vector2(x - 40, y + 112), str(h.kills), int(82 * sc), Game.HAN if kill_flash > 0.5 else Game.INK, HORIZONTAL_ALIGNMENT_RIGHT, 276.0, 10)
+	_on_paper = false
 	# 이어 베기: 열 명부터. 밑줄이 줄어드는 동안 또 베면 이어진다
 	if battle.streak >= 10:
 		var big := int(44 + streak_flash * 26)

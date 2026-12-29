@@ -1,0 +1,89 @@
+# 시험 · 사진 · 빌드 · 올리기
+
+절을 찾아 그 절만 읽을 것: `grep -n "^## " docs/TESTING.md`. 고친 규칙과 새로 알아낸 함정은 여기에 적음(CLAUDE.md에는 적지 않음).
+
+## Godot 받기
+https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip → 처음 한 번 `godot --headless --path . --editor --quit`(자원 가져오기).
+
+## 시험 목록 한꺼번에(12/29)
+`tools/run_jobs.sh <godot> [tests/jobs.txt] [동시에=4] [이름 고르기]` — 자동 빌드(CI)와 같은 목록(창 · 단추 · 그림자극 · 지도 모의 · 왕복 54가지, 넷씩 약 8분). 하나만 보려면 `… tests/jobs.txt 4 '^press_'`. 기록은 `build/tests/<이름>.log`. 새 시험을 만들면 `tests/jobs.txt`에 한 줄.
+
+## 봇 한 판
+`godot --headless --path . --fixed-fps 60 -- --autotest --seed 1`(약 40초, 이기면 종료 코드 0). 30판: `tools/bot_runs.sh <godot> 30 4`(약 10분).
+
+## 시험은 종료 코드만 보지 말 것
+`tools/run_test.sh 제한초 "보여 줄 줄" <godot> …`은 스크립트 오류가 한 줄이라도 있으면 실패로 침(CI가 씀). `src/strategy/`의 규칙 파일(world·rules·battle_calc·orders·plots·encounters·events·ai·turn·hegemon·special)에서는 자동 적재 `Game`을 부르지 말고 값을 넘겨받을 것 — 화면 없는 모의 시험이 그 규칙 없이 "위반 0"으로 끝나 버림(12/24에 있었던 일).
+
+## 천하 지도 모의
+`godot --headless --path . --script tests/strategy_sim.gd -- --bot history|smart|random --seeds 1-30`(30판 약 4초, 규칙 위반이 있으면 종료 코드 1). 지난 시험판의 저장을 이어 할 수 있는지: `-- --bot smart --saves res://tests/saves/`(저장 형식이나 시나리오 자료를 바꾸면 꼭 돌리고, 시험판을 올릴 때마다 그 판의 저장을 하나씩 더할 것 — `-- --bot smart --seeds 5 --keep 11`이 11달째의 판을 user://saves/keep_5.sav로 남김). 지도↔싸움 왕복: `-- --autotest --trip --seed 1`(약 15초). 살펴볼 때 `--events`·`--verbose`·`--econ`·`--watch 땅id`·`--watch-all`·`--march never|always`. 형양: 모의 `--scenario xingyang`, 동벌초를 지나 3막까지 `-- --autotest --trip --march --bot plan --fast --seed 1`, 이름난 싸움을 지도에서 들어갔다 나오기 `-- --autotest --trip --special jingxing --scenario xingyang --bot plan --fast --seed 1`, 해하까지 `-- --autotest --trip --finale --scenario xingyang --hero hanxin|liubang --bot plan --fast --seed 1`. 지도 싸움 한 판: `-- --autotest --seed 8 --campaign siege`(약 20초).
+
+## 저장이 깨지지 않는지
+`godot --headless --path . --script tests/save_check.gd`(1초). 파일은 `<이름>.tmp`에 다 쓴 뒤 `World.settle`로 제자리에 앉힘 — 새로 저장하는 것을 만들면 같은 방식으로.
+
+## 얼굴·목소리 자료 시험
+`godot --headless --path . --script tests/people_check.gd`(대사마다 녹음, 초상마다 그림·밉맵, 시나리오 사람마다 얼굴·목소리). 서장이 끝까지 흐르는지: `godot --headless --path . --fixed-fps 60 -- --autotest --prologue`(얼굴·목소리·눈입 조각 가운데 못 찾은 것도 셈, 하나라도 있으면 종료 코드 1).
+
+## 지도 창 시험
+`godot --headless --path . --fixed-fps 60 -- --autotest --dialogs`(네 묶음으로 나눠 `--part 1/4`, 한 묶음 약 100초) — 창과 사건을 작은 나라·큰 나라로 열어 1920×1080을 넘치는 것이 있으면 종료 코드 1. 장수를 늘어놓는 칸은 `map_screen.gd`의 `_chip_area(부모, 최대 높이, 기억할 이름)`를 써야 큰 나라에서 넘치지 않음. 형양의 창은 `--dialogs --scenario xingyang --part 1/4`. 내용에 맞춰 높이를 정하는 ScrollContainer는 꼭 `SCROLL_MODE_RESERVE`(12/26 — 아니면 끝없이 다시 그리다 "Message queue out of memory").
+
+## 스크립트를 고친 뒤 모두 읽히는지(12/26)
+`godot --headless --path . res://tests/parse.tscn`(약 5초, 못 읽는 파일이 있으면 종료 코드 1).
+
+## 단추를 진짜로 눌러 보기
+`for r in pad_tale key_tale pad_map map_wide pad_end pad_tour key_wits pad_wits mouse_wits pad_era; do XDG_DATA_HOME=$(mktemp -d) godot --headless --path . --fixed-fps 30 --script tests/press.gd -- --route $r; done`(한 갈래 10~20초, 맞으면 종료 코드 0). 손으로 짤 때는 `-- --keys "1:pad_a,2:down,3:ok,6:?phase=hold" --sec 8 [--jump …]`. 창이나 단추 차례를 바꾸면 꼭 돌릴 것.
+
+## 화면의 단추만 눌러 한 판을 끝까지(12/26)
+`godot --headless --path . --fixed-fps 30 --script tests/long_run.gd -- --jump map --no3d --seed 2 [--scenario xingyang] [--calm]`(약 30초) — 보이는 단추를 마우스로 아무렇게나 눌러 막히는 곳(모의 90초 동안 달이 그대로)과 눌리지 않는 단추를 찾음. `--calm`은 꼭 눌러야 하는 것만 눌러 **한 달에 몇 번 누르는지**를 잼(12/28: 206년 2.2~2.4번, 205년 3.4~3.6번). `--scenario xingyang --win-at 3`은 그 달에 해하를 이긴 것으로 쳐서 끝맺음 그림자극을 지나 기록 창이 열리는 것까지, `--lose-at 5 --stop 9`는 진 판의 「되돌아가기」를 눌러 몇 달 전에서 이어 하는 것까지, `--undo-at 2`는 메뉴의 「지난달로 되돌아가기」, `--from-save 저장 파일 --win-at 2`는 옛 저장을 이긴 뒤 「이어지는 이야기」로 새 지도에 넘어오는 것까지 봄. 창이나 달 넘기는 흐름을 바꾸면 꼭 돌리고, 이 수가 늘지 않게 할 것.
+
+## 글자 빠짐
+`python3 tools/check_glyphs.py`(글꼴에 없는 글자가 있으면 종료 코드 1). 새 한자를 쓰면 꼭 돌릴 것.
+
+## 새 그림·소리를 넣은 뒤
+새 그림·소리를 넣은 뒤에는 `godot --headless --path . --import`. 초상은 밉맵을 켜야 작은 칸에서 고르게 보임(`tools/ai/README.md`).
+
+## 지도 화면 사진
+`xvfb-run ... -- --jump map --seed 3 --map-dlg attack --shot 경로 --shot-frames 8`(한 장 약 2초). 전장 모양 사진: `-- --jump battle --campaign siege --phase hold --cam 0,13,20,0,3,-60 --shot 경로 --shot-frames 30`.
+
+## 부대 싸움 난이도
+`-- --autotest --bot plan|hint|solo|idle --campaign field|siege|ambush|defend --seed N [--fast] [--difficulty 0|1|2]`(plan = 몇 초마다 명령하는 봇, hint = 한신만 싸우다 화면이 짚어 주는 틈(E)만 침, solo = 명령 없이 한신만 싸움, `--fast`는 그림 없이 셈만, 한 판 약 40초). 맞수(`--ratio 1`)·보통에서 plan이 거의 이기고 solo는 자주 지는 것이 목표. 부대 싸움 볼거리 사진: `--shots 폴더 --shots-want 11_view|12_plan|13_hammer|14_duo|15_rescue|16_alone`(먼저 `--no3d`로 돌리면 "볼거리:" 줄에 때가 찍힘 → `--shots-after 초`를 주고 다시). 살펴볼 때 `--foe-hp`·`--foe-pow`·`--our-pow`·`--every`·`--form`·`--hero-hurt`(영웅이 병사에게 아픈 만큼)·`--champ`(대열이 선 부대가 영웅의 칼을 견디는 만큼)·`--gauge 100`(동료 기운을 채우고 시작). 지휘 화면에서 꾀 고르는 사진은 `--shots-want 11_view --view-wit 동료번호:꾀`. 부대 한 쌍만 붙이기: `--script tests/army_sim.gd -- --case hammer|cav_bow|…`.
+
+## 대계
+`-- --autotest --bot plan --campaign field --bed --grand flood`(우리 수공), `--reeds --grand blaze`(화공), `--foe-grand flood|blaze --bot rush`(적의 덫에 걸리기, `--deaf`는 낌새를 못 들은 척). 물과 불만 보기: `tests/visual/flood_view.gd`·`blaze_view.gd`. 봇 한 판에서 여러 때를 한꺼번에 찍기 `--shots-list "g0.9,g3.2,a2,t45" --shots 폴더`(g = 대계가 터진 뒤 초, a = 볼거리가 끝난 뒤 초, t = 싸움 시각, v = 이긴 뒤 초). 부대마다의 수와 자리는 `--log-units`. 책사의 꾀는 `w`(우리 꾀가 이루어진 뒤 초)·`x`(적의 꾀가 걸어 온 뒤 초), 떨쳐 내기는 `b`(쓸 수 있게 된 뒤)·`f`(떨쳐 낸 뒤), 둘 넘는 병사가 한신에게 칼을 든 때는 `s` — 앞의 사진보다 작은 수를 주면 그다음 것을 기다림. `--leader 장한`이면 적이 꾀를 쓰고(`--foe-wit N`), 봇이 꾀를 안 쓰게 하려면 `--no-wits`.
+
+## 지도에서 들어간 이름난 싸움의 결과 화면
+`--jump results --special jingxing|weishui|…|finale --scenario xingyang [--hero hanxin] [--lose]`. 지친 적과의 본보기 싸움 `--campaign field --foe-vigor 0.7`(1이면 멀쩡, 낮을수록 지침). 지도 없이 싸우는 본보기의 사람 자료는 `World.sample_char(id)`가 두 시나리오에서 찾음.
+
+## 열전
+`-- --autotest --bot plan|solo --story julu|pengcheng|gaixia|weishui|hanxia --seed N --fast`(한 판 1~2분), 사진 `-- --jump battle --story gaixia --phase hold [--story-at hush|hold|초] --shot 경로 --shot-frames 20,60,90`(쉼표로 여러 장, 찍기 직전까지는 입체 그림을 꺼 빨리 감), 결과 화면 `--jump results --story julu [--lose]`, 우리 힘 `--us-vigor N`. 싸움 한창때 사진: `--autotest --campaign field --no3d --shots 폴더 --shots-want 21_later --shots-after 초`.
+
+## 알갱이 효과(먼지·불티·꽃잎)를 새로 만들면
+재질에 `billboard_keep_scale = true`를 꼭 켜고(끄면 태어나지 않은 알갱이가 새까만 조각으로 보임) `xvfb-run … --fixed-fps 30 --script tests/visual/puff_view.gd -- --out 폴더`(약 30초, 새까만 점이 있으면 종료 코드 1).
+
+## 창 시험에서 한 갈래만
+`--dialogs --part 1/4`(명부만 `--roster-only`, 기록첩만 `--album-only`, 싸움이 끝난 뒤의 창 열네 가지만 `--results-only`). 입 모양 그림: `--script tests/visual/mouth_view.gd -- --out 폴더 [--who id,id]`, 적장이 나타나는 띠를 사람마다 한 장에(10초): `xvfb-run … godot --path . --resolution 1920x1080 --fixed-fps 10 res://tests/visual/band_view.tscn -- --out 폴더`, 보물 그림 `tests/visual/relic_view.gd`, 병종은 `crowd_view.gd -- --kinds 3,4 [--lod]`.
+
+## 화면 사진
+`apt-get install -y mesa-vulkan-drivers xvfb` 뒤 `xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --resolution 1280x720 --fixed-fps 10 -- --autotest --seed 2 --shots 폴더`(한 판 15~20분), 한 장면만은 `-- --jump title --shot 경로`.
+
+## 내보내기
+`python3 tools/fetch_templates.py 4.7.2` 뒤 `godot --headless --path . --export-release "Windows Desktop" build/windows/BackToTheRiver.exe`(Linux는 "Linux").
+
+## 내보낸 Windows 실행 파일 확인(12/23)
+`apt-get install -y --no-install-recommends wine64 wine` 뒤 `tools/win_check.sh 실행파일.exe 결과폴더`(약 1분) — Wine으로 서장 끝까지·지도↔싸움 왕복·처음 화면 사진. Releases에 올린 뒤 그 묶음을 받아 풀어 돌려 볼 것. 진짜 Windows는 아니라 화면 속도와 게임패드는 알 수 없음.
+
+## Releases
+main에 푸시하면 Actions(`빌드와 시험`)가 봇 시험과 내보내기를 하고, 커밋 메시지에 `[release]`가 있으면 Releases에 올림. 문서만 바꾼 푸시는 빌드하지 않음 — `[release]`를 붙였어도 건너뜀(12/25에 있었던 일). 그럴 때는 직접 돌림: `gh api -X POST 'repos/{owner}/{repo}/actions/workflows/build.yml/dispatches' -f ref=main -F 'inputs[release]=true'`(저장소 폴더 안에서). 만드는 중이라 시험이 아직 통과하지 못하는 것을 올릴 때는 맨 위 커밋 메시지에 `[skip ci]`. 시험판 이름은 워크플로의 `STAGE`·`STAGE_TITLE`(묶음 파일 이름·태그·제목), 안내 글은 `.github/release_notes.md`·`.github/README_PLAYTEST.txt`.
+
+## 봇과 도구 `tests/` · `tools/`
+`tests/autotest.gd` 봇. `tests/visual/`(`crowd_view.gd` 병종·동작별 사진과 삼각형 수, `doll_view.gd` 한신 몸, `look_view.gd` 병사 · 장수 · 말의 새 모습, `fx_view.gd` 싸움 효과) — `godot --path . --script tests/visual/crowd_view.gd -- --out 폴더`. `tools/bot_runs.sh`(여러 판 + 요약), `tools/fetch_templates.py`(내보내기 틀 Windows·Linux만), `tools/gen_audio.py`(효과음 합성, `more`를 주면 12/23에 더한 말발굽·동전만, `air`를 주면 비·바람만, `storm`을 주면 큰 바람·나무 꺾임·술독·뿔나팔만, `grand`를 주면 강물·불길 소리만), `tools/music/`(음악 — 지도 「천하」·형양의 지도 「대치」·싸움 「출진」·결전 「해하」·「개선」·초의 노래: `pieces.py` 악보 → `render.py`가 MuseScore General 음원으로 연주 → `assets/audio/music/*.ogg`·`loops.json`. 필요: `apt-get install -y fluidsynth musescore-general-soundfont ffmpeg`).
+
+## 클라우드 환경 메모
+- 클라우드 환경(운영자의 개인 환경)에 12/16 에셋 사이트를 허용 목록에 넣음: quaternius.com, api.polyhaven.com, dl.polyhaven.org, ambientcg.com, opengameart.org, kenney.nl. 단 kenney.nl은 사이트 쪽이 자동 접속에 403을 줌.
+- 이 세션에서 막힌 것: git 태그 푸시, 원격 갈래 지우기, Releases 만들기(API가 "이 세션 종류에서는 허용되지 않음"). 그래서 보관은 갈래로(`archive/handol-prototype`), 실행 파일은 **GitHub Actions가 빌드해 Releases에 올림**(워크플로 파일 푸시는 됨). 12/16 권한 시험에 쓴 `ci-permission-test` 갈래는 지울 수 없어 남아 있음(운영자가 GitHub에서 지우면 됨).
+- Godot: https://github.com/godotengine/godot/releases 에서 `Godot_v4.7.2-stable_linux.x86_64.zip`.
+- Forward+ 화면 사진: `apt-get install -y mesa-vulkan-drivers`(소프트웨어 Vulkan, llvmpipe) 뒤 `xvfb-run -a -s "-screen 0 960x540x24" godot --path . --resolution 960x540 ...` — 12/16 그림자·SSAO·볼류메트릭 안개까지 그려지는 것을 확인. 느리니 `--fixed-fps 10`, 낮은 해상도, 장면 바로 가기 옵션을 씀. 실제 fps는 여기서 잴 수 없음.
+- 12/22 얼굴·목소리를 만들 때 AI 모델을 받으려고 huggingface.co와 그 내려받기 주소를 허용 목록에 넣음(운영자 승인). 모델은 저장소에 넣지 않음(만드는 법은 `tools/ai/README.md`).
+- 섞인 소리를 재려면 `xvfb-run ... godot --path . --fixed-fps 6 --write-movie 폴더/o.png -- --autotest --no3d ...` → `폴더/o.wav`(그림 파일은 지움). 12/22에 이 방법으로 소리 깨짐을 찾아 고침.
+- 뒤에서 여러 일을 함께 돌릴 때(12/25): `nice`는 `setsid`로 띄운 묶음끼리는 듣지 않음(리눅스 autogroup). 급한 일(녹음)에는 `echo -5 > /proc/<pid>/autogroup`, 시험에는 `echo 15 > …` — 이렇게 하니 녹음이 두 배로 빨라짐.
+- 소리 장치가 없어 ALSA 오류가 찍히는 것은 무시(`tools/bot_summary.py`도 이 줄은 빼고 셈).
+- 12/16 확인: Actions의 GITHUB_TOKEN(`contents: write`)으로 태그와 Releases를 만들 수 있음(빌드 3 → `m2-build-3`, 이 세션에서 직접은 막힘). 빌드 한 번 약 14분(시험까지, 12/26 빌드 27). 같은 갈래에 새로 푸시하면 돌던 빌드는 취소됨. 내보내기 틀은 공식 .tpz에서 범위 요청으로 필요한 파일만 받음(약 10초).

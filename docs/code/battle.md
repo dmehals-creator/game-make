@@ -1,0 +1,42 @@
+# 코드 지도 — 싸움(부대 · 책사 · 협공 · 대계 · 열전 · 영웅의 조작)
+
+절을 찾아 그 절만 읽을 것: `grep -n "^## " docs/code/battle.md`. 고친 규칙과 새로 알아낸 함정은 여기에 적음(CLAUDE.md에는 적지 않음).
+
+## 지도 싸움은 부대 싸움(12/23)
+`src/battle/war.gd`(군대 세우기·적의 물결 셋·작전 회의(진형 셋·비책 넷)·비책 쓰기·적장 작전 알림·홀로 싸우면 더 아픔·끝·새 조작 귀띔 `lesson` — 해 본 것은 `Game.learned`·결과 화면의 복기 `review` — 사기를 꺾는 새 까닭을 만들면 `CAUSE`에 갈래를 적을 것) · `army.gd`(부대 `Unit`과 명령 HOLD·MOVE·ATTACK·CHARGE·FOLLOW·BACK, 상성 기병>쇠뇌>보병>기병, 망치와 모루 `HAMMER`·옆을 친 보병 `FLANK_SHOCK`·달려오는 기병에 창 세우기 `reflex`, 전세 `tide`, 언덕) · `mind.gd`(적장의 버릇과 작전 flank·hill·hunt·assault·feint, 5초 전에 알림) · `command_view.gd`(Tab 하늘 시점과 작전 회의 화면) · `weather.gd`(날씨 여섯 `SKY`: 빛·안개·내리는 것과 부대·비책에 곱하는 수. 어느 날씨일지는 `BattleCalc.sky(나라, 땅)`이 달과 땅으로 정함, 소리는 `Game.air`). 시작하는 자리는 `battle.gd`의 `line_up`(진형의 줄 속에 영웅이 묻히면 앞으로 나와 섬, 열전이 따로 세우면 그대로). 셈의 바탕은 `crowd.gd`의 `ranks` 규칙(대열·흐트러짐·옆과 뒤). 정형 전투(`war == null`)는 옛 규칙 그대로.
+
+## 책사의 꾀(12/25)
+`src/battle/wits.gd`: 책사(자료 `data/skills.json`의 `own`·`book`이 있는 사람)가 늘 지금 가장 알맞은 꾀 하나를 쥐고(`pick` → `_weigh`·`_worth`, 두 책사가 같은 꾀를 쥐지 않게 `_taken`), 부르는 단추로 씀(`take` → `land`). 지휘 화면 왼쪽 칸에서는 꾀와 과녁을 골라 씀(`on_unit` 되나·안 되는 까닭, `foretell` 어떤 결과, `grasp` → `battle.call_ally`; 화면은 `command_view.gd`의 `wit_*`). 적장 지략 70부터는 거짓 전령·헛소문(`_foe_tick`·`_trick_tick`, 다시 명령하면 바로잡힘). 책사는 칼 대신 제 성씨 깃발(`doll.gd`의 무기 "flag", `wit_flag.gdshader`, 글자 `companion.gd`의 `GLYPH`)을 들고 영웅 곁에 섬(`_stand`·"shoo"). 화면은 `hud.gd`의 `_draw_wits`(노린 부대의 붉은 도장)와 동료 카드. 공은 `deeds`·`undone`·`broke`. 새 꾀를 만들면 `war.gd`의 `CAUSE`, 대사 `w_<꾀>`(voices_src.py의 `WIT`), 기록 history.md 22절도 함께. 맡기기의 부장 힘은 `battle_calc.gd`의 `might`(무력과 지략 가운데 높은 쪽), 적의 지략은 `sharpest`.
+
+## 협공(12/25)
+`src/battle/duo.gd`(전투에서는 `battle.pair`): 동료의 필살기와 영웅의 대기술이 2.8초(`DUO_SEC`) 안에 이어지면 `battle.gd`의 `_duo` → `pair.go(누구)`. 영웅의 칼이 내려앉는 때에 맞춰 둘레가 날아가고(`_land`), 그 뒤는 `skills.json`의 갈래(type)마다 다름 — break 땅 가르기 `_split` · charge 말 떼 `_ride` · arrow 세 겹 화살 `_rain` · plan 꾀의 끈 `_pull`(→ `wits.gd`의 `press`) · rally 북 `_drums` · decoy 등 돌리기 `_turn`. 한 줄 풀이는 `skills.json`의 `_종류`·`duo`(`Companion.duo_text`, 싸움의 귀띔·명부·기록첩이 씀). 화면의 挾 도장은 `duo_cue`. 보기: `--allies 사람id --gauge 100 --link`(동료를 부를 때마다 기세를 채움)와 `--shots-list "c0.3,p0.7,p1.3"`(c = 동료를 부른 뒤, p = 협공이 불린 뒤 초).
+
+## 떨쳐 내기(12/25)
+`hero.gd`의 `can_burst`·"burst"(투지 `grit`, 넷 넘게 에워싸인 채 맞으면 세게 치기 단추가 바뀜), `battle.gd`의 `on_burst`·`_riposte`·`FURY`, 한꺼번에 덤비는 수 `crowd.gd`의 `duel_max`·`duel_gap`(난이도마다 battle.gd가 넣음), 칼을 든 병사 표시 `hud.gd`의 `_draw_strikes`. 재는 봇 `--bot mash --mash light|guard|burst|dodge --mash-sec 25`.
+
+## 전투 흐름 `src/battle/battle.gd`
+`src/battle/battle.gd` 전투 흐름(intro → hold → signal_ready → flags → chase → victory/defeat), 조군 증원·총공격, 한군 예비대, 쇠뇌(조군·한군), 주먹밥, 카메라, 등급. 지도 싸움이면 물결·남은 힘(`ROUT_AT`)·적장 버릇(`LEADER_STYLE`)·한신 성장(`_apply_perks`). 극병 긴 찌르기 `_thrust_tick`(붉은 띠 예고), 방패 막기 `_shield_blocks`. `battlefield.gd` 땅(Poly Haven 질감 4종 섞기)·풀 14,000포기·갈대·바위·나무·강·산 고리·진영·깃발, 전장 모양 `Battlefield.layout`(""·field·siege 성벽·ambush 산길·defend), `ground_at()` 땅 높이·`camp_wall()` 목책·성벽·벼랑. `crowd.gd` 군중(배열·공간 해시·분대·사기·MultiMesh — 종류마다 가까운/먼 두 벌, 카메라 26m 안은 고운 모델, 찌르기 자세 고정 `lock_t`·막기 `block`·달아날 곳 `rout_goal`). `companion.gd` 함께 나온 동료(스스로 싸움·기운·필살기 여섯 종류, 표 `data/skills.json`; 전투 쪽 함수는 `battle.gd`의 `call_ally`·`ally_*`, 병사가 동료를 노리는 것은 `crowd.gd`의 `ally_pos`·과녁 번호 -3부터, 카드는 `hud.gd`의 `_draw_allies`). `officer.gd` 적장(버릇 mixed·fierce·spear·guard, 막는 자세). 방패병은 1.5초 안에 두 번 막으면 세 번째에 뚫림(`_shield_blocks`), 대기술이 맞으면 느린 화면. `fx.gd` 튐·칼 궤적(붓 획, `trail(누구, …)`)·고리(한 붓 동그라미)·얼룩·예고 원·화살 비 — 셰이더는 `_sh(종류, 코드)`로 한 번만 만들 것.
+
+## 대계(12/24)
+한 싸움에 하나뿐인 큰 꾀: `src/battle/grand.gd`(작전 회의에서 비책 대신 고름, R로 꾀고 R로 터뜨림, 단계 FILL → SURGE → AFTER → DONE, 적이 몰래 꾸민 대계 `foe`·미끼 부대 `_bait`·알림 `_warn`·물러나기 `_pull_out`, 난이도 수치는 맨 위 상수) · `flood.gd`(말린 강·물머리·불어난 강) · `blaze.gd`(갈대 칸 BARE·REED·FIRE·ASH, 불의 벽, 맴도는 새 떼). 강과 갈대밭의 자리와 땅 높이는 `battlefield.gd`의 정적 함수(`lay_bed`·`in_trap`·`water_wall`·`fire_wall`·`parted`), 휩쓸린 병사는 `crowd.gd`의 `S_SWEPT`. 어느 땅에 강·갈대밭이 있는지와 적이 꾀를 쓸 확률은 `battle_calc.gd`의 `GROUND`·`ground`·`foe_grand`. 물·불이 길을 막는 동안에는 `grand.bars(a, b)`를 물어볼 것.
+
+## 몸소 나오는 패왕(12/26)
+`src/battle/king.gd`(`war.king`, 적의 대장이 xiangyu인 지도 싸움에만): 끝 물결과 함께 `spawn_champion`으로 나오고, `officer.reeled`(벨 수 없는 장수가 비틀거린 횟수)를 세어 물러남. 추격 단계는 `king.chase`가 맡음. 수치 `BOOK`[쉬움, 보통, 어려움]. 재 보기: `--autotest --bot plan|solo --campaign defend --at xingyang --leader 항우 --ratio 1.0~2.0 --fast`(봇 줄 "패왕:"). `--hero liubang`이면 유방으로, `--log-voice`면 누가 무슨 말을 했는지 찍음. 적장의 말은 `<말>_<영웅>`이 있으면 그것을 함(`battle.gd`의 `_to_hero` — 첫마디 `enter`, 마지막 말 `fall`, 작전 `m_*`, 동료의 협공 `duo`; 지도의 창은 `map_screen.gd`의 `_enter_word`). 새 말에 영웅의 이름을 부르면 다른 영웅일 때의 말도 함께 쓸 것. 벨 수 없는 장수의 칸에 적는 말은 `officer.bar_text`.
+
+## 전공(12/25)
+지도 싸움에서 이기면 `war.gd`의 `honors()`가 살린 군사 35 · 읽은 수 20 · 부린 꾀 30 · 빠르기 15로 갑(`FEAT_A`)·을(`FEAT_B`)·병을 매김(정형 전투만 옛 점수 `grade_for`). 지도에 돌아가서 주는 것은 `battle_calc.gd`의 `FEATS`·`_feat`(장수의 공, 포로의 마음 `awed`, 이웃 성 적 장수의 충성). 열전은 저마다 `grade_at()`·`score_how()`이고 가장 높은 기록은 `Game.tales`(settings.cfg). 새 부리기를 만들면 `honors`의 `hits`에 넣을 것. 봇은 "전공"·"부린 것" 줄을 찍음.
+
+## 홀로 싸우기(12/25)
+우리 부대와 떨어진 만큼(`crowd.lone`, 0~1) 영웅은 더 아프고(`war.gd`의 `hurt_mult`) 적 부대는 덜 겁먹고(`LONE_FEAR`) 대열도 더 버팀(`LONE_EDGE`). 영웅의 칼이 부대의 사기를 꺾는 만큼은 `AWE`. 난이도를 재 보는 옵션 `--awe`·`--lone-fear`·`--lone-edge`, 기병의 들이받기 `--ram-gap`(다시 들이받기까지 초)·`--ram-top`(가장 센 배수)·`--trot`(걸을 때의 힘).
+
+## 진형(12/24)
+상성은 `army.gd`의 `BEATS`·`edge`(이기는 진형의 힘과 버팀)와 저마다의 까닭 — 송곳진의 첫 부딪침 `PIERCE`, 기러기진의 엇갈린 쇠뇌 `_volley_land`, 둥근진은 옆이 없음 `sq_round`. 적의 뒷물결은 앞 물결이 맞붙은 때부터 세고(`war.gd`의 `_met`), 한 물결을 다 깨뜨리면 병사들이 돌아옴(`_rally_tick`, 열전은 빼고). 난이도를 볼 때는 적장의 성격 셋을 다 돌릴 것: `--leader 조분|종리매|장한`(사나움 · 창 · 신중).
+
+## 기병과 창(12/24)
+우리 기병은 세운 창에 셋 가운데 하나가 걸리면 스스로 물러남(`army.gd`의 `_rein`, 적 기병은 끝까지 들이받음). 지휘 화면의 귀띔은 `army.outlook`. 접전이 없는 채 마지막 남은 적 기병은 `mind.gd`의 `_last_ride`로 들이침.
+
+## 열전(12/24)
+처음 화면의 「열전」 → 영웅 넷(한신은 정형·유수 가운데 고르는 쪽이 하나 더, `screens.gd`의 `BATTLES`). 싸움의 바탕 `src/battle/story.gd`(앞 이야기 `cards`·`shot`, 매 순간 `tick`, 볼거리 `cine`, 점수 `score`, 결과 글 `result_head/end`, 봇 안내 `bot_goal`, 넋 놓은 적 `mindless`, 알림 끄기 `mute`·`mute_foe`, 전세 띠의 글 `tide_say` …; `make(id)`가 `story_<id>.gd`를 부름), 싸움마다 규칙 `story_julu.gd`(항우 거록)·`story_pengcheng.gd`(유방 팽성)·`story_gaixia.gd`(우희 해하)·`story_weishui.gd`(한신 유수 — 그 싸움의 대계를 `grand_plan`·`grand_use`로 이야기가 부림)와 땅 `<id>_field.gd`(`field.extra`). 난이도 수치는 저마다의 `BOOK`[쉬움, 보통, 어려움]. 영웅 표 `src/hero/heroes.gd`(무기·몸짓·대기술·모습), 타고난 것 `src/battle/gift.gd`(command·wanren·deren·jianwu), 우희의 비단 끈 `src/render/ribbon.gd`. 부대에 더한 것: 명령 `PASS`(맞서지 않고 지나감), `army.join_unit`(싸움 중 새 부대)·`leave`·`vanish`·`haste`·`ward`·`brittle`, 적장 `unbeaten`·`withdraw`.
+
+## 영웅의 조작과 몸 `hero.gd` · `doll.gd`, 싸움 화면 `hud.gd`
+`src/hero/hero.gd` 한신 조작(행동 표 ACTIONS), `doll.gd` 영웅 · 장수 · 동료의 몸(관절 자세 → 뼈, 망토 · 치마 · 비단 띠 · 무기를 달아 줌). `src/ui/hud.gd`(직접 그림. 가운데 위의 알림은 전세 띠 → 적장 칸 → 적의 작전 → 귀띔 → 큰 글씨 → 짧은 글 → 협공 도장 차례로 비켜 쌓임 — `_top_end`·`_banner_y`·`_pop_y`·`_cue_top`, 새 알림을 더하면 여기에 끼울 것), `screens.gd`(제목·고르기·결과·멈춤).
