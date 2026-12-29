@@ -219,7 +219,7 @@ func _ready() -> void:
 	if campaign:
 		var ec := enemy_color()
 		crowd.set_team_color(Crowd.ZHAO, ec)
-		if field.zhao_flags != null:
+		if field.zhao_flags != null and not (Battlefield.Bulwark.on and held == 0):
 			var mm: MultiMesh = field.zhao_flags.multimesh
 			for i in mm.instance_count:
 				mm.set_instance_color(i, ec)

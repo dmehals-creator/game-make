@@ -116,7 +116,9 @@ static func walk(p: Vector2, prev: Vector2, pad: float) -> Vector2:
 			var lx: float = LAD_X[k]
 			if absf(p.x - lx) < 1.45:
 				if absf(prev.x - lx) < 1.46:
-					return Vector2(clampf(p.x, lx - 0.85, lx + 0.85), p.y)
+					# 가로대를 디디고 오르니 땅에서보다 더디고, 좌우로는 비켜설 수 없다
+					var w := 0.28 if pad > 0.7 else 0.5
+					return Vector2(clampf(p.x, lx - w, lx + w), lerpf(prev.y, p.y, 0.5) if p.y > -83.4 else p.y)
 				p.x = lx + signf(prev.x - lx) * 1.46
 	var rs := _allowed(pad)
 	for r in rs:

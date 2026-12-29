@@ -315,7 +315,9 @@ func _ram_tick(delta: float) -> void:
 		return
 	var push := _pushers(Vector2(0, ram.z))
 	if ram.z > RAM_TO:
-		var lazy := 0.95 if (way == "gate" or mine) and clock > (6.0 if not mine else 22.0) else 0.3
+		var lazy := 0.95 if way == "gate" and clock > 6.0 else 0.3
+		if ram.z < _front() - 12.0:
+			lazy = 0.0          # 보병보다 앞서 홀로 나가지 않는다
 		ram.z = maxf(RAM_TO, ram.z - delta * (maxf(lazy, 2.1 * push) if not mine else (1.0 * maxf(push, 0.4) if clock > 14.0 else 0.0)))
 		return
 	if not ram.on:
@@ -338,6 +340,15 @@ func _ram_tick(delta: float) -> void:
 			open("gate")
 	if ram.swing >= 1.0:
 		ram.swing = 0.0
+
+
+## 우리 보병의 가장 앞(북쪽)
+func _front() -> float:
+	var z := 0.0
+	for u in army.alive_units(0):
+		if u.kind != Army.CAV:
+			z = minf(z, u.pos.y)
+	return z
 
 
 func _lad_tick(k: int, delta: float) -> void:
@@ -368,7 +379,10 @@ func _lad_tick(k: int, delta: float) -> void:
 	if l.wait > 0.0:
 		return
 	var push := _pushers(Vector2(l.x, l.z), 8.0)
-	l.z = maxf(LAD_TO, l.z - delta * maxf(1.25 if way == "wall" or mine else 0.28, 1.9 * push))
+	var lazy := 1.25 if way == "wall" or mine else 0.28
+	if not mine and l.z < _front() - 12.0:
+		lazy = 0.0
+	l.z = maxf(LAD_TO, l.z - delta * maxf(lazy, 1.9 * push))
 	if l.z <= LAD_TO:
 		l.on = true
 		Bulwark.dock(k, true)
@@ -452,6 +466,9 @@ func _smash(q: Dictionary) -> void:
 ## 치는 편의 보병은 맞설 적이 없으면 고른 길로 간다. 장수가 「지켜라」고 했으면 그대로 선다
 func _assign() -> void:
 	var i := 0
+	for u in army.alive_units(0):
+		if mine or u.by == "mind":
+			u.idle_t = 0.0          # 벽을 지키거나 병기를 미는 부대는 할 일을 안다
 	for u in army.alive_units(1 if mine else 0):
 		if u.kind == Army.INF:
 			i += 1
@@ -801,10 +818,10 @@ func rows() -> Array:
 	var blue := Color("#3d7c6b")
 	if opened != "":
 		return out
-	out.append(["성문", gate_hp, "충차가 친다" if ram.on and not ram.dead else ("충차가 부서졌다" if ram.dead else "충차가 온다"), blue if mine else red])
+	out.append(["성문", gate_hp, "" if mine or not ram.on else "치는 중", blue if mine else red])
 	if mine:
 		if not ram.dead:
-			out.append(["충차", ram.hp, "", red])
+			out.append(["충차", ram.hp, "친다" if ram.on else "온다", red])
 	if not Battlefield.moat:
 		for k in 2:
 			var l: Dictionary = lads[k]
@@ -818,15 +835,15 @@ func draw(hud, S: Vector2) -> void:
 	var rs := rows()
 	if rs.is_empty() or battle.phase != "hold":
 		return
-	var w := 256.0
-	var x := S.x * 0.5 - 380.0 - w - 10.0
+	var w := 268.0
+	var x := S.x * 0.5 - 380.0 - w - 8.0
 	hud._panel(Rect2(x, 16, w, 12.0 + 31.0 * rs.size()))
 	for i in rs.size():
 		var r: Array = rs[i]
 		var y := 22.0 + 31.0 * i
 		hud._t(Vector2(x + 12, y + 21), r[0], 19, Game.INK, Game.font_bold)
-		hud._bar(Rect2(x + 112, y + 6, 62, 14), r[1], r[3])
-		hud._t(Vector2(x + 180, y + 21), r[2], 15, Game.INK2, Game.font_bold)
+		hud._bar(Rect2(x + 132, y + 6, 60, 14), r[1], r[3])
+		hud._t(Vector2(x + 200, y + 20), r[2], 16, Game.INK2, Game.font_bold)
 	if mine:
 		var s := "%s 끓는 물 %s   ·   4 불화살 %s   ·   1 기병 내보내기" % [Game.button_name("interact"), "됐다" if boil_cd <= 0.0 else "%d초" % int(ceilf(boil_cd)), "됐다" if burn_cd <= 0.0 else "%d초" % int(ceilf(burn_cd))]
 		var tw := Game.font_bold.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 22).x + 36.0

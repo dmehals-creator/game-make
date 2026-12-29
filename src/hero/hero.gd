@@ -510,6 +510,13 @@ func _animate(delta: float) -> void:
 		var sp := vel.length() / float(info.speed)
 		run_phase = fmod(run_phase + delta * (1.4 + sp * 1.6), 1.0)
 		pose = _run(run_phase, sp)
+		if battle.crowd.walls and battle.Battlefield.Bulwark.on_ladder(pos2()):
+			# 사다리: 두 손으로 가로대를 번갈아 잡고, 무릎을 끌어 올린다
+			var s := sin(run_phase * TAU)
+			yaw = PI
+			pose.merge({"hips": Vector3(0.30, 0, 0), "torso": Vector3(0.10, 0, s * 0.10), "arm_r": Vector3(-2.35 - s * 0.45, 0, -0.12), "elbow_r": Vector3(-0.5 + s * 0.35, 0, 0),
+				"arm_l": Vector3(-2.35 + s * 0.45, 0, 0.12), "elbow_l": Vector3(-0.5 - s * 0.35, 0, 0), "leg_r": Vector3(-0.75 + s * 0.6, 0, 0), "knee_r": Vector3(1.0 - s * 0.7, 0, 0),
+				"leg_l": Vector3(-0.75 - s * 0.6, 0, 0), "knee_l": Vector3(1.0 + s * 0.7, 0, 0)}, true)
 	doll.vigor.at_ease = state == "idle" and crowded == 0 and hurt_ago > 3.0
 	doll.apply(pose, rate, delta)
 	doll.rotation.y = yaw + spin

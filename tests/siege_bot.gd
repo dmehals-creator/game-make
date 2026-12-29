@@ -10,6 +10,7 @@ var _cd := 0.0
 var _seen := ""
 var _look := 0.0
 var _sent := false
+var _jumped := false
 
 
 ## 이 봇이 맡을 때인가: 성 밖의 적을 깨뜨린 뒤, 또는 지키는 싸움
@@ -105,3 +106,43 @@ func act(h, delta: float) -> Array:
 		return [bot._to_input((aim - p).normalized(), h.cam_yaw) if bd > 1.8 else Vector2.ZERO, press, []]
 	var to: Vector2 = Bulwark.way(p, go) - p
 	return [bot._to_input(to.normalized(), h.cam_yaw) if to.length() > 0.8 else Vector2.ZERO, press, []]
+
+
+## 사진을 찍을 때(이름 → 지금인가)
+func shots(sg, b) -> Dictionary:
+	if Game.has_arg("--siege-jump") and not _jumped and sg.clock > 0.6:
+		_jump(sg, b)
+	var z := Bulwark.zone(b.hero.pos2())
+	return {"council": b.phase == "council" and b.phase_t > 0.5, "ram": not sg.mine and sg.ram.on and sg.ram.swing > 0.5 and sg.opened == "" and z == 0,
+		"climb": not sg.mine and Bulwark.on_ladder(b.hero.pos2()) and b.hero.pos2().y < -80.0, "top": not sg.mine and z == 1 and b.hero.pos2().y < -86.0 and absf(b.hero.pos2().x) < 27.0,
+		"yard": sg.opened != "" and b.hero.pos2().y < -98.0, "home": sg.mine and sg.clock > 26.0, "tip": sg.mine and sg.lads.any(func(l): return l.fall > 0.55),
+		"boil": sg.mine and sg.boil_cd > 0.0 and sg.boil_cd < 19.1 and sg.ram.on}
+
+
+## 사진용: 성 밖의 싸움을 건너뛰고 병기가 성벽에 막 닿는 때로 간다
+func _jump(sg, b) -> void:
+	_jumped = true
+	sg.ram.z = sg.RAM_TO + 0.5
+	for l in sg.lads:
+		l.z = sg.LAD_TO + 0.5
+		l.wait = 0.0
+	if sg.mine:
+		var n := 0
+		for u in b.war.army.alive_units(1):
+			if u.kind == Army.INF:
+				b.war.army.place(u, Vector2([0.0, -30.0, 30.0][n % 3], -70.0 + 6.0 * int(n / 3)), PI)
+				n += 1
+		return
+	for u in b.war.army.alive_units(1):
+		if not u in sg.guards:
+			for s in u.squads:
+				for i in b.war.army._men_of(s):
+					b.crowd.damage(i, 999.0, Vector2(0, 1), 0.0, 0.0, false)
+	var k := 0
+	for u in b.war.army.alive_units(0):
+		b.war.army.place(u, Vector2([-6.0, 30.0, 6.0, 0.0, 24.0][k % 5], [-68.0, -66.0, -68.0, -54.0, -48.0][k % 5]), PI)
+		u.by = "mind"
+		k += 1
+	b.hero.position = b.gpos(Vector2(30.0, -73.0) if sg.way == "wall" else Vector2(7.0, -66.0), 0.0)
+	for a in b.allies:
+		a.place(b.hero.pos2() + Vector2(-2.0 - a.slot, 2.0), PI)

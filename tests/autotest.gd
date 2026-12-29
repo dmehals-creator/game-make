@@ -89,11 +89,13 @@ func _physics_process(delta: float) -> void:
 	if battle == null or not is_instance_valid(battle):
 		return
 	var h = battle.hero
-	if _shots_dir != "" and Game.has_arg("--duel-only"):
+	if _shots_dir != "" and (Game.has_arg("--duel-only") or Game.has_arg("--siege-shots")):
 		if _taking:
 			return
 		RenderingServer.render_loop_enabled = false          # 사진 사이의 그림은 건너뛴다(_duel이 찍을 때만 켠다)
 		get_viewport().disable_3d = true
+		if Game.has_arg("--siege-shots"):
+			_siege_shots()
 	if battle.duel != null and (battle.duel.on or not battle.duel.ask.is_empty()):
 		_duel(h, delta)
 		return
@@ -150,6 +152,37 @@ var _duel_ok := true
 var _duel_n := 0
 var _taking := false
 
+
+## 싸움을 멈추고 한 장 찍는다(사진 사이에는 입체 그림을 그리지 않아 빨리 흐른다)
+func _snap(w: String) -> void:
+	_taking = true
+	battle.crowd.quick = false
+	battle.crowd._write_buffers()
+	battle.process_mode = Node.PROCESS_MODE_DISABLED
+	RenderingServer.render_loop_enabled = true
+	get_viewport().disable_3d = false
+	for _f in 3:
+		await RenderingServer.frame_post_draw
+	await _take(w)
+	battle.process_mode = Node.PROCESS_MODE_INHERIT
+	_taking = false
+	battle.crowd.quick = true
+
+
+## 공성 사진(--siege-shots, --shots-n 장을 찍으면 끝)
+func _siege_shots() -> void:
+	var sg = battle.war.siege if battle.war != null else null
+	if sg == null or _taking:
+		return
+	var at: Dictionary = _siege_bot().shots(sg, battle)
+	for w in at:
+		if at[w] and not _shot_marks.has(w):
+			_shot_marks[w] = true
+			await _snap(w)
+			if _shot_marks.size() >= int(Game.arg_value("--shots-n", "3")):
+				Game.quit(0)
+			return
+
 func _duel(h, delta: float) -> void:
 	var d = battle.duel
 	var how := Game.arg_value("--duel-bot", "read")
@@ -163,18 +196,7 @@ func _duel(h, delta: float) -> void:
 		for w in at:
 			if at[w] and not _shot_marks.has(w):
 				_shot_marks[w] = true
-				_taking = true
-				battle.crowd.quick = false
-				battle.crowd._write_buffers()
-				battle.process_mode = Node.PROCESS_MODE_DISABLED
-				RenderingServer.render_loop_enabled = true
-				get_viewport().disable_3d = false
-				for _f in 3:
-					await RenderingServer.frame_post_draw
-				await _take(w)
-				battle.process_mode = Node.PROCESS_MODE_INHERIT
-				_taking = false
-				battle.crowd.quick = true
+				await _snap(w)
 				return
 	if not d.on:
 		if d.ask.t > 0.8:
@@ -1019,7 +1041,7 @@ func _to_input(w: Vector2, cam_yaw: float) -> Vector2:
 
 
 func _shots() -> void:
-	if _shots_dir == "":
+	if _shots_dir == "" or Game.has_arg("--siege-shots"):
 		return
 	var ph: String = battle.phase
 	var pt: float = battle.phase_t
