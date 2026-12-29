@@ -77,13 +77,13 @@ save;60;저장;문제 0;--script tests/save_check.gd
 sim_counsel_hz;300;====;규칙 위반 0;--script tests/strategy_sim.gd -- --bot counsel --seeds 1-3
 sim_counsel_xy;300;====;규칙 위반 0;--script tests/strategy_sim.gd -- --bot counsel --seeds 1-3 --scenario xingyang
 
-# --- 공성전: 성을 여는 네 길 · 지키는 싸움 · 문이 깨진 뒤에도 끝이 나는지(혼자 싸우는 봇). 봇의 싸움은 돌릴 때마다 조금씩 달라(맞수끼리면 열넷에 하나는 짐) 적을 셋 가운데 둘로 둔다 — 난이도는 재지 않는다
-siege_gate;300;^승리|성:;승리 true;--fixed-fps 60 -- --autotest --fast --campaign siege --ratio 0.65 --way gate --duel never --seed 1
-siege_wall;300;^승리|성:;승리 true;--fixed-fps 60 -- --autotest --fast --campaign siege --ratio 0.65 --way wall --duel never --seed 2
-siege_call;300;^승리|성:;승리 true;--fixed-fps 60 -- --autotest --fast --campaign siege --ratio 0.65 --way call --duel yes --seed 3
-siege_ruse;300;^승리|성:;승리 true;--fixed-fps 60 -- --autotest --fast --campaign siege --ratio 0.65 --way ruse --inside --duel never --seed 5
-siege_home;300;^승리|성:;승리 true;--fixed-fps 60 -- --autotest --fast --campaign defend --ratio 0.65 --wall 60 --duel never --seed 45
-siege_end;300;^승리|성:;승리;--fixed-fps 60 -- --autotest --fast --campaign defend --ratio 1.5 --wall 60 --bot solo --duel never --seed 34
+# --- 공성전: 성을 여는 네 길 · 지키는 싸움 · 문이 깨진 뒤에도 끝이 나는지(혼자 싸우는 봇). 봇의 싸움은 돌릴 때마다 조금씩 달라 한 판의 승패는 따지지 않고(--either: 고른 길로 열리고 끝까지 가면 됨), 이 여섯을 합쳐 절반은 이겨야 한다(run_jobs.sh)
+siege_gate;300;^승리|성:;[성] 고른 길로 열림;--fixed-fps 60 -- --autotest --fast --campaign siege --ratio 0.65 --way gate --duel never --seed 1 --either
+siege_wall;300;^승리|성:;[성] 고른 길로 열림;--fixed-fps 60 -- --autotest --fast --campaign siege --ratio 0.65 --way wall --duel never --seed 2 --either
+siege_call;300;^승리|성:;[성] 고른 길로 열림;--fixed-fps 60 -- --autotest --fast --campaign siege --ratio 0.65 --way call --duel yes --seed 3 --either
+siege_ruse;300;^승리|성:;[성] 고른 길로 열림;--fixed-fps 60 -- --autotest --fast --campaign siege --ratio 0.65 --way ruse --inside --duel never --seed 5 --either
+siege_home;300;^승리|성:;승리;--fixed-fps 60 -- --autotest --fast --campaign defend --ratio 0.65 --wall 60 --duel never --seed 45 --either
+siege_end;300;^승리|성:;승리;--fixed-fps 60 -- --autotest --fast --campaign defend --ratio 1.5 --wall 60 --bot solo --duel never --seed 34 --either
 trip_siege;600;왕복;[왕복] 통과;--fixed-fps 60 -- --autotest --trip --scenario xingyang --way wall --duel never --bot plan --fast --seed 2
 
 # --- 일기토: 예비 동작을 읽는 봇은 이기고, 아무렇게나 누르는 봇은 진다

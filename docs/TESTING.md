@@ -6,7 +6,7 @@
 https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip → 처음 한 번 `godot --headless --path . --editor --quit`(자원 가져오기).
 
 ## 시험 목록 한꺼번에(12/29)
-`tools/run_jobs.sh <godot> [tests/jobs.txt] [동시에=4] [이름 고르기]` — 자동 빌드(CI)와 같은 목록(창 · 단추 · 그림자극 · 지도 모의 · 왕복 73가지, 넷씩 약 8분). 하나만 보려면 `… tests/jobs.txt 4 '^press_'`. 기록은 `build/tests/<이름>.log`. 새 시험을 만들면 `tests/jobs.txt`에 한 줄.
+`tools/run_jobs.sh <godot> [tests/jobs.txt] [동시에=4] [이름 고르기]` — 자동 빌드(CI)와 같은 목록(창 · 단추 · 그림자극 · 지도 모의 · 왕복 73가지, 넷씩 약 12분). 하나만 보려면 `… tests/jobs.txt 4 '^press_'`. 기록은 `build/tests/<이름>.log`. 새 시험을 만들면 `tests/jobs.txt`에 한 줄.
 
 ## 봇 한 판
 `godot --headless --path . --fixed-fps 60 -- --autotest --seed 1`(약 40초, 이기면 종료 코드 0). 30판: `tools/bot_runs.sh <godot> 30 4`(약 10분).
@@ -56,7 +56,7 @@ https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2
 ## 공성전 · 일기토(12/29, M4-4)
 - 공성: `--jump battle --campaign siege --wall 60 [--way gate|wall|call|ruse] [--inside]`, 지키기 `--campaign defend`. 봇은 `-- --autotest --fast --campaign siege --ratio 1 --way gate --seed 1`(고른 길로), 명령 없이 혼자 싸우는 봇은 `--bot solo`. `성:` 줄에 문 · 사다리 · 충차가 찍힘. 볼거리 사진은 `--siege-shots --shots-of 이름,…`.
 - 일기토: `--duel ask|yes|never`(봇 시험에서 `--duel`을 주지 않으면 일기토가 열리지 않음 — 옛 판의 난이도와 견주려고), `--duel-bot read|mash|ally|refuse`, `--duel-skill 0~1`, `--duel-only`(일기토만).
-- 끝까지 가는지: 목록의 `siege_*` 여섯(여는 길 넷 · 지키기 · 문이 깨진 뒤에도 끝나는지)과 `trip_siege`(성을 연 길이 지도의 성벽 값으로 돌아오는지). 봇의 싸움은 같은 씨앗이어도 판마다 조금 다르니, 이겨야 하는 시험은 `--ratio 0.85`로 적을 조금 적게 둠. 어려움을 잴 때는 `--ratio 1`·`1.5`·`2.2`로 따로.
+- 끝까지 가는지: 목록의 `siege_*` 여섯(여는 길 넷 · 지키기 · 문이 깨진 뒤에도 끝나는지)과 `trip_siege`(성을 연 길이 지도의 성벽 값으로 돌아오는지). 봇의 싸움은 같은 씨앗이어도 판마다 조금 달라 0.65에서도 스무 판에 한 판쯤은 지니, 한 판의 승패는 따지지 않고(`--either`: 고른 길로 열리고 끝까지 가면 맞음) `run_jobs.sh`가 여섯을 합쳐 절반 이상 이겼는지(`siege_wins`)를 봄. 어려움을 잴 때는 `--ratio 1`·`1.5`·`2.2`로 따로.
 - 단추: `tests/press.gd`의 `key_duel`·`pad_duel`·`key_siege`·`key_home`·`pad_home`(부름 받기 · 구르기 · 막기 · 세게, 여는 길 바꾸기, 기병 나가라 · 불화살 · 지휘 화면).
 - 봇 싸움의 사진: `--fast`는 병사 그림을 건너뛰므로(`crowd.quick`) `autotest.gd`의 `_take`가 찍기 직전에 채움. 한 장면만 볼 때는 `--no3d --shots-list t24.3`(싸움 24.3초, 셈만 빨리 흘려 보내고 그때만 그림).
 

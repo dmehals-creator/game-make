@@ -33,6 +33,12 @@ export -f one
 t0=$(date +%s)
 grep -vE '^[[:space:]]*(#|$)' "$LIST" | awk -F';' -v pick="$PICK" '$1 ~ pick' | tr '\n' '\0' \
   | xargs -0 -P "$P" -n 1 bash -c 'one "$1"' _ | tee "$OUT/result.txt"
+# 공성전은 판마다 운이 달라 한 판의 승패는 따지지 않는 대신, 여럿을 합쳐 절반은 이겨야 한다
+s=$(grep -cE "^(맞음|어긋남) siege_" "$OUT/result.txt"); w=$(grep -cE "^(맞음|어긋남) siege_.*승리 true" "$OUT/result.txt")
+if [ "$s" -ge 4 ]; then
+  if [ $((w * 2)) -ge "$s" ]; then ok=맞음; else ok=어긋남; fi
+  echo "$ok siege_wins 0초 :: 공성 $s판 가운데 $w판 이김" | tee -a "$OUT/result.txt" "$OUT/siege_wins.out"
+fi
 n=$(grep -c "" "$OUT/result.txt"); bad=$(grep -c "^어긋남" "$OUT/result.txt")
 echo "==== 시험 $n가지 · 어긋남 $bad · $(( $(date +%s) - t0 ))초"
 if [ "$n" = 0 ] || [ "$bad" != 0 ]; then

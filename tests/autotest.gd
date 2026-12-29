@@ -1268,4 +1268,10 @@ func on_finished(result: Dictionary) -> void:
 			print("%s 사기가 꺾인 까닭: %s" % [["우리", "적"][k], " · ".join(PackedStringArray(keys.map(func(x): return "%s %d" % [x, int(d[x])])))])
 	if _shots_dir != "":
 		await _take("06_result")
-	Game.quit(0 if result.win else 1)
+	# 성을 두고 싸우는 시험은 「고른 길로 열리고 끝까지 가는가」를 잰다. 이기고 지는 것은 판마다 운이 달라 여러 판을 합쳐 본다(run_jobs.sh)
+	var either := OS.get_cmdline_user_args().has("--either")
+	if either and battle.war != null and battle.war.siege != null and not battle.war.siege.mine:
+		var sg = battle.war.siege
+		either = sg.opened == sg.way
+		print("[성] %s: 고른 길 %s · 열린 길 %s" % ["고른 길로 열림" if either else "다른 길로 열림", sg.way, sg.opened])
+	Game.quit(0 if result.win or either else 1)

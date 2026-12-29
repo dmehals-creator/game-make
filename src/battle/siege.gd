@@ -26,8 +26,8 @@ const RAM_SEC := 3.0                   # 한 번 치는 데 드는 때
 const SORTIE := 150.0                  # 이때까지 문이 닫혀 있으면 적이 열고 나온다
 const TORCH := 30.0                    # 꾀를 골랐을 때 성안의 우리 사람이 횃불을 올리는 때
 const HOLD_SEC := 150.0                # 지키는 싸움: 해가 질 때까지
-const LAST_SEC := 50.0                 # 문이 깨진 뒤에는 적어도 이만큼 더 버텨야 한다(해 질 녘에 깨졌으면 LAST_MIN까지 짧아진다)
-const LAST_MIN := 16.0
+const LAST_SEC := 60.0                 # 문이 깨진 뒤에는 적어도 이만큼 더 버텨야 한다(해 질 녘에 깨졌으면 LAST_MIN까지 짧아진다)
+const LAST_MIN := 37.0
 const TIRED := 235.0                   # 이보다 길어지면 밀리던 쪽이 지쳐 무너져 간다(한 판이 다섯 분을 넘지 않게)
 const BOIL_CD := 20.0
 const BURN_CD := 18.0
@@ -49,8 +49,10 @@ var guards: Array = []                 # 벽 위의 부대(적장의 작전에 �
 var boil_cd := 0.0
 var burn_cd := 6.0
 var heavy := 0.0                       # 지키는 싸움: 적이 우리보다 얼마나 센가(0 맞수보다 약함 ~ 1 두 배 넘음). 병기가 거듭 오고, 부서져도 덜 흔들린다
+var flood := 0.0                       # 두 배를 넘어 얼마나 더 많은가(1 = 세 배 반): 문이 빨리 깨지고 기병이 곧장 뒤따른다
 var spare := 0                         # 충차가 부서져도 뒤에서 다시 끌어오는 수
 var _ram_back := 0.0
+var _horse_in := false                 # 깨진 문으로 적의 기병이 들어오기 시작했다
 var _broke := 0.0                      # 지키던 문이 깨진 때
 var _apart := 0.0                      # 무너진 적의 대장과 한신이 갈라서 있는 동안(초)
 var _still := 0.0          # 쫓는 동안 둘 다 다치지 않은 채 흐른 시간
@@ -90,8 +92,9 @@ func setup(w) -> void:
 	if mine:
 		var many: float = clampf(float(battle.cfg.get("ratio", 1.0)), 0.1, 4.0) * [0.85, 1.0, 1.15][lv]
 		heavy = clampf((many - 0.9) / 1.3, 0.0, 1.0)
+		flood = clampf((many - 2.2) / 1.3, 0.0, 1.0)
 		spare = 2 if many > 2.0 else (1 if many > 1.25 else 0)
-	gate_max = roundf((4.0 + wall * 0.07) * [0.85, 1.0, 1.15][lv]) if not mine else roundf((8.0 + wall * 0.09) * [1.15, 1.0, 0.9][lv] * lerpf(1.0, 0.66, heavy))
+	gate_max = roundf((4.0 + wall * 0.07) * [0.85, 1.0, 1.15][lv]) if not mine else roundf((8.0 + wall * 0.09) * [1.15, 1.0, 0.9][lv] * lerpf(1.0, 0.66, heavy) * lerpf(1.0, 0.72, flood))
 	way = Game.arg_value("--way", advice())
 	if why_not(way) != "":
 		way = "gate"
@@ -574,6 +577,7 @@ func _smash(q: Dictionary) -> void:
 ## 치는 편의 보병은 맞설 적이 없으면 고른 길로 간다. 장수가 「지켜라」고 했으면 그대로 선다
 func _assign() -> void:
 	var i := 0
+	var horse := 0
 	for u in army.alive_units(0):
 		if mine or u.by == "mind":
 			u.idle_t = 0.0          # 벽을 지키거나 병기를 미는 부대는 할 일을 안다
@@ -587,6 +591,16 @@ func _assign() -> void:
 		if u.kind == Army.CAV:
 			if mine and opened == "" and u.engaged < 0.1 and army.nearest_foe(u) == null:
 				army.order(u, Army.HOLD, Vector2(u.pos.x, maxf(u.pos.y, -34.0)), null, "mind")
+			elif mine and opened != "":
+				# 문이 깨지면 밖에서 맴돌던 기병도 보병의 뒤를 따라 문길로 밀고 들어온다
+				var yard := Vector2(-6.0 + 6.0 * (horse % 3), -101.0)
+				horse += 1
+				if clock - _broke > lerpf(9.0, 5.0, flood) + lerpf(7.0, 5.0, flood) * horse and u.engaged < 0.2 and (u.goal.distance_to(yard) > 3.0 or u.order != Army.MOVE and u.pos.distance_to(yard) > 6.0):
+					army.order(u, Army.MOVE, yard, null, "mind")
+					if not _horse_in:
+						_horse_in = true
+						battle.hud.banner("적의 기병이 들어온다", "부서진 문으로 말이 쏟아진다 — 문길에 창을 세워라", false, 2.6)
+						Game.sfx("horn", -3.0, 0.9)
 			continue
 		if u.kind == Army.BOW:
 			var at := Vector2(clampf(u.pos.x, -16.0, 16.0), -60.0)
@@ -790,6 +804,8 @@ func _home_tick(delta: float) -> void:
 		for i in crowd.count:
 			if crowd.hp[i] > 0.0 and crowd.state[i] != Crowd.S_ROUT and Bulwark.zone(crowd.pos[i]) == 2:
 				men[crowd.team[i]] += 1
+		if OS.get_cmdline_user_args().has("--autotest"):
+			print("[성] 해가 졌다: 마당의 우리 %d · 적 %d · 문이 깨진 지 %.0f초" % [men[0], men[1], clock - _broke])
 		if men[1] > 24 and men[1] > men[0] * 1.3:
 			battle.hud.banner("성안을 내주었다", "해가 졌지만 적이 마당을 차지했다", false, 3.0)
 			army.over = true
