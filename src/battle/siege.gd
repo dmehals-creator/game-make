@@ -327,10 +327,16 @@ func open(how: String) -> void:
 		for u in army.alive_units(1):
 			army.shock(u, {"gate": 8.0, "wall": 12.0, "call": 6.0, "ruse": 15.0}[how], 20.0, "열린 성문")
 	for v in war.waves:
-		v.t = 2.2 if v == war.waves[0] else 20.0
+		v.t = (7.0 if how == "wall" else 2.2) if v == war.waves[0] else 20.0          # 벽을 넘은 부대가 계단을 내려와 모일 겨를
 		if how == "call":
 			for q in v.units:
 				q[3] = float(q[3]) * 0.6          # 장수를 잃은 성: 사기가 뚝 떨어져 나온다
+	if how == "wall":
+		# 가장 위험한 길을 앞장서서 연 값: 장수의 기세가 가득 차고 숨을 돌리며, 군사들이 뒤따라 용기를 낸다
+		battle.hero.momentum = 100.0
+		battle.hero.hp = minf(battle.hero.max_hp, battle.hero.hp + battle.hero.max_hp * 0.4)
+		for u in army.alive_units(0):
+			army.cheer(u, 16.0)
 	for u in army.alive_units(0):
 		if u.kind != Army.BOW and u.order != Army.FOLLOW:
 			army.order(u, Army.CHARGE, Vector2.INF, null, "player")
