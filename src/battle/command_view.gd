@@ -547,7 +547,7 @@ func _siege_cards(v: VBoxContainer, W: float) -> void:
 	var sg = war.siege
 	if sg.mine:
 		v.add_child(_lab("지키는 싸움 — 우리가 벽 위에 선다. 해가 질 때까지(2분 30초) 버티거나 병기를 모두 부수면 이긴다.", 21, Color("#23435c"), Game.font_bold, W))
-		for q in [["heavy", "사다리 머리에서 세게 세 번 — 밀어 넘어뜨린다"], ["interact", "벽 아래에 적이 몰리면 — 돌과 끓는 물"], ["cmd_volley", "쇠뇌대의 불화살 — 다가오는 병기를 태운다"], ["cmd_charge", "문을 열고 기병을 내보낸다 — 병기를 부순다"]]:
+		for q in [["heavy", "사다리 머리에서 세게 세 번 — 밀어 넘어뜨린다"], ["chance", "벽 아래에 적이 몰리면 — 돌과 끓는 물"], ["cmd_volley", "쇠뇌대의 불화살 — 다가오는 병기를 태운다"], ["cmd_charge", "문을 열고 기병을 내보낸다 — 병기를 부순다"]]:
 			var h := HBoxContainer.new()
 			h.add_theme_constant_override("separation", 12)
 			var key := _lab(Game.button_name(q[0]), 20, Game.HAN)
@@ -952,6 +952,8 @@ func _draw_view() -> void:
 			ink = Game.HAN
 		if aim_plot:
 			msg = "불을 놓을 적 부대를 누르십시오"
+		elif sel != null and war.siege != null and war.siege.mine and war.siege.opened == "":
+			msg = "「%s」 — 사다리 머리나 문루를 누르면 그리로 옮깁니다%s · %s 지켜라" % [sel.name, " · %s 문을 열고 나가라" % Game.button_name("cmd_charge") if sel.kind == Army.CAV else "", Game.button_name("cmd_hold")]
 		elif sel != null:
 			msg = "「%s」 — 적을 누르면 치고, 땅을 누르면 그리로 갑니다 · %s 돌격 · %s 지켜라 · %s 따르라" % [sel.name, Game.button_name("cmd_charge"), Game.button_name("cmd_hold"), Game.button_name("cmd_follow")]
 		canvas.draw_string(Game.font_bold, Vector2(0, 46), msg, HORIZONTAL_ALIGNMENT_CENTER, S.x, 28, Color(ink, a))

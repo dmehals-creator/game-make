@@ -27,6 +27,19 @@ const ROUTES := {
 	"pad_wits": {"sec": 9.0, "args": ["--jump", "battle", "--campaign", "field", "--allies", "chenping,fankuai", "--phase", "hold", "--gauge", "100"], "keys": "3:pad_lb,3.6:?view=true,3.7:ax4=1,3.9:pad_x,4.2:?wit!-,4.4:pad_b,4.5:?wit!-,4.6:ax4=0,4.8:pad_b,5:?wit=-,5.1:?view=true,5.2:ax4=1,5.4:pad_x,5.6:ax4=0,5.8:pad_a,6.2:?view=false,6.4:?wits=1"},
 	# 마우스: Tab → 책사 칸의 꾀 → 적 부대를 누른다. 고를 것이 없는 자리(우리 부대)를 누르면 꾀를 내려놓는다
 	"mouse_wits": {"sec": 9.0, "args": ["--jump", "battle", "--campaign", "field", "--allies", "fankuai,zhangliang", "--phase", "hold", "--gauge", "100"], "keys": "3:tab,3.6:?view=true,3.8:tap가짜 명령,4.1:?wit=forge,4.3:tap이간,4.6:?wit=feud,4.8:our0,5.1:?wit=-,5.2:?unit!-,5.4:tap가짜 명령,5.7:?wit=forge,5.9:foe,6.4:?view=false,6.6:?wits=1"},
+	# 일기토: 적장의 부름을 F로 받고 → 둥글게 물러서는 장면을 넘기고 → 말 달려 첫 합 → 막기 · 구르기 · 세게가 먹는지(키보드와 게임패드)
+	"key_duel": {"sec": 15.0, "args": ["--jump", "battle", "--campaign", "field", "--phase", "hold", "--duel", "ask", "--seed", "2"], "keys": "2:?duel=-,4.6:?duel=ask,4.7:f,5.2:?duel=ring,6:space,6.4:?duel=charge,"
+		+ "11:?duel=fight,11.1:space,11.3:?act=dodge,12.2:+shift,12.6:?guard=true,12.9:-shift,13.4:k,13.6:?act=h0,14:tab,14.3:?view=false,14.4:1,14.6:?duel=fight"},
+	"pad_duel": {"sec": 15.0, "args": ["--jump", "battle", "--campaign", "field", "--phase", "hold", "--duel", "ask", "--seed", "2"], "keys": "2:?duel=-,4.6:?duel=ask,4.7:pad_r3,5.2:?duel=ring,6:pad_a,6.4:?duel=charge,"
+		+ "11:?duel=fight,11.1:pad_a,11.3:?act=dodge,13.4:pad_y,13.6:?act=h0,14:pad_lb,14.3:?view=false"},
+	# 성을 친다: 작전 회의에서 여는 길을 E로 넘기고 → 시작 → 지휘 화면에서 마우스로 길을 바꾼다
+	"key_siege": {"sec": 9.0, "args": ["--jump", "battle", "--campaign", "siege", "--phase", "council", "--duel", "never", "--inside", "--way", "gate"], "keys": "2:?phase=council,2.1:?way=gate,2.2:e,2.5:?way=wall,2.6:e,2.9:?way=call,3:q,3.3:?way=wall,"
+		+ "3.5:ok,4.4:?phase=hold,5.4:tab,6:?view=true,6.2:tap충차,6.6:?way=gate,6.8:tab,7.2:?view=false,7.4:?way=gate"},
+	# 성을 지킨다: 1 기병 나가라 · 4 불화살(병기가 멀면 말만) · E 끓는 물(과녁이 있으면), 패드는 RT가 끓는 물이고 LB는 지휘 화면만 연다
+	"key_home": {"sec": 28.0, "args": ["--jump", "battle", "--campaign", "defend", "--wall", "60", "--phase", "hold", "--duel", "never"], "keys": "3:?mine=true,3.2:?sally=false,3.4:1,3.8:?sally=true,"
+		+ "25:4,25.4:?burn=true,26:tab,26.4:?view=true,26.6:tab,27:?view=false"},
+	"pad_home": {"sec": 28.0, "args": ["--jump", "battle", "--campaign", "defend", "--wall", "60", "--phase", "hold", "--duel", "never"], "keys": "3:?mine=true,3.4:pad_up,3.8:?sally=true,"
+		+ "25:pad_right,25.4:?burn=true,26:pad_lb,26.4:?view=true,26.5:?boil=false,26.6:pad_lb,27:?view=false"},
 	# 넓은 지도: 작은 지도를 눌러 먼 땅으로, 「온 천하」와 「앞줄」 단추, 키보드 M, 키보드 D와 패드 오른쪽 막대로 밀기(누르고 있는 동안: +d … -d)
 	"map_wide": {"sec": 14.0, "args": ["--jump", "map", "--seed", "3"], "keys": "1:pad_a,1.6:pad_a,2.2:pad_a,2.8:pad_a,3.4:pad_a,4:pad_a,4.6:pad_a,5.4:?dlg=false,5.6:mini0.82x0.5,5.8:?look=96,6.6:?wide=false,6.7:miniwide,7.6:?wide=true,"
 		+ "7.7:minihome,8.6:?wide=false,8.7:m,9.6:?wide=true,9.7:m,10.6:?wide=false,10.7:mini0.4x0.5,10.8:?look=-30,10.9:+d,11.9:-d,12:?look!-30,12.1:mini0.4x0.5,12.2:?look=-30,12.3:ax2=1,13.2:ax2=0,13.3:?look!-30,13.4:?land="},
@@ -34,7 +47,8 @@ const ROUTES := {
 	"pad_end": {"sec": 3.0, "args": ["--jump", "results", "--campaign", "field", "--lose"], "keys": "0.2:pad_a,0.4:pad_a,0.6:pad_a,0.7:?focus=-,1.6:?focus~작전 회의부터,1.8:pad_right,2.1:?focus~물러난다"},
 }
 const PAD := {"pad_a": 0, "pad_b": 1, "pad_x": 2, "pad_y": 3, "pad_back": 4, "pad_start": 6, "pad_l3": 7, "pad_r3": 8, "pad_lb": 9, "pad_rb": 10, "pad_up": 11, "pad_down": 12, "pad_left": 13, "pad_right": 14}
-const KEYS := {"down": KEY_DOWN, "up": KEY_UP, "left": KEY_LEFT, "right": KEY_RIGHT, "ok": KEY_ENTER, "esc": KEY_ESCAPE, "space": KEY_SPACE, "tab": KEY_TAB, "z": KEY_Z, "x": KEY_X, "c": KEY_C, "m": KEY_M, "d": KEY_D}
+const KEYS := {"down": KEY_DOWN, "up": KEY_UP, "left": KEY_LEFT, "right": KEY_RIGHT, "ok": KEY_ENTER, "esc": KEY_ESCAPE, "space": KEY_SPACE, "tab": KEY_TAB, "z": KEY_Z, "x": KEY_X, "c": KEY_C, "m": KEY_M, "d": KEY_D,
+	"f": KEY_F, "e": KEY_E, "q": KEY_Q, "j": KEY_J, "k": KEY_K, "shift": KEY_SHIFT, "1": KEY_1, "2": KEY_2, "4": KEY_4}
 
 var n := 0
 var t := 0.0
@@ -202,6 +216,17 @@ func _state() -> Dictionary:
 			d["wit"] = bt.war.view.wit_id if bt.war.view.wit_k >= 0 else "-"
 			d["wits"] = int(bt.war.stats.get("wits", 0))
 			d["orders"] = bt.war.army.alive_units(0).map(func(u): return u.order)
+			var du = bt.duel
+			d["duel"] = "-" if du == null or not du.on and du.ask.is_empty() else (du.step if du.on else "ask")
+			d["act"] = String(bt.hero.act.get("name", "-")) if bt.hero.state == "action" else "-"
+			d["guard"] = bt.hero.state == "guard"
+			if bt.war.siege != null:
+				var sg = bt.war.siege
+				d["way"] = sg.way
+				d["mine"] = sg.mine
+				d["sally"] = sg._sally > 0.0
+				d["burn"] = sg.burn_cd > 0.0
+				d["boil"] = sg.boil_cd > 0.0
 	return d
 
 

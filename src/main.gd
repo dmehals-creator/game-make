@@ -548,6 +548,7 @@ func _trip_back(result: Dictionary) -> void:
 	if not w.chars.has(hero) or not (hero == a.get("leader", "") or hero in Array(a.get("lieuts", []))):
 		hero = ""
 	var merit := int(w.chars[hero].merit) if hero != "" else 0
+	var wall0 := float(w.provs[to].wall)
 	_back_to_map(false)
 	var mine := w.is_mine(to)
 	var left := int(w.provs[to].troops) if mine else -1
@@ -561,6 +562,17 @@ func _trip_back(result: Dictionary) -> void:
 		var feat: Dictionary = BattleCalc.FEATS.get(result.get("grade", ""), {})
 		print("[왕복] 전공 「%s」 · %s의 공 %d → %d" % [result.get("grade", ""), w.cname(hero), merit, int(w.chars[hero].merit)])
 		ok = ok and int(w.chars[hero].merit) - merit == 10 + int(feat.get("merit", 0))
+	if mine and String(result.get("opened", "")) != "":
+		# 성을 연 길에 따라 성벽이 덜 다친다(그 달에 태수가 고친 만큼은 더 높을 수 있다)
+		var cost := float(BattleCalc.OPEN_COST[result.opened])
+		print("[왕복] 성을 연 길 「%s」 · 성벽 %.0f → %.0f" % [result.opened, wall0, float(w.provs[to].wall)])
+		ok = ok and float(w.provs[to].wall) >= maxf(0.0, wall0 - cost) - 0.01
+	if result.has("duel"):
+		var felled := String(result.duel.get("id", ""))
+		var fate := String(result.duel.get("fate", ""))
+		var now := String(w.chars[felled].status) if w.chars.has(felled) else ""
+		print("[왕복] 일기토에서 꺾은 %s 「%s」 → %s" % [w.cname(felled) if now != "" else "적장", fate, now])
+		ok = ok and (not mine or now == "" or fate != "caught" or now != "active" or w.chars[felled].faction == w.player)
 	ok = ok and map_ui != null and is_instance_valid(map_ui)
 	print("[왕복] %s" % ("통과" if ok else "어긋남"))
 	Game.quit(0 if ok else 1)

@@ -1150,6 +1150,8 @@ func _phase_tick(delta: float) -> void:
 					_spawn_officer()
 				if officer != null and officer.dead:
 					_set_phase("victory")
+				elif officer != null and war != null and war.siege != null:
+					war.siege.meet(officer, hero, delta)
 		"victory" when story != null or triumph != null:
 			if phase_t > (3.0 if story != null else 0.9) and _end_tw != null and _end_tw.is_valid() and skip_pressed():
 				_end_tw.set_speed_scale(60.0)
@@ -2083,9 +2085,13 @@ func command(name: String) -> void:
 			Game.sfx("bow", 0.0, 0.85)
 
 
+## 지키는 성벽 위에서 E · RT: 돌과 끓는 물(패드의 LB는 지휘 화면이라 겹치지 않게 「틈」과 같은 단추를 쓴다)
+func pour() -> void:
+	if war != null and war.siege != null and phase == "hold" and not (duel != null and duel.on):
+		war.siege.boil()
+
+
 func interact() -> void:
-	if war != null and war.siege != null and phase == "hold" and war.siege.boil():
-		return
 	if phase == "signal_ready":
 		hero._start("order", Vector2.ZERO)
 		_set_phase("flags")

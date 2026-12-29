@@ -3537,12 +3537,16 @@ func _attack_build(from: String, to: String, st: Dictionary, maxt: int) -> void:
 			lines.append("[color=#9A6B12]%s 거짓 명령과 뜬소문을 부릴 줄 안다(지%d)%s[/color]" % [World.eun(brain.name), int(brain.wit),
 				" — 우리에게는 지%d %s 있다" % [int(ours.wit), World.i_ga(ours.name)] if float(ours.wit) >= float(brain.wit) else " — 책사를 데려가면 알아채기 쉽다"])
 		var air: String = BattleCalc.sky(w, to)
+		var by_wall := false
 		for hid in _heroes_in([st.leader] + Array(st.lieuts)):
 			var sp := Special.find(w, a, false, hid)
+			by_wall = by_wall or _by_wall(a, sp)
 			air = sp.get("sky", air)
 			if sp.get("note", "") != "":
 				lines.append("[color=#B3261E][b]%s 직접 싸우면[/b] — %s[/color]" % [World.i_ga(w.cname(hid)), sp.note])
 				break
+		if by_wall:
+			lines.append("[color=#B3261E][b]공성전[/b] — 직접 싸우면 성을 연다. 문 · 벽 · 말 · 꾀 가운데 길을 고른다.[/color]")
 		var al := _allies_line([st.leader] + Array(st.lieuts))
 		if al != "":
 			lines.append(al)
@@ -3588,6 +3592,12 @@ func _attack_build(from: String, to: String, st: Dictionary, maxt: int) -> void:
 			direct_battle.emit(_scene_setup(res.attack, false, hh), {"kind": "attack", "attack": res.attack}), 300, "" if can else "대장을 정해야 한다"))
 	h.add_child(_btn("그만둔다", _close_dialog, 200))
 	_focus_first(h)
+
+
+## 직접 싸우면 성벽을 두고 싸우나(siege.gd의 fits와 같은 셈): 성벽 50부터. 기습 · 함정과 들에서 벌이는 이름난 싸움은 아니다
+func _by_wall(a: Dictionary, sp: Dictionary) -> bool:
+	return float(w.provs[a.to].wall) >= 50.0 and not a.get("surprise", false) and not a.get("trapped", false) \
+		and String(sp.get("battle", "")) == "" and not sp.has("half") and not sp.has("backs")
 
 
 ## 「직접 싸운다 (한신)」 — 이름난 싸움이면 그 이름으로
@@ -3767,6 +3777,8 @@ func _dlg_defend(i: int) -> void:
 		if sp.get("note", "") != "":
 			v.add_child(_rich("[color=#B3261E][b]%s 직접 싸우면[/b] — %s[/color]" % [World.i_ga(w.cname(hid)), sp.note], 24, 920))
 			break
+	if there.any(func(x): return _by_wall(a, Special.find(w, a, true, x))):
+		v.add_child(_rich("[color=#B3261E][b]공성전[/b] — 직접 막으면 우리 성벽 위에서 싸운다. 해가 질 때까지 버티면 이긴다.[/color]", 24, 920))
 	if foe == "xiangyu" and not there.is_empty():
 		v.add_child(_rich("직접 막으면 [b]항우가 몸소 나선다[/b] — 벨 수는 없지만, 붙들어 지치게 하면 물러난다%s." % (" (지침 +%d)" % roundi(Hegemon.wear(Hegemon.TIRED_FACE)) if by_lord else ""), 24, 920))
 	v.add_child(_rich("맡기면 지켜 낼 가능성 [b][color=%s]약 %s[/color][/b]" % [col, _pct(o)], 30, 920))

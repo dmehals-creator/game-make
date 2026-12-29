@@ -39,6 +39,11 @@ press_pad_end;240;단추 길|어긋남;맞음;--fixed-fps 30 --script tests/pres
 press_key_wits;240;단추 길|어긋남;맞음;--fixed-fps 30 --script tests/press.gd -- --route key_wits
 press_pad_wits;240;단추 길|어긋남;맞음;--fixed-fps 30 --script tests/press.gd -- --route pad_wits
 press_mouse_wits;240;단추 길|어긋남;맞음;--fixed-fps 30 --script tests/press.gd -- --route mouse_wits
+press_key_duel;240;단추 길|어긋남;맞음;--fixed-fps 30 --script tests/press.gd -- --route key_duel
+press_pad_duel;240;단추 길|어긋남;맞음;--fixed-fps 30 --script tests/press.gd -- --route pad_duel
+press_key_siege;240;단추 길|어긋남;맞음;--fixed-fps 30 --script tests/press.gd -- --route key_siege
+press_key_home;240;단추 길|어긋남;맞음;--fixed-fps 30 --script tests/press.gd -- --route key_home
+press_pad_home;240;단추 길|어긋남;맞음;--fixed-fps 30 --script tests/press.gd -- --route pad_home
 
 # --- 그림자극: 서장 둘 · 끝맺음 둘 · 막과 막 사이 다섯(얼굴 · 목소리 · 눈입 조각이 빠진 것도 센다)
 play_hanxin;300;서장;;--fixed-fps 60 -- --autotest --prologue
@@ -67,6 +72,19 @@ sim_xy_random;300;====;규칙 위반 0;--script tests/strategy_sim.gd -- --bot r
 # 지난 시험판에서 저장한 판을 이어 할 수 있는지 · 쓰다가 멈춘 저장(정전 · 꺼짐)이 있어도 하던 판이 남는지
 sim_saves;300;====;규칙 위반 0;--script tests/strategy_sim.gd -- --bot smart --saves res://tests/saves/
 save;60;저장;문제 0;--script tests/save_check.gd
+
+# --- 책사의 귀띔대로만 두는 봇: 규칙 위반이 없어야 한다
+sim_counsel_hz;300;====;규칙 위반 0;--script tests/strategy_sim.gd -- --bot counsel --seeds 1-3
+sim_counsel_xy;300;====;규칙 위반 0;--script tests/strategy_sim.gd -- --bot counsel --seeds 1-3 --scenario xingyang
+
+# --- 공성전: 성을 여는 네 길 · 지키는 싸움 · 문이 깨진 뒤에도 끝이 나는지(혼자 싸우는 봇). 봇의 싸움은 돌릴 때마다 조금씩 달라 적을 조금 적게 둔다
+siege_gate;300;^승리|성:;승리 true;--fixed-fps 60 -- --autotest --fast --campaign siege --ratio 0.85 --way gate --duel never --seed 1
+siege_wall;300;^승리|성:;승리 true;--fixed-fps 60 -- --autotest --fast --campaign siege --ratio 0.85 --way wall --duel never --seed 2
+siege_call;300;^승리|성:;승리 true;--fixed-fps 60 -- --autotest --fast --campaign siege --ratio 0.85 --way call --duel yes --seed 3
+siege_ruse;300;^승리|성:;승리 true;--fixed-fps 60 -- --autotest --fast --campaign siege --ratio 0.85 --way ruse --inside --duel never --seed 5
+siege_home;300;^승리|성:;승리 true;--fixed-fps 60 -- --autotest --fast --campaign defend --ratio 0.85 --wall 60 --duel never --seed 45
+siege_end;300;^승리|성:;승리;--fixed-fps 60 -- --autotest --fast --campaign defend --ratio 1.5 --wall 60 --bot solo --duel never --seed 34
+trip_siege;600;왕복;[왕복] 통과;--fixed-fps 60 -- --autotest --trip --scenario xingyang --way wall --duel never --bot plan --fast --seed 2
 
 # --- 일기토: 예비 동작을 읽는 봇은 이기고, 아무렇게나 누르는 봇은 진다
 duel_read;120;일기토;일기토 끝: 이김;--fixed-fps 60 -- --autotest --campaign field --fast --phase hold --duel ask --duel-only --leader 항우 --seed 2

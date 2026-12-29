@@ -26,7 +26,8 @@ const RAM_SEC := 3.0                   # 한 번 치는 데 드는 때
 const SORTIE := 150.0                  # 이때까지 문이 닫혀 있으면 적이 열고 나온다
 const TORCH := 30.0                    # 꾀를 골랐을 때 성안의 우리 사람이 횃불을 올리는 때
 const HOLD_SEC := 150.0                # 지키는 싸움: 해가 질 때까지
-const LAST_SEC := 50.0                 # 문이 깨진 뒤에는 적어도 이만큼 더 버텨야 한다
+const LAST_SEC := 50.0                 # 문이 깨진 뒤에는 적어도 이만큼 더 버텨야 한다(해 질 녘에 깨졌으면 LAST_MIN까지 짧아진다)
+const LAST_MIN := 16.0
 const TIRED := 235.0                   # 이보다 길어지면 밀리던 쪽이 지쳐 무너져 간다(한 판이 다섯 분을 넘지 않게)
 const BOIL_CD := 20.0
 const BURN_CD := 18.0
@@ -51,6 +52,7 @@ var heavy := 0.0                       # 지키는 싸움: 적이 우리보다 �
 var spare := 0                         # 충차가 부서져도 뒤에서 다시 끌어오는 수
 var _ram_back := 0.0
 var _broke := 0.0                      # 지키던 문이 깨진 때
+var _apart := 0.0                      # 무너진 적의 대장과 한신이 갈라서 있는 동안(초)
 var stay := false                      # 장수가 지키라고 했다: 저절로 나아가지 않는다
 var stats := {"boil": 0, "tip": 0, "burn": 0, "rock": 0}
 var _taunted := -1.0                   # 적장을 이긴 뒤 문이 열리기까지
@@ -420,7 +422,7 @@ func _ram_tick(delta: float) -> void:
 		return
 	if not ram.on:
 		ram.on = true
-		battle.hud.banner("충차가 문에 닿았다", "쇠뇌대로 성가퀴를 눌러라 — 돌이 떨어진다" if not mine else "%s 돌과 끓는 물 · %s 불화살" % [Game.button_name("interact"), Game.button_name("cmd_volley")], not mine, 2.6)
+		battle.hud.banner("충차가 문에 닿았다", "쇠뇌대로 성가퀴를 눌러라 — 돌이 떨어진다" if not mine else "%s 돌과 끓는 물 · %s 불화살" % [Game.button_name("chance"), Game.button_name("cmd_volley")], not mine, 2.6)
 	if push <= 0.0 and way != "gate" and not mine:
 		return
 	var was: float = ram.swing
@@ -701,7 +703,7 @@ func marks() -> Array:
 			if opened == "" and l.on and l.fall < 0.0:
 				out.append({"at": Vector2(l.x, -85.0), "y": 2.6, "glyph": "梯", "text": "사다리 — 세게 쳐서 민다", "k": float(l.hp) / 3.0, "col": red})
 		if opened == "" and ram.on and not ram.dead and boil_cd <= 0.0 and _under(p) == Vector2.INF:
-			out.append({"at": Vector2(17.5 * (1.0 if p.x >= 0.0 else -1.0), -85.0), "y": 2.6, "glyph": "湯", "text": "%s 끓는 물" % Game.button_name("interact"), "k": 1.0, "col": Color("#23435c")})
+			out.append({"at": Vector2(17.5 * (1.0 if p.x >= 0.0 else -1.0), -85.0), "y": 2.6, "glyph": "湯", "text": "%s 끓는 물" % Game.button_name("chance"), "k": 1.0, "col": Color("#23435c")})
 		if opened != "" and p.distance_to(Vector2(0, -97)) > 14.0:
 			out.append({"at": Vector2(0, -97), "y": 3.6, "glyph": "門", "text": "문길", "k": 1.0, "col": red})
 		return out
@@ -767,12 +769,12 @@ func _home_tick(delta: float) -> void:
 	_sally = maxf(0.0, _sally - delta)
 	if _sally > 0.0 and opened == "":
 		_sally_tick()
-	var end := HOLD_SEC if opened == "" else maxf(HOLD_SEC, _broke + LAST_SEC)
+	var end := HOLD_SEC if opened == "" else maxf(HOLD_SEC, _broke + lerpf(LAST_SEC, LAST_MIN, clampf((_broke - 90.0) / 60.0, 0.0, 1.0)))
 	var left := maxi(0, int(ceilf(end - clock)))
 	battle.objective = ("해가 질 때까지 성을 지켜라  %d:%02d" if opened == "" else "해가 질 때까지 문길을 막아라  %d:%02d") % [left / 60, left % 60]
 	if opened == "":
 		if clock > 12.0 and boil_cd <= 0.0 and _under(battle.hero.pos2()) != Vector2.INF:
-			war.tip("boil", "%s — 벽 아래로 돌과 끓는 물을 쏟는다" % Game.button_name("interact"), true)
+			war.tip("boil", "%s — 벽 아래로 돌과 끓는 물을 쏟는다" % Game.button_name("chance"), true)
 	var gone: bool = ram.dead and spare == 0 and lads.all(func(l): return l.dead)
 	if clock >= end and opened != "" and not army.over:
 		# 문이 깨진 채 해가 졌다: 마당을 누가 차지했나
@@ -815,6 +817,23 @@ func stand_of(from: Vector2, want: Vector2) -> Vector2:
 		1:
 			return want if Bulwark.zone(want) == 1 else Vector2(from.x + (9.0 if from.x < 0.0 else -9.0), from.y)
 	return want if Bulwark.zone(want) == 2 else Vector2(clampf(from.x, -8.0, 8.0), -98.0)
+
+
+## 무너진 적의 대장과 벽을 사이에 두고 갈라섰으면(한쪽은 벽 위, 한쪽은 마당) 몇 숨 뒤 한신이 있는 데로 온다 — 서로 못 찾아 싸움이 끝나지 않는 일이 없게
+func meet(o, hero, delta: float) -> void:
+	var h: Vector2 = hero.pos2()
+	var p: Vector2 = o.pos2()
+	_apart = _apart + delta if Bulwark.zone(h) != Bulwark.zone(p) or h.distance_to(p) > 30.0 else 0.0
+	if _apart < 9.0:
+		return
+	_apart = 0.0
+	var f: Vector2 = hero.forward2() * 11.0
+	var at := stand_of(h, battle.clamp_hero(h + f, h))
+	if at.distance_to(h) < 4.0:
+		at = stand_of(h, battle.clamp_hero(h - f, h))
+	o.position = battle.gpos(at, 0.0)
+	o.state = "approach"
+	o.t = 0.0
 
 
 ## 벽 위의 이 자리에서 쏟으면 어디에 떨어지나. 알맞은 과녁이 없으면 INF
@@ -1075,6 +1094,6 @@ func draw(hud, S: Vector2) -> void:
 ## 지키는 싸움의 아래 줄 단추(hud.gd의 _draw_orders): [행동, 말, 쓸 수 있나]
 func keys() -> Array:
 	var cav: bool = army.alive_units(0).any(func(u): return u.kind == Army.CAV)
-	return [["interact", "끓는 물" if boil_cd <= 0.0 else "끓는 물 %d" % ceili(boil_cd), boil_cd <= 0.0],
+	return [["chance", "끓는 물" if boil_cd <= 0.0 else "끓는 물 %d" % ceili(boil_cd), boil_cd <= 0.0],
 		["cmd_volley", "불화살" if burn_cd <= 0.0 else "불화살 %d" % ceili(burn_cd), burn_cd <= 0.0 and war.has_bows()],
 		["cmd_charge", "기병 나가라", cav and _sally <= 0.0], ["cmd_hold", "지켜라", true]]

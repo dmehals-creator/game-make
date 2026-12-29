@@ -80,7 +80,7 @@ func act(h, delta: float) -> Array:
 				pass
 			elif _cd <= 0.0 and sg.boil_cd <= 0.0 and sg._under(p) != Vector2.INF:
 				_cd = 0.5
-				press.append("interact")
+				press.append("chance")
 			elif _cd <= 0.0 and not _sent and sg.clock > (45.0 if not Game.has_arg("--siege-jump") else 4.0) and not sg.ram.dead:
 				_sent = true
 				press.append("cmd_charge")

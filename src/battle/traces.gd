@@ -6,6 +6,7 @@ const Battlefield = preload("res://src/battle/battlefield.gd")
 const Crowd = preload("res://src/battle/crowd.gd")
 const Army = preload("res://src/battle/army.gd")
 const Fallen = preload("res://src/render/fallen.gdshader")
+const Gear = preload("res://src/render/gear.gd")
 
 const RECT := Rect2(-64.0, -112.0, 128.0, 128.0)       # 자국을 적는 땅(x, z)
 const N := 256                                          # 그림 한 변의 점 수(한 점 = 0.5m)
@@ -173,7 +174,7 @@ func _drop_spear(p: Vector2, d: Vector2, stuck: bool, us: bool) -> void:
 func _drop_shield(p: Vector2, d: Vector2, us: bool) -> void:
 	var y := Battlefield.ground_at(p.x, p.y)
 	var a := atan2(d.x, d.y) + randf_range(-1.2, 1.2)
-	var tilt := randf_range(1.28, 1.5) * (1.0 if randf() < 0.75 else -1.0)
+	var tilt := randf_range(1.28, 1.5) * (-1.0 if randf() < 0.75 else 1.0)          # 넷에 셋은 앞면이 하늘로
 	var b := Basis(Vector3.UP, a) * Basis(Vector3.RIGHT, tilt) * Basis(Vector3.BACK, randf_range(-0.5, 0.5))
 	_shield_mm.set_instance_transform(_shield_n % ARMS, Transform3D(b, Vector3(p.x, y + 0.07, p.y)))
 	_shield_mm.set_instance_custom_data(_shield_n % ARMS, _tint(us))
@@ -345,7 +346,7 @@ static func _rod(st: SurfaceTool, y0: float, y1: float, r0: float, r1: float, co
 		var b := TAU * float(i + 1) / seg
 		var u := Vector3(cos(a), 0, sin(a))
 		var v := Vector3(cos(b), 0, sin(b))
-		for q in [[u, r0, y0], [v, r1, y1], [v, r0, y0], [u, r0, y0], [u, r1, y1], [v, r1, y1]]:
+		for q in [[u, r0, y0], [v, r0, y0], [v, r1, y1], [u, r0, y0], [v, r1, y1], [u, r1, y1]]:          # 바깥에서 보아 시계 방향 = 앞면
 			st.set_color(col)
 			st.set_normal(q[0])
 			st.add_vertex(q[0] * float(q[1]) + Vector3(0, q[2], 0))
@@ -355,22 +356,60 @@ static func _rod(st: SurfaceTool, y0: float, y1: float, r0: float, r1: float, co
 static func _face(st: SurfaceTool, v: Array, col: Color) -> void:
 	var nrm: Vector3 = (v[1] - v[0]).cross(v[2] - v[0]).normalized()
 	var mid: Vector3 = (v[0] + v[1] + v[2]) / 3.0
+	var idx: Array = [0, 1, 2] if v.size() == 3 else [0, 1, 2, 0, 2, 3]
 	if nrm.dot(Vector3(mid.x, 0, mid.z)) < 0.0:
 		nrm = -nrm
-	for i in ([0, 1, 2] if v.size() == 3 else [0, 1, 2, 0, 2, 3]):
+	else:
+		idx.reverse()          # 앞면은 시계 방향으로 감긴 쪽
+	for i in idx:
 		st.set_color(col)
 		st.set_normal(nrm)
 		st.add_vertex(v[i])
 
 
-## 방패: 살짝 굽은 네모 판과 테, 가운데 쇠 장식
+## 방패: 병사가 든 것과 같은 윤곽(gear.gd의 SHIELD)과 굽이, 둘레의 테, 뒤의 손잡이. X = 옆, Y = 위, Z = 바깥
 func _shield_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for k in 3:
-		var x := (k - 1) * 0.21
-		_box(st, Vector3(x, 0.0, -absf(k - 1.0) * 0.045), Vector3(0.215, 0.92, 0.035), Color(1, 1, 1))
-	for y in [-0.47, 0.47]:
-		_box(st, Vector3(0, y, 0.0), Vector3(0.66, 0.05, 0.07), Color(0.34, 0.23, 0.16, 0.5))
-	_box(st, Vector3(0, 0.0, 0.035), Vector3(0.16, 0.20, 0.05), Color(0.80, 0.68, 0.42, 0.75), 0.6)
+	const K := 1.1
+	var hgt := func(x: float) -> float: return 0.052 * (1.0 - pow(absf(x) / 0.216, 2.0))
+	var pts: Array = Gear.SHIELD
+	for r in pts.size() - 1:
+		for c in 4:
+			var q := []
+			for e in [[r, c], [r, c + 1], [r + 1, c + 1], [r + 1, c]]:
+				var o: Vector2 = pts[e[0]]
+				var x: float = o.x * (-1.0 + 0.5 * float(e[1]))
+				q.append([Vector3(x, o.y, hgt.call(x)) * K, Vector3(0.104 * x / (0.216 * 0.216), 0.0, 1.0).normalized()])
+			for i in [0, 1, 2, 0, 2, 3]:
+				st.set_color(Color(1, 1, 1))
+				st.set_normal(q[i][1])
+				st.add_vertex(q[i][0])
+	# 테: 윤곽을 따라 도는 네모난 띠
+	var rim := []
+	for e: Vector2 in pts:
+		rim.append(e)
+	for k in range(pts.size() - 2, 0, -1):
+		rim.append(Vector2(-(pts[k] as Vector2).x, (pts[k] as Vector2).y))
+	var wood := Color(0.30, 0.20, 0.14, 0.5)
+	for k in rim.size():
+		var a: Vector2 = rim[k]
+		var b: Vector2 = rim[(k + 1) % rim.size()]
+		var pa := Vector3(a.x, a.y, hgt.call(a.x)) * K
+		var pb := Vector3(b.x, b.y, hgt.call(b.x)) * K
+		var da := Vector3(a.x, a.y, 0).normalized()
+		var db := Vector3(b.x, b.y, 0).normalized()
+		var ring := func(p: Vector3, d: Vector3) -> Array: return [p + Vector3(0, 0, 0.015), p + d * 0.013, p - Vector3(0, 0, 0.015), p - d * 0.011]
+		var ra: Array = ring.call(pa, da)
+		var rb: Array = ring.call(pb, db)
+		for j in 4:
+			var i2 := (j + 1) % 4
+			var n1: Vector3 = ((ra[j] + ra[i2]) * 0.5 - pa).normalized()
+			for v in [ra[j], ra[i2], rb[i2], ra[j], rb[i2], rb[j]]:
+				st.set_color(wood)
+				st.set_normal(n1)
+				st.add_vertex(v)
+	_box(st, Vector3(0, 0.0, 0.030), Vector3(0.030, 0.62, 0.020), Color(0.26, 0.17, 0.11, 0.5))
+	_box(st, Vector3(0, 0.0, 0.004), Vector3(0.23, 0.036, 0.022), Color(0.26, 0.17, 0.11, 0.5))
+	_box(st, Vector3(0, 0.02, 0.066), Vector3(0.085, 0.085, 0.022), Color(0.72, 0.60, 0.36, 0.75), 0.7)
 	return st.commit()

@@ -26,10 +26,10 @@ void fragment() {
 	vec3 up = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 	vec3 c = v_col;
 	if (shield > 0.5 && v_dye > 0.5) {
-		vec2 q = abs(v_at.xy) / vec2(0.32, 0.46);
+		vec2 q = abs(v_at.xy) / vec2(0.226, 0.442);
 		float e = max(q.x, q.y);
-		float lz = abs(q.x * 0.9 + q.y * 0.75 - 0.62);
-		float ln = max(smoothstep(0.80, 0.83, e) - smoothstep(0.87, 0.90, e), smoothstep(0.050, 0.030, lz) * step(e, 0.78));
+		float lz = abs(q.x * 0.95 + q.y * 0.80 - 0.60);
+		float ln = max(smoothstep(0.76, 0.79, e) - smoothstep(0.83, 0.86, e), smoothstep(0.055, 0.032, lz) * step(e, 0.74));
 		c = mix(c, vec3(0.46, 0.33, 0.15), ln * 0.75);
 	}
 	// 땅에 가까울수록 흙과 피가 묻었다
