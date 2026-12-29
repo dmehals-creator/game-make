@@ -15,6 +15,7 @@ const Traces = preload("res://src/battle/traces.gd")
 const Hud = preload("res://src/ui/hud.gd")
 const Companion = preload("res://src/battle/companion.gd")
 const War = preload("res://src/battle/war.gd")
+const Duel = preload("res://src/battle/duel.gd")
 const Army = preload("res://src/battle/army.gd")
 const Weather = preload("res://src/battle/weather.gd")
 const Heroes = preload("res://src/hero/heroes.gd")
@@ -139,6 +140,9 @@ var _feat := 0
 var _ally_volleys: Array = []
 ## 부대 싸움(지도에서 들어온 싸움): 작전 회의 · 명령 · 전세. 정형이면 null
 var war = null
+## 일기토(duel.gd)와 그 끝: {id, fate}. 이긴 싸움에서만 채운다
+var duel = null
+var result_duel := {}
 ## 협공: 동료의 필살기와 한신의 대기술이 이어지면(DUO_SEC 안) 더 크게 터진다
 const DUO_SEC := 2.8
 const CAM_FOV := 58.0
@@ -533,6 +537,9 @@ func _spawn_campaign() -> void:
 	war = War.new()
 	add_child(war)
 	war.setup(self)
+	duel = Duel.new()
+	add_child(duel)
+	duel.setup(self)
 	war.spawn()
 	han_total = war.han0
 	enemy_total = war.foe0
@@ -1088,7 +1095,10 @@ func _phase_tick(delta: float) -> void:
 			if war != null and war.king != null:
 				war.king.chase(delta)          # 벨 수 없는 항우: 뒤를 막다가 군사를 물린다
 			else:
-				if officer == null and phase_t > (6.0 if story == null else 4.0):
+				if not result_duel.is_empty():
+					if phase_t > 5.5:
+						_set_phase("victory")          # 대장은 이미 일기토에서 꺾였다
+				elif officer == null and phase_t > (6.0 if story == null else 4.0):
 					_spawn_officer()
 				if officer != null and officer.dead:
 					_set_phase("victory")
@@ -1234,6 +1244,8 @@ func _finish(win: bool) -> void:
 		result["review"] = war.review(win)
 		if war.king != null and war.king.gone:
 			result["king"] = war.king.reeled          # 몸소 나온 항우를 물러나게 했다(지도에서도 그만큼 지친다)
+		if not result_duel.is_empty():
+			result["duel"] = result_duel
 		if story == null and win:
 			result["honors"] = war.honors()
 			result["grade"] = result.honors.grade
@@ -1281,6 +1293,14 @@ func _physics_process(delta: float) -> void:
 		Game.din(0.12)
 		_update_camera(delta)
 		return
+	if duel != null and duel.on:
+		# 일기토: 두 군대는 멈추어 서서 지켜본다
+		Game.din(0.3)
+		time += delta
+		duel.tick(delta)
+		_update_camera(delta)
+		_trails(delta)
+		return
 	time += delta
 	_din_tick(delta)
 	hero.cam_yaw = cam_yaw
@@ -1306,7 +1326,13 @@ func _physics_process(delta: float) -> void:
 	_food_tick(delta)
 	_han_volley_tick(delta)
 	_phase_tick(delta)
+	if duel != null:
+		duel.field_tick(delta)
 	_update_camera(delta)
+	_trails(delta)
+
+
+func _trails(delta: float) -> void:
 	var tip: Vector3 = hero.doll.sword_tip.global_position
 	var base: Vector3 = hero.doll.sword_base.global_position
 	var swinging: bool = hero.state == "action" and not String(hero.act.get("name", "")) in ["dodge", "hit", "order"]
@@ -1320,7 +1346,7 @@ func _physics_process(delta: float) -> void:
 		var ad = allies[k].doll
 		fx.trail(1 + k, ad.sword_base.global_position, ad.sword_tip.global_position, allies[k].state in ["attack", "skill"], delta, allies[k].state == "skill", 1.5 if allies[k].state == "skill" else 0.5)
 	if officer != null:
-		fx.trail(9, officer.doll.sword_base.global_position, officer.doll.sword_tip.global_position, officer.state == "attack", delta, false, 0.5)
+		fx.trail(9, officer.doll.sword_base.global_position, officer.doll.sword_tip.global_position, officer.state == "attack" or duel != null and duel.on and duel.st in ["swing"], delta, false, 0.5)
 	_post_flash = maxf(0.0, _post_flash - delta * 1.5)
 	post_mat.set_shader_parameter("flash", _post_flash)
 
@@ -1466,6 +1492,8 @@ func clamp_hero(p: Vector2, prev: Vector2 = Vector2(0, 10)) -> Vector2:
 		var d := p - Vector2(b.x, b.y)
 		if d.length_squared() < b.z * b.z and d.length_squared() > 0.0001:
 			p = Vector2(b.x, b.y) + d.normalized() * b.z
+	if duel != null and duel.on and duel.step == "fight":
+		p = duel.spot() + (p - duel.spot()).limit_length(8.8)          # 둘러선 군사들 안에서
 	return Battlefield.camp_wall(p, prev, 0.9)
 
 
@@ -1506,6 +1534,8 @@ const MOMENTUM_HIT := {"front": 0.12, "side": 0.35, "back": 0.45, "open": 0.75, 
 
 
 func strike(src, shape: String, rng: float, half: float, dmg: float, knock: float, lift: float, heavy: bool, name: String) -> int:
+	if duel != null and duel.on:
+		return duel.hero_hits(rng, heavy)
 	var p: Vector2 = src.pos2()
 	var f: Vector2 = src.forward2()
 	var center := p - f * rng * 0.5 if shape == "line" else p
@@ -1634,6 +1664,9 @@ class Spot:
 
 ## 유방의 술독처럼 던지는 몸짓: how = {"dist": 거리, "sec": 날아가는 시간}. 떨어진 둘레의 적이 비틀거린다
 func hurl(src, h: Array, how: Dictionary) -> void:
+	if duel != null and duel.on:
+		duel.hero_hits(3.4, true)
+		return
 	var f: Vector2 = src.forward2()
 	var to: Vector2 = src.pos2() + f * float(how.dist)
 	var near = auto_target(src.pos2(), f)
@@ -1931,7 +1964,7 @@ func _squads_near(p: Vector2, r: float) -> Array:
 
 
 func command(name: String) -> void:
-	if not phase in ["hold", "signal_ready", "chase"]:
+	if duel != null and duel.on or not phase in ["hold", "signal_ready", "chase"]:
 		return
 	if hero.state in ["idle", "move"]:
 		hero._start("order", Vector2.ZERO)
@@ -2058,6 +2091,8 @@ func quake(at: Vector2, k: float) -> void:
 	fx.dust(gpos(at, 0.0), 1.6 + 2.2 * k, int(10 + 16 * k), 1.1)
 	fx.crack(gpos(at, 0.0), 1.6 + 2.0 * k)
 	Game.add_shake(0.5 * k)
+	if duel != null and duel.on:
+		return
 	Game.sfx("quake", -7.0 + 4.0 * minf(k, 1.5), randf_range(0.92, 1.05))
 
 
@@ -2341,6 +2376,8 @@ func _allies_tick(delta: float) -> void:
 
 ## 동료를 부른다(Z·X·C). 기운이 차지 않았으면 얼마나 찼는지 알려 준다.
 func call_ally(k: int) -> void:
+	if duel != null and (duel.on or duel.send(k)):
+		return
 	if k < 0 or k >= allies.size() or not phase in ["hold", "signal_ready", "chase"]:
 		return
 	var a = allies[k]

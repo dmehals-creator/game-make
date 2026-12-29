@@ -52,6 +52,8 @@ play_act3_all;300;서장;;--fixed-fps 60 -- --autotest --prologue --era act3_all
 play_act3_wait;300;서장;;--fixed-fps 60 -- --autotest --prologue --era act3_wait
 
 # --- 천하 지도 모의: 규칙 위반이 하나라도 있으면 어긋남. 역사대로 두는 봇은 모두 이겨야 한다
+duel_read;120;일기토;일기토 끝: 이김;--fixed-fps 60 -- --autotest --campaign field --fast --phase hold --duel ask --duel-only --leader 항우 --seed 2
+duel_mash;120;일기토;일기토 끝: 짐;--fixed-fps 60 -- --autotest --campaign field --fast --phase hold --duel ask --duel-only --duel-bot mash --seed 5
 sim_hz_history_1;300;====;"victory": 7 };--script tests/strategy_sim.gd -- --bot history --seeds 1-7
 sim_hz_history_2;300;====;"victory": 7 };--script tests/strategy_sim.gd -- --bot history --seeds 8-14
 sim_hz_history_3;300;====;"victory": 6 };--script tests/strategy_sim.gd -- --bot history --seeds 15-20

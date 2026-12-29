@@ -166,7 +166,8 @@ func _process(delta: float) -> void:
 
 ## 얼굴의 자리와 빛깔(다치면 붉게 흔들리고, 쓰러지면 색이 빠진다)
 func _place_faces() -> void:
-	var on: bool = battle != null and battle.show_hud and letterbox <= 0.01 and battle.hero != null and not _sky()
+	var dl: bool = battle != null and battle.duel != null and battle.duel.on
+	var on: bool = battle != null and battle.show_hud and letterbox <= 0.01 and battle.hero != null and not _sky() and not dl
 	hero_face.visible = on
 	if on:
 		var h = battle.hero
@@ -186,6 +187,15 @@ func _place_faces() -> void:
 	foe_face.visible = on and o != null and not o.dead and Portrait.has_pic(foe_face.cid)
 	if foe_face.visible:
 		foe_face.position = Vector2(canvas.size.x * 0.5 - 320.0, 122.0)
+	if dl:
+		# 일기토: 저울의 두 끝에 두 사람의 얼굴
+		hero_face.visible = battle.duel.proxy == null
+		hero_face.modulate = Color.WHITE
+		hero_face.position = Vector2(canvas.size.x * 0.5 - 528.0 - hero_face.size.x, 26.0)
+		if foe_face.cid != battle.foe_id:
+			foe_face.set_who(battle.foe_id if Portrait.has_pic(battle.foe_id) else "")
+		foe_face.visible = Portrait.has_pic(foe_face.cid)
+		foe_face.position = Vector2(canvas.size.x * 0.5 + 528.0, 26.0)
 
 
 ## 둥근 전장 지도: 한신이 가운데, 위쪽이 카메라가 보는 쪽. 붉은 점 한군 · 먹 점 적군(점이 클수록 많이 모임) · 마름모 적장 · 고리 동료
@@ -501,7 +511,9 @@ func _draw_hud() -> void:
 			canvas.draw_rect(Rect2(0, 0, w, S.y), col)
 			canvas.draw_rect(Rect2(S.x - w, 0, w, S.y), col)
 	var cine: bool = letterbox > 0.01
-	if not cine and battle.show_hud and not _sky():
+	if battle.duel != null and battle.duel.on:
+		battle.duel.draw(self, S)
+	elif not cine and battle.show_hud and not _sky():
 		if battle.war != null:
 			_draw_units()
 			_draw_wits()
@@ -511,6 +523,7 @@ func _draw_hud() -> void:
 			_draw_grand(S)
 			_draw_plan(S)
 			_draw_chance(S)
+			battle.duel.draw_ask(self, S)
 			_draw_notes(S)
 			_draw_lesson(S)
 		else:

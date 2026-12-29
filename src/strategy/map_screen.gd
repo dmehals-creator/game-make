@@ -3846,7 +3846,7 @@ func _scene_setup(a: Dictionary, defending: bool, hero: String = "") -> Dictiona
 		"us_train": float(p.train) if defending else float(a.train), "them_train": float(a.train) if defending else float(s.def_train),
 		"wall": float(p.wall), "surprise": a.get("surprise", false),
 		"them_name": f.name, "them_color": f.color, "them_seal": f.seal,
-		"them_leader": w.cname(them_leader) if them_leader != "" else "", "them_id": them_leader,
+		"them_leader": w.cname(them_leader) if them_leader != "" else "", "them_id": them_leader, "them_lord": them_leader != "" and w.is_lord(them_leader),
 		"them_wit": wit.wit, "them_wit_id": wit.id, "them_wit_name": wit.name,
 		"odds": (1.0 - float(s.odds)) if defending else float(s.odds),
 		"ratio": 1.0 / maxf(float(s.ratio), 0.05) if defending else float(s.ratio),

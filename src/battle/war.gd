@@ -750,7 +750,7 @@ func _drop_chance() -> void:
 
 ## 틈을 친다: 짚어 둔 부대를 곧바로 보낸다
 func take_chance() -> bool:
-	if chance.is_empty() or army.over:
+	if battle.duel != null and battle.duel.on or chance.is_empty() or army.over:
 		return false
 	var u = chance.u
 	var v = chance.v
@@ -1288,7 +1288,7 @@ func duo(at: Vector2, r: float) -> int:
 
 # ---------- 복기: 무엇이 이 싸움을 갈랐나(결과 화면) ----------
 ## 사기를 꺾은 까닭 → 갈래. 여기 없는 것(흐트러짐 · 곁으로 번짐)은 다른 까닭이 부른 것이라 셈에서 뺀다.
-const CAUSE := {"등 뒤의 유격": "ally", "끊긴 뒷길": "wit", "두 날개": "plot", "막힌 길": "plot", "쓰러짐(한신)": "hero", "한신이 쓰러짐": "hero", "망치와 모루": "horse", "우회 돌격": "horse", "말에 치임": "horse",
+const CAUSE := {"일기토": "duel", "일기토에 짐": "duel", "일기토를 거절함": "duel", "등 뒤의 유격": "ally", "끊긴 뒷길": "wit", "두 날개": "plot", "막힌 길": "plot", "쓰러짐(한신)": "hero", "한신이 쓰러짐": "hero", "망치와 모루": "horse", "우회 돌격": "horse", "말에 치임": "horse",
 	"옆을 친 보병": "foot", "송곳에 뚫림": "foot", "창에 걸림": "foot", "화살 비": "bow", "비책": "plot", "진형": "plot", "유인": "plot", "매복": "plot",
 	"고향 노래": "plot", "적의 덫": "plot", "동료가 벰": "ally", "동료 화살": "ally", "동료 계책": "wit", "협공": "ally",
 	"군량이 끊김": "food", "양식이 떨어짐": "food", "장수를 잃음": "hero", "큰 바람": "wind", "초의 노래": "song", "노래가 멎음": "song", "팔백 기": "ride",
@@ -1296,7 +1296,7 @@ const CAUSE := {"등 뒤의 유격": "ally", "끊긴 뒷길": "wit", "두 날개
 const KILLER := {"한신": "hero", "동료": "ally", "쇠뇌": "bow", "쇠뇌병 칼": "bow", "화살 비": "bow", "보병": "foot", "세운 창": "foot",
 	"기병 돌격": "horse", "말발굽": "horse", "기병 칼": "horse", "큰 바람": "wind", "항우": "king", "팔백 기": "ride", "강물": "water", "불바다": "blaze", "이간": "wit"}
 ## food부터는 열전의 싸움에만 있는 까닭이다(글은 그 싸움의 story_<이름>.gd cause_text)
-const CAUSE_SEAL := {"hero": "將", "horse": "騎", "foot": "步", "bow": "弩", "plot": "計", "wit": "謀", "ally": "友", "water": "水", "blaze": "火", "food": "糧", "wind": "風", "song": "歌", "king": "王", "ride": "騎"}
+const CAUSE_SEAL := {"duel": "鬪", "hero": "將", "horse": "騎", "foot": "步", "bow": "弩", "plot": "計", "wit": "謀", "ally": "友", "water": "水", "blaze": "火", "food": "糧", "wind": "風", "song": "歌", "king": "王", "ride": "騎"}
 
 
 ## 이기면 적의 사기를 꺾은 것, 지면 우리 사기를 꺾은 것을 큰 차례로 셋까지.
@@ -1403,6 +1403,8 @@ func _cause_text(g: String, n: int, win: bool) -> String:
 	var own: String = battle.story.cause_text(g, n, win) if battle.story != null else ""
 	if own != "":
 		return own
+	if g == "duel":
+		return "일기토에서 %s 꺾자 적군이 얼어붙었다" % World.eul(battle.duel.foe_name()) if win else ("일기토에 밀려 군사들의 기가 꺾였다" if int(stats.get("duel", 0)) < 0 else "일기토의 부름을 피해 군사들이 술렁였다")
 	if g == "water":
 		return "대계 「수공」 — 강물이 적 %d명을 쓸어 갔다" % n if win else "불어난 강물에 %d명을 잃었다" % n
 	if g == "wit":

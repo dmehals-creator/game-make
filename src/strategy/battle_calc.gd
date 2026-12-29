@@ -336,6 +336,9 @@ static func apply_direct(w: World, a: Dictionary, result: Dictionary) -> Diction
 		"routed": "def" if result.get("win", false) else "att", "direct": true,
 		"att_left": int(float(a.troops) * clampf(float(result.get("ally_left", 0.5)), 0.0, 1.0)),
 		"def_left": int(float(def.troops) * clampf(float(result.get("enemy_left", 0.5)), 0.0, 1.0))}
+	# 일기토의 끝: 사로잡은 적장은 놓치지 않고, 달아난 적장은 붙잡히지 않는다
+	if result.has("duel") and bool(r.win) == ours:
+		r["duel"] = result.duel
 	apply(w, a, r, def)
 	# 직접 싸워 이기면 영웅에게 공 +4 더
 	if r.win and a.get("faction", "") == w.player:
@@ -423,7 +426,14 @@ static func apply(w: World, a: Dictionary, r: Dictionary, def: Dictionary) -> vo
 		for cid in w.chars_at(pid, dfid):
 			var c: Dictionary = w.chars[cid]
 			var esc := 0.5 + float(c["str"]) / 400.0 + (0.2 if rescue else 0.0)
-			if cid in with_him:
+			var duel: Dictionary = r.get("duel", {})
+			if String(duel.get("id", "")) == cid and duel.fate == "fled" and back != "":
+				c.at = back
+				r.fled.append(cid)
+			elif String(duel.get("id", "")) == cid and duel.fate == "caught" and not cid in with_him:
+				_catch(c, afid, pid)
+				r.captured.append(cid)
+			elif cid in with_him:
 				r.fled.append(cid)                 # 패왕과 그 곁의 장수는 사로잡히지 않는다(아래 driven_off)
 			elif Hegemon.on(w) and dfid == w.player and w.is_lord(cid) and _carry_lord(w, cid, pid, back):
 				r.fled.append(cid)
@@ -434,10 +444,7 @@ static func apply(w: World, a: Dictionary, r: Dictionary, def: Dictionary) -> vo
 				c.status = "dead"
 				r.killed.append(cid)
 			else:
-				c.status = "captive"
-				c.captor = afid
-				c.erase("awed")
-				c.at = pid
+				_catch(c, afid, pid)
 				r.captured.append(cid)
 		# 이긴 쪽이 땅을 차지
 		change_owner(w, pid, afid)
@@ -491,12 +498,9 @@ static func apply(w: World, a: Dictionary, r: Dictionary, def: Dictionary) -> vo
 		if r.routed == "att":
 			var rescue := "rescue" in _skills(w, a)
 			for cid in party:
-				if not rescue and not w.is_lord(cid) and w.roll(0.10):
-					var c: Dictionary = w.chars[cid]
-					c.status = "captive"
-					c.captor = dfid
-					c.erase("awed")
-					c.at = pid
+				var felled: bool = r.get("duel", {}).get("id", "") == cid
+				if felled and r.duel.fate == "caught" or not felled and not rescue and not w.is_lord(cid) and w.roll(0.10):
+					_catch(w.chars[cid], dfid, pid)
 					r.captured.append(cid)
 			if dfid != w.player:
 				_ai_captives(w, r.captured, dfid)
@@ -512,6 +516,13 @@ static func apply(w: World, a: Dictionary, r: Dictionary, def: Dictionary) -> vo
 			w.say("%s군이 %s 쳤으나 막아 냈다. (우리 잃음 %s · 적 잃음 %s)" % [w.fname(afid), World.eul(w.pname(pid)), Rules.fmt(r.def_loss), Rules.fmt(r.att_loss)], "win")
 			for cid in w.chars_at(pid, w.player):
 				_merit(w, cid, 4)
+
+
+static func _catch(c: Dictionary, by: String, pid: String) -> void:
+	c.status = "captive"
+	c.captor = by
+	c.erase("awed")
+	c.at = pid
 
 
 ## 성이 떨어질 때 우리 임금은 하후영의 수레로 빠져나온다("한왕은 등공과 둘이서 수레를 타고 성고의 옥문을 나왔다" — 『사기』 항우본기).

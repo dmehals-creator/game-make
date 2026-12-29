@@ -24,6 +24,7 @@ uniform vec4 flash_col : source_color = vec4(1.0, 0.96, 0.88, 1.0);
 uniform vec4 hair_col : source_color = vec4(0.07, 0.06, 0.06, 1.0);
 uniform float no_flip = 0.0;      // 1 = 기병(날아갈 때 통째로 구르지 않음)
 uniform vec2 head_mix = vec2(0.4, 0.75);   // 머리쓰개 세 갈래의 몫(누적)
+uniform float riderless = 0.0;             // 1이면 말만 그린다(일기토: 탄 사람은 장수 인형)
 uniform float horse_from = 1000000.0;      // 이 번호부터는 말의 뼈: 쉬는 자리를 모델 공간에서 서 있는 말(미터)로 바꾼다
 uniform vec4 shield_line : source_color = vec4(0.10, 0.07, 0.06, 1.0);
 uniform float lively = 1.0;                // 움직임의 결(12법칙): 0이면 옛 움직임 그대로(tests/visual/motion_view.gd)
@@ -197,6 +198,9 @@ void vertex() {
 		// 말 털빛: 밤색 · 검은빛 · 잿빛 · 누런빛
 		vec3 coat = rnd < 0.45 ? vec3(0.105, 0.047, 0.023) : (rnd < 0.7 ? vec3(0.022, 0.018, 0.016) : (rnd < 0.86 ? vec3(0.19, 0.175, 0.155) : vec3(0.2, 0.115, 0.05)));
 		v_col = coat;
+	}
+	if (riderless > 0.5 && CUSTOM0.x < horse_from - 0.5) {
+		VERTEX = vec3(0.0);          // 한 점으로 모아 지운다
 	}
 }
 

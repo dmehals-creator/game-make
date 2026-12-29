@@ -88,6 +88,21 @@ func _physics_process(delta: float) -> void:
 	if battle == null or not is_instance_valid(battle):
 		return
 	var h = battle.hero
+	if _shots_dir != "" and Game.has_arg("--duel-only"):
+		if _taking:
+			return
+		RenderingServer.render_loop_enabled = false          # 사진 사이의 그림은 건너뛴다(_duel이 찍을 때만 켠다)
+		get_viewport().disable_3d = true
+	if battle.duel != null and (battle.duel.on or not battle.duel.ask.is_empty()):
+		_duel(h, delta)
+		return
+	if _duel_on:
+		_duel_on = false
+		note("일기토 끝: %s · %d합 · %.1f초 · 되치기 %d · 전세 %d · 체력 %d" % ["이김" if not battle.result_duel.is_empty() else "짐", battle.duel.bouts, battle.duel.log.sec, battle.duel.parries, int(battle.war.army.tide), int(h.hp)])
+		if Game.has_arg("--duel-only"):
+			Game.quit(0)
+			set_physics_process(false)
+			return
 	if battle.phase != _last_phase:
 		_last_phase = battle.phase
 		_phase_log[_last_phase] = t
@@ -124,6 +139,82 @@ func _physics_process(delta: float) -> void:
 	h.bot = {"move": move, "press": press, "hold": hold}
 	if battle.war != null and _style != "idle":
 		_tale_key(delta)
+
+
+# ---------- 일기토 ----------
+## --duel-bot read: 기운을 읽는다(사람처럼 가끔 놓친다) · mash: 아무 때나 휘두른다 · ally: 첫 동료를 내보낸다
+var _duel_on := false
+var _duel_seen := -1
+var _duel_ok := true
+var _duel_n := 0
+var _taking := false
+
+func _duel(h, delta: float) -> void:
+	var d = battle.duel
+	var how := Game.arg_value("--duel-bot", "read")
+	var press := []
+	var hold := []
+	var move := Vector2.ZERO
+	if _shots_dir != "":
+		var q: Dictionary = d.tell()
+		var at := {"d0_ask": not d.on and d.ask.get("t", 0.0) > 0.5, "d1_ring": d.step == "ring" and d.t > 1.7, "d2_charge": d.step == "charge" and d.t > 1.18, "d3_white": q.get("kind", "") == "white" and q.k > 0.7,
+			"d4_red": q.get("kind", "") == "red" and q.k > 0.7, "d5_open": d.st in ["reel", "open"] and d.st_t > 0.3 and d.step == "fight", "d6_last": d.step == "last" and d.t > 1.5, "d7_proxy": d.proxy != null and d.step == "fight" and d.t > 2.0}
+		for w in at:
+			if at[w] and not _shot_marks.has(w):
+				_shot_marks[w] = true
+				_taking = true
+				battle.crowd.quick = false
+				battle.crowd._write_buffers()
+				battle.process_mode = Node.PROCESS_MODE_DISABLED
+				RenderingServer.render_loop_enabled = true
+				get_viewport().disable_3d = false
+				for _f in 3:
+					await RenderingServer.frame_post_draw
+				await _take(w)
+				battle.process_mode = Node.PROCESS_MODE_INHERIT
+				_taking = false
+				battle.crowd.quick = true
+				return
+	if not d.on:
+		if d.ask.t > 0.8:
+			if how == "refuse":
+				pass
+			elif how == "ally":
+				press = ["ally_1"]
+			else:
+				press = ["lock"]
+		h.bot = {"move": move, "press": press, "hold": hold}
+		return
+	if not _duel_on:
+		_duel_on = true
+		note("일기토: %s 대 %s(%s)" % [d.our_name(), d.foe_name(), battle.foe_id])
+	_duel_n += 1
+	if h.bot == null:
+		return
+	var tl: Dictionary = d.tell()
+	var to: Vector2 = d.foe.pos2() - h.pos2()
+	if d.bouts != _duel_seen:
+		_duel_seen = d.bouts
+		_duel_ok = randf() < float(Game.arg_value("--duel-skill", "0.8"))
+	if how == "mash":
+		if _duel_n % 14 == 0:
+			press = ["heavy" if randi() % 4 == 0 else "light"]
+	elif tl.is_empty():
+		if to.length() > 3.4:
+			move = _to_input(to.normalized(), h.cam_yaw)
+	elif tl.kind == "white":
+		if tl.left < (0.2 if _duel_ok else 0.45) and (_duel_ok or _duel_n % 3 > 0):
+			hold = ["guard"]
+	elif tl.kind == "red":
+		if tl.left < 0.13 and _duel_ok and h.inv_t <= 0.0:
+			move = _to_input(to.normalized().rotated(1.5), h.cam_yaw)
+			press = ["dodge"]
+	elif tl.kind == "open":
+		if to.length() > 2.4:
+			move = _to_input(to.normalized(), h.cam_yaw)
+		if to.length() < 4.0 and h.state in ["idle", "move", "guard"] and tl.left > 0.3:
+			press = ["heavy"]
+	h.bot = {"move": move, "press": press, "hold": hold}
 
 
 # ---------- 지휘(부대 싸움) ----------
