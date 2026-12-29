@@ -190,7 +190,7 @@ func size() -> int:
 	return idx.size() / 3
 
 
-## pack = 참이면 색을 UV·UV2에 담는다(사람 인형: 옷만 인스턴스 색을 입힘. UV2.y = 옷이면 1)
+## pack = 참이면 색을 UV·UV2에 담는다(소달구지: UV2.y = 움직이는 자리)
 func mesh(pack: bool = false) -> ArrayMesh:
 	var m := ArrayMesh.new()
 	if v.is_empty():
@@ -586,34 +586,123 @@ func gate(level: int, flag: Color) -> void:
 		pole(Vector3(sx * 4.6, h, 1.4), 4.0, flag, 1.1, 1.8)
 
 
-# ------------------------------------------------------------------ 사람(작은 옷자락 인형)
-## kind 0 백성, 1 농부(삿갓), 2 병사(창)
-static func folk_mesh(kind: int) -> ArrayMesh:
-	var k := Kit.new()
-	k.cyl(Vector3(0, 0, 0), 0.34, 1.25, Color.WHITE, 6, 0.55, 1.0)
-	k.cyl(Vector3(0, 1.2, 0), 0.17, 0.36, Color(0.80, 0.62, 0.46), 6, 0.9)
-	if kind == 1:
-		k.cyl(Vector3(0, 1.45, 0), 0.48, 0.30, THATCH, 7, 0.0)
-	elif kind == 2:
-		k.cyl(Vector3(0, 0.55, 0), 0.31, 0.62, Color(0.16, 0.14, 0.13), 6, 0.8)
-		k.cyl(Vector3(0, 1.48, 0), 0.20, 0.22, Color(0.14, 0.13, 0.12), 6, 0.4)
-		k.box(Vector3(0.36, 0, 0.1), Vector3(0.07, 2.5, 0.07), TIMBER)
-		k.box(Vector3(0.36, 2.5, 0.1), Vector3(0.12, 0.35, 0.05), STONE)
-	else:
-		k.cyl(Vector3(0, 1.52, 0), 0.13, 0.16, Color(0.08, 0.07, 0.07), 6, 0.6)
-	return k.mesh(true)
+# ------------------------------------------------------------------ 소달구지
+## 고리(가운데, 가로 반지름 벡터, 세로 반지름 벡터)를 이어 만든 둥근 몸. roof 칸은 cart.gdshader의 '움직이는 자리'로도 쓴다
+func tube(rings: Array, seg: int, col: Color, roof: float = 0.0, dark := []) -> void:
+	var base := v.size()
+	for r in rings.size():
+		var q: Array = rings[r]
+		var o: Vector3 = q[0]
+		var axis: Vector3 = ((rings[mini(r + 1, rings.size() - 1)][0] as Vector3) - (rings[maxi(r - 1, 0)][0] as Vector3)).normalized()
+		var sh: float = dark[r] if r < dark.size() else 1.0
+		for i in seg:
+			var a := TAU * i / seg
+			var d: Vector3 = (q[1] as Vector3) * cos(a) + (q[2] as Vector3) * sin(a)
+			v.append(xf * (o + d))
+			var nm: Vector3 = (q[1] as Vector3).normalized() * cos(a) + (q[2] as Vector3).normalized() * sin(a)
+			n.append((xf.basis * (nm - axis * nm.dot(axis))).normalized())
+			c.append(Color(col.r * sh, col.g * sh, col.b * sh, roof))
+	for r in rings.size() - 1:
+		# 고리가 어느 쪽으로 돌든 바깥이 앞면(시계 방향)이 되게
+		var out: bool = (rings[r][1] as Vector3).cross(rings[r][2]).dot((rings[r + 1][0] as Vector3) - (rings[r][0] as Vector3)) >= 0.0
+		for i in seg:
+			var i2 := (i + 1) % seg
+			var a0 := base + r * seg + i
+			var a1 := base + r * seg + i2
+			idx.append_array([a0, a0 + seg, a1, a1, a0 + seg, a1 + seg] if out else [a0, a1, a0 + seg, a1, a1 + seg, a0 + seg])
 
 
-## 소달구지
-static func cart_mesh() -> ArrayMesh:
+## 두 점을 잇는 막대(각진 통)
+func bar(a: Vector3, b: Vector3, r: float, col: Color, roof: float = 0.0, seg: int = 5) -> void:
+	var d := (b - a).normalized()
+	var side := d.cross(Vector3.UP if absf(d.y) < 0.9 else Vector3.RIGHT).normalized()
+	var up := side.cross(d)
+	tube([[a, side * r, up * r], [b, side * r, up * r]], seg, col, roof)
+
+
+## 소달구지: 앞은 +z. 바퀴(1) · 소의 다리(2 · 3) · 소의 목(4)은 cart.gdshader가 움직인다.
+## 『사기』 평준서에 "將相或乘牛車"라 했다: 전쟁 끝이라 말이 모자라 장수와 재상도 소가 끄는 수레를 탔다(history.md 29절)
+const WHEEL_R := 0.66
+const AXLE_Z := -1.65
+
+static func ox_cart() -> ArrayMesh:
 	var k := Kit.new()
-	k.box(Vector3(-0.6, 0.55, 0), Vector3(1.9, 0.5, 1.1), TIMBER_L)
-	k.box(Vector3(-0.6, 1.05, 0), Vector3(1.6, 0.5, 0.9), THATCH)
-	for sz in [-0.65, 0.65]:
-		k.box(Vector3(-0.6, 0.0, sz), Vector3(1.0, 1.0, 0.1), TIMBER)
-	k.box(Vector3(1.5, 0.5, 0), Vector3(1.4, 0.75, 0.6), Color(0.42, 0.28, 0.17))
-	for sx in [1.0, 2.0]:
-		for sz in [-0.2, 0.2]:
-			k.box(Vector3(sx, 0, sz), Vector3(0.16, 0.6, 0.14), Color(0.34, 0.22, 0.14))
-	k.box(Vector3(2.35, 0.85, 0), Vector3(0.45, 0.4, 0.4), Color(0.36, 0.24, 0.15))
+	var hide := Color(0.47, 0.30, 0.17)
+	# 몸통과 목과 머리
+	var rings := []
+	for q in [[0.30, 1.06, 0.05, 0.07], [0.36, 1.04, 0.22, 0.26], [0.60, 1.00, 0.33, 0.37], [1.00, 0.97, 0.37, 0.41], [1.40, 1.00, 0.35, 0.40], [1.72, 1.09, 0.28, 0.41], [1.95, 1.08, 0.20, 0.30]]:
+		rings.append([Vector3(0, q[1], q[0]), Vector3(q[2], 0, 0), Vector3(0, q[3], 0)])
+	k.tube(rings, 10, hide, 0.0, [0.7, 0.86, 1.0, 1.0, 1.0, 1.06, 0.95])
+	rings = []
+	for q in [[1.90, 1.08, 0.20, 0.30], [2.20, 1.10, 0.15, 0.21], [2.38, 1.13, 0.125, 0.15], [2.46, 1.14, 0.145, 0.155], [2.62, 1.06, 0.115, 0.125], [2.80, 0.95, 0.088, 0.088], [2.87, 0.91, 0.06, 0.055], [2.88, 0.905, 0.01, 0.01]]:
+		rings.append([Vector3(0, q[1], q[0]), Vector3(q[2], 0, 0), Vector3(0, q[3], 0)])
+	k.tube(rings, 9, hide, 4.0, [0.95, 0.96, 1.0, 1.08, 1.0, 0.62, 0.45, 0.4])
+	for sx in [-1.0, 1.0]:
+		# 뿔과 귀
+		k.tube([[Vector3(sx * 0.09, 1.24, 2.45), Vector3(0, 0, 0.040), Vector3(0, 0.040, 0)], [Vector3(sx * 0.23, 1.31, 2.48), Vector3(0, 0, 0.032), Vector3(0, 0.032, 0)], [Vector3(sx * 0.30, 1.45, 2.54), Vector3(0, 0, 0.018), Vector3(sx * -0.018, 0, 0)], [Vector3(sx * 0.27, 1.55, 2.58), Vector3(0, 0, 0.004), Vector3(sx * -0.004, 0, 0)]], 5, Color(0.78, 0.72, 0.58), 4.0)
+		k.tube([[Vector3(sx * 0.12, 1.16, 2.40), Vector3(0, 0, 0.03), Vector3(0, 0.03, 0)], [Vector3(sx * 0.22, 1.13, 2.36), Vector3(0, 0, 0.045), Vector3(0, 0.02, 0)], [Vector3(sx * 0.30, 1.09, 2.34), Vector3(0, 0, 0.005), Vector3(0, 0.005, 0)]], 5, hide.darkened(0.2), 4.0)
+		# 다리: 엇갈린 두 짝(왼 앞과 오른 뒤가 함께 나간다)
+		for z in [1.74, 0.56]:
+			var pair := 2.0 if (sx > 0.0) == (z > 1.0) else 3.0
+			k.tube([[Vector3(sx * 0.19, 0.92, z), Vector3(0.12, 0, 0), Vector3(0, 0, 0.17)], [Vector3(sx * 0.20, 0.52, z + 0.02), Vector3(0.070, 0, 0), Vector3(0, 0, 0.085)], [Vector3(sx * 0.20, 0.12, z), Vector3(0.050, 0, 0), Vector3(0, 0, 0.055)], [Vector3(sx * 0.20, 0.0, z + 0.02), Vector3(0.070, 0, 0), Vector3(0, 0, 0.080)]], 6, hide.darkened(0.12), pair, [1.0, 0.92, 0.6, 0.35])
+	k.tube([[Vector3(0, 1.26, 0.34), Vector3(0.03, 0, 0), Vector3(0, 0, 0.03)], [Vector3(0, 1.02, 0.24), Vector3(0.022, 0, 0), Vector3(0, 0, 0.022)], [Vector3(0, 0.66, 0.25), Vector3(0.040, 0, 0), Vector3(0, 0, 0.040)], [Vector3(0, 0.50, 0.26), Vector3(0.006, 0, 0), Vector3(0, 0, 0.006)]], 5, hide.darkened(0.35))
+	# 멍에와 끌채
+	k.bar(Vector3(-0.46, 1.42, 2.00), Vector3(0.46, 1.42, 2.00), 0.045, TIMBER)
+	for sx in [-1.0, 1.0]:
+		k.bar(Vector3(sx * 0.44, 1.40, 2.02), Vector3(sx * 0.48, 0.90, -0.60), 0.034, TIMBER_L.darkened(0.15))
+		k.bar(Vector3(sx * 0.40, 1.42, 2.00), Vector3(sx * 0.17, 0.90, 2.02), 0.022, TIMBER)
+	# 수레 바닥과 난간
+	k.box(Vector3(0, 0.80, -1.62), Vector3(1.16, 0.10, 2.10), TIMBER_L.darkened(0.1))
+	for sx in [-1.0, 1.0]:
+		k.box(Vector3(sx * 0.57, 0.90, -1.62), Vector3(0.06, 0.26, 2.10), TIMBER)
+	# 삿자리 덮개: 둥근 살에 얹은 자리
+	var hoops := []
+	for z in [-2.62, -2.10, -1.65, -1.20, -0.72]:
+		hoops.append(z)
+	var arch := func(z: float, r: float, i: int, m: int) -> Vector3:
+		var a := PI * i / m
+		return Vector3(cos(a) * r, 1.02 + sin(a) * r * 1.42, z)
+	for h in hoops.size() - 1:
+		for i in 8:
+			var za: float = hoops[h]
+			var zb: float = hoops[h + 1]
+			var mat := THATCH.darkened(0.04 + 0.05 * ((h + i) % 2))
+			k.quad(arch.call(zb, 0.56, i, 8), arch.call(za, 0.56, i, 8), arch.call(za, 0.56, i + 1, 8), arch.call(zb, 0.56, i + 1, 8), mat)
+	for z in hoops:
+		for i in 8:
+			k.bar(arch.call(z, 0.575, i, 8), arch.call(z, 0.575, i + 1, 8), 0.020, TIMBER_L.darkened(0.25), 0.0, 4)
+	# 덮개 안의 그늘과 가마니
+	k.quad(Vector3(-0.54, 0.90, -0.92), Vector3(-0.54, 1.62, -0.92), Vector3(0.54, 1.62, -0.92), Vector3(0.54, 0.90, -0.92), Color(0.13, 0.10, 0.08))
+	for q in [[-0.26, 0.98, -2.60], [0.24, 0.98, -2.62], [0.0, 1.22, -2.52]]:
+		k.tube([[Vector3(q[0], q[1], q[2] - 0.20), Vector3(0.01, 0, 0), Vector3(0, 0.01, 0)], [Vector3(q[0], q[1], q[2] - 0.14), Vector3(0.18, 0, 0), Vector3(0, 0.12, 0)], [Vector3(q[0], q[1], q[2] + 0.20), Vector3(0.19, 0, 0), Vector3(0, 0.13, 0)]], 8, CLOTH.darkened(0.12))
+	# 앞에 걸터앉은 몰이꾼: 베옷 · 무릎 · 삿갓 · 채찍
+	k.tube([[Vector3(0, 0.90, -0.62), Vector3(0.23, 0, 0), Vector3(0, 0, 0.17)], [Vector3(0, 1.14, -0.64), Vector3(0.20, 0, 0), Vector3(0, 0, 0.14)], [Vector3(0, 1.42, -0.60), Vector3(0.21, 0, 0), Vector3(0, 0, 0.12)], [Vector3(0, 1.52, -0.58), Vector3(0.07, 0, 0), Vector3(0, 0, 0.07)]], 8, Color(0.52, 0.46, 0.36))
+	k.tube([[Vector3(0, 1.50, -0.57), Vector3(0.08, 0, 0), Vector3(0, 0, 0.08)], [Vector3(0, 1.72, -0.56), Vector3(0.09, 0, 0), Vector3(0, 0, 0.10)]], 7, Color(0.72, 0.56, 0.42))
+	k.tube([[Vector3(0, 1.66, -0.56), Vector3(0.36, 0, 0), Vector3(0, 0, 0.36)], [Vector3(0, 1.90, -0.56), Vector3(0.02, 0, 0), Vector3(0, 0, 0.02)]], 9, THATCH.lightened(0.08))
+	for sx in [-1.0, 1.0]:
+		k.bar(Vector3(sx * 0.11, 0.96, -0.56), Vector3(sx * 0.13, 0.98, -0.20), 0.085, Color(0.40, 0.35, 0.28), 0.0, 6)
+		k.bar(Vector3(sx * 0.13, 0.98, -0.20), Vector3(sx * 0.13, 0.62, -0.14), 0.060, Color(0.40, 0.35, 0.28), 0.0, 6)
+	k.bar(Vector3(0.20, 1.36, -0.58), Vector3(0.24, 1.22, -0.26), 0.055, Color(0.52, 0.46, 0.36))
+	k.bar(Vector3(0.24, 1.22, -0.26), Vector3(0.10, 1.96, 0.70), 0.014, TIMBER, 0.0, 4)
+	# 바퀴: 테 · 살 · 통
+	for sx in [-1.0, 1.0]:
+		var x: float = sx * 0.74
+		var m := 16
+		for i in m:
+			var a0 := TAU * i / m
+			var a1 := TAU * (i + 1) / m
+			var at := func(a: float, r: float, dx: float) -> Vector3:
+				return Vector3(x + dx, WHEEL_R + cos(a) * r, AXLE_Z + sin(a) * r)
+			for side in [-1.0, 1.0]:
+				var e: float = side * 0.045
+				var pts := [at.call(a0, WHEEL_R, e), at.call(a1, WHEEL_R, e), at.call(a1, WHEEL_R - 0.10, e), at.call(a0, WHEEL_R - 0.10, e)]
+				if side > 0.0:
+					pts.reverse()
+				k.quad(pts[0], pts[1], pts[2], pts[3], TIMBER, 1.0)
+			k.quad(at.call(a0, WHEEL_R, 0.045), at.call(a1, WHEEL_R, 0.045), at.call(a1, WHEEL_R, -0.045), at.call(a0, WHEEL_R, -0.045), TIMBER.darkened(0.2), 1.0)
+		for i in 10:
+			var a := TAU * i / 10.0
+			k.bar(Vector3(x, WHEEL_R, AXLE_Z), Vector3(x, WHEEL_R + cos(a) * (WHEEL_R - 0.08), AXLE_Z + sin(a) * (WHEEL_R - 0.08)), 0.026, TIMBER_L.darkened(0.12), 1.0, 4)
+		k.tube([[Vector3(x - 0.11, WHEEL_R, AXLE_Z), Vector3(0, 0, 0.10), Vector3(0, 0.10, 0)], [Vector3(x + 0.11, WHEEL_R, AXLE_Z), Vector3(0, 0, 0.10), Vector3(0, 0.10, 0)]], 8, TIMBER, 1.0)
+		k.tube([[Vector3(x + sx * 0.11, WHEEL_R, AXLE_Z), Vector3(0, 0, 0.10), Vector3(0, 0.10, 0)], [Vector3(x + sx * 0.115, WHEEL_R, AXLE_Z), Vector3(0, 0, 0.01), Vector3(0, 0.01, 0)]], 8, TIMBER_L, 1.0)
 	return k.mesh(true)

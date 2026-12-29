@@ -8,6 +8,7 @@ uniform sampler2D screen_tex : hint_screen_texture, filter_linear;
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
 uniform sampler2D nr_tex : hint_normal_roughness_texture, filter_nearest;
 uniform float tree_k = 0.55;        // 나무에는 선을 이만큼 뺀다(거칠기 0.25로 표시해 둠)
+uniform float folk_k = 0.72;        // 거리의 사람과 군사(거칠기 0.07로 표시해 둠)
 uniform vec4 paper : source_color = vec4(0.937, 0.902, 0.824, 1.0);
 uniform vec4 ink : source_color = vec4(0.118, 0.110, 0.102, 1.0);
 uniform float near_z = 4.0;         // 카메라 near(깊이 → 거리)
@@ -52,6 +53,7 @@ void fragment() {
 
 	float rough = texture(nr_tex, uv).a;
 	line *= 1.0 - tree_k * smoothstep(0.1, 0.2, rough) * (1.0 - smoothstep(0.35, 0.6, rough));
+	line *= 1.0 - folk_k * smoothstep(0.03, 0.05, rough) * (1.0 - smoothstep(0.09, 0.10, rough));
 
 	vec3 col = texture(screen_tex, uv).rgb;
 	float lum = dot(col, vec3(0.299, 0.587, 0.114));

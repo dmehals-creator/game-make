@@ -26,6 +26,7 @@ uniform float no_flip = 0.0;      // 1 = 기병(날아갈 때 통째로 구르�
 uniform vec2 head_mix = vec2(0.4, 0.75);   // 머리쓰개 세 갈래의 몫(누적)
 uniform float horse_from = 1000000.0;      // 이 번호부터는 말의 뼈: 쉬는 자리를 모델 공간에서 서 있는 말(미터)로 바꾼다
 uniform vec4 shield_line : source_color = vec4(0.10, 0.07, 0.06, 1.0);
+uniform float rough = 0.8;                // 지도의 군사는 0.07(먹선을 거의 뺀다 — map_post.gdshader)
 
 varying vec3 v_rest;
 varying vec3 v_col;
@@ -62,6 +63,9 @@ void vertex() {
 	float team = floor(INSTANCE_CUSTOM.w + 0.001);
 	v_flash = fract(INSTANCE_CUSTOM.w + 0.001);
 	int ai = clamp(int(anim + 0.5), 0, 7);
+	if (t < -0.5) {
+		t = clamp(fract(TIME / 2.4 - t) * 1.7, 0.0, 1.0);          // 지도의 병영: 구령에 맞춰 되풀이한다(-1 - 어긋남)
+	}
 	vec4 c = clip[ai];
 	float n = max(c.y, 1.0);
 	float mode = c.w;
@@ -181,5 +185,5 @@ void fragment() {
 	}
 	// 확 밝았다가 빨리 꺼진다. 끝까지 하얗게 덮으면 갑옷이 지워져 석고상처럼 보인다
 	ALBEDO = mix(col, mix(flash_col.rgb, col * 2.4, 0.45), v_flash * v_flash * 0.85);
-	ROUGHNESS = 0.8;
+	ROUGHNESS = rough;
 }

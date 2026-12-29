@@ -15,7 +15,8 @@ const FIELDS := [Vector3(-16.0, 0, 30.5), Vector3(16.0, 0, 30.5), Vector3(-36.0,
 	Vector3(-33.0, 0, 21.0), Vector3(33.0, 0, 21.0), Vector3(-30.5, 0, 35.0), Vector3(30.5, 0, 35.0)]
 const FIELDS_MORE := [Vector3(-16.0, 0, 42.6), Vector3(16.0, 0, 42.6)]      # 명물이 앞자리를 차지했을 때
 ## 민가 자리(성 안 골목): 앞뒤 두 줄 골목과 관아 옆, 성 밖 길가
-const FOLK_ROBES := [Color(0.72, 0.62, 0.46), Color(0.42, 0.44, 0.48), Color(0.58, 0.34, 0.22), Color(0.36, 0.45, 0.40), Color(0.82, 0.77, 0.66), Color(0.30, 0.36, 0.50)]
+const Folk = preload("res://src/render/folk.gd")
+const Mannequin = preload("res://src/render/mannequin.gd")
 
 var w: World
 var pid := ""
@@ -25,6 +26,7 @@ var _key_lots := {}
 var _slots := {}                  # 칸 번호 → {node, kind, pos}
 var _base: Node3D
 var _folk: Node3D
+var _folk_due := true               # 거리의 사람들을 새로 세워야 한다(가까이 볼 때 세운다)
 var _fires: Array = []
 var _smokes: Array = []
 var _site: Node3D
@@ -144,7 +146,9 @@ func rebuild() -> void:
 	for i in want:
 		if not _slots.has(i):
 			_slots[i] = _make_slot(p, i, want[i])
-	_people(p)
+	_folk_due = true
+	if near:
+		_people(p)
 
 
 func _fac_count(p: Dictionary, kind: String) -> int:
@@ -401,61 +405,94 @@ func _dust(pos: Vector3, count: int) -> void:
 
 
 # ------------------------------------------------------------------ 사람·연기·불빛
-static var _folk_meshes: Array = []
-static var _folk_mat: ShaderMaterial = null
+const BIG := 1.28                        # 지도에서는 사람을 조금 크게(작은 그림에서도 누구인지 알아보게)
+static var _cart: Mesh = null
+static var _cart_mat: ShaderMaterial = null
+static var _guards := {}                 # 나라의 색 → 그 색 옷을 입은 군사의 재질
+var _who := []                           # 백성: 갈래마다 [자리, 셰이더에 넘길 값]
+var _arms := []                          # 군사
+var _carts := []                         # 소달구지
 
 
+## 거리의 사람들(render/folk.gd의 몸 — 싸움터의 백성과 같다). 가까이 볼 때만 세운다
 func _people(p: Dictionary) -> void:
+	_folk_due = false
 	if _folk != null:
 		_folk.queue_free()
 	_folk = Node3D.new()
 	_folk.visible = near
 	add_child(_folk)
-	if _folk_meshes.is_empty():
-		_folk_meshes = [Kit.folk_mesh(0), Kit.folk_mesh(1), Kit.folk_mesh(2), Kit.cart_mesh()]
-		_folk_mat = ShaderMaterial.new()
-		_folk_mat.shader = load("res://src/map3d/folk.gdshader")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(pid) + 5
-	var sets := [[], [], [], []]
+	_who = [[], [], [], []]
+	_arms = []
+	_carts = []
 	var busy := clampf(0.35 + float(p.support) / 120.0, 0.35, 1.1)
-	# 큰길과 골목을 오가는 백성
+	# 큰길을 오가는 백성: 성안 · 성 밖 · 성문을 드나드는 사람. 수레가 다니는 가운데는 비워 둔다
 	for i in int((10 + float(p.pop) * 0.5) * busy):
-		var side := rng.randf_range(-1.7, 1.7)
-		var dist := rng.randf_range(10.0, 30.0)
-		sets[0].append([Transform3D(Basis(), Vector3(side, 0.12, rng.randf_range(-2.0, 18.0))), _robe(rng), Color(dist, rng.randf_range(0.8, 1.6), rng.randf(), 1.0)])
+		var side := -1.0 if i % 2 == 0 else 1.0
+		var u := rng.randf()
+		if u < 0.62:
+			var z := rng.randf_range(2.0, 13.0)
+			_walk(rng, Vector3(side * rng.randf_range(1.4, 2.3), 0.12, z), 0.0, rng.randf_range(0.7, 1.0) * 2.0 * minf(z + 3.0, 17.0 - z))
+		elif u < 0.84:
+			_walk(rng, Vector3(side * rng.randf_range(1.4, 2.3), 0.12, rng.randf_range(29.0, 33.0)), 0.0, rng.randf_range(8.0, 12.0))
+		else:
+			_walk(rng, Vector3(side * rng.randf_range(0.9, 1.25), 0.12, 20.0), 0.0, rng.randf_range(14.0, 24.0))
 	for i in int((5 + float(p.pop) * 0.2) * busy):
-		sets[0].append([Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(rng.randf_range(-12.0, 12.0), 0.12, 3.0 + rng.randf_range(-0.6, 0.6) + (4.6 if rng.randf() < 0.3 else 0.0))), _robe(rng), Color(rng.randf_range(8.0, 22.0), rng.randf_range(0.7, 1.4), rng.randf(), 1.0)])
-	for i in 2 + int(p.pop / 10.0):
-		sets[3].append([Transform3D(Basis(Vector3.UP, PI), Vector3(rng.randf_range(-1.2, 1.2), 0.12, 24.0)), Color.WHITE, Color(rng.randf_range(30.0, 44.0), rng.randf_range(0.6, 0.9), rng.randf(), 1.0)])
+		_walk(rng, Vector3(rng.randf_range(-12.0, 12.0), 0.12, 3.0 + rng.randf_range(-0.6, 0.6) + (4.6 if rng.randf() < 0.3 else 0.0)), PI * 0.5, rng.randf_range(8.0, 22.0))
+	# 소달구지는 고르게 떨어져 저마다 오른쪽으로 비켜 다닌다
+	var n := mini(4, 1 + int(p.pop / 18.0))
+	for i in n:
+		_carts.append([Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0.12, 22.0)), Color(36.0, 0.75, (0.13 + float(i) / n) * 72.0 / 40.0, 0.62)])
 	var kinds: Array = p.builds
 	for i in kinds.size():
 		var c := place_of(p, i)
 		match String(kinds[i]):
 			"farm":
-				for k in 5:
-					sets[1].append([Transform3D(Basis(Vector3.UP, rng.randf() * TAU), c + Vector3(rng.randf_range(-5.6, 5.6), 0.25, rng.randf_range(-4.2, 4.2))), _robe(rng), Color(0, 1, rng.randf(), 0.0)])
+				# 삿갓을 쓰고 김을 매는 사람 셋, 괭이를 멘 사람, 거둔 것을 지고 나르는 사람
+				for k in 3:
+					_stand(Folk.MAN if k < 2 else Folk.WOMAN, "work", Folk.BARE, c + Vector3(rng.randf_range(-5.6, 5.6), 0.25, rng.randf_range(-4.2, 4.2)), rng.randf() * TAU, Folk.rnd_with(Folk.MAN, 2, rng) if k < 2 else rng.randf())
+				_go(rng, Folk.MAN, Folk.HOE, c + Vector3(rng.randf_range(-1.0, 1.0), 0.25, rng.randf_range(-3.0, 3.0)), PI * 0.5, 9.0, 0.9)
+				_go(rng, Folk.MAN, Folk.POLE, c + Vector3(6.6, 0.2, 0.0), 0.0, 8.0, 1.0)
 			"market":
-				for k in 10:
-					sets[0].append([Transform3D(Basis(Vector3.UP, rng.randf() * TAU), c + Vector3(rng.randf_range(-6.0, 6.0), 0.12, rng.randf_range(0.0, 6.0))), _robe(rng), Color(rng.randf_range(1.5, 4.0), rng.randf_range(0.5, 1.0), rng.randf(), 1.0)])
+				for k in 4:
+					_walk(rng, c + Vector3(rng.randf_range(-6.0, 6.0), 0.12, rng.randf_range(0.0, 6.0)), rng.randf() * TAU, rng.randf_range(2.0, 5.0))
+				for k in 2:
+					_pair(rng, c + Vector3(rng.randf_range(-5.0, 5.0), 0.12, rng.randf_range(0.6, 5.6)))
+				for k in 2:
+					_stand(Folk.MAN, "call", Folk.BARE, c + Vector3(-3.4 + k * 6.6, 0.12, 1.2 + k * 1.6), rng.randf_range(-0.5, 0.5), rng.randf())
 			"barracks":
 				for r in 3:
 					for q in 5:
-						sets[2].append([Transform3D(Basis(), c + Vector3(1.2 + q * 1.15, 0.12, -1.4 + r * 1.5)), _flag().darkened(0.05), Color(0, 1, 0.02 * q, 2.0)])
+						_arms.append([Transform3D(Basis(), c + Vector3(1.2 + q * 1.15, 0.12, -1.4 + r * 1.5)), Color(2, -1.0 - 0.006 * q, rng.randf(), 0)])
 			"inn":
-				for k in 3:
-					sets[0].append([Transform3D(Basis(Vector3.UP, rng.randf() * TAU), c + Vector3(rng.randf_range(-3.0, 2.0), 0.12, rng.randf_range(1.0, 3.6))), _robe(rng), Color(1.5, 0.6, rng.randf(), 1.0)])
+				_pair(rng, c + Vector3(rng.randf_range(-2.6, 1.4), 0.12, rng.randf_range(1.4, 3.2)))
+				_go(rng, Folk.WOMAN, Folk.JAR, c + Vector3(rng.randf_range(-2.0, 1.0), 0.12, 3.4), PI * 0.5, 3.0, 0.7)
 			"forge":
-				for k in 3:
-					sets[0].append([Transform3D(Basis(Vector3.UP, rng.randf() * TAU), c + Vector3(-3.4 + k * 2.2, 0.12, 2.4)), Color(0.40, 0.30, 0.22), Color(0, 1, rng.randf(), 0.0)])
+				_stand(Folk.MAN, "work", Folk.BARE, c + Vector3(-3.4, 0.12, 2.4), 0.4, rng.randf())
+				_stand(Folk.MAN, "work", Folk.BARE, c + Vector3(-1.2, 0.12, 2.6), -0.8, rng.randf())
+				_go(rng, Folk.MAN, Folk.SACK, c + Vector3(1.0, 0.12, 2.6), PI * 0.5, 4.0, 0.9)
 	if not p.project.is_empty() and p.project.kind != "expand":
+		# 짓는 곳: 나르는 사람 셋, 일하는 사람 셋, 소리치는 우두머리
 		var c2 := place_of(p, kinds.size())
-		for k in 7:
-			sets[0].append([Transform3D(Basis(Vector3.UP, rng.randf() * TAU), c2 + Vector3(rng.randf_range(-5.0, 5.0), 0.5, rng.randf_range(-3.4, 5.4))), Color(0.66, 0.52, 0.34), Color(0, 1, rng.randf(), 0.0)])
-	# 명물 곁의 사람들
+		for k in 3:
+			_go(rng, Folk.MAN, [Folk.SACK, Folk.POLE, Folk.SACK][k], c2 + Vector3(rng.randf_range(-3.0, 3.0), 0.5, rng.randf_range(2.6, 5.4)), PI * 0.5, 5.0, 0.95)
+			_stand(Folk.MAN, "work", Folk.BARE, c2 + Vector3(rng.randf_range(-5.0, 5.0), 0.5, rng.randf_range(-3.4, 2.4)), rng.randf() * TAU, rng.randf())
+		_stand(Folk.MAN, "call", Folk.BARE, c2 + Vector3(4.6, 0.5, 4.6), -2.4, rng.randf())
+	# 명물 곁의 사람들: [0 백성 · 1 일하는 사람 · 2 군사 · 3 달구지, 자리, 방향, 오가는 거리, 빠르기, 0 일하기 / 1 걷기]
 	for q in Sight.folk(_sight_id, _sight_at, rng):
-		var robe := _flag().darkened(0.05) if int(q[0]) == 2 else (Color.WHITE if int(q[0]) == 3 else _robe(rng))
-		sets[int(q[0])].append([Transform3D(Basis(Vector3.UP, q[2]), q[1]), robe, Color(q[3], q[4], rng.randf(), float(q[5]))])
+		var at: Vector3 = q[1]
+		match int(q[0]):
+			2:
+				_arms.append([Transform3D(Basis(Vector3.UP, q[2]), at), Color(0, 0, rng.randf(), 0)])
+			3:
+				_carts.append([Transform3D(Basis(Vector3.UP, q[2]), at), Color(q[3], q[4], rng.randf(), 0.0)])
+			_:
+				if int(q[5]) == 0 or float(q[3]) <= 0.0:
+					_stand([Folk.MAN, Folk.MAN, Folk.WOMAN][rng.randi() % 3] if int(q[0]) == 1 else [Folk.MAN, Folk.WOMAN, Folk.ELDER, Folk.CHILD][rng.randi() % 4], "work" if int(q[0]) == 1 or _sight_id == "furnace" else ["talk", "idle", "bow"][rng.randi() % 3], Folk.BARE, at, q[2], rng.randf())
+				else:
+					_walk(rng, at, q[2], q[3])
 	for q in Sight.smokes(_sight_id, _sight_at):
 		_smoke(q[0], q[1])
 	for q in Sight.lights(_sight_id, _sight_at):
@@ -465,12 +502,20 @@ func _people(p: Dictionary) -> void:
 		sl.omni_range = 8.0 * SC
 		sl.position = q[0]
 		_folk.add_child(sl)
-	# 성문과 성벽의 병사
+	# 성문을 지키는 군사
 	for sx in [-1.0, 1.0]:
-		sets[2].append([Transform3D(Basis(), Vector3(sx * 2.6, 0.12, IN_Z + 2.8)), _flag().darkened(0.05), Color(0, 0, 0, 1.0)])
-	for i in 4:
-		if not sets[i].is_empty():
-			_batch(sets[i], _folk_meshes[i], 1.0 if i < 3 else 1.15)
+		_arms.append([Transform3D(Basis(), Vector3(sx * 2.6, 0.12, IN_Z + 2.8)), Color(0, 0, rng.randf(), 0)])
+	for k in 4:
+		if not _who[k].is_empty():
+			_batch(_who[k], Folk.mesh(k, true), Folk.material(k, true), BIG)
+	if not _arms.is_empty():
+		_batch(_arms, Mannequin.crowd_mesh(0, true), _guard_mat(), BIG)
+	if not _carts.is_empty():
+		if _cart == null:
+			_cart = Kit.ox_cart()
+			_cart_mat = ShaderMaterial.new()
+			_cart_mat.shader = load("res://src/map3d/cart.gdshader")
+		_batch(_carts, _cart, _cart_mat)
 	# 연기와 가마 불빛
 	for i in kinds.size():
 		if kinds[i] == "forge":
@@ -486,27 +531,60 @@ func _people(p: Dictionary) -> void:
 	_smoke(Vector3(20.6, 3.2, -9.6), 0.7)
 
 
-func _robe(rng: RandomNumberGenerator) -> Color:
-	return FOLK_ROBES[rng.randi() % FOLK_ROBES.size()]
+## 길을 가는 사람을 아무나 하나: 남정네 · 아낙 · 노인 · 아이와 저마다의 짐
+func _walk(rng: RandomNumberGenerator, at: Vector3, yaw: float, dist: float) -> void:
+	var u := rng.randf()
+	var kind: int = Folk.MAN if u < 0.46 else (Folk.WOMAN if u < 0.80 else (Folk.ELDER if u < 0.90 else Folk.CHILD))
+	var bag: Array = {Folk.MAN: [Folk.BARE, Folk.BARE, Folk.SACK, Folk.POLE, Folk.POLE, Folk.HOE, Folk.BUNDLE], Folk.WOMAN: [Folk.BASKET, Folk.BASKET, Folk.JAR, Folk.BARE, Folk.BUNDLE, Folk.BABY], Folk.ELDER: [Folk.STICK], Folk.CHILD: [Folk.BARE, Folk.BARE, Folk.BUNDLE]}[kind]
+	_go(rng, kind, bag[rng.randi() % bag.size()], at, yaw, dist, rng.randf_range(0.55, 0.8) if kind == Folk.ELDER else (rng.randf_range(2.4, 3.2) if kind == Folk.CHILD and rng.randf() < 0.5 else rng.randf_range(0.8, 1.5)))
 
 
-func _batch(list: Array, mesh: Mesh, s: float) -> void:
+func _go(rng: RandomNumberGenerator, kind: int, prop: int, at: Vector3, yaw: float, dist: float, v: float) -> void:
+	_who[kind].append([Transform3D(Basis(Vector3.UP, yaw), at), Folk.stroll(Folk.gait(prop, kind, v), prop, rng.randf(), dist, v)])
+
+
+func _stand(kind: int, act: String, prop: int, at: Vector3, yaw: float, rnd: float) -> void:
+	_who[kind].append([Transform3D(Basis(Vector3.UP, yaw), at), Folk.stroll(act, prop, rnd)])
+
+
+## 마주 서서 이야기하는 두 사람
+func _pair(rng: RandomNumberGenerator, at: Vector3) -> void:
+	var a := rng.randf() * TAU
+	for s in [0.0, PI]:
+		var kind: int = [Folk.MAN, Folk.WOMAN, Folk.ELDER, Folk.MAN][rng.randi() % 4]
+		var prop: int = Folk.BASKET if kind == Folk.WOMAN and rng.randf() < 0.5 else (Folk.STICK if kind == Folk.ELDER else Folk.BARE)
+		_stand(kind, "hold" if prop == Folk.BASKET else "talk", prop, at + Vector3(sin(a + s), 0, cos(a + s)) * 0.5, a + s + PI, rng.randf())
+
+
+func _guard_mat() -> ShaderMaterial:
+	var col := _flag().darkened(0.05)
+	var key := col.to_html()
+	if not _guards.has(key):
+		var m: ShaderMaterial = Mannequin.crowd_material(0)
+		m.set_shader_parameter("han_col", col)
+		m.set_shader_parameter("rough", 0.07)
+		_guards[key] = m
+	return _guards[key]
+
+
+func _batch(list: Array, mesh: Mesh, mat: Material, big := 1.0) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
 	mm.use_custom_data = true
 	mm.mesh = mesh
 	mm.instance_count = list.size()
 	for i in list.size():
-		var t: Transform3D = list[i][0]
-		t.basis = t.basis.scaled(Vector3(s, s, s))
-		mm.set_instance_transform(i, t)
-		mm.set_instance_color(i, list[i][1])
-		mm.set_instance_custom_data(i, list[i][2])
+		var at: Transform3D = list[i][0]
+		mm.set_instance_transform(i, Transform3D(at.basis.scaled(Vector3.ONE * big), at.origin))
+		var q: Color = list[i][1]
+		if big != 1.0 and list != _arms:
+			q.r /= big          # 오가는 거리와 빠르기도 몸의 크기만큼 늘어난다
+			q.g /= big
+		mm.set_instance_custom_data(i, q)
 	mm.custom_aabb = AABB(Vector3(-60, 0, -50), Vector3(120, 8, 110))
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm
-	mi.material_override = _folk_mat
+	mi.material_override = mat
 	_folk.add_child(mi)
 
 
@@ -566,13 +644,17 @@ func set_near(on: bool) -> void:
 	if near == on:
 		return
 	near = on
+	if on and _folk_due:
+		_people(prov())
 	if _folk != null:
 		_folk.visible = on
 
 
 static func clear() -> void:
-	_folk_meshes = []
-	_folk_mat = null
+	_cart = null
+	_cart_mat = null
+	_guards = {}
+	Folk.clear()
 	_gmat = null
 	_puff_tex = null
 	Sight.clear()

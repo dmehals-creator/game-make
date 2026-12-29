@@ -98,6 +98,20 @@ static func stride(name: String, kind := MAN) -> float:
 	return maxf(0.3, float(anim()["stride"].get(_own(name, kind), 1.0))) * float(TALL[kind])
 
 
+## 그 짐을 들고 그 빠르기로 갈 때의 걸음
+static func gait(prop: int, kind := MAN, v := 1.0) -> String:
+	match prop:
+		SACK:
+			return "sack"
+		POLE:
+			return "load"
+		BASKET, JAR:
+			return "carry"
+		HOE:
+			return "tool"
+	return "run" if v > 2.3 and kind != ELDER else "walk"
+
+
 ## 갈래마다 따로 구운 동작이 있으면 그 이름
 static func _own(name: String, kind: int) -> String:
 	return name + "~" if kind == ELDER and OLD.has(name) else (name + "^" if kind == WOMAN and LADY.has(name) else name)
@@ -298,12 +312,20 @@ static func _yoke(id: String) -> Vector3:
 
 
 # ------------------------------------------------------------------ 재질
-static func material(kind: int) -> ShaderMaterial:
-	if _mat.has(kind):
-		return _mat[kind]
+## map = 천하 지도의 거리(자리표 하나로 저절로 오간다). 그때의 INSTANCE_CUSTOM은 stroll()이 만든다
+static func material(kind: int, map := false) -> ShaderMaterial:
+	var key := kind + (10 if map else 0)
+	if _mat.has(key):
+		return _mat[key]
 	var a := anim()
 	var m := ShaderMaterial.new()
-	m.shader = load("res://src/render/folk.gdshader")
+	m.shader = load("res://src/render/folk_map.gdshader" if map else "res://src/render/folk.gdshader")
+	if map:
+		var st := PackedFloat32Array()
+		for id in MOVES:
+			st.append(stride(id, kind))
+		st.resize(24)
+		m.set_shader_parameter("stride", st)
 	m.set_shader_parameter("anim_tex", a["tex"])
 	var clip := PackedVector4Array()
 	for id in MOVES:
@@ -326,8 +348,23 @@ static func material(kind: int) -> ShaderMaterial:
 	m.set_shader_parameter("small_hand", float(HANDS[kind]))
 	m.set_shader_parameter("kind", kind)
 	m.set_shader_parameter("hair_col", Color(0.62, 0.60, 0.57) if kind == ELDER else Color(0.075, 0.062, 0.058))
-	_mat[kind] = m
+	_mat[key] = m
 	return m
+
+
+## 지도의 사람 하나: 오가는 거리 · 빠르기 · 무작위 · 동작과 짐
+static func stroll(name: String, prop: int, rnd: float, dist := 0.0, v := 1.0) -> Color:
+	return Color(dist, v, rnd, act(name) + 32 * prop)
+
+
+## 머리 갈래(0 두건 · 1 상투 · 2 삿갓 …)가 정해진 무작위 값을 고른다(셰이더의 pick과 같은 셈)
+static func rnd_with(kind: int, hat: int, rng: RandomNumberGenerator) -> float:
+	for i in 60:
+		var r := rng.randf()
+		var x := fposmod(r * 7.31 + 0.11, 1.0)
+		if (0 if x < MIX[kind][0] else (1 if x < MIX[kind][1] else 2)) == hat:
+			return r
+	return rng.randf()
 
 
 # ------------------------------------------------------------------ 몸

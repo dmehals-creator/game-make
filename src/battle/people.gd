@@ -6,7 +6,6 @@ extends Node3D
 
 const Folk = preload("res://src/render/folk.gd")
 const NEAR := 18.0                    # 이 안쪽은 고운 몸
-const LIFT := 0.0
 
 var field                              # battlefield.gd: 땅의 높이
 var list: Array[Dictionary] = []
@@ -70,18 +69,7 @@ func _floor(p: Vector3) -> float:
 
 ## 그 짐을 들고 그 빠르기로 갈 때의 걸음
 func gait(d: Dictionary) -> String:
-	match int(d.p):
-		Folk.SACK:
-			return "sack"
-		Folk.POLE:
-			return "load"
-		Folk.BASKET, Folk.JAR:
-			return "carry"
-		Folk.HOE:
-			return "tool"
-	if d.has("pull"):
-		return "pull"
-	return "run" if float(d.v) > 2.3 and int(d.k) != Folk.ELDER else "walk"
+	return "pull" if d.has("pull") else Folk.gait(int(d.p), int(d.k), float(d.v))
 
 
 ## 짐을 든 채 서 있을 때의 동작
