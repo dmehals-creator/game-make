@@ -22,6 +22,7 @@
 ## 지금 단계
 
 - **M4-3 온 천하 한 장** — 도시 서른의 지도 한 장과 해하까지 끊기지 않는 이야기, 다시 지은 막사 · 성벽 · 주민(앞 판에서: M4-2 병사와 장수의 새 모습, M4-1 형양 시대 · 지도 위를 걷는 항우 · 해하 결전)
+  - 다음 판(M4-4): 공성전 · 일기토 · 살아 움직이는 몸 — 설계까지 함
   - 진행 기록과 점검표: [docs/PROGRESS.md](docs/PROGRESS.md)
   - 설계 문서: [docs/design.md](docs/design.md)
   - 고증 메모: [docs/history.md](docs/history.md)
