@@ -91,6 +91,11 @@ func setup(b) -> void:
 	_ask_at = randf_range(9.0, 14.0) if mode != "ask" else 2.0
 
 
+## 이제 부를 수 없나(이미 겨루었거나, 두 번 불러도 나오지 않았다)
+func spent() -> bool:
+	return not on and (done or calls >= 2 and _call_cd < 18.0)
+
+
 func foe_name() -> String:
 	return String(battle.cfg.get("them_leader", ""))
 
@@ -195,7 +200,7 @@ func begin(who) -> void:
 	gauge = 0.0
 	bouts = 0
 	var h = battle.hero
-	_save = {"momentum": h.momentum, "yaw": battle.cam_yaw, "goal": battle.objective, "spot": h.pos2()}
+	_save = {"momentum": h.momentum, "yaw": battle.cam_yaw, "goal": battle.objective, "spot": h.pos2(), "mates": battle.allies.map(func(a): return a.pos2())}
 	h.momentum = 0.0
 	h.bot = null if h.bot == null else {}
 	# 자리: 영웅의 조금 앞, 막힌 곳 · 강 · 언덕을 비켜서
@@ -205,6 +210,8 @@ func begin(who) -> void:
 		_a = (u.pos - h.pos2()).normalized()
 	_c = h.pos2() + _a * 7.0
 	_c = Vector2(clampf(_c.x, -36.0, 36.0), clampf(_c.y, -58.0 if not Battlefield.moat else -48.0, 0.0))
+	if war.siege != null:
+		_c = Vector2(15.0 if h.pos2().x >= 0.0 else -15.0, -56.0 if not Battlefield.moat else -48.0)          # 충차와 운제의 길을 비킨다
 	if Battlefield.bed_on:
 		var bz: float = Battlefield.bed_z(_c.x)
 		if absf(_c.y - bz) < 13.0:
@@ -280,12 +287,13 @@ func _ring_up() -> void:
 			_from[i] = cr.pos[i]
 			_to[i] = cr._clamp_field(_c + n * (RING + l * 0.42 + cr.rnd[i] * 0.8), i)
 	cr.strikes = PackedInt32Array()
+	var from_wall: bool = war.siege != null and war.siege.mine          # 지키는 싸움: 나머지는 벽 위에서 내려다본다
 	for k in battle.allies.size():
 		var a = battle.allies[k]
-		if a != proxy:
+		if a != proxy and not from_wall:
 			var side := -_a.rotated(0.55 * (k + 1) * (1.0 if k % 2 == 0 else -1.0))
 			a.place(battle.clamp_hero(_c + side * (RING - 1.5)), atan2(-side.x, -side.y))
-	if proxy != null:
+	if proxy != null and not from_wall:
 		battle.hero.position = battle.gpos(battle.clamp_hero(_c - _a.rotated(0.4) * (RING - 1.0)), 0.0)
 		battle.hero.yaw = atan2(_a.x, _a.y)
 
@@ -863,8 +871,13 @@ func _settle() -> void:
 			proxy.state = "down"
 			proxy.t = 0.0
 			proxy.downs += 1
-	h.position = battle.gpos(battle.clamp_hero(_c - _a * 10.0 if proxy == null else _save.spot), 0.0)
+	var home: bool = war.siege != null and war.siege.mine          # 지키던 성이면 벽 위로 돌아온다
+	h.position = battle.gpos(battle.clamp_hero(_c - _a * 10.0 if proxy == null and not home else _save.spot), 0.0)
 	h.yaw = atan2(_a.x, _a.y)
+	if home:
+		h.yaw = 0.0
+		for k in battle.allies.size():
+			battle.allies[k].place(_save.mates[k], 0.0)
 	battle.cam_focus = h.position + Vector3(0, 1.6, 0)
 	battle._cine_snap = true
 	proxy = null

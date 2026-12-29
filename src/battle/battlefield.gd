@@ -765,6 +765,13 @@ func _build_inner_city() -> void:
 	var m := w.mesh()
 	for s in [-1.0, 1.0]:
 		Works.alone(self, m, Transform3D(Basis(), Vector3(s * Bulwark.STAIR, 0, Bulwark.STAIR_A)))
+	# 벽 위에서 문루 앞길로 오르는 네 단
+	var st := Works.new()
+	st.ink(Works.ROCK.darkened(0.02), Works.STONE)
+	for s in [-1.0, 1.0]:
+		for i in 4:
+			st.box(Vector3(s * (17.26 - 0.475 * i), Bulwark.TOP - 0.02, -85.1), Vector3(0.49, 0.35 * (i + 1), 1.3))
+	Works.alone(self, st.mesh())
 
 
 ## 성을 가진 편(inside)과 치는 편의 색

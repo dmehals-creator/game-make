@@ -849,6 +849,7 @@ static func raise(f: Node3D, base: Transform3D, team: Color, name := "", opt := 
 	var made := []
 	var put := func(id: String, list: Array, sd := 1) -> MultiMeshInstance3D:
 		var mi := Works.many(f, piece(id), list.map(func(t: Transform3D) -> Transform3D: return base * t), team, sd)
+		mi.set_meta("piece", id)
 		made.append(mi)
 		return mi
 	var spot := func(x: float, y: float, z: float, yaw := 0.0, s := 1.0) -> Transform3D:
@@ -930,12 +931,12 @@ static func raise(f: Node3D, base: Transform3D, team: Color, name := "", opt := 
 			out.lamps.append(base * (t.origin + Vector3(0, 2.4, 0.6)))
 	# 깃발 자리: 성가퀴를 따라, 문루의 귀퉁이
 	for s in [-1.0, 1.0]:
-		var x := GW + 2.0
+		var x := GW + (2.0 if opt.get("leaves", true) else 4.4)          # 벽 위에서 싸우는 성은 문루로 오르는 단을 비워 둔다
 		while x < half - 2.0:
 			out.flags.append(base * Vector3(s * x + rng.randf_range(-0.8, 0.8), H, -1.15))
 			x += 9.0
-		out.flags.append(base * Vector3(s * 9.4, GH, 1.1))
-		out.flags.append(base * Vector3(s * 5.4, GH, 1.1))
+		out.flags.append(base * Vector3(s * 9.4, GH, 1.75))
+		out.flags.append(base * Vector3(s * 5.4, GH, 1.75))
 	# 군사: 성가퀴 뒤에 드문드문(문 위에는 더 많이)
 	var men: int = opt.get("men", 0)
 	if men > 0:

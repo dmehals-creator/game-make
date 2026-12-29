@@ -301,7 +301,7 @@ func _think(delta: float, o: Dictionary, hero, live: bool) -> void:
 		stop = 2.5
 		foe = true
 	if battle.crowd.walls:
-		goal = battle.Battlefield.Bulwark.way(p, goal)
+		goal = battle.Battlefield.Bulwark.way(p, goal, true)
 	var to := goal - p
 	var d := to.length()
 	if foe and d <= stop + 0.4 and _cd <= 0.0:
@@ -348,7 +348,7 @@ func _stand(delta: float, o: Dictionary, hero, live: bool) -> void:
 				Game.sfx("swing", -11.0, 0.7)
 				return
 	if battle.crowd.walls:
-		goal = battle.Battlefield.Bulwark.way(p, goal)
+		goal = battle.Battlefield.Bulwark.way(p, goal, true)
 	var to := goal - p
 	var d := to.length()
 	var sp := SPEED * speed_k * clampf((d - 0.5) / 1.5 + 0.35, 0.0, 1.0) * (1.35 if d > 8.0 else 1.0) if d > 0.5 else 0.0

@@ -175,8 +175,9 @@ func _siege_shots() -> void:
 	if sg == null or _taking:
 		return
 	var at: Dictionary = _siege_bot().shots(sg, battle)
+	var only := Game.arg_value("--shots-of", "")          # 이 이름들만(쉼표로)
 	for w in at:
-		if at[w] and not _shot_marks.has(w):
+		if at[w] and not _shot_marks.has(w) and (only == "" or w in only.split(",")):
 			_shot_marks[w] = true
 			await _snap(w)
 			if _shot_marks.size() >= int(Game.arg_value("--shots-n", "3")):
@@ -246,7 +247,7 @@ func _general(h, delta: float) -> void:
 	var war = battle.war
 	if battle.phase == "council":
 		_council_t += delta
-		if _council_t > 0.8 and war.view.on:
+		if _council_t > (0.8 if not Game.has_arg("--siege-shots") else 3.0) and war.view.on:
 			var f := Game.arg_value("--form", "")
 			if f != "":
 				war.set_form(f)

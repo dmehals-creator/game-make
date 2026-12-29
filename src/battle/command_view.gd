@@ -20,6 +20,7 @@ var canvas: Control
 var side: PanelContainer       # 작전 회의 판
 var bar: HBoxContainer         # 아래 단추 줄
 var wbox: VBoxContainer        # 왼쪽 책사 칸들
+var ways: HBoxContainer        # 성을 여는 길(싸우다 바꾸기)
 var wit_k := -1                # 꾀를 고르는 책사(동료 번호)
 var wit_id := ""
 var wit_w := {}                # 지금 짚은 과녁(wits.on_unit의 꼴). {"no": 까닭}이면 못 쓴다
@@ -113,14 +114,17 @@ func _fit() -> void:
 	lo = lo.min(h) - Vector2(9, 9)
 	hi = hi.max(h) + Vector2(9, 9)
 	_center = (lo + hi) * 0.5
+	if war.siege != null:
+		_center.y += (6.0 if war.siege.mine else -11.0) if not council else (0.0 if war.siege.mine else -4.0)          # 벽 위의 부대가 위의 띠에 가리지 않게
 	var asp := 1.2 if council else (1.72 if _sages().is_empty() else 1.42)
-	_dist = clampf(maxf((hi.x - lo.x) / asp, (hi.y - lo.y) * 0.95) / 1.1 + 6.0, 46.0, 92.0)
+	_dist = clampf(maxf((hi.x - lo.x) / asp, (hi.y - lo.y) * 0.95) / 1.1 + 6.0, 46.0, 92.0 if war.siege == null else 104.0)
 
 
 func sky() -> Transform3D:
 	var pitch := deg_to_rad(-61.0)
-	var c := Vector3(_center.x, 0.0, _center.y + _dist * 0.02)
-	var back := Vector3(0, -sin(pitch), cos(pitch)) * _dist
+	var side_ := -1.0 if war.siege != null and war.siege.mine else 1.0          # 지키는 싸움은 성 안쪽에서 바깥을 내려다본다(싸움 화면과 왼쪽 · 오른쪽이 같게)
+	var c := Vector3(_center.x, 0.0, _center.y + _dist * 0.02 * side_)
+	var back := Vector3(0, -sin(pitch), cos(pitch) * side_) * _dist
 	var tr := Transform3D(Basis.IDENTITY, c + back)
 	return tr.looking_at(c, Vector3.UP)
 
@@ -158,6 +162,10 @@ func _wipe() -> void:
 	if wbox != null:
 		wbox.queue_free()
 		wbox = null
+	if ways != null:
+		ways.queue_free()
+		ways = null
+	_way_btn.clear()
 	_wit_btn.clear()
 	_form_btn.clear()
 	_plot_btn.clear()
@@ -228,7 +236,33 @@ func _build() -> void:
 	bar.add_child(p)
 	bar.add_child(_btn("%s  싸움으로" % Game.button_name("cmd_view"), close))
 	_place_bar()
+	_build_ways()
 	_build_wits()
+
+
+## 성을 치는 싸움: 여는 길을 싸우다가 바꾼다(위의 띠 아래)
+func _build_ways() -> void:
+	var sg = war.siege
+	if sg == null or sg.mine or sg.opened != "":
+		return
+	ways = HBoxContainer.new()
+	ways.add_theme_constant_override("separation", 10)
+	add_child(ways)
+	var l := _lab("여는 길", 24, Game.PAPER)
+	l.add_theme_constant_override("outline_size", 8)
+	l.add_theme_color_override("font_outline_color", Color(Game.INK, 0.9))
+	ways.add_child(l)
+	for w in sg.ORDER:
+		var id: String = w
+		var b := _btn(sg.WAYS[w].name, func() -> void:
+			sg.turn(id)
+			_mark_cards(), 22)
+		b.disabled = sg.why_not(w) != ""
+		ways.add_child(b)
+		_way_btn[w] = b
+	_mark_cards()
+	ways.reset_size()
+	ways.position = Vector2((canvas.get_viewport_rect().size.x - ways.size.x) * 0.5, 114.0)
 
 
 # ---------- 책사의 꾀 ----------
@@ -431,7 +465,7 @@ func _build_council() -> void:
 	v.add_child(tip)
 	var who: String = war.advisor if war.advisor != "" else battle.hero_id
 	tip.add_child(Portrait.make(who, Vector2(64, 64) if not _tight else Vector2(58, 58), Portrait.FACE))
-	_note = _lab(war.grand.omen() if war.grand.omen() != "" else "%s %s" % [_form_tip(), _plot_tip() if battle.story == null or battle.story.grand_plan() == "" else ""], 21, Game.HAN, Game.font_bold, W - 80.0)
+	_note = _lab(war.grand.omen() if war.grand.omen() != "" else "%s %s" % [_form_tip(), war.siege.tip() if war.siege != null else _plot_tip() if battle.story == null or battle.story.grand_plan() == "" else ""], 21, Game.HAN, Game.font_bold, W - 80.0)
 	tip.add_child(_note)
 	v.add_child(_lab("진형 — 우리 군사가 설 모양", 22, Game.INK3))
 	for f in war.FORM_ORDER:
@@ -451,7 +485,7 @@ func _build_council() -> void:
 	g.add_theme_constant_override("h_separation", 10)
 	g.add_theme_constant_override("v_separation", 8)
 	v.add_child(g)
-	for p in (war.PLOT_ORDER if fixed == "" else []):
+	for p in (war.plot_list() if fixed == "" else []):
 		var id: String = p
 		var m: float = war.fit(p)
 		var b := _card(war.PLOTS[p].name, "잘 먹힌다" if m >= 1.2 else ("덜 먹힌다" if m <= 0.7 else ""), war.PLOTS[p]["do"], (W - 10.0) * 0.5, func() -> void: _pick_plot(id))
@@ -469,7 +503,7 @@ func _build_council() -> void:
 		b.modulate.a = 1.0 if no == "" else 0.5
 		v.add_child(b)
 		_grand_btn[p] = b
-	var go := _btn("이대로 친다   %s" % ("A" if Game.pad else "Enter"), close, 30)
+	var go := _btn(("이대로 친다   %s" if war.siege == null or not war.siege.mine else "이대로 지킨다   %s") % ("A" if Game.pad else "Enter"), close, 30)
 	go.add_theme_stylebox_override("normal", _sb(Game.HAN, Game.INK, 2, 12))
 	go.add_theme_stylebox_override("hover", _sb(Game.HAN.lightened(0.12), Game.INK, 3, 11))
 	for st in ["font_color", "font_hover_color", "font_pressed_color"]:
@@ -511,9 +545,18 @@ func _card(name: String, small: String, text: String, w: float, cb: Callable) ->
 func _siege_cards(v: VBoxContainer, W: float) -> void:
 	var sg = war.siege
 	if sg.mine:
-		v.add_child(_lab("지키는 싸움 — %s 끓는 물 · 세게 쳐서 사다리 밀기 · 4 불화살 · 1 기병. 해가 질 때까지 버티거나 병기를 모두 부수면 이긴다." % Game.button_name("interact"), 20, Color("#23435c"), Game.font_bold, W))
+		v.add_child(_lab("지키는 싸움 — 우리가 벽 위에 선다. 해가 질 때까지(2분 30초) 버티거나 병기를 모두 부수면 이긴다.", 21, Color("#23435c"), Game.font_bold, W))
+		for q in [["heavy", "사다리 머리에서 세게 세 번 — 밀어 넘어뜨린다"], ["interact", "벽 아래에 적이 몰리면 — 돌과 끓는 물"], ["cmd_volley", "쇠뇌대의 불화살 — 다가오는 병기를 태운다"], ["cmd_charge", "문을 열고 기병을 내보낸다 — 병기를 부순다"]]:
+			var h := HBoxContainer.new()
+			h.add_theme_constant_override("separation", 12)
+			var key := _lab(Game.button_name(q[0]), 20, Game.HAN)
+			key.custom_minimum_size.x = 92.0
+			key.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			h.add_child(key)
+			h.add_child(_lab(q[1], 20, Game.INK2))
+			v.add_child(h)
 		return
-	v.add_child(_lab("여는 길 — 하나를 고르면 병기와 부대가 그리로 간다(싸우다가 다른 길로도 열린다)", 21, Game.INK3))
+	v.add_child(_lab("여는 길 — 부대와 병기가 그리로 간다(%s · 싸우다 바꿀 수 있다)" % ("LB · RB" if Game.pad else "Q · E"), 21, Game.INK3))
 	var g := GridContainer.new()
 	g.columns = 2
 	g.add_theme_constant_override("h_separation", 10)
@@ -623,6 +666,10 @@ func to_ground(s: Vector2) -> Vector2:
 	var d: Vector3 = battle.cam.project_ray_normal(s)
 	if d.y > -0.05:
 		return Vector2.INF
+	if war.siege != null:          # 벽 위를 짚었나
+		var up := o + d * ((9.0 - o.y) / d.y)
+		if up.z < -84.4 and up.z > -91.0 and absf(up.x) > 16.4 and absf(up.x) < 60.0:
+			return Vector2(up.x, up.z)
 	var h := o + d * (-o.y / d.y)
 	return Vector2(h.x, h.z)
 
@@ -649,7 +696,7 @@ func _pick_hover() -> void:
 
 
 func _over_button(s: Vector2) -> bool:
-	for c in [side, bar, wbox]:
+	for c in [side, bar, wbox, ways]:
 		if c != null and is_instance_valid(c) and (c as Control).get_global_rect().has_point(s):
 			return true
 	return false
@@ -682,6 +729,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			if _t > 0.6:          # 앞 이야기를 넘기던 손이 회의까지 넘기지 않게
 				close()
+		elif war.siege != null and not war.siege.mine and (ev is InputEventJoypadButton and ev.button_index in [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER] or ev is InputEventKey and ev.physical_keycode in [KEY_Q, KEY_E]):
+			_step_way(-1 if ev is InputEventJoypadButton and ev.button_index == JOY_BUTTON_LEFT_SHOULDER or ev is InputEventKey and ev.physical_keycode == KEY_Q else 1)
 		elif ev.is_action("cmd_follow") and ev is InputEventJoypadButton or (ev is InputEventKey and ev.physical_keycode == KEY_A):
 			_step_form(-1)
 		elif ev.is_action("cmd_volley") and ev is InputEventJoypadButton or (ev is InputEventKey and ev.physical_keycode == KEY_D):
@@ -736,11 +785,17 @@ func _step_form(d: int) -> void:
 	_pick_form(war.FORM_ORDER[posmod(war.FORM_ORDER.find(war.form) + d, 3)])
 
 
+func _step_way(d: int) -> void:
+	var open_: Array = war.siege.ORDER.filter(func(w): return war.siege.why_not(w) == "")
+	_pick_way(open_[posmod(open_.find(war.siege.way) + d, open_.size())])
+	Game.sfx("ui_move", -6.0)
+
+
 func _step_plot(d: int) -> void:
 	if battle.story != null and battle.story.grand_plan() != "":
 		return
 	# 비책 넷과, 이 싸움에서 할 수 있는 대계를 한 줄로 돈다
-	var all: Array = war.PLOT_ORDER + war.grand.ORDER.filter(func(p): return war.grand.why_not(p) == "")
+	var all: Array = war.plot_list() + war.grand.ORDER.filter(func(p): return war.grand.why_not(p) == "")
 	var now: String = war.grand.id if war.grand.id != "" else war.plot
 	var to: String = all[posmod(all.find(now) + d, all.size())]
 	if to in war.PLOT_ORDER:
@@ -820,7 +875,7 @@ func _pad(real: float) -> void:
 
 
 func _pad_click() -> void:
-	for b in (bar.get_children() if bar != null else []) + _wit_btn.values():
+	for b in (bar.get_children() if bar != null else []) + _wit_btn.values() + _way_btn.values():
 		if b is Button and not b.disabled and b.get_global_rect().has_point(cursor):
 			b.pressed.emit()
 			return
@@ -918,6 +973,12 @@ func _draw_view() -> void:
 			if foot.y > S.y - 120.0:          # 화면보다 큰 동그라미(팽성의 에움)는 위쪽 가운데에
 				foot = Vector2((S.x + 630.0) * 0.5, 62.0) if council else Vector2(S.x * 0.5, 146.0)
 			keep.append(_tag(foot, String(q.text), 21, Color((q.col as Color).darkened(0.3), a)))
+	# 성을 두고 싸울 때: 문과 병기
+	if war.siege != null:
+		for q in war.siege.tags():
+			var tp := to_screen(q[0], q[1])
+			if tp.y > (36.0 if council else 190.0) and tp.y < S.y - (30.0 if council else 110.0):
+				keep.append(_tag(tp, q[2], 19, Color(q[3], a)))
 	_spread(keep)
 	# 명령 줄
 	for u in war.army.units:

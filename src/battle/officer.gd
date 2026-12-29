@@ -124,7 +124,7 @@ func tick(delta: float, hero) -> void:
 	var away: bool = home != Vector2.INF and hp2.distance_to(home) > leash
 	var to := hp2 - pos2() if not away else home - pos2()
 	if battle.crowd.walls:
-		to = battle.Battlefield.Bulwark.way(pos2(), pos2() + to) - pos2()
+		to = battle.Battlefield.Bulwark.way(pos2(), pos2() + to, true) - pos2()
 	var d := to.length()
 	var pose: Dictionary = _st.guard
 	if stagger > 0.0:

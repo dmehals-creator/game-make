@@ -232,7 +232,37 @@ static func resolve(w: World, a: Dictionary) -> Dictionary:
 	var def := defender_side(w, a.to, a.get("surprise", false))
 	var r := fight(w, att, def)
 	apply(w, a, r, def)
+	r["bout"] = bout(w, a, r, def)
 	return r
+
+
+## 맡긴 싸움에서도 무력이 높은 장수는 적장과 겨룬다: 보고에 한 줄. 셈에는 들지 않고(난수도 쓰지 않는다) 이미 정해진 적장의 끝에 말을 맞춘다
+const BRAVE := 84
+
+static func bout(w: World, a: Dictionary, r: Dictionary, def: Dictionary) -> String:
+	var att: bool = a.faction == w.player
+	if bool(r.win) != att or not att and r.def_faction != w.player:
+		return ""
+	var foe: String = r.def_leader if att else r.att_leader
+	if foe == "" or foe == "xiangyu" or not w.chars.has(foe):
+		return ""
+	var best := ""
+	for cid in r.ours:
+		if w.chars.has(cid) and int(w.chars[cid]["str"]) >= BRAVE and (best == "" or int(w.chars[cid]["str"]) > int(w.chars[best]["str"])):
+			best = cid
+	if best == "":
+		return ""
+	var odds := clampi(45 + (int(w.chars[best]["str"]) - int(w.chars[foe]["str"])) * 2, 0, 80)
+	if absi(hash("일기토 %d %d %s" % [w.rng.seed, w.now(), a.to])) % 100 >= odds:
+		return ""
+	var end := "밀려 말머리를 돌렸다"
+	if foe in r.captured:
+		end = "져 사로잡혔다"
+	elif foe in r.killed:
+		end = "져 쓰러졌다"
+	elif foe in r.fled:
+		end = "져 달아났다"
+	return "%s 적장과 일기토를 벌였다 — %s %s" % [World.i_ga(w.cname(best)), World.i_ga(w.cname(foe)), end]
 
 
 ## 철마다의 날씨(백에 몇): 봄 3~5월 · 여름 6~8월 · 가을 9~11월 · 겨울 12~2월. 날씨가 싸움에 하는 일은 src/battle/weather.gd
@@ -339,6 +369,10 @@ static func apply_direct(w: World, a: Dictionary, result: Dictionary) -> Diction
 	# 일기토의 끝: 사로잡은 적장은 놓치지 않고, 달아난 적장은 붙잡히지 않는다
 	if result.has("duel") and bool(r.win) == ours:
 		r["duel"] = result.duel
+	if r.win and ours and result.has("opened"):
+		r["opened"] = result.opened
+		if r.opened == "ruse":
+			w.agents.erase(w.provs[a.to].owner)          # 문을 연 첩자들은 우리 군사에 섞여 돌아온다
 	apply(w, a, r, def)
 	# 직접 싸워 이기면 영웅에게 공 +4 더
 	if r.win and a.get("faction", "") == w.player:
@@ -390,6 +424,11 @@ static func _feat(w: World, a: Dictionary, us: Dictionary, grade: String, r: Dic
 		said.append("이웃 성의 적 장수 %d명이 흔들린다(충성 −%d)" % [shaken, int(f.shake)])
 	r["feat_text"] = " · ".join(PackedStringArray(said))
 	w.say("전공 「%s」 — %s." % [grade, r.feat_text], "win")
+
+
+## 성을 연 길마다 성벽이 다치는 만큼(직접 싸웠을 때. 맡기면 10)
+const OPEN_COST := {"gate": 10.0, "wall": 6.0, "call": 4.0, "ruse": 0.0, "sortie": 6.0}
+const OPEN_SAY := {"gate": "충차로 문을 부수고 들어갔다", "wall": "벽을 넘어 빗장을 들었다", "call": "적장을 끌어내 꺾자 문이 열렸다", "ruse": "성안의 우리 사람이 문을 열었다", "sortie": "성 밖으로 나온 적을 깨뜨렸다"}
 
 
 ## 싸움 결과를 세상에 넣는다
@@ -453,7 +492,7 @@ static func apply(w: World, a: Dictionary, r: Dictionary, def: Dictionary) -> vo
 			w.say("%s 싸움에서 밀려 %s 물러났다! (지침이 크게 오른다)" % [World.i_ga(w.cname(w.lord(dfid))), World.ro(w.pname(w.chu_army.at))], "win")
 		p.troops = int(r.att_left)
 		p.train = float(a.train)
-		p.wall = maxf(0.0, float(p.wall) - (5.0 if a.get("surprise", false) else 10.0))
+		p.wall = maxf(0.0, float(p.wall) - (5.0 if a.get("surprise", false) else float(OPEN_COST.get(r.get("opened", ""), 10.0))))
 		var hated := afid == w.player and w.flags.has("sanqin_hatred") and Rules.is_sanqin(pid)
 		p.support = clampf(float(p.support) - (0.0 if hated else 10.0), 0.0, 100.0)
 		p.governor = ""

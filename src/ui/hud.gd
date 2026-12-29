@@ -522,6 +522,7 @@ func _draw_hud() -> void:
 				_draw_story(S)
 			_draw_grand(S)
 			if battle.war.siege != null:
+				_draw_marks(battle.war.siege.marks(), S)
 				battle.war.siege.draw(self, S)
 			_draw_plan(S)
 			_draw_chance(S)
@@ -663,12 +664,17 @@ func _draw_story(S: Vector2) -> void:
 			var qs := String(q.get("say", ""))
 			var qw := Game.font_bold.get_string_size(qs, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
 			_t(o + Vector2(0, 98), qs, 18 if qw <= 184.0 else maxi(12, int(18.0 * 184.0 / qw)), Game.INK2, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, 196.0)
-	# 싸움터의 표시: 다투는 자리 위에 뜨는 낙관과 거리
+	_draw_marks(st.marks(), S)
+
+
+## 싸움터의 표시: 다투는 자리 위에 뜨는 낙관과 거리(열전 · 공성). y = 땅에서 띄울 높이
+func _draw_marks(list: Array, S: Vector2) -> void:
 	var cam: Camera3D = battle.cam
+	var mid := S.x * 0.5
 	var used := []
 	_marks_at.clear()
-	for m in st.marks():
-		var at: Vector3 = battle.gpos(m.at, 6.4)
+	for m in list:
+		var at: Vector3 = battle.gpos(m.at, float(m.get("y", 6.4)))
 		var d: float = battle.hero.pos2().distance_to(m.at)
 		var p := cam.unproject_position(at)
 		if cam.is_position_behind(at):
@@ -1018,6 +1024,8 @@ func _draw_orders(S: Vector2) -> void:
 	var items := [["cmd_view", "지휘", true], ["cmd_charge", "돌격", true], ["cmd_hold", "지켜라", true], ["cmd_follow", "따르라", true],
 		["cmd_volley", "쇠뇌" if vcd <= 0.0 else "쇠뇌 %d" % ceili(vcd), vcd <= 0.0 and w.has_bows()],
 		["stratagem", w.grand.label() if w.grand.takes_key() else (String(w.PLOTS[w.plot].name) if not w.plot_used else "비책 씀"), w.plot_ready()]]
+	if w.siege != null and w.siege.mine and w.siege.opened == "":
+		items = [items[0]] + w.siege.keys() + [items[-1]]
 	var x := 24.0 + 470.0 + FACE_PX + 6.0 + 16.0
 	for it in items:
 		var key := Game.button_name(it[0])

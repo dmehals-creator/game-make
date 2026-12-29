@@ -486,8 +486,9 @@ func _back_to_map(auto: bool) -> void:
 	var res := {}
 	if not r.is_empty():
 		res = {"win": r.get("win", false), "ally_left": r.get("ally_left", 0.5), "enemy_left": r.get("enemy_left", 0.5), "grade": r.get("grade", "")}
-		if r.has("saved"):
-			res["saved"] = r.saved          # 팽성에서 데리고 나온 몫
+		for k in ["saved", "king", "duel", "opened"]:          # 팽성에서 데리고 나온 몫 · 지쳐 물러난 항우 · 일기토의 끝 · 성을 연 길
+			if r.has(k):
+				res[k] = r[k]
 		# 이름난 싸움을 직접 이긴 것은 기록첩이 본다(판의 이름)
 		var sp := String(Game.battle_setup.get("special", ""))
 		if sp != "" and res.win and Game.world != null:

@@ -3651,6 +3651,11 @@ func _dlg_battle_report(r: Dictionary) -> void:
 	v.add_child(_lbl("우리 %s → %s   ·   적 %s → %s" % [Rules.fmt(us_s), Rules.fmt(us_l), Rules.fmt(en_s), Rules.fmt(en_l)], 28, Game.INK, Game.font_bold))
 	if r.has("note"):
 		v.add_child(_lbl(r.note, 23, Game.INK3, null, 660))
+	if String(r.get("bout", "")) != "":
+		v.add_child(_lbl(r.bout, 24, Game.INK, Game.font_bold, 660))
+	if String(r.get("opened", "")) != "":
+		var cost := int(BattleCalc.OPEN_COST.get(r.opened, 10.0))
+		v.add_child(_lbl("%s — %s" % [BattleCalc.OPEN_SAY.get(r.opened, ""), "성벽 −%d" % cost if cost > 0 else "성벽이 그대로다"], 24, Game.INK, Game.font_bold, 660))
 	var got_s := Rules.sight(w, r.get("to", ""))
 	if good and mine_att and not got_s.is_empty():
 		v.add_child(_rich("[b][color=#7A5A12]명물 「%s」[/color][/b]  %s" % [got_s.name, Rules.sight_line(w, r.to)], 24, 660))

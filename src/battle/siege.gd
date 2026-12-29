@@ -24,6 +24,7 @@ const LAD_FROM := -42.0
 const LAD_TO := -79.0
 const RAM_SEC := 3.0                   # 한 번 치는 데 드는 때
 const SORTIE := 150.0                  # 이때까지 문이 닫혀 있으면 적이 열고 나온다
+const TORCH := 30.0                    # 꾀를 골랐을 때 성안의 우리 사람이 횃불을 올리는 때
 const HOLD_SEC := 150.0                # 지키는 싸움: 해가 질 때까지
 const BOIL_CD := 20.0
 const BURN_CD := 18.0
@@ -56,7 +57,9 @@ var _door_t := -1.0
 var _door_way := ""
 var _torch := false
 var _sally := 0.0
-var _pots := []
+var _torch_at := 75.0                  # 성안의 우리 사람이 횃불을 올리는 때(꾀를 고르면 30초)
+var _cut := 0.0                        # 문루를 비운 정도(영웅이 문루 앞길에 있을 때)
+var _cut_mat: ShaderMaterial = null
 
 
 static func fits(b) -> bool:
@@ -78,6 +81,11 @@ func setup(w) -> void:
 	way = Game.arg_value("--way", advice())
 	if why_not(way) != "":
 		way = "gate"
+	pick(way)
+	army.parapet = 0.75 + wall * 0.005
+	army.cover = lerpf(0.72, 0.46, wall / 100.0)
+	if not mine:
+		army.tide_hi = 92.0          # 문이 열리기 전에는 끝나지 않는다
 	var col: Color = Battlefield.tint(false)
 	ram = {"node": Works.alone(self, Rampart.piece("ram"), Transform3D.IDENTITY, _dye(col)), "z": RAM_FROM, "x": 0.0, "hp": 1.0, "swing": 0.0, "on": false, "dead": false, "fire": {}}
 	for k in 2:
@@ -112,9 +120,35 @@ func advice() -> String:
 	return "wall" if float(battle.cfg.get("wall", 60.0)) >= 75.0 and not Battlefield.moat else "gate"
 
 
+## 작전 회의에서 책사가 하는 한마디
+func tip() -> String:
+	if mine:
+		return "사다리 둘과 충차가 때를 달리해 옵니다. 급한 쪽으로 달려가 막으십시오."
+	var wall := int(battle.cfg.get("wall", 60.0))
+	return {"ruse": "성안에 우리 사람이 있습니다. 횃불이 오르면 문이 열립니다.", "call": "대장이 성급하니, 문 앞에서 이름을 부르면 나올 것입니다.",
+		"wall": "성벽이 단단합니다(%d). 문을 치기보다 사다리로 오르십시오." % wall, "gate": "성벽은 %d — 충차로 문을 치는 것이 빠릅니다." % wall}[advice()]
+
+
 func pick(id: String) -> void:
 	if why_not(id) == "":
 		way = id
+		_torch_at = TORCH if id == "ruse" else 75.0
+
+
+## 싸우다가 여는 길을 바꾼다(지휘 화면의 단추, 또는 영웅이 벽에 올랐을 때). 부대는 곧 그리로 간다
+func turn(id: String, say := true) -> void:
+	if mine or opened != "" or id == way or why_not(id) != "":
+		return
+	way = id
+	if id == "ruse":
+		_torch_at = minf(_torch_at, maxf(clock + 12.0, TORCH))
+	stay = false
+	_assign_t = 0.0
+	for u in army.alive_units(0):
+		if u.kind == Army.INF and u.order in [Army.MOVE, Army.HOLD]:
+			u.by = "mind"
+	if say:
+		battle.hud.pop("여는 길을 바꾼다 — %s" % WAYS[id].name.split(" — ")[0], true)
 
 
 ## 뒤이어 나올 적이 나타나는 자리
@@ -158,10 +192,13 @@ func _man(u, x: float, face: float) -> void:
 			crowd.pos[i] = Bulwark.walk(crowd.pos[i], crowd.pos[i], 0.6)
 
 
-func _arrange_home(foes: Array) -> void:
-	var ours: Array = army.units.filter(func(u): return u.team == 0)
+## 우리 부대를 벽 위와 마당에 세운다(작전 회의에서 진형을 바꿔도 이 자리 그대로)
+func arrange_ours() -> void:
+	guards = guards.filter(func(u): return u.team != 0)
 	var n := 0
-	for u in ours:
+	for u in army.units:
+		if u.team != 0:
+			continue
 		match u.kind:
 			Army.BOW:
 				_man(u, 28.0, 0.0)
@@ -173,6 +210,11 @@ func _arrange_home(foes: Array) -> void:
 				else:
 					army.place(u, Vector2((n - 2) * 13.0, -103.0), 0.0)
 				n += 1
+
+
+func _arrange_home(foes: Array) -> void:
+	arrange_ours()
+	var n := 0
 	for i in foes.size():
 		var u = foes[i]
 		var x: float = [0.0, -28.0, 28.0, -14.0, 14.0, -40.0, 40.0][i % 7]
@@ -232,11 +274,22 @@ func _door_tick(delta: float) -> void:
 			n.rotation.y = -s * 1.32 * u2
 
 
+## 문길을 열고 닫는다. 열리는 순간 문루 앞길 한가운데에 있던 장수는 옆으로 비켜선다(문길 위가 비므로)
+func _swing(yes: bool) -> void:
+	if yes:
+		for a in [battle.hero] + battle.allies:
+			var p: Vector2 = a.pos2()
+			if Bulwark.on_gate(p) and absf(p.x) < 5.4:
+				a.position.x = 5.6 if p.x >= 0.0 else -5.6
+	Bulwark.open_gate(yes)
+
+
 func open(how: String) -> void:
 	if opened != "":
 		return
 	opened = how
-	Bulwark.open_gate(true)
+	_swing(true)
+	army.tide_hi = 100.0
 	_door_t = 0.0
 	_door_way = "gate" if how == "gate" else "swing"
 	Game.sfx("gong", 0.0, 0.9)
@@ -274,6 +327,7 @@ func open(how: String) -> void:
 func tick(delta: float) -> void:
 	clock += delta
 	_door_tick(delta)
+	_tower_tick(delta)
 	_ram_tick(delta)
 	for k in 2:
 		_lad_tick(k, delta)
@@ -287,6 +341,23 @@ func tick(delta: float) -> void:
 		_home_tick(delta)
 	else:
 		_ways_tick(delta)
+
+
+## 문루 앞길에 올라서면 카메라가 문루 안에 들어앉는다: 그동안 문루를 성기게 비운다
+func _tower_tick(delta: float) -> void:
+	var want := 1.0 if Bulwark.on_gate(battle.hero.pos2()) and not battle.cine_cam and battle.phase in ["hold", "chase"] else 0.0
+	if want == _cut and (_cut_mat != null) == (_cut > 0.0):
+		return
+	_cut = move_toward(_cut, want, delta * 4.5)
+	if _cut > 0.0 and _cut_mat == null:
+		_cut_mat = Works.material().duplicate()
+	for mi in battle.field.city.get("works", []):
+		if String(mi.get_meta("piece", "")) in ["tower", "wing"]:
+			mi.material_override = _cut_mat if _cut > 0.0 else Works.material()
+	if _cut > 0.0:
+		_cut_mat.set_shader_parameter("near_cut", lerpf(6.0, 19.0, _cut))
+	else:
+		_cut_mat = null
 
 
 ## 치는 편의 보병이 곁에서 밀고 있나: 0 아무도 · 0.5 영웅만 · 1
@@ -322,7 +393,7 @@ func _ram_tick(delta: float) -> void:
 		return
 	if not ram.on:
 		ram.on = true
-		battle.hud.banner("충차가 문에 닿았다", "쇠뇌대로 성가퀴를 눌러라 — 돌이 떨어진다" if not mine else "%s 돌과 끓는 물 · 4 불화살" % Game.button_name("interact"), not mine, 2.6)
+		battle.hud.banner("충차가 문에 닿았다", "쇠뇌대로 성가퀴를 눌러라 — 돌이 떨어진다" if not mine else "%s 돌과 끓는 물 · %s 불화살" % [Game.button_name("interact"), Game.button_name("cmd_volley")], not mine, 2.6)
 	if push <= 0.0 and way != "gate" and not mine:
 		return
 	var was: float = ram.swing
@@ -557,18 +628,25 @@ func _ways_tick(delta: float) -> void:
 		open("wall")
 		return
 	# 꾀: 성안의 우리 사람
-	if battle.cfg.get("inside", false) and clock > (30.0 if way == "ruse" else 75.0):
+	if battle.cfg.get("inside", false) and clock > _torch_at:
 		if not _torch:
 			_torch = true
 			battle.fx.fire(Vector3(9.0, 11.0, -83.0), 1.2, 40.0, 1.6)
 			battle.hud.banner("문루에 횃불이 오른다", "약속한 신호다 — 문 앞으로", true, 2.6)
 			Game.sfx("horn", -2.0)
 		_latch = 0.0
-		if clock > (36.0 if way == "ruse" else 81.0):
+		if clock > _torch_at + 6.0:
 			open("ruse")
 		return
 	if clock > SORTIE:
 		open("sortie")
+	# 영웅이 벽에 올랐으면 부대도 그 길을 따른다
+	if Bulwark.zone(at) == 1 and way != "wall" and not Bulwark.on_ladder(at):
+		turn("wall")
+	# 이름을 두 번 불러도 나오지 않거나, 겨루어 졌다: 말로는 열 수 없다
+	if way == "call" and not battle.duel.on and battle.duel.spent():
+		way = "gate"
+		battle.hud.banner("말로는 열리지 않는다", "충차로 문을 친다", false, 2.4)
 	# 할 일
 	var out: bool = army.alive_units(1).any(func(u): return not u in guards)
 	if by_hero or _latch > 0.0:
@@ -578,13 +656,74 @@ func _ways_tick(delta: float) -> void:
 	elif out:
 		battle.objective = "성 밖의 적을 밀어내라"
 	else:
-		battle.objective = {"gate": "충차를 밀어 문을 부숴라", "wall": "사다리로 벽에 올라라", "call": "문 앞에서 적장의 이름을 불러라", "ruse": "횃불이 오르기를 기다려라"}[way]
+		battle.objective = {"gate": "충차를 밀어 문을 부숴라", "wall": "사다리로 벽에 올라라", "call": "문 앞에서 적장의 이름을 불러라  (%s)" % Game.button_name("lock"),
+			"ruse": "횃불이 오르기를 기다려라  %d초" % maxi(0, int(ceilf(_torch_at - clock)))}[way]
+
+
+## 싸움터 위에 띄울 표시(hud.gd의 _draw_marks): 어디로 가야 하는지
+func marks() -> Array:
+	var out := []
+	if battle.phase != "hold":
+		return out
+	var p: Vector2 = battle.hero.pos2()
+	var z := Bulwark.zone(p)
+	var red := Color("#c2410c")
+	if mine:
+		for k in 2:
+			var l: Dictionary = lads[k]
+			if opened == "" and l.on and l.fall < 0.0:
+				out.append({"at": Vector2(l.x, -85.0), "y": 2.6, "glyph": "梯", "text": "사다리 — 세게 쳐서 민다", "k": float(l.hp) / 3.0, "col": red})
+		if opened == "" and ram.on and not ram.dead and boil_cd <= 0.0 and _under(p) == Vector2.INF:
+			out.append({"at": Vector2(17.5 * (1.0 if p.x >= 0.0 else -1.0), -85.0), "y": 2.6, "glyph": "湯", "text": "%s 끓는 물" % Game.button_name("interact"), "k": 1.0, "col": Color("#23435c")})
+		if opened != "" and p.distance_to(Vector2(0, -97)) > 14.0:
+			out.append({"at": Vector2(0, -97), "y": 3.6, "glyph": "門", "text": "문길", "k": 1.0, "col": red})
+		return out
+	if opened != "":
+		if z != 2 and p.distance_to(Vector2(0, -82)) > 9.0:
+			out.append({"at": Vector2(0, -79), "y": 4.0, "glyph": "門", "text": "열린 성문", "k": 1.0, "col": red})
+		return out
+	if z == 1:
+		out.append({"at": Vector2(Bulwark.LATCH * (1.0 if p.x >= 0.0 else -1.0), -87.4), "y": 2.8, "glyph": "關", "text": "빗장", "k": clampf(_latch / 1.6, 0.0, 1.0), "col": red})
+		return out
+	if clock < 6.0:
+		return out
+	match way:
+		"wall":
+			for k in 2:
+				var l: Dictionary = lads[k]
+				if not l.dead:
+					out.append({"at": Vector2(l.x, maxf(float(l.z), -76.0)), "y": 4.4, "glyph": "梯", "text": "오른다" if l.on else "사다리가 간다", "k": clampf((float(l.z) - LAD_FROM) / (LAD_TO - LAD_FROM), 0.0, 1.0), "col": red})
+		"gate":
+			if not ram.dead and p.distance_to(Vector2(0, ram.z)) > 11.0:
+				out.append({"at": Vector2(0, ram.z), "y": 4.4, "glyph": "衝", "text": "충차" if _pushers(Vector2(0, ram.z)) > 0.0 or ram.on else "충차 — 밀 사람이 없다", "k": 1.0 - gate_hp if ram.on else clampf((float(ram.z) - RAM_FROM) / (RAM_TO - RAM_FROM), 0.0, 1.0), "col": red})
+		"call":
+			if p.distance_to(Vector2(0, -80)) > 27.0:
+				out.append({"at": Vector2(0, -66), "y": 3.4, "glyph": "呼", "text": "이름을 부를 자리", "k": 1.0, "col": red})
+		"ruse":
+			out.append({"at": Vector2(9.0, -82.0), "y": 5.0, "glyph": "火", "text": "횃불 %d초" % maxi(0, int(ceilf(_torch_at - clock))) if not _torch else "횃불", "k": clampf(clock / maxf(1.0, _torch_at), 0.0, 1.0), "col": red})
+	return out
 
 
 ## 일기토가 끝났다(duel.gd)
 func on_duel(won: bool) -> void:
 	if won and not mine and opened == "":
 		_taunted = 0.0
+
+
+## 복기의 한 줄(war.gd의 _cause_text)
+func cause_text(n: int, win: bool) -> String:
+	if mine:
+		if not win:
+			return "성문이 부서져 적이 밀려들었다" if opened != "" else "사다리를 타고 오른 적을 막지 못했다"
+		var did := []
+		for q in [["tip", "사다리를 %d번 넘어뜨리고"], ["boil", "끓는 물을 %d번 쏟고"], ["burn", "불화살을 %d번 놓아"]]:
+			if int(stats[q[0]]) > 0:
+				did.append(q[1] % int(stats[q[0]]))
+		return "%s 성을 지켰다" % " ".join(PackedStringArray(did)) if not did.is_empty() else "성벽에 기대어 버텼다"
+	if not win:
+		return "성문 앞에서 떨어지는 돌에 %d명을 잃었다" % n if n > 0 else "성을 열지 못했다"
+	return {"gate": "충차로 성문을 부수고 밀려들었다", "wall": "사다리로 벽에 올라 빗장을 들었다", "call": "적장을 끌어내 꺾자 성문이 열렸다", "ruse": "성안의 우리 사람이 문을 열었다",
+		"sortie": "문을 열고 나온 적을 맞아 깨뜨렸다"}.get(opened, "성벽 아래에서 적을 깨뜨렸다")
 
 
 ## 문 앞에서는 멀리서도 이름을 부를 수 있다. 돌려줌: 더 잘 나오는 몫, 부를 수 없으면 -1
@@ -617,7 +756,7 @@ func _home_tick(delta: float) -> void:
 func on_rout() -> void:
 	if not mine:
 		return
-	Bulwark.open_gate(true)
+	_swing(true)
 	if opened == "":
 		for i in 2:
 			create_tween().tween_property(_doors[i], "rotation:y", 1.3 if i == 0 else -1.3, 1.6).set_trans(Tween.TRANS_SINE)
@@ -777,7 +916,7 @@ func sally() -> bool:
 		battle.hud.pop("내보낼 기병이 없다" if cav.is_empty() else "기병이 이미 나갔다", false)
 		return true
 	_sally = 26.0
-	Bulwark.open_gate(true)
+	_swing(true)
 	for i in 2:
 		var tw := create_tween()
 		tw.tween_property(_doors[i], "rotation:y", (1.3 if i == 0 else -1.3), 0.9)
@@ -811,6 +950,35 @@ func _sally_tick() -> void:
 
 
 # ---------- 화면 ----------
+## 부대 카드의 말: 성을 두고 하는 일이 있으면 그것을, 없으면 빈 글(army.gd의 state_word)
+func word(u) -> String:
+	if u.team != 0 or u.engaged > 0.2 or u.kind == Army.CAV:
+		return ""
+	var z := Bulwark.zone(u.pos)
+	if u.kind == Army.BOW:
+		return "성가퀴를 쏜다" if u.target != null and Bulwark.parted(u.pos, u.target.pos) and not mine else ""
+	if z == 1:
+		return "벽을 지킨다" if mine else "벽 위에 올랐다"
+	if mine or opened != "" or u.by != "mind" or u.order != Army.MOVE:
+		return ""
+	if way == "wall":
+		return "사다리로 간다"
+	return "충차를 민다" if not ram.dead and u.pos.distance_to(Vector2(ram.x, ram.z)) < 11.0 else "충차로 간다"
+
+
+## 하늘에서 볼 때의 이름표 [[자리, 높이, 글, 색]…]
+func tags() -> Array:
+	if opened != "":
+		return [[Vector2(0, -78), 0.0, "열린 성문", Game.HAN]]
+	var out := [[Vector2(0, -84 if not mine else -91), 12.0, "성문 %d%%" % roundi(gate_hp * 100.0), Game.INK]]
+	if not ram.dead:
+		out.append([Vector2(ram.x, ram.z), 2.0, "충차", Game.HAN if not mine else Game.INK])
+	for l in lads:
+		if not l.dead and l.back <= 0.0 and l.wait <= 6.0:
+			out.append([Vector2(l.x, maxf(float(l.z), -74.0)), 2.0, "사다리" if not l.on else "걸린 사다리", Game.HAN if not mine else Game.INK])
+	return out
+
+
 ## 병기와 문의 형편: 전세 칸 왼쪽의 작은 판 [[이름, 0~1, 말, 색]…]
 func rows() -> Array:
 	var out := []
@@ -844,8 +1012,11 @@ func draw(hud, S: Vector2) -> void:
 		hud._t(Vector2(x + 12, y + 21), r[0], 19, Game.INK, Game.font_bold)
 		hud._bar(Rect2(x + 132, y + 6, 60, 14), r[1], r[3])
 		hud._t(Vector2(x + 200, y + 20), r[2], 16, Game.INK2, Game.font_bold)
-	if mine:
-		var s := "%s 끓는 물 %s   ·   4 불화살 %s   ·   1 기병 내보내기" % [Game.button_name("interact"), "됐다" if boil_cd <= 0.0 else "%d초" % int(ceilf(boil_cd)), "됐다" if burn_cd <= 0.0 else "%d초" % int(ceilf(burn_cd))]
-		var tw := Game.font_bold.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 22).x + 36.0
-		hud._panel(Rect2(S.x * 0.5 - tw * 0.5, 130.0, tw, 40.0))
-		hud._t(Vector2(0, 158.0), s, 22, Game.INK, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, S.x)
+
+
+## 지키는 싸움의 아래 줄 단추(hud.gd의 _draw_orders): [행동, 말, 쓸 수 있나]
+func keys() -> Array:
+	var cav: bool = army.alive_units(0).any(func(u): return u.kind == Army.CAV)
+	return [["interact", "끓는 물" if boil_cd <= 0.0 else "끓는 물 %d" % ceili(boil_cd), boil_cd <= 0.0],
+		["cmd_volley", "불화살" if burn_cd <= 0.0 else "불화살 %d" % ceili(burn_cd), burn_cd <= 0.0 and war.has_bows()],
+		["cmd_charge", "기병 나가라", cav and _sally <= 0.0], ["cmd_hold", "지켜라", true]]

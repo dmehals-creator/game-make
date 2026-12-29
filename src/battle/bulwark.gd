@@ -13,6 +13,7 @@ const STAIR_A := -91.0             # 계단의 위 · 아래
 const STAIR_B := -103.0
 const END := 61.0                  # 벽 위의 싸움이 미치는 끝
 const LATCH := 18.4                # 벽 위에서 빗장을 드는 자리(문루 곁의 끝)
+const GATE_TOP := 10.4             # 문루 앞길: 성가퀴와 문루 사이. 장수만 건너다닌다
 const DEPTH := -110.8              # 마당의 북쪽 끝
 const YARD := 34.0
 
@@ -41,10 +42,17 @@ static func dock(k: int, yes: bool) -> void:
 	_rects = {}
 
 
+## 문루 앞길 위인가. 문이 열려 있는 동안은 문길 바로 위(가운데)를 비워 둔다: 높이가 자리만으로 정해지므로
+static func on_gate(p: Vector2) -> bool:
+	return p.y < -81.9 and p.y > -85.8 and absf(p.x) < 15.6 and (not gate or absf(p.x) > 4.7)
+
+
 ## 0 바깥 · 1 벽 위 · 2 성안
 static func zone(p: Vector2) -> int:
 	if p.y >= -79.4:
 		return 0
+	if on_gate(p):
+		return 1
 	var ax := absf(p.x)
 	if ax < 4.6:
 		return 0 if p.y > -88.0 else 2
@@ -63,6 +71,8 @@ static func height(x: float, z: float) -> float:
 	if z > LAD_A or z < STAIR_B:
 		return 0.0
 	var ax := absf(x)
+	if on_gate(Vector2(x, z)):
+		return GATE_TOP + 0.42 * clampf((-83.7 - z) / 0.3, 0.0, 1.0) * clampf((10.7 - ax) / 0.4, 0.0, 1.0)
 	if ax < 4.6:
 		return 0.0
 	if z > -84.2:
@@ -70,7 +80,9 @@ static func height(x: float, z: float) -> float:
 			return (TOP + 0.3) * clampf((LAD_A - z) / (LAD_A - LAD_B), 0.0, 1.0)
 		return 0.0
 	if z > STAIR_A:
-		return TOP if ax > 15.6 else 10.4
+		if z > -85.8 and ax < 17.5:
+			return TOP + (GATE_TOP - TOP) * clampf((17.5 - ax) / 1.9, 0.0, 1.0)          # 문루로 오르는 네 단
+		return TOP if ax > 15.6 else GATE_TOP
 	if absf(ax - STAIR) < 1.8:
 		return TOP * clampf((z - STAIR_B) / (STAIR_A - STAIR_B), 0.0, 1.0)
 	return 0.0
@@ -104,6 +116,14 @@ static func _allowed(pad: float) -> Array:
 		r.append([STAIR + 1.8 + pad, YARD, DEPTH, -94.6 - pad] if s > 0.0 else [-YARD, -STAIR - 1.8 - pad, DEPTH, -94.6 - pad])
 	r.append([-STAIR + 1.8 + pad, STAIR - 1.8 - pad, DEPTH, -94.6 - pad])
 	r.append([-YARD, YARD, DEPTH, STAIR_B - 0.4])
+	if pad > 0.7:
+		r.append([9.6, 17.6, -85.4, -84.7])
+		r.append([-17.6, -9.6, -85.4, -84.7])
+		if gate:
+			r.append([5.2, 14.7, -84.9, -82.4])
+			r.append([-14.7, -5.2, -84.9, -82.4])
+		else:
+			r.append([-14.7, 14.7, -84.9, -82.4])
 	_rects[pad] = r
 	return r
 
@@ -120,6 +140,8 @@ static func walk(p: Vector2, prev: Vector2, pad: float) -> Vector2:
 					var w := 0.28 if pad > 0.7 else 0.5
 					return Vector2(clampf(p.x, lx - w, lx + w), lerpf(prev.y, p.y, 0.5) if p.y > -83.4 else p.y)
 				p.x = lx + signf(prev.x - lx) * 1.46
+	if pad > 0.7 and prev.y < -81.9 and prev.y > -90.4 and absf(prev.x) < 18.0 and zone(prev) == 1:
+		p = _slip(p, prev)
 	var rs := _allowed(pad)
 	for r in rs:
 		if p.x >= r[0] and p.x <= r[1] and p.y >= r[2] and p.y <= r[3]:
@@ -140,10 +162,39 @@ static func walk(p: Vector2, prev: Vector2, pad: float) -> Vector2:
 	return best
 
 
-## p에서 to로 가려면 지금 어디를 보고 걸어야 하는가(갈 길이 없으면 to 그대로)
-static func way(p: Vector2, to: Vector2) -> Vector2:
+## 문루의 옆벽과 기둥에 부딪힌 장수는 앞길로 미끄러져 든다(좁은 들머리를 찾아 헤매지 않게)
+static func _slip(p: Vector2, prev: Vector2) -> Vector2:
+	var dx := absf(p.x - prev.x)
+	var ax := absf(p.x)
+	var into := ax < absf(prev.x)
+	if into and ax < 17.0 and ax > 14.6 and p.y < -85.2:
+		p.y = move_toward(p.y, -85.05, dx)          # 벽 위 → 단
+	elif into and ax <= 14.6 and p.y < -84.7:
+		p.y = move_toward(p.y, -84.4, dx)           # 단 → 앞길
+	elif not into and ax > 14.4 and ax < 15.6 and p.y > -84.8:
+		p.y = move_toward(p.y, -85.05, dx)          # 앞길 → 단
+	return p
+
+
+## 문루 앞길로 건너가는 길(장수만)
+static func _cross(p: Vector2, to: Vector2) -> Vector2:
+	var up := on_gate(p)
+	if up and on_gate(to):
+		return to
+	var s := signf(to.x if up else p.x)
+	if not up:
+		return Vector2(s * 14.0, -84.95) if absf(p.y + 85.05) < 0.35 and absf(p.x) < 18.6 else Vector2(s * 17.9, -85.05)
+	if p.x * s < 13.6:
+		return Vector2(s * 14.2, -83.6)
+	return Vector2(s * 18.2, -85.05) if p.y < -84.7 else Vector2(s * 14.2, -85.05)
+
+
+## p에서 to로 가려면 지금 어디를 보고 걸어야 하는가(갈 길이 없으면 to 그대로). lone = 장수(문루 앞길을 건널 수 있다)
+static func way(p: Vector2, to: Vector2, lone := false) -> Vector2:
 	var a := zone(p)
 	var b := zone(to)
+	if lone and a == 1 and b == 1 and not on_ladder(p) and (on_gate(p) or on_gate(to) or not gate and (p.x > 0.0) != (to.x > 0.0)):
+		return _cross(p, to)
 	# 계단에 선 몸은 옆으로 내려설 수 없다: 그 계단을 다시 오를 것이 아니면 먼저 발치까지 내려간다
 	if a == 2 and p.y > STAIR_B and absf(absf(p.x) - STAIR) < 1.5 and (b != 1 or (p.x > 0.0) != (to.x > 0.0)):
 		return Vector2(STAIR * signf(p.x), STAIR_B - 1.6)

@@ -34,7 +34,7 @@ func command(war, delta: float) -> void:
 			bot.note("  %s %s" % [["우리", "적"][t], " | ".join(war.army.alive_units(t).map(func(u): return "%s %d 사%d 맞%.1f 명%d(%s) %d,%d→%d,%d" % [u.name, u.men, u.morale, u.engaged, u.order, u.by, u.pos.x, u.pos.y, u.goal.x, u.goal.y]))])
 		bot.note("  영웅 %s 체력 %.0f · 떨어진 %s" % [str(bot.battle.hero.pos2().round()), bot.battle.hero.hp, str(war.crowd.fallen_off)])
 	_order_t -= delta
-	if _order_t > 0.0 or sg.mine:
+	if _order_t > 0.0 or sg.mine or bot._style in ["solo", "idle", "hint"]:
 		return
 	_order_t = 9.0
 	war.command("charge")
@@ -67,8 +67,8 @@ func act(h, delta: float) -> Array:
 					go = Vector2(sg.lad_x(k), -85.6)
 					if (p.x > 0.0) == (go.x > 0.0):
 						break
-			if (p.x > 0.0) != (go.x > 0.0) and not sg.lads.any(func(l): return l.on):
-				go = Vector2(18.0 * signf(p.x), -86.0)
+			if not sg.lads.any(func(l): return l.on):
+				go = Vector2(18.0 * (1.0 if p.x >= 0.0 else -1.0), -86.0)          # 걸린 사다리가 없으면 문루 곁에서 문 앞을 본다
 			for k in 2:
 				if sg.lads[k].on and p.distance_to(Vector2(sg.lad_x(k), -85.0)) < 2.0:
 					if _cd <= 0.0:
@@ -78,7 +78,7 @@ func act(h, delta: float) -> Array:
 			if _cd <= 0.0 and sg.boil_cd <= 0.0 and sg._under(p) != Vector2.INF:
 				_cd = 0.5
 				press.append("interact")
-			elif _cd <= 0.0 and not _sent and sg.clock > 45.0 and not sg.ram.dead:
+			elif _cd <= 0.0 and not _sent and sg.clock > (45.0 if not Game.has_arg("--siege-jump") else 4.0) and not sg.ram.dead:
 				_sent = true
 				press.append("cmd_charge")
 			elif _cd <= 0.0 and sg.burn_cd <= 0.0 and sg.clock > 14.0:
@@ -104,7 +104,7 @@ func act(h, delta: float) -> Array:
 			_cd = 0.17
 			press.append("ultimate" if h.momentum >= 100.0 and c.query(p, 8.0, 1).size() >= 6 else ("heavy" if randf() < 0.25 else "light"))
 		return [bot._to_input((aim - p).normalized(), h.cam_yaw) if bd > 1.8 else Vector2.ZERO, press, []]
-	var to: Vector2 = Bulwark.way(p, go) - p
+	var to: Vector2 = Bulwark.way(p, go, true) - p
 	return [bot._to_input(to.normalized(), h.cam_yaw) if to.length() > 0.8 else Vector2.ZERO, press, []]
 
 
@@ -113,10 +113,22 @@ func shots(sg, b) -> Dictionary:
 	if Game.has_arg("--siege-jump") and not _jumped and sg.clock > 0.6:
 		_jump(sg, b)
 	var z := Bulwark.zone(b.hero.pos2())
-	return {"council": b.phase == "council" and b.phase_t > 0.5, "ram": not sg.mine and sg.ram.on and sg.ram.swing > 0.5 and sg.opened == "" and z == 0,
+	return {"council": b.phase == "council" and b.war.view.council and b.war.view._t > 0.9, "ram": not sg.mine and sg.ram.on and sg.ram.swing > 0.5 and sg.opened == "" and z == 0,
 		"climb": not sg.mine and Bulwark.on_ladder(b.hero.pos2()) and b.hero.pos2().y < -80.0, "top": not sg.mine and z == 1 and b.hero.pos2().y < -86.0 and absf(b.hero.pos2().x) < 27.0,
 		"yard": sg.opened != "" and b.hero.pos2().y < -98.0, "home": sg.mine and sg.clock > 26.0, "tip": sg.mine and sg.lads.any(func(l): return l.fall > 0.55),
-		"boil": sg.mine and sg.boil_cd > 0.0 and sg.boil_cd < 19.1 and sg.ram.on}
+		"boil": sg.mine and sg.boil_cd > 0.0 and sg.boil_cd < 19.1 and sg.ram.on,
+		"torch": sg._torch and sg.opened == "" and sg.clock > sg._torch_at + 1.0, "fall": sg.opened == "gate" and sg._door_t > 0.55,
+		"strip": Bulwark.on_gate(b.hero.pos2()) and absf(b.hero.pos2().x) < 7.0 and sg._cut > 0.95, "sally": sg.mine and sg._sally > 0.0 and sg._sally < 23.6,
+		"tab": Game.has_arg("--shot-tab") and _tab(sg, b), "mark": sg.clock > 7.0 and sg.clock < 40.0 and b.phase == "hold"}
+
+
+## 사진용: 지휘 화면을 연다
+func _tab(sg, b) -> bool:
+	if sg.clock < 3.0:
+		return false
+	if not b.war.view.on:
+		b.war.view.open()
+	return b.war.view.k > 0.99
 
 
 ## 사진용: 성 밖의 싸움을 건너뛰고 병기가 성벽에 막 닿는 때로 간다
@@ -126,6 +138,8 @@ func _jump(sg, b) -> void:
 	for l in sg.lads:
 		l.z = sg.LAD_TO + 0.5
 		l.wait = 0.0
+	if Game.has_arg("--strip"):
+		b.hero.position = b.gpos(Vector2(3.0, -83.4), 0.0)
 	if sg.mine:
 		var n := 0
 		for u in b.war.army.alive_units(1):

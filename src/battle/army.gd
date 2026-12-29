@@ -118,6 +118,8 @@ var brittle := [1.0, 1.0]          # 몇 남지 않으면 무너지는 문턱의
 var drilled := 1.0                 # 군율(숙손통): 우리 부대가 한동안 덜 다치는 곱
 var tide_lo := -100.0              # 전세가 움직이는 폭(열전: 아직 끝날 때가 아니면 좁힌다)
 var tide_hi := 100.0
+var parapet := 1.0                 # 벽 위의 활이 매서운 만큼(siege.gd: 지도의 성벽 수치)
+var cover := 0.55                  # 성가퀴 뒤에 숨은 사람이 화살에 맞는 만큼
 ## 편마다 센 것 [우리, 적]: 무너진 부대 · 옆을 친 보병 · 기병 돌격 · 쏜 화살 · 옆과 뒤를 찌른 것 · 망치와 모루
 var log := {"broken": [0, 0], "flank": [0, 0], "charges": [0, 0], "volleys": [0, 0], "side": [0, 0], "hammer": [0, 0]}
 var _hill_t := 0.0
@@ -258,7 +260,11 @@ func state_word(u: Unit) -> String:
 		return "거짓 명령!"
 	if u.frozen > 0.0:
 		return "머뭇거린다"
-	if u.target != null and Battlefield.parted(u.pos, u.target.pos):
+	if battle != null and battle.war != null and battle.war.siege != null:
+		var at_wall: String = battle.war.siege.word(u)
+		if at_wall != "":
+			return at_wall
+	elif u.target != null and Battlefield.parted(u.pos, u.target.pos):
 		return "강에 막혔다" if Battlefield.torrent else "불길에 막혔다"
 	if u.engaged <= 0.2 and Battlefield.in_bed(u.pos, 0.85):
 		return "강을 건넌다"
@@ -858,7 +864,9 @@ func _volley_land(a: Dictionary) -> void:
 	if Battlefield.in_reeds(v.pos):
 		p *= REED_SHOT
 	if crowd.walls and Battlefield.Bulwark.zone(v.pos) == 1:
-		p *= 0.55              # 성가퀴 뒤에 몸을 숨긴다
+		p *= cover              # 성가퀴 뒤에 몸을 숨긴다
+	if crowd.walls and Battlefield.Bulwark.zone(u.pos) == 1:
+		p *= parapet
 	var hits := 0
 	crowd.killer = "쇠뇌"
 	for k in int(a.n):
