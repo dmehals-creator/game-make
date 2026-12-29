@@ -571,6 +571,11 @@
   "zhangliang": {
    "faction": "han",
    "at": "nanzheng",
+   "status": "away",
+   "away": [
+    -206,
+    11
+   ],
    "loyalty": 92
   },
   "fankuai": {
@@ -816,15 +821,9 @@
     ]
    },
    "order": 1,
-   "speaker": "zhangliang",
+   "speaker": "xiaohe",
    "title": "잔도를 불태울까",
-   "cast": [
-    [
-     "zhangliang",
-     "ev_plank"
-    ]
-   ],
-   "text": "장량이 포중까지 배웅하며 조용히 말한다. 잔도는 한중과 관중을 잇는 벼랑길이다.\n\n장량은 이 일을 마치면 옛 한(韓)나라 왕에게 돌아가야 한다.",
+   "text": "소하가 대쪽 하나를 올린다. 포중에서 헤어져 한(韓)왕에게 돌아간 장량이 남긴 글이다.\n\n“왕께서는 어찌 지나온 잔도를 불태워 끊지 않으십니까. 동쪽으로 돌아갈 뜻이 없음을 보이시면, 항왕의 마음이 놓일 것입니다.”\n\n잔도는 한중과 관중을 잇는 벼랑길이다. 장량은 아직 우리 사람이 아니다. 섬기는 한(韓)왕이 살아 있는 동안은 그 곁을 떠나지 않는다.",
    "choices": [
     {
      "label": "잔도를 불태운다",
@@ -1108,6 +1107,7 @@
     ]
    },
    "speaker": "zhangliang",
+   "afar": true,
    "title": "장량의 편지",
    "cast": [
     [
@@ -1209,6 +1209,7 @@
     },
     "away_done": "zhangliang"
    },
+   "afar": true,
    "title": "장량이 돌아오다",
    "cast": [
     [

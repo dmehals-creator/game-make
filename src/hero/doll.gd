@@ -170,7 +170,7 @@ func _make_body(cloth: Color, armor: Color, trim: Color, look: Dictionary, cape_
 			skel.set_bone_pose_position(i, skel.get_bone_rest(i).origin + (grest[skel.get_bone_parent(i)] as Transform3D).basis.inverse() * inward)
 	_hips_rest = skel.get_bone_rest(_b["DEF-hips"]).origin
 	_root_basis = (grest[_b["root"]] as Transform3D).basis
-	_make_fists()
+	_make_fists(look.get("curl", Vector2(1.0, 0.8)))
 	# 무기는 오른손 뼈에 붙인다. 붙인 자리의 회전은 '팔을 내린 손'의 역회전이라 칼날 방향이 예전 손목 관절과 같다.
 	var ba := BoneAttachment3D.new()
 	ba.bone_name = "DEF-hand.R"
@@ -216,7 +216,7 @@ func _ribbon(at: Node3D, col: Color, len_m: float, width_m: float, more := {}) -
 
 
 ## 손가락을 말아 주먹을 쥔다(오른손은 무기를 쥐게 더 세게)
-func _make_fists() -> void:
+func _make_fists(curl := Vector2(1.0, 0.8)) -> void:
 	var grest: Array = Mannequin.data()["grest"]
 	for side in ["R", "L"]:
 		var sgn := 1.0 if side == "R" else -1.0
@@ -227,7 +227,7 @@ func _make_fists() -> void:
 					continue
 				var i: int = _b[bn]
 				var p := skel.get_bone_parent(i)
-				var th := (1.25 if seg < 3 else 0.9) * (1.0 if side == "R" else 0.8)
+				var th := (1.25 if seg < 3 else 0.9) * (curl.x if side == "R" else curl.y)
 				var dr := Basis(Vector3(0, 0, 1), th * sgn)
 				var local := (grest[p] as Transform3D).basis.inverse() * dr * (grest[i] as Transform3D).basis
 				skel.set_bone_pose_rotation(i, local.get_rotation_quaternion())

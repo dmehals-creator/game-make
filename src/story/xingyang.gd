@@ -76,6 +76,15 @@ func _tail(par: Node3D, at: Vector3, n: int, seg: float, w0: float, w1: float, m
 	return out
 
 
+## 춤추는 긴 소매 두 가닥: 손목에서 이어져 손을 통째로 덮는다(손은 처음부터 끝까지 소매 속에 있다)
+func _long_sleeves(d: Node3D, n: int, seg: float, w0: float, w1: float, mat: Material) -> void:
+	var out: Array = []
+	for side in ["r", "l"]:
+		d.skel.set_bone_pose_scale(d.skel.find_bone("DEF-hand." + side.to_upper()), Vector3.ONE * 0.01)
+		out.append(_tail(_limb(d, "elbow", side), Vector3(0, -FORE + 0.02, 0), n, seg, w0, w1, mat))
+	d.set_meta("sl", out)
+
+
 func _dark(haze: float = 0.0) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = load("res://src/story/shade.gdshader")
@@ -297,13 +306,13 @@ func _set_feast() -> void:
 	cm.bottom_radius = 0.045
 	cm.height = 0.09
 	cup.mesh = cm
-	cup.position = Vector3(0, -0.36, 0.04)
-	men["king"].j["elbow_r"].add_child(cup)
+	cup.position = Vector3(0, -PALM_AT, 0.05)
+	_limb(men["king"], "hand").add_child(cup)
 	_ink(cup, 0.0, 0.0)
 	# 춤추는 사람: 긴 소매
 	var d := _man("dance", Vector3(-1.05, 0, 0.05), PI * 0.5, {"head": "bun", "skirt": 0.92, "sleeve": 0.075}, 0.93)
 	var ink := _dark(0.0)
-	d.set_meta("sl", [_tail(d.j["elbow_r"], Vector3(0, -0.26, 0), 9, 0.115, 0.11, 0.06, ink), _tail(d.j["elbow_l"], Vector3(0, -0.26, 0), 9, 0.115, 0.11, 0.06, ink)])
+	_long_sleeves(d, 9, 0.115, 0.11, 0.06, ink)
 	# 취한 장수들과 북 치는 악사
 	_man("a", Vector3(-2.95, 0, -0.55), PI * 0.5, {"head": "scarf", "armored": true, "skirt": 0.5, "sleeve": 0.10}, 1.05, 0.10)
 	_man("b", Vector3(-3.65, 0, -1.0), PI * 0.5, {"head": "cap", "skirt": 0.7, "sleeve": 0.13}, 0.98, 0.20)

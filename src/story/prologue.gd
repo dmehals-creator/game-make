@@ -36,6 +36,9 @@ const NAMES := {"hanxin": "한신", "piaomu": "빨래하던 노파", "tuzhong": 
 const SEALS := {"piaomu": "漂母", "tuzhong": "屠"}
 const BOTTOM := 196.0           # 아래 자막 자리(px)
 const PALE := Color(0.95, 0.90, 0.79)
+const UPPER := 0.274            # 어깨 → 팔꿈치(뼈의 길이, m)
+const FORE := 0.273             # 팔꿈치 → 손목
+const PALM_AT := 0.085          # 손목 → 손바닥 가운데
 const CAP_AT := {"river": Vector2(800, 92), "block": Vector2(108, 66), "lamp": Vector2(400, 150), "cliff": Vector2(690, 96)}   # 장면 제목 자리(없으면 왼쪽 위)
 
 ## 이 서장의 말 순서·장면 제목·이름. 다른 시나리오의 서장(xingyang.gd)은 이 파일을 이어받아 이것만 바꾸고 장면을 더한다
@@ -381,7 +384,9 @@ func _man(id: String, at: Vector3, yaw: float, look: Dictionary = {}, sc: float 
 		_mesh_cache[ck] = Mannequin.body_mesh({"armored": look.get("armored", false), "head": head, "robe": robe})
 	var d := Doll.new()
 	var wp: String = look.get("weapon", "")
-	d.build({"mesh": _mesh_cache[ck], "cape": Color.BLACK if look.get("cape", false) else null, "weapon": wp})
+	# 무기를 쥔 손만 주먹을 쥐고, 빈손은 느슨히 편다(그림자에서 손이 손으로 보이게)
+	var curl: Vector2 = {"": Vector2(0.30, 0.30), "sword": Vector2(1.0, 0.30)}.get(wp, Vector2(1.0, 0.8))
+	d.build({"mesh": _mesh_cache[ck], "cape": Color.BLACK if look.get("cape", false) else null, "weapon": wp, "curl": look.get("curl", curl)})
 	d.position = at
 	d.rotation.y = yaw
 	d.scale = Vector3.ONE * sc
@@ -453,22 +458,52 @@ func _lathe(prof: Array, flat: float, seg: int = 18) -> ArrayMesh:
 	return st.commit()
 
 
-## 옷자락: 몸통을 감싼 저고리, 허리 아래 치맛자락(길이 skirt), 팔의 소매(끝 반지름 sleeve)
+## 진짜 팔뼈를 따라가는 자리. which: "arm" 위팔 · "elbow" 아래팔 · "hand" 손 · "neck" 목 · "head" 머리. 팔은 −Y가 손끝 쪽.
+## 소매와 손에 든 것은 꼭 여기에 단다: 옛 관절(d.j)은 뼈보다 팔이 길어, 거기에 달면 팔을 굽힐 때마다 손이 소매 속으로 숨는다(12/29).
+func _limb(d: Node3D, which: String, side: String = "r") -> Node3D:
+	var key := "limb_%s_%s" % [which, side]
+	if d.has_meta(key):
+		return d.get_meta(key)
+	var bn: String = {"arm": "DEF-upper_arm.", "elbow": "DEF-forearm.", "hand": "DEF-hand.", "neck": "DEF-neck", "head": "DEF-head"}[which]
+	if bn.ends_with("."):
+		bn += side.to_upper()
+	var ba := BoneAttachment3D.new()
+	ba.bone_name = bn
+	d.skel.add_child(ba)
+	var n := Node3D.new()
+	n.transform = Transform3D((d._g0[d._b[bn]] as Basis).inverse(), Vector3.ZERO)
+	ba.add_child(n)
+	d.set_meta(key, n)
+	return n
+
+
+## 옷자락: 몸통을 감싼 저고리, 허리 아래 치맛자락(길이 skirt), 팔의 소매(끝 반지름 sleeve). 소매는 손목에서 끝나 손이 늘 나와 있다
 func _robe(d: Node3D, skirt: float, sleeve: float, haze: float) -> void:
-	var add := func(joint: String, prof: Array, flat: float) -> MeshInstance3D:
+	var add := func(par: Node3D, prof: Array, flat: float) -> MeshInstance3D:
 		var mi := MeshInstance3D.new()
 		mi.mesh = _lathe(prof, flat)
-		(d.j[joint] as Node3D).add_child(mi)
+		par.add_child(mi)
 		_ink(mi, haze, 0.10)
 		return mi
-	add.call("torso", [[0.60, 0.02], [0.585, 0.10], [0.52, 0.185], [0.42, 0.215], [0.24, 0.205], [0.06, 0.18], [-0.02, 0.185]], 0.82)
+	add.call(d.j["torso"], [[0.60, 0.02], [0.585, 0.10], [0.52, 0.185], [0.42, 0.215], [0.24, 0.205], [0.06, 0.18], [-0.02, 0.185]], 0.82)
+	var nape: MeshInstance3D = add.call(_limb(d, "neck"), [[0.19, 0.03], [0.16, 0.066], [0.05, 0.074], [-0.03, 0.090], [-0.10, 0.13]], 1.15)
+	nape.position.z = -0.030
+	# 옆얼굴: 콧날 · 입술 · 턱(옆에서 본 그림자가 사람의 얼굴로 읽히게)
+	var pf := MeshInstance3D.new()
+	var pc := Cut.new(1)
+	pc.poly(PackedVector2Array([Vector2(0.05, 0.20), Vector2(0.112, 0.178), Vector2(0.108, 0.148), Vector2(0.146, 0.098), Vector2(0.118, 0.086), Vector2(0.128, 0.066), Vector2(0.116, 0.056),
+		Vector2(0.124, 0.040), Vector2(0.106, 0.026), Vector2(0.116, 0.002), Vector2(0.090, -0.018), Vector2(0.04, 0.0)]))
+	pf.mesh = pc.mesh()
+	pf.rotation.y = -PI * 0.5
+	_limb(d, "head").add_child(pf)
+	_ink(pf, haze, 0.0)
 	if skirt > 0.0:
 		var h := skirt * 0.17
-		d.set_meta("skirt", add.call("hips", [[0.12, 0.175], [0.0, 0.2], [-0.16, 0.215 + h * 0.15], [0.10 - skirt * 0.75, 0.21 + h * 0.62], [0.10 - skirt, 0.205 + h]], 0.92))
+		d.set_meta("skirt", add.call(d.j["hips"], [[0.12, 0.175], [0.0, 0.2], [-0.16, 0.215 + h * 0.15], [0.10 - skirt * 0.75, 0.21 + h * 0.62], [0.10 - skirt, 0.205 + h]], 0.92))
 	if sleeve > 0.0:
 		for side in ["r", "l"]:
-			add.call("arm_" + side, [[0.08, 0.02], [0.06, 0.07], [0.0, 0.092], [-0.15, 0.088], [-0.32, 0.080]], 1.0)
-			add.call("elbow_" + side, [[0.04, 0.06], [0.0, 0.080], [-0.12, lerpf(0.080, sleeve, 0.62)], [-0.27, sleeve], [-0.275, sleeve * 0.6]], 1.0)
+			add.call(_limb(d, "arm", side), [[0.075, 0.02], [0.06, 0.072], [0.0, 0.098], [-0.14, 0.092], [-UPPER - 0.02, 0.082]], 1.0)
+			add.call(_limb(d, "elbow", side), [[0.05, 0.05], [0.0, 0.082], [-0.12, lerpf(0.082, sleeve, 0.60)], [-FORE + 0.004, sleeve], [-FORE, sleeve * 0.55]], 1.0)
 
 
 func _put(id: String, c: Cut, at: Vector3, haze: float = 0.0) -> MeshInstance3D:
@@ -569,10 +604,10 @@ static func _ease(t: float, a: float, b: float) -> float:
 	return smoothstep(a, b, t)
 
 
-## 손(왼·오른 팔꿈치 끝)의 자리
+## 손바닥의 자리(진짜 손뼈에서)
 func _hand(id: String, side: String = "r") -> Vector3:
-	var e: Node3D = men[id].j["elbow_" + side]
-	return e.global_transform * Vector3(0, -0.36, 0)
+	var sk: Skeleton3D = men[id].skel
+	return sk.global_transform * (sk.get_bone_global_pose(sk.find_bone("DEF-hand." + side.to_upper())) * Vector3(0, PALM_AT, 0))
 
 
 # ---------- 장면 ----------
@@ -666,8 +701,8 @@ func _set_river() -> void:
 	var bm := BoxMesh.new()
 	bm.size = Vector3(0.07, 0.07, 0.5)
 	bat.mesh = bm
-	bat.position = Vector3(0, -0.36, 0.2)
-	men["old"].j["elbow_r"].add_child(bat)
+	bat.position = Vector3(0, -PALM_AT, 0.2)
+	_limb(men["old"], "hand").add_child(bat)
 	_ink(bat, 0.0)
 	props["bat"] = bat
 	# 낚싯대와 줄

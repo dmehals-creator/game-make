@@ -228,7 +228,7 @@ func _person(cid: String, s: Dictionary) -> Dictionary:
 		"str": int(s["str"]), "int": int(s["int"]), "pol": int(s["pol"]), "cha": int(s["cha"]),
 		"gi": int(s.get("gi", 50)), "amb": int(s.get("amb", 30)), "skill": s.get("skill", ""),
 		"title": s.get("title", ""), "loyalty": int(s.get("loyalty", 100 if lord else 80)),
-		"merit": 0, "idle": 0, "away": 0, "captor": "", "acted": false, "hero": s.get("hero", false),
+		"merit": 0, "idle": 0, "away": key(int(s.away[0]), int(s.away[1])) if s.has("away") else 0, "captor": "", "acted": false, "hero": s.get("hero", false),
 		"lead_after": s.get("lead_after", ""), "from": (s.get("from", []) as Array).duplicate()}
 
 

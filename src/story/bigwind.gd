@@ -326,8 +326,8 @@ func _set_nangong() -> void:
 	cm.bottom_radius = 0.045
 	cm.height = 0.09
 	cup.mesh = cm
-	cup.position = Vector3(0, -0.36, 0.04)
-	men["king"].j["elbow_r"].add_child(cup)
+	cup.position = Vector3(0, -PALM_AT, 0.05)
+	_limb(men["king"], "hand").add_child(cup)
 	_ink(cup, 0.0, 0.0)
 	# 장량 · 소하 · 한신
 	props["three"] = []
@@ -446,7 +446,7 @@ func _set_song() -> void:
 	# 늙은 유방: 긴 소매, 바람에 날리는 수염
 	var kg := _king("king", Vector3(-1.05, 0, 0.05), PI * 0.5, {"skirt": 0.90, "sleeve": 0.12}, 1.02)
 	var ink := _dark(0.0)
-	kg.set_meta("sl", [_tail(kg.j["elbow_r"], Vector3(0, -0.24, 0), 8, 0.105, 0.17, 0.08, ink), _tail(kg.j["elbow_l"], Vector3(0, -0.24, 0), 8, 0.105, 0.17, 0.08, ink)])
+	_long_sleeves(kg, 8, 0.105, 0.17, 0.08, ink)
 	kg.set_meta("beard", _tail(kg.j["head"], Vector3(0, 0.02, 0.105), 4, 0.075, 0.10, 0.03, ink))
 	# 하늘에 떠오르는 세 사람: 서장과 같은 그림자. 노래의 마지막 줄에서 하나씩 사라진다
 	props["three"] = []

@@ -582,7 +582,7 @@ static func do_relief(w: World, pid: String) -> int:
 
 ## 맡긴 땅의 태수가 스스로: 곡식이 석 달 치 넘게 남을 때만, 두 달에 한 번, 한 달에 세 곳까지. 소식은 한 줄
 static func auto_relief(w: World) -> void:
-	var low := w.provs_of(w.player).filter(func(x): return is_auto(w, x) and float(w.provs[x].support) < RELIEF_AUTO and w.now() - int(w.provs[x].get("fed", -99)) >= 2)
+	var low := w.provs_of(w.player).filter(func(x): return is_auto(w, x) and float(w.provs[x].support) < RELIEF_AUTO and w.now() - int(w.provs[x].get("fed", Plots.NEVER)) >= 2)          # 기원전의 달 수는 음수라 「없음」은 아주 먼 옛날로
 	low.sort_custom(func(a, b): return float(w.provs[a].support) < float(w.provs[b].support))
 	var done := []
 	for pid in low.slice(0, 3):
