@@ -17,7 +17,7 @@ const vec4 SH_STEEL = vec4(1.70, 0.86, 0.10, 0.0);
 const vec4 SH_GILT = vec4(1.45, 0.70, 0.14, 0.0);
 const vec4 SH_LEATHER = vec4(0.22, 0.36, 0.10, 0.0);
 const vec4 SH_SKIN = vec4(0.12, 0.22, 0.24, 0.0);
-const vec4 SH_HAIR = vec4(0.50, 0.50, 0.12, 0.0);
+const vec4 SH_HAIR = vec4(0.30, 0.42, 0.05, 0.0);
 
 // 높이 h(미터)를 면의 방향에 옮긴다. pos = 화면에서 본 자리(VERTEX)
 vec3 sh_bump(vec3 n, vec3 pos, float h) {
@@ -32,7 +32,7 @@ vec3 sh_bump(vec3 n, vec3 pos, float h) {
 
 // 이 자리의 점 하나가 몇 미터인가: 비늘이 점보다 잘아지면 도드라짐을 거둔다(반짝이며 어른거리지 않게)
 float sh_px(vec3 pos, float zoom, float high) {
-	return -pos.z * 2.0 / max(zoom * high, 1.0);
+	return -pos.z * 2.0 / max(abs(zoom) * high, 1.0);          // 엔진이 위아래를 뒤집어 그려 zoom이 음수로 온다(12/30까지 부호를 놓쳐 가까운 결이 모두 꺼져 있었다)
 }
 
 // 하늘은 밝고 땅은 어둡다: 아래를 보는 면이 그늘진다(그늘 속에서도 몸의 둥긂이 남는다). up = 화면에서 본 하늘 쪽

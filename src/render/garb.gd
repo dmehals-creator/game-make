@@ -160,7 +160,7 @@ func sheet(grid: Array, opt: Dictionary) -> void:
 		pts.append_array(r)
 	var nrm := PackedVector3Array()
 	var start: int = (o["v"] as Array).size()
-	if o.has("parts"):
+	if o.has("parts") and not opt.get("raw", false):          # raw = 블렌더로 굽지 않고 그대로 두는 겉면(머리채)
 		(o["parts"] as Array).append([start, nr, row, opt.get("closed", false), opt.get("tag", "sheet")])
 	for r in nr:
 		for s in row:
@@ -377,7 +377,7 @@ func sleeves(fat := 1.0) -> void:
 			cuff(sx, 0.095, 0.042, 0.050, 0.052, 0.72), cuff(sx, 0.140, 0.062, 0.080, 0.076, 0.86), cuff(sx, 0.185, 0.070, 0.088, 0.083), cuff(sx, 0.235, 0.073 * fat, 0.084 * fat, 0.082 * fat),
 			cuff(sx, 0.305, 0.070 * fat, 0.078 * fat, 0.077 * fat), cuff(sx, 0.385, 0.066 * fat, 0.073 * fat, 0.072 * fat), cuff(sx, 0.455, 0.063 * fat, 0.066 * fat, 0.068 * fat, 0.92),
 			cuff(sx, 0.515, 0.063 * fat, 0.069 * fat, 0.067 * fat), cuff(sx, 0.568, 0.061 * fat, 0.070 * fat, 0.067 * fat, 0.96), cuff(sx, 0.598, 0.054, 0.060, 0.058, 0.74), cuff(sx, 0.614, 0.045, 0.047, 0.047, 0.52)]
-		loft(fit(rings), n3(6, 9, 16), {"col": look["cloth"], "tint": look["tint"], "pat": P_CLOTH, "w": w_arm, "us": 0.46,
+		loft(fit(rings), n3(6, 9, 16), {"col": look.get("sleeve", look["cloth"]), "tint": look["tint"], "pat": P_CLOTH, "w": w_arm, "us": 0.46,
 			"fold": [3.0, 0.0, 0.0, 0.0, 0.0, 0.025, 0.035, 0.045, 0.035, 0.030, 0.0] if q > 0 else []})
 
 

@@ -16,9 +16,9 @@ const GOLD := "#c39a3b"
 const INK := "#17161a"
 
 const T := {
-	"hanxin": {"top": "bun", "tie": RED, "ribbon": 0.40, "beard": [0.016, 0.009], "collar": "#7d1f25", "mail": "scale"},
-	"xiangyu": {"top": "diadem", "tie": "#6b4b2a", "wild": true, "beard": [0.072, 0.030], "jaw": 0.012, "collar": INK, "sash": "#7a1a16", "mail": "plate", "long": 0.80, "beast": true, "bulk": 0.014},
-	"liubang": {"top": "bun", "tie": RED, "pin": "#dcd6c4", "beard": [0.046, 0.029], "jaw": 0.012, "collar": "#8f1d22", "mail": "plate"},
+	"hanxin": {"top": "bun", "tie": RED, "ribbon": 0.40, "beard": [0.016, 0.009], "collar": "#6d1c22", "mail": "scale", "rim": "stud", "jade": 0.44},
+	"xiangyu": {"top": "diadem", "tie": "#6b4b2a", "wild": true, "beard": [0.072, 0.030], "jaw": 0.012, "collar": INK, "sash": "#5e1a1f", "mail": "plate", "long": 0.80, "low": 0.70, "rim": "stud", "jade": 0.44, "beast": true, "bulk": 0.014},
+	"liubang": {"top": "bun", "tie": RED, "pin": "#b9d3b4", "knotted": true, "beard": [0.064, 0.044], "jaw": 0.018, "collar": "#2b292c", "sash": "#8f1d22", "sleeve": "#cbbfa6", "mail": "plate", "long": 1.12, "net": true, "dragon": true, "jade": 0.44},
 	"yuji": {},
 	"baizhi": {"top": "bun", "tie": "#5b4a86", "collar": "#6a5390"},
 	"caoshen": {"top": "cap", "cap": INK, "hair": DARK, "beard": [0.050, 0.029], "jaw": 0.010, "collar": "#5a2228"},
@@ -145,17 +145,19 @@ static func add_head(M, out: Dictionary, look: Dictionary) -> void:
 	# 상투
 	var bun := Vector3(0, 1.858, -0.030)
 	if top in ["bun", "band", "pony", "crown", "diadem"]:
-		if top != "pony":
+		var own: bool = top == "bun" and look.get("crowned", false)          # 큰 상투와 비녀는 regalia.gd의 big_knot
+		if top != "pony" and not own:
 			M._sphere(out, bun, 0.040, hair, 0.0, HW)
 			_repat(out, 54, P_HAIR)
-		M._tube(out, [[1.846, 0.030, 0.030, -0.030], [1.826, 0.034, 0.034, -0.030]], 12, tie, 0.0, P_BARE, _head, true)
+		if not own:
+			M._tube(out, [[1.846, 0.030, 0.030, -0.030], [1.826, 0.034, 0.034, -0.030]], 12, tie, 0.0, P_BARE, _head, true)
 	if top == "diadem" and look.get("crowned", false):
 		M._box(out, bun + Vector3(0, 0.008, 0), Vector3(0.158, 0.008, 0.008), Basis(Vector3.UP, 0.12), Color("#9a8458"), 0.0, 5.0, HW)          # 관과 머리띠는 regalia.gd의 king_band
 	elif top == "crown" or top == "diadem":
 		var g := Color(GOLD) if top == "crown" else Color("#8a6a3a")
 		M._tube(out, [[1.892, 0.040, 0.034, -0.030], [1.880, 0.041, 0.036, -0.030], [1.848, 0.037, 0.034, -0.030], [1.838, 0.040, 0.037, -0.030]], 12, g, 0.0, 5.0, _head, true)
 		M._box(out, bun + Vector3(0, 0.006, 0), Vector3(0.150, 0.008, 0.008), Basis(Vector3.UP, 0.12), g.lightened(0.2), 0.0, 5.0, HW)
-	if w.has("pin") and top != "crown":
+	if w.has("pin") and top != "crown" and not look.get("crowned", false):
 		var pin := Color(String(w.pin))
 		M._box(out, bun, Vector3(0.170, 0.009, 0.009), Basis(Vector3.UP, 0.25), pin, 0.0, P_BARE, HW)
 		M._sphere(out, bun + Basis(Vector3.UP, 0.25) * Vector3(-0.088, 0, 0), 0.010, pin, 0.0, HW)

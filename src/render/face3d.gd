@@ -64,7 +64,8 @@ static func mesh(id: String) -> ArrayMesh:
 	if id in BARE:
 		_brow(v, t, ix, d["rim"], base)
 	if not id in BARE:
-		_mesh[id] = _melted(v, t, ix, d["rim"], String((Wardrobe.T.get(id, {}) as Dictionary).get("top", "bun")) in ["cap", "guan", "helm", "band", "diadem"])
+		var top := String((Wardrobe.T.get(id, {}) as Dictionary).get("top", "bun"))
+		_mesh[id] = _melted(v, t, ix, d["rim"], top in ["cap", "guan", "helm", "band", "diadem"], top in ["bun", "band", "pony", "crown", "diadem"])
 		return _mesh[id]
 	var front := ix.size()
 	# 테두리를 머리 속으로 접어 넣는다(옆에서 봐도 틈이 없게)
@@ -179,7 +180,7 @@ static func _land(p: Vector3) -> Array:
 
 
 ## 얼굴의 둘레를 머리뼈까지 살로 이어 짓는다(오려 붙인 티가 나지 않게, 12/30). UV2 = (테두리까지의 거리 cm, 이은 띠의 진행)
-static func _melted(v: PackedVector3Array, t: PackedVector2Array, ix: PackedInt32Array, rim: Array, hat: bool) -> ArrayMesh:
+static func _melted(v: PackedVector3Array, t: PackedVector2Array, ix: PackedInt32Array, rim: Array, hat: bool, swept := false) -> ArrayMesh:          # swept = 머리채(regalia.gd의 combed)가 위를 덮는 사람
 	const ROWS := 8
 	var u2 := PackedVector2Array()
 	for p in v:
@@ -222,6 +223,8 @@ static func _melted(v: PackedVector3Array, t: PackedVector2Array, ix: PackedInt3
 			var k := float(r) / float(ROWS)
 			list.append(v.size())
 			var at := p.lerp(bend, k).lerp(bend.lerp(goal, k), k) + (to[1] as Vector3) * 0.0045 * sin(PI * k) * (1.0 - low)
+			if swept and p.y > 1.700:
+				at = at.lerp(p.lerp(goal, k) - (to[1] as Vector3) * 0.003 * sin(PI * k), smoothstep(1.700, 1.725, p.y))          # 머리채 밑으로 숨는다
 			if hat and at.y > 1.728:          # 머리띠 · 두건 · 투구 안으로 눌러 담는다
 				var over := sqrt(pow(at.x / 0.0890, 2.0) + pow((at.z + 0.002) / 0.1140, 2.0))
 				if over > 1.0:
@@ -321,6 +324,7 @@ static func attach(skel: Skeleton3D, id: String, rest: Transform3D, hair := Colo
 	mat.set_shader_parameter("skin_col", skin(id))
 	mat.set_shader_parameter("hair_col", hair)
 	mat.set_shader_parameter("jaw", 1.0 if jaw else 0.0)
+	mat.set_shader_parameter("swept", 1.0 if String((Wardrobe.T.get(id, {}) as Dictionary).get("top", "bun")) in ["bun", "crown", "pony"] else 0.0)
 	mat.set_shader_parameter("melt", 0.0 if id in BARE else 1.0)
 	mi.material_override = mat
 	ba.add_child(mi)

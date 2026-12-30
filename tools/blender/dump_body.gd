@@ -20,7 +20,7 @@ func _initialize() -> void:
 	l["dump"] = true
 	l = M._look_defaults(l)
 	var o: Dictionary = load("res://src/render/regalia.gd").dress(M.new(), l)
-	var d := {"parts": o["parts"], "i": o["i"], "p": o["p"], "b": o["b"], "w": o["w"], "v": [], "n": [], "c": [], "uv": []}
+	var d := {"net": bool((l.get("wear", {}) as Dictionary).get("net", false)), "rim": String((l.get("wear", {}) as Dictionary).get("rim", "")), "parts": o["parts"], "i": o["i"], "p": o["p"], "b": o["b"], "w": o["w"], "v": [], "n": [], "c": [], "uv": []}
 	for k in (o["v"] as Array).size():
 		var v: Vector3 = o["v"][k]
 		var n: Vector3 = o["n"][k]

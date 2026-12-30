@@ -395,12 +395,12 @@ static func look(id: String) -> Dictionary:
 
 static func _look(id: String) -> Dictionary:
 	if id == "xiangyu":
-		return {"cloth": Color("#6e1512"), "armor": Color(0.125, 0.118, 0.122), "trim": Color("#c08a2a"), "cape": Color("#1d1a1b"), "cap": true, "weapon": "ji",
-			"hem": Color("#8a1f18")}          # hem: 쇳조각을 엮은 끈과 테두리 비단의 바탕(검은 갑옷에 붉은 끈)
+		return {"cloth": Color("#5a1a20"), "armor": Color(0.150, 0.145, 0.146), "trim": Color("#a57c3a"), "cape": Color("#1d1a1b"), "lining": Color("#4c161c"), "torn": 1.0, "cap": true, "weapon": "ji",
+			"hem": Color("#6e1f22")}          # hem: 쇳조각을 엮은 끈과 테두리 비단의 바탕(검은 갑옷에 붉은 끈)
 	if id == "liubang":
-		return {"cloth": Color("#7d1d18"), "armor": Color(0.150, 0.108, 0.092), "trim": Color("#c9962f"), "cape": Color("#9c1f1a"), "head": "bun",
+		return {"cloth": Color("#701d1c"), "armor": Color(0.235, 0.225, 0.222), "trim": Color("#c0953c"), "cape": Color("#851f23"), "torn": 0.45, "head": "bun", "hem": Color("#ad241f"),
 			"band": Color("#a3211b"), "beard": 1, "weapon": "sword"}
 	if id == "yuji":
 		return {"cloth": Color("#7c1836"), "trim": Color("#b5914c"), "cape": null, "armored": false, "lady": true, "hem": Color("#2b2830"), "hair": Color("#1a1719"),
 			"inner": Color("#d8d1c2"), "sash": Color("#6f9c88"), "ribbon": Color("#b8312c"), "jade": Color("#7fb493"), "skin": Color("#e6cbb4"), "weapon": "twin"}
-	return {"cloth": Game.HAN, "armor": Color(0.155, 0.130, 0.116), "trim": Game.GOLD, "cape": Game.HAN, "cap": true, "weapon": "sword"}
+	return {"cloth": Color("#8c211d"), "armor": Color(0.155, 0.130, 0.116), "trim": Game.GOLD, "cape": Color("#92221f"), "hem": Color("#6d1c22"), "torn": 0.65, "cap": true, "weapon": "sword"}

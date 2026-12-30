@@ -217,12 +217,24 @@ func _sun_shader() -> Shader:
 shader_type spatial;
 render_mode unshaded, cull_disabled, fog_disabled;
 uniform vec4 col : source_color = vec4(0.72, 0.16, 0.12, 1.0);
+uniform vec4 veil : source_color = vec4(0.88, 0.86, 0.80, 1.0);          // 해를 가린 구름의 빛(weather.gd)
+float h(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+float n(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
 void vertex() { MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]); }
 void fragment() {
-	float d = length(UV - 0.5) * 2.0;
+	// 붓으로 찍은 해: 가장자리가 물에 번지고, 아래로 갈수록 옆으로 긴 구름 띠에 잠긴다
+	vec2 q = UV - 0.5;
+	float d = length(q) * 2.0 + (n(UV * 9.0) - 0.5) * 0.030;
 	if (d > 1.0) { discard; }
-	float rim = smoothstep(0.86, 1.0, d);
-	ALBEDO = mix(col.rgb, col.rgb * 0.75, rim);
+	float wash = n(UV * vec2(5.0, 7.0) + 2.0) * 0.6 + n(UV * 19.0) * 0.4;
+	vec3 c = col.rgb * mix(0.86, 1.16, wash);
+	c = mix(c, col.rgb * 0.80, smoothstep(0.80, 0.96, d) * (1.0 - smoothstep(0.96, 1.0, d)));
+	vec2 s = vec2(UV.x * 1.3 + TIME * 0.006, UV.y * 8.0);
+	float streak = n(s) * 0.62 + n(s * vec2(2.3, 2.1) + 7.0) * 0.38;
+	float low = smoothstep(0.42, 1.02, UV.y);
+	float cloud = smoothstep(0.70 - 0.56 * low, 1.06 - 0.36 * low, streak);
+	ALBEDO = mix(c, veil.rgb, cloud * mix(0.55, 0.94, low));
 }
 """
 	return s
@@ -704,7 +716,7 @@ func make_flags(points: Array, color: Color, pole_h: float = 5.0, mark := -1.0) 
 	cloth.use_colors = true
 	cloth.use_custom_data = true
 	if _flag_mesh == null:
-		_flag_mesh = Banner.cloth(1.7, 1.05)
+		_flag_mesh = Banner.cloth(2.10, 1.50)
 		_flag_mat = Banner.material(self, seals)
 	cloth.mesh = _flag_mesh
 	cloth.instance_count = points.size()
@@ -712,7 +724,7 @@ func make_flags(points: Array, color: Color, pole_h: float = 5.0, mark := -1.0) 
 		var p: Vector3 = points[i]
 		poles.set_instance_transform(i, Transform3D(Basis(), p + Vector3(0, pole_h * 0.5, 0)))
 		var b := Basis(Vector3.UP, randf_range(-0.5, 0.5) + PI * 0.15)
-		cloth.set_instance_transform(i, Transform3D(b, p + Vector3(0, pole_h - 0.6, 0)))
+		cloth.set_instance_transform(i, Transform3D(b, p + Vector3(0, pole_h - 0.86, 0)))
 		cloth.set_instance_color(i, color)
 		cloth.set_instance_custom_data(i, Color(randf(), randf_range(-0.4, 0.4), mark, 0))
 	var pi := MultiMeshInstance3D.new()

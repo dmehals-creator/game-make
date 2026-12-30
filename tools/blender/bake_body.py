@@ -347,7 +347,7 @@ def pack(dens):
 
 
 for p in parts:
-    p.scale = {"beast": 1.9 if p.wide > 0.12 else 4.6, "studs": 2.0}.get(p.kind, 0.0) or 0.55 if p.k in (0, 1, 2, 3) or (p.pat == 21 and p.nr == 4 and p.row == 27) else 1.0
+    p.scale = {"beast": 1.9 if p.wide > 0.12 else 4.6, "studs": 2.0, "dragon": 4.5, "gilt": 3.0}.get(p.kind, 0.0) or 0.55 if p.k in (0, 1, 2, 3) or (p.pat == 21 and p.nr == 4 and p.row == 27) else 1.0
 lo, hi = 200.0, 3000.0
 for _ in range(20):
     mid = (lo + hi) / 2
@@ -443,6 +443,46 @@ def plate_cells(u, v, cw, ch, seed, solid):
     return h, tone, wear, np.where(g | (lip > 0.3), 0, lace)
 
 
+def net_cells(u, v, cw, ch, seed, solid):
+    """붉은 끈으로 바둑판처럼 엮은 네모진 쇳조각(유방): 끈이 겉으로 드러나 가로세로로 지나고, 만나는 자리마다 매듭"""
+    row, cx = np.floor(v).astype(int), np.floor(u).astype(int)
+    t, dx = v - row, (u - cx - 0.5) * 2
+    cols = max(int(round(u.max() - u.min())), 1)
+    q = np.random.default_rng(seed).random((128, 128, 6))[row % 128, (cx % cols) % 128]
+    X, Y = (np.mod(u + 0.5, 1) - 0.5) * cw, (np.mod(v + 0.5, 1) - 0.5) * ch       # 가까운 모서리에서 잰 자리(미터)
+    ax, ay = np.abs(X), np.abs(Y)
+    rr = 0.006
+    e = np.where((ax < rr) & (ay < rr), rr - np.hypot(rr - ax, rr - ay), np.minimum(ax, ay)) - 0.0010
+    bev = smooth_step(0.0, 0.0034, e)
+    h = (0.0016 + 0.0026 * (1 - dx**2) * (1 - (2 * t - 1) ** 2) + 0.0014 * t + (q[..., 0] - 0.5) * 0.0026 * dx + (q[..., 1] - 0.5) * 0.0024 * (t - 0.5)) * bev
+    tone = (0.70 + 0.62 * q[..., 2]) * (0.35 + 0.65 * bev)
+    wear = np.exp(-((e - 0.0036) / 0.0015) ** 2) * (0.40 + 0.9 * q[..., 3])
+    lace = np.zeros(u.shape)
+    r = 0.0027
+    for k, (dd, al) in enumerate(((ax, Y), (ay, X))):                         # 세로 끈 먼저, 가로 끈을 그 위에
+        s = np.clip(1 - (dd / r) ** 2, 0, 1)
+        on = s > 0
+        tw = 0.5 + 0.5 * np.sin((al + (X if k == 0 else Y) * 0.9) / 0.0052 * 2 * np.pi)
+        h = np.where(on, 0.0026 + 0.0006 * k + (0.0030 + 0.0005 * tw) * np.sqrt(s), h)
+        tone = np.where(on, (0.50 + 0.55 * np.sqrt(s)) * (0.80 + 0.30 * tw), np.where(dd < r * 1.7, tone * 0.62, tone))
+        lace = np.where(on, smooth_step(0.0, 0.25, s), lace)
+        wear = np.where(dd < r * 1.25, 0, wear)
+    dk = np.hypot(X * 1.0, Y * 1.15) / 0.0066
+    k = np.sqrt(np.clip(1 - dk**2, 0, 1))
+    fold = np.exp(-(((X + Y) / 0.0016) ** 2)) + 0.7 * np.exp(-(((X - Y * 0.4 - 0.0030) / 0.0011) ** 2))
+    kn = dk < 1
+    h = np.where(kn, 0.0050 + 0.0046 * k - 0.0011 * fold, h)
+    tone = np.where(kn, (0.62 + 0.55 * k) * (1 - 0.35 * np.clip(fold, 0, 1)), np.where(dk < 1.25, tone * 0.72, tone))
+    lace = np.where(kn, 1.0, lace)
+    wear = np.where(dk < 1.2, 0, wear)
+    g = solid > 0.5
+    lip = np.exp(-(((solid - 0.5) * 10) ** 2))
+    h = np.where(g, 0.0062, h) + lip * 0.0040
+    tone = np.where(g, 0.92, tone) * (1 + 0.3 * lip)
+    wear = np.where(g, 0.0, wear) * (1 - lip) + lip * 0.7
+    return h, tone, wear, np.where(g | (lip > 0.3), 0, lace)
+
+
 def cavity(h, sr, ss, closed, k):
     return (h - blur(h, sr, ss, closed)) / k
 
@@ -486,10 +526,22 @@ for p in parts:
         ring = np.exp(-((np.hypot(c, y - lenr[-1] / 2) - 0.0062) / 0.0011) ** 2)
         tone = (0.62 + 0.50 * a) * (1 + 0.45 * roll + 0.5 * k) * (1 - 0.5 * ring)
         wear = smooth_step(0.58, 0.78, a) * 0.6 * (1 - k)
+    elif p.kind == "dragon":
+        # 용의 몸통: 가로로 열 장씩 어긋나게 포갠 잔비늘, 배는 가로 마디
+        s = np.linspace(0, 1, w)[None, :].repeat(h, 0) * 10
+        r = np.linspace(0, 1, h)[:, None].repeat(w, 1) * p.long / (p.wide / 10) * 1.15
+        rw = np.floor(r)
+        x = np.abs(((s + 0.5 * np.mod(rw, 2)) % 1) - 0.5) * 2
+        e = 0.55 + 0.45 * np.sqrt(np.clip(1 - x**2, 0, 1)) - (r - rw)
+        k = smooth_step(0.0, 0.16, np.where(e > 0, e, e + 0.62))
+        a = noise(h, w, 0.004 * pxm, p.closed, p.k, 3)
+        ht = 0.0007 * k + 0.0003 * (r - rw) + (a - 0.5) * 0.0002
+        tone = (0.42 + 0.66 * k) * (0.85 + 0.3 * a)
+        wear = 0.7 * (1 - k)
     elif p.pat == 23:
         cw, ch = p.wide / max(np.ptp(uv[..., 0]), 1e-6), p.long / max(np.ptp(uv[..., 1]), 1e-6)
         so = 1 - smooth_step(1.02, 1.30, uv[..., 1]) if p.closed and p.nr > 15 else np.zeros((h, w))
-        ht, tone, wear, lace = plate_cells(uv[..., 0], uv[..., 1], cw, ch, 100 + p.k, so)
+        ht, tone, wear, lace = (net_cells if d.get("net") else plate_cells)(uv[..., 0], uv[..., 1], cw, ch, 100 + p.k, so)
         big = noise(h, w, 0.08 * pxm, p.closed, p.k + 40) - 0.5
         fine = noise(h, w, 0.004 * pxm, p.closed, p.k + 80, 2)
         # 세로로 쓸린 자국: 옻이 벗겨져 쇠가 비친다(초상의 붓 자국)
@@ -506,6 +558,23 @@ for p in parts:
         tone = tone * (0.86 + 0.28 * fine) * (1 + big * 0.35)
         scr = nd.gaussian_filter(RNG.random((h, w)), (0.6, 5)) ; scr = (scr - scr.mean()) / scr.std()
         wear = np.clip(wear * (0.55 + 0.9 * noise(h, w, 0.03 * pxm, p.closed, p.k + 60)) + smooth_step(2.4, 3.4, scr) * 0.35, 0, 1)
+    elif d.get("rim") == "stud" and p.pat == 25:
+        lenr = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=-1).mean(1))])
+        r = (lenr / lenr[-1])[:, None].repeat(w, 1)
+        q = np.abs(r - 0.5) * 2
+        # 못 박은 가죽 테두리: 도톰하게 말린 두 가장자리와 둥근 쇠못, 쓸려서 희게 닳은 자리
+        n = max(6, round(p.wide / 0.036))
+        s = np.linspace(0, 1, w)[None, :].repeat(h, 0) * n
+        c = np.abs((s % 1) - 0.5) * p.wide / n
+        y = (r - 0.5) * lenr[-1]
+        rr = np.hypot(c, y)
+        k = np.sqrt(np.clip(1 - (rr / 0.0062) ** 2, 0, 1))
+        ring = np.exp(-((rr - 0.0074) / 0.0013) ** 2)
+        a = noise(h, w, 0.010 * pxm, p.closed, p.k, 4)
+        roll = np.clip(1 - ((q - 0.80) / 0.20) ** 2, 0, 1) ** 0.5
+        ht = 0.0016 * roll + 0.0034 * k + (a - 0.5) * 0.0010
+        tone = np.clip((0.60 + 0.70 * a) * (1 + 0.35 * roll + 0.3 * k) * (1 - 0.6 * ring), 0, 1.95)
+        wear = np.maximum(smooth_step(0.05, 0.35, k), 0.55 * smooth_step(0.52, 0.74, a) * roll)
     elif p.pat == 25 or p.k == (sk[0].k + 1 if sk else -1) or (p.pat == 38 and p.nr == 4):
         # 테두리: 검붉은 바탕에 금실로 마름모를 짠 비단을 접어 꿰맨 선
         s = np.linspace(0, 1, w)[None, :].repeat(h, 0) * max(6, round(p.wide / 0.034))

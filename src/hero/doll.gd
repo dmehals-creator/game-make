@@ -84,6 +84,9 @@ func build(look: Dictionary) -> void:
 		cape = Cape.new()
 		add_child(cape)
 		cape.setup(skel, cape_col, trim, look.get("main", false), Wardrobe.crest(String(look.get("face", ""))), carved_body(look) != "")
+		cape.mat.set_shader_parameter("torn", float(look.get("torn", 0.55)))          # 싸움터를 돌아다닌 만큼 끝이 해졌다
+		if look.has("lining"):
+			cape.mat.set_shader_parameter("lining", look["lining"])
 	if not look.has("mesh") and DisplayServer.get_name() != "headless" and (look.get("lady", false) or look.get("long", false)):
 		drape = Drape.new()
 		if look.get("lady", false):

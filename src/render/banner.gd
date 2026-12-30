@@ -19,7 +19,7 @@ static func cloth(w: float, h: float) -> PlaneMesh:
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(w, h)
 	pm.subdivide_width = 13
-	pm.subdivide_depth = 2
+	pm.subdivide_depth = 4
 	pm.orientation = PlaneMesh.FACE_Z
 	pm.center_offset = Vector3(w * 0.5, 0, 0)
 	return pm

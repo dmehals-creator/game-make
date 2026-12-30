@@ -11,6 +11,7 @@ uniform vec3 tone : source_color = vec3(0.88, 0.82, 0.74);
 uniform vec3 skin_col : source_color = vec3(0.80, 0.62, 0.48);
 uniform vec3 hair_col : source_color = vec3(0.10, 0.095, 0.09);
 uniform float jaw = 0.0;          // 볼수염이 있는 사람: 턱 둘레의 띠가 수염이다
+uniform float swept = 0.0;        // 빗어 올린 머리: 머리선을 가운데가 살짝 내려오고 관자놀이가 올라간 모양으로 다시 긋는다
 uniform float melt = 1.0;         // 0 = 둘레를 녹이지 않는다(이마가 드러난 우희)
 uniform float flash = 0.0;
 varying vec3 v_rest;
@@ -37,7 +38,15 @@ void fragment() {
 		// 이마: 그려진 검은 띠를 머리의 결로 바꾸고, 가는 잔머리를 살 위로 풀어 낸다
 		float band = upper * (1.0 - smoothstep(1.3, 2.2, d)) * (1.0 - smoothstep(0.05, 0.34, lum));
 		float root = upper * (1.0 - smoothstep(0.35, 0.55 + 1.5 * strand, d));
-		hairy = max(band, root * 0.92);
+		hairy = max(band, root);
+		if (swept > 0.5) {
+			float hx = abs(v_rest.x);
+			float line = 1.7530 + 0.0075 * smoothstep(0.004, 0.030, hx) - 0.036 * smoothstep(0.044, 0.080, hx);
+			float over = smoothstep(line - 0.0020, line + 0.0020, v_rest.y + (hh_ring(atan(v_rest.x, v_rest.z + 0.030), 800.0, 1.0) * 0.6 + strand * 0.4 - 0.5) * 0.012);
+			float inked = upper * max(1.0 - smoothstep(0.9, 1.6, d), (1.0 - smoothstep(1.9, 2.8, d)) * (1.0 - smoothstep(0.42, 0.74, lum)));
+			c = mix(c, skin_col * mix(1.0, 0.90, strand), inked * (1.0 - over) * smoothstep(0.080, 0.066, hx));
+			hairy = mix(over * upper, hairy, smoothstep(0.066, 0.080, hx));
+		}
 		// 머리 선 밑의 살은 머리 그늘로 살짝 어둡다
 		c *= mix(vec3(1.0), vec3(0.80, 0.74, 0.70), upper * (1.0 - smoothstep(0.7, 2.4, d)) * 0.75);
 		// 볼과 턱: 테두리로 갈수록 귀 · 목과 같은 살빛
@@ -57,8 +66,18 @@ void fragment() {
 	}
 	// 번쩍임은 몸(garb_pattern의 gp_flash)과 같은 만큼: 눈매와 수염이 남는다
 	ALBEDO = mix(c, mix(vec3(1.0, 0.96, 0.88), c * 2.4, 0.5), flash * 0.55);
-	sh_mat = mix(mix(vec4(0.05, 0.20, 0.14, 0.0), SH_SKIN, rim), SH_HAIR, hairy);
 	sh_tan = vec3(0.0);
+	vec4 shine = SH_HAIR;
+	if (hairy > 0.4 && v_rest.y > 1.665) {
+		// 이마에 그려진 머리카락도 머리채와 같은 빛을 받는다
+		float w = sh_px(VERTEX, PROJECTION_MATRIX[1][1], VIEWPORT_SIZE.y);
+		vec3 s = hh_strand(v_rest, w);
+		vec3 n0 = normalize(NORMAL);
+		shine = hh_shine(s);
+		sh_tan = hh_way(v_rest, VERTEX, n0, s.z);
+		NORMAL = sh_bump(n0, VERTEX, (s.x * 0.00035 + s.y * 0.0011 + s.z * 0.0016) * (1.0 - smoothstep(0.0070, 0.0160, w)) * smoothstep(0.12, 0.50, dot(n0, VIEW)));
+	}
+	sh_mat = mix(mix(vec4(0.05, 0.20, 0.14, 0.0), SH_SKIN, rim), shine, hairy);
 	AO = mix(1.0, sh_dome(NORMAL, up), max(0.6, max(rim, hairy)));
 	AO_LIGHT_AFFECT = 0.0;
 	EMISSION = mix(vec3(1.0, 0.95, 0.85) * 0.22, c * 1.5, 0.5) * flash * 0.6 + c * 0.10 * (1.0 - max(rim, hairy)) + sh_rim(NORMAL, VIEW, up, c) * mix(0.5, 1.0, max(rim, hairy)) + sh_env(NORMAL, VIEW, up, sh_mat, c) * max(rim, hairy);

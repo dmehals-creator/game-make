@@ -48,8 +48,10 @@ vec3 baked_col(int id, vec3 base, vec4 m, vec3 n, out vec4 mat) {
 		mat = mix(mix(SH_LACQUER * vec4(0.30 + 0.36 * tone, 1.0, 1.0, 0.0), SH_STEEL * vec4(0.7, 1.0, 1.0, 0.0), m.b * 0.6), SH_CLOTH, m.a);
 	} else if (id == 25 || (gold && (id == 21 || id == 38))) {
 		// 금실로 마름모를 짠 비단 테두리
+		// 못 박은 가죽 테두리(m.b): 쇠못과 닳은 가장자리
 		c = mix(collar_col * 0.20, base * 0.80, m.a) * tone;
-		mat = mix(SH_CLOTH, vec4(0.85, 0.50, 0.30, 0.0), m.a);
+		c = mix(c, vec3(0.165, 0.150, 0.130) * tone, m.b * 0.90);
+		mat = mix(SH_CLOTH, vec4(0.85, 0.50, 0.30, 0.0), max(m.a, m.b));
 	} else if (id == 27 || id == 30) {
 		c = base * tone;
 		c = mix(c, c * 1.9 + vec3(0.012, 0.009, 0.006), m.b);
@@ -90,6 +92,13 @@ void fragment() {
 			bn = normalize(tu * t.x + cross(NORMAL, tu) * t.y + NORMAL * sqrt(max(0.02, 1.0 - dot(t, t))));
 		}
 		col = baked_col(id, base, bm, bn, bmat);
+	} else if (id == 40) {
+		// 빗어 올린 머리채(regalia.gd의 combed): 머리선은 한 올씩 성글게 풀린다(v_uv.y = 머리선에서 잰 길이)
+		float a = v_uv.x * 6.2831853;
+		float px = sh_px(VERTEX, PROJECTION_MATRIX[1][1], VIEWPORT_SIZE.y);
+		float wisp = mix(0.5, hh_ring(a, 900.0, 1.0), 1.0 - smoothstep(0.0004, 0.0014, px)) * 0.65 + hh_ring(a, 230.0, 2.0) * 0.35;
+		if (wisp > 0.16 + v_uv.y / 0.0125) { discard; }          // 머리선에서는 성글고 안으로 갈수록 빽빽하다
+		col = hh_hair(v_rest, hair_col, sh_px(VERTEX, PROJECTION_MATRIX[1][1], VIEWPORT_SIZE.y));
 	} else if (id == 37) {
 		col = gp_robe(base, v_uv, v_rest, collar_col, cord_col);
 	} else if (id >= 20) {
@@ -123,7 +132,7 @@ void fragment() {
 		gold *= 1.0 - gp_fade(q.xy * 120.0, 0.9, 1.9);
 		col = mix(col, cord_col * mix(0.72, 1.12, step(0.5, fract((q.x + q.y + q.z) * 230.0))), gold * 0.92);
 	}
-	if (id >= 20 && !FRONT_FACING) {
+	if (id >= 20 && id != 40 && !FRONT_FACING) {
 		col *= 0.42;      // 치마와 소매의 안쪽은 어둡다
 	}
 	float hairy = 0.0;
@@ -146,7 +155,7 @@ void fragment() {
 		col = mix(col, vec3(0.20, 0.130, 0.075), dust * 0.42);
 		mat = mix(mix(bmat, vec4(1.10, 0.58, 0.20, 0.0), gold), SH_CLOTH, dust * 0.7);
 		col *= mix(0.42, 1.0, bm.r);
-	} else if (id >= 20) {
+	} else if (id >= 20 && id != 40) {
 		float h = gp_height(id, base, v_uv, v_rest, mat, tilt);
 		if (close > 0.01) {
 			n = sh_bump(n, VERTEX, h * close);
@@ -162,6 +171,15 @@ void fragment() {
 		mat = COLOR.r > COLOR.b * 1.25 && COLOR.a < 0.5 ? SH_SKIN : SH_CLOTH;
 	} else {
 		mat = mix(SH_SKIN, SH_HAIR, hairy);
+	}
+	if (id == 40 || hairy > 0.0) {
+		// 머리카락의 빛은 공처럼 맺히지 않고 가닥을 따라 끊겨 흐른다
+		float hk = id == 40 ? 1.0 : hairy;
+		vec3 n0 = normalize(NORMAL);
+		vec3 s = hh_strand(v_rest, sh_px(VERTEX, PROJECTION_MATRIX[1][1], VIEWPORT_SIZE.y));
+		n = sh_bump(n, VERTEX, (s.x * 0.00035 + s.y * 0.0011 + s.z * 0.0016) * hk * close * smoothstep(0.12, 0.50, dot(n0, VIEW)));
+		mat = mix(mat, hh_shine(s), hk);
+		if (hk > 0.5) { sh_tan = hh_way(v_rest, VERTEX, n0, s.z); }
 	}
 	sh_mat = mat;
 	NORMAL = n;

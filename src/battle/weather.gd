@@ -75,8 +75,8 @@ func choose(k: String) -> void:
 
 
 ## 전장의 공기(ink_post): 땅에 깔린 안개 · 구름의 그늘 · 해 곁의 빛무리 · 몸의 테두리에 도는 하늘빛의 세기
-const AIR := {"clear": Vector4(0.90, 0.55, 1.05, 0.46), "rain": Vector4(0.95, 0.0, 0.0, 0.30), "mist": Vector4(1.25, 0.0, 0.25, 0.30), "snow": Vector4(0.80, 0.25, 0.15, 0.36),
-	"sand": Vector4(0.90, 0.35, 0.60, 0.30), "dusk": Vector4(0.75, 0.45, 1.25, 0.46), "night": Vector4(0.80, 0.30, 0.45, 0.42)}
+const AIR := {"clear": Vector4(1.15, 0.55, 1.05, 0.46), "rain": Vector4(0.95, 0.0, 0.0, 0.30), "mist": Vector4(1.25, 0.0, 0.25, 0.30), "snow": Vector4(0.80, 0.25, 0.15, 0.36),
+	"sand": Vector4(0.90, 0.35, 0.60, 0.30), "dusk": Vector4(0.95, 0.45, 1.25, 0.46), "night": Vector4(0.80, 0.30, 0.45, 0.42)}
 
 
 ## 하늘 꼭대기의 빛깔(지평선은 SKY의 bg): 한낮은 옅은 옥빛, 해 질 녘은 보랏빛으로 넘어간다. a = 세기
@@ -97,6 +97,12 @@ func _air(up := 0.0) -> void:
 	p.set_shader_parameter("sun_dir", (f.sun_light as DirectionalLight3D).basis.z.normalized())
 	p.set_shader_parameter("sun_col", f.sun_light.light_color)
 	p.set_shader_parameter("zenith", _top if _top.a >= 0.0 else ZENITH.get(id, ZENITH["clear"]))
+	if f.sun_disc != null and f.sun_disc.visible and id != "night":
+		# 해를 가린 구름은 그 높이의 하늘빛(ink_post가 하늘에 하는 셈과 같다)
+		var top: Color = _top if _top.a >= 0.0 else ZENITH.get(id, ZENITH["clear"])
+		var at: Vector3 = f.sun_disc.position.normalized()
+		var veil: Color = (f.env as Environment).fog_light_color.lerp(Color(top.r, top.g, top.b), smoothstep(0.03, 0.66, at.y) * top.a * 0.6)
+		f.sun_disc.material_override.set_shader_parameter("veil", veil)
 	var to: Vector3 = f.sun_light.basis.z.normalized()
 	f.haze(1.0 - clampf((_fog.y - 90.0) / 210.0, 0.0, 1.0))
 	for h in f.hills:

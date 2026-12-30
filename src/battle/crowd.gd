@@ -314,7 +314,7 @@ func make_flags() -> void:
 	cloth.transform_format = MultiMesh.TRANSFORM_3D
 	cloth.use_colors = true
 	cloth.use_custom_data = true
-	cloth.mesh = Banner.cloth(1.36, 0.88)
+	cloth.mesh = Banner.cloth(1.68, 1.20)
 	cloth.instance_count = n
 	for s in n:
 		cloth.set_instance_color(s, sq_flag.get(s, Game.ours if sq_team[s] == HAN else zhao_flag_col))

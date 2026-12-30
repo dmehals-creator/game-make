@@ -33,6 +33,8 @@ static func dress(M, l: Dictionary) -> Dictionary:
 	l["collar"] = Color(String(w.get("collar", "#7d1f25")))
 	l["sash"] = Color(String(w.get("sash", w.get("collar", "#7d1f25"))))
 	l["edge"] = l["trim"]
+	if w.has("sleeve"):
+		l["sleeve"] = Color(String(w.sleeve))
 	if not w.is_empty():
 		# 사람마다 갑옷의 짜임과 옻칠이 다르다(정해 두지 않은 사람은 이름으로 정한다)
 		var h := absi(hash(String(l.get("face", ""))))
@@ -83,11 +85,16 @@ func flesh() -> void:
 
 func head() -> void:
 	if not (l.get("wear", {}) as Dictionary).is_empty():
-		var beast := bool((l.get("wear", {}) as Dictionary).get("beast", false))
-		l["crowned"] = beast
+		var wr: Dictionary = l["wear"]
+		var beast := bool(wr.get("beast", false))
+		l["crowned"] = beast or bool(wr.get("knotted", false))
 		Wardrobe.add_head(g.M, g.o, l)
+		if l.get("face3d", false) and String(wr.get("top", "bun")) in ["bun", "band", "pony", "crown", "diadem"]:
+			combed(l["hair"], String(wr.get("top", "bun")) in ["band", "diadem"])
 		if beast:
 			king_band()
+		elif wr.get("knotted", false):
+			big_knot(l["hair"], Color(String(wr.get("tie", "#a3211b"))), Color(String(wr.get("pin", "#b9d3b4"))))
 		return
 	match String(l["head"]):
 		"scarf":
@@ -99,6 +106,89 @@ func head() -> void:
 					Wardrobe._feather(g.M, g.o, sx)
 		_:
 			g.topknot(l["hair"], l["trim"], 0.0)
+
+
+# ------------------------------------------------------------------ 빗어 올린 머리채
+## 머리통의 반지름(mm). 가운데 SKULL_AT에서 둘레각 0(이마)~180(뒤통수) 15도마다, 높이각 -60~90도 10도마다. 몸 격자의 머리를 재어 옮긴 값
+const SKULL_AT := Vector3(0.0, 1.720, -0.030)
+const SKULL_R := [[180, 164, 144, 131, 121, 115, 113, 122, 136, 137, 133, 127, 121, 115, 109, 105], [177, 157, 139, 126, 118, 112, 111, 120, 132, 135, 133, 126, 120, 115, 109, 105], [160, 141, 125, 115, 108, 104, 103, 114, 125, 127, 128, 125, 120, 115, 109, 105],
+	[148, 132, 115, 105, 99, 95, 94, 100, 111, 115, 116, 122, 118, 113, 108, 105], [136, 128, 122, 111, 103, 98, 96, 99, 101, 105, 110, 113, 116, 111, 108, 105], [122, 112, 104, 97, 94, 90, 90, 91, 93, 98, 105, 107, 112, 109, 107, 105],
+	[110, 102, 94, 88, 85, 83, 83, 85, 88, 92, 98, 104, 108, 106, 105, 105], [106, 96, 89, 85, 82, 80, 81, 83, 87, 92, 97, 101, 104, 104, 104, 105], [128, 100, 88, 84, 81, 79, 80, 82, 87, 91, 94, 98, 99, 102, 102, 105],
+	[165, 105, 87, 82, 80, 78, 78, 81, 86, 90, 93, 94, 96, 99, 101, 105], [158, 108, 83, 78, 76, 75, 77, 81, 87, 90, 92, 93, 95, 97, 100, 105], [160, 95, 81, 77, 74, 74, 75, 79, 84, 87, 89, 91, 93, 96, 100, 105], [155, 90, 80, 76, 75, 74, 76, 81, 86, 89, 90, 92, 94, 96, 100, 105]]
+## 머리카락이 나기 시작하는 높이각(도)과 거기서의 반지름(mm, 앞은 입체 얼굴의 이마 바로 위 · 0 = 머리통에 붙는다). 둘레각 15도마다
+const ROOT_E := [13.5, 16.3, 9.0, -3.0, -8.0, -6.0, -11.0, -27.0, -44.0, -52.0, -55.0, -56.0, -56.0]
+const ROOT_R := [147.4, 143.2, 134.6, 121.8, 108.5, 96.0, 88.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+
+
+static func along(t: Array, f: float) -> float:
+	var k := clampi(int(f), 0, t.size() - 2)
+	return cubic_interpolate(float(t[k]), float(t[k + 1]), float(t[maxi(0, k - 1)]), float(t[mini(t.size() - 1, k + 2)]), clampf(f - k, 0.0, 1.0))
+
+
+static func skull_r(turn: float, high: float) -> float:
+	var f := clampf(turn / 15.0, 0.0, 12.0)
+	var k := mini(int(f), 11)
+	return lerpf(along(SKULL_R[k], (high + 60.0) / 10.0), along(SKULL_R[k + 1], (high + 60.0) / 10.0), f - k) * 0.001
+
+
+## 이마 · 귀 위 · 목덜미에서 상투로 모이는 머리채. 두피에 칠한 것처럼 보이지 않게 두께를 주고, 굵은 가닥마다 골을 낸다.
+## 잔 가닥과 머리선의 잔털은 셰이더(body.gdshader의 무늬 40, hero_head의 hh_hair)가 그린다. tight = 머리띠를 두른 사람(띠 밑은 눌린다)
+func combed(hair: Color, tight: bool) -> void:
+	const COLS := 120
+	const ROWS := 15
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(String(l.get("face", "")))
+	var cuts := [0.0]          # 굵은 가닥의 너비가 저마다 다르다
+	while float(cuts[-1]) < 1.0:
+		cuts.append(float(cuts[-1]) + rng.randf_range(0.022, 0.052))
+	var wide: float = cuts[-1]
+	var tall := []
+	for i in cuts.size():
+		tall.append(rng.randf_range(0.55, 1.35))
+	var net := PackedVector3Array()          # 가닥(세로줄)마다 ROWS개씩
+	var far := []
+	for s in COLS + 1:
+		var f := float(s % COLS) / float(COLS)
+		var phi := (f - 0.5) * 360.0
+		var turn := absf(phi)
+		var k := 0
+		while float(cuts[k + 1]) / wide < f:
+			k += 1
+		var x := (f - float(cuts[k]) / wide) / ((float(cuts[k + 1]) - float(cuts[k])) / wide) * 2.0 - 1.0
+		var lock := (pow(maxf(0.0, 1.0 - x * x), 0.6) - 0.55) * float(tall[k])
+		var root := along(ROOT_E, turn / 15.0)
+		var brow := along(ROOT_R, turn / 15.0) * 0.001
+		var front := 1.0 - smoothstep(78.0, 100.0, turn)
+		var side := smoothstep(35.0, 75.0, turn) * (1.0 - smoothstep(105.0, 140.0, turn))
+		var gone := 0.0
+		var last := Vector3.ZERO
+		for r in ROWS:
+			var t := pow(float(r) / float(ROWS - 1), 1.15)
+			var high := lerpf(root, 76.0, t)
+			var lift := lerpf(0.0003, lerpf(0.0068, 0.0050, side), smoothstep(0.0, 0.42, t)) * lerpf(1.0, 0.45, smoothstep(0.70, 1.0, t))
+			var rad := skull_r(turn, high) + lift
+			rad = lerpf(rad, maxf(rad, brow - 0.0004 * (high - root)), front * (1.0 - smoothstep(0.14, 0.50, t)))
+			rad += lock * 0.0023 * smoothstep(0.03, 0.30, t) * lerpf(1.0, 0.55, t)
+			var a := deg_to_rad(phi)
+			var b := deg_to_rad(high)
+			var p := SKULL_AT + Vector3(sin(a) * cos(b), sin(b), cos(a) * cos(b)) * rad
+			if tight and p.y < 1.796:
+				# 머리띠 안쪽에 머문다
+				var q := Vector2(p.x / 0.0925, (p.z + 0.0015) / (0.1165 if p.z > 0.0 else 0.1140))
+				var over_k := lerpf(maxf(1.0, q.length()), 1.0, smoothstep(1.786, 1.796, p.y)) if p.y > 1.738 else 1.0
+				p = Vector3(p.x / over_k, p.y, (p.z + 0.0015) / over_k - 0.0015)
+			gone += p.distance_to(last) if r > 0 else 0.0
+			last = p
+			net.append(p)
+			far.append(gone)
+	var grid := []
+	for r in ROWS:
+		var line := PackedVector3Array()
+		for s in COLS + 1:
+			line.append(net[s * ROWS + r])
+		grid.append(line)
+	g.sheet(grid, {"col": hair, "pat": 40.0, "raw": true, "closed": true, "w": func(_p, _a, _r): return Garb.HW, "out": func(p: Vector3): return p - SKULL_AT,
+		"uv": func(r, s, _p): return Vector2(float(s) / float(COLS), far[s * ROWS + r])})
 
 
 # ------------------------------------------------------------------ 겉면을 따르는 띠
@@ -188,7 +278,7 @@ func warrior() -> void:
 	var cols := 27.0 if pat == Garb.P_SCALE else 25.0
 	var ln := float((l.get("wear", {}) as Dictionary).get("long", 1.0))          # 긴 쇳조각(항우): 줄 수를 줄인 만큼 길다
 	var rows := 31.0 if pat == Garb.P_SCALE else 16.0 * ln
-	g.vest(0.800, pat, cols, rows, 0.052)
+	g.vest(float((l.get("wear", {}) as Dictionary).get("low", 0.800)), pat, cols, rows, 0.052)
 	g.guards(0.385, pat, 13.0 if pat == Garb.P_SCALE else 9.5, 33.0 if pat == Garb.P_SCALE else 19.0 * ln, big * 0.6)
 	g.guards(0.262 + big, pat, 13.0 if pat == Garb.P_SCALE else 9.5, 33.0 if pat == Garb.P_SCALE else 19.0 * ln, 0.016 + big, 0.106)
 	if (l.get("wear", {}) as Dictionary).get("beast", false):
@@ -198,9 +288,11 @@ func warrior() -> void:
 	g.belt(Color(0.10, 0.075, 0.065), true, true, 0.010)
 	plaques(trim)
 	tails_of_sash(l["sash"])
+	if (l.get("wear", {}) as Dictionary).has("jade"):
+		pendant(float(l["wear"].jade), Color("#8a2027"), 0.014)
 	if bool(l.get("scabbard", true)):
 		Gear.new(g, Transform3D(), [["DEF-hips", 1.0]]).scabbard(Vector3(0.236, 1.040, 0.075), Vector3(0.300, 0.300, -0.130), Color(0.085, 0.060, 0.055), trim)
-	if l.has("wear"):
+	if l.has("wear") and not (l["wear"] as Dictionary).get("dragon", false):
 		bows((l["collar"] as Color).lightened(0.08))
 	if l.get("cape") != null:
 		mantle(l["cape"], trim)
@@ -255,6 +347,89 @@ func king_band() -> void:
 			row.append(Vector3(sin(a) * (0.0950 + 0.0022 * k + up), y, -0.0015 + cos(a) * (0.1175 + 0.0065 * k + up)))
 		grid.append(row)
 	g.sheet(grid, {"col": BRONZE, "pat": Garb.P_GILT, "tag": "beast", "w": wf, "out": func(p: Vector3): return Vector3(p.x, 0.0, p.z)})
+
+
+## 유방의 큰 상투: 틀어 올린 머리, 붉은 비단을 감은 밑동, 옆으로 꽂은 옥비녀(초상의 모습)
+func big_knot(hair: Color, tie: Color, pin: Color) -> void:
+	var wf := func(_p, _a, _r): return Garb.HW
+	var twist := func(p: Vector3, a: float, r: int) -> Vector3:
+		var k := 0.0026 * sin(a * 5.0 + r * 0.9) * sin(PI * clampf(float(r) / 10.0, 0.0, 1.0))
+		return p + Vector3(sin(a), 0.0, cos(a)) * k
+	g.loft([Garb.hoop(1.834, -0.030, 0.0360, 0.0360, 0.0360, 0.7), Garb.hoop(1.848, -0.030, 0.0440, 0.0430, 0.0440, 0.9), Garb.hoop(1.862, -0.031, 0.0520, 0.0505, 0.0520), Garb.hoop(1.878, -0.032, 0.0560, 0.0545, 0.0560), Garb.hoop(1.894, -0.033, 0.0555, 0.0540, 0.0555),
+		Garb.hoop(1.909, -0.034, 0.0505, 0.0490, 0.0505), Garb.hoop(1.921, -0.035, 0.0410, 0.0400, 0.0410), Garb.hoop(1.929, -0.036, 0.0280, 0.0270, 0.0280), Garb.hoop(1.933, -0.036, 0.0130, 0.0130, 0.0130), Garb.hoop(1.934, -0.036, 0.0010, 0.0010, 0.0010)], 24,
+		{"col": hair, "pat": Garb.P_HAIRS, "w": wf, "us": 0.36, "mod": twist})
+	for i in 3:
+		var y := 1.8265 + 0.0095 * i
+		var r := 0.0405 + 0.0014 * sin(i * 2.1) + 0.0034 * i
+		var tilt := 0.05 * (i - 1.0)
+		g.loft([Garb.hoop(y - 0.0055, -0.030, r - 0.0050, r - 0.0050, r - 0.0050, 0.55), Garb.hoop(y - 0.0035, -0.030, r, r, r, 0.9), Garb.hoop(y, -0.030, r + 0.0020, r + 0.0020, r + 0.0020), Garb.hoop(y + 0.0035, -0.030, r, r, r, 1.05), Garb.hoop(y + 0.0055, -0.030, r - 0.0050, r - 0.0050, r - 0.0050, 0.6)], 22,
+			{"col": tie, "pat": Garb.P_CLOTH, "w": wf, "us": 0.26, "mod": func(p: Vector3, _a, _r): return p + Vector3(0, p.x * tilt, 0)})
+	var ax := Vector3(1.0, 0.10, 0.10).normalized()
+	var up := (Vector3.UP - ax * ax.y).normalized()
+	var fw := ax.cross(up)
+	var rod := []
+	for e in [[-0.088, 0.001, 1.1], [-0.086, 0.0062, 1.1], [-0.074, 0.0068, 1.0], [-0.066, 0.0050, 0.9], [0.060, 0.0052, 0.95], [0.092, 0.0066, 1.05], [0.106, 0.0070, 1.1], [0.122, 0.0010, 1.15]]:
+		rod.append([Vector3(0, 1.858, -0.032) + ax * float(e[0]), up * float(e[1]), fw * float(e[1]), fw * -float(e[1]), e[2]])
+	g.loft(rod, 6, {"col": pin, "pat": Garb.P_BARE, "w": wf, "us": 0.05})
+
+
+## 유방의 망토를 여민 금빛 용 둘(초상의 모습). 머리가 가슴 가운데를 본다. 자리는 x 바깥 · y 위 · z 앞, 비늘은 블렌더에서 새긴다(bake_body.py의 dragon)
+func dragons(col: Color, cf: Callable) -> void:
+	const S := 0.043
+	for sx in [-1.0, 1.0]:
+		var n := Vector3(sx * 0.26, 0.16, 1.0).normalized()
+		var u: Vector3 = (Vector3(sx, 0, 0) - n * n.x * sx).normalized()
+		var v: Vector3 = n.cross(u) * sx
+		var c := roll_at(sx) + Vector3(sx * 0.004, -0.010, 0.0) + n * 0.021
+		var worm := func(pts: Array, seg: int, tag: String, flat := 0.7) -> void:
+			var way := []
+			for e in pts:
+				way.append(c + (u * float(e[0]) + v * float(e[1]) + n * float(e[2])) * S)
+			var rings := []
+			for i in pts.size():
+				var t := ((way[mini(pts.size() - 1, i + 1)] as Vector3) - (way[maxi(0, i - 1)] as Vector3)).normalized()
+				var f := (n - t * n.dot(t)).normalized()
+				var r: float = float(pts[i][3]) * S
+				rings.append([way[i], t.cross(f) * r, f * r, f * -r * flat, 1.0])
+			g.loft(rings, seg, {"col": col, "pat": Garb.P_GILT, "w": cf, "tag": tag, "us": 1.0})
+		# 몸통: S자로 굽이친 몸이 꼬리로 말린다
+		var knots := [[-0.10, 0.60, 0.10, 0.15], [0.16, 0.66, 0.08, 0.17], [0.40, 0.50, 0.04, 0.19], [0.40, 0.24, 0.02, 0.21], [0.12, 0.08, 0.06, 0.22], [-0.20, -0.06, 0.04, 0.21], [-0.40, -0.30, 0.02, 0.19], [-0.24, -0.58, 0.02, 0.16], [0.10, -0.66, 0.02, 0.13], [0.40, -0.52, 0.0, 0.10], [0.46, -0.26, 0.0, 0.07], [0.30, -0.16, 0.02, 0.045], [0.20, -0.28, 0.03, 0.008]]
+		var body := []
+		for i in 37:
+			var f := float(i) / 36.0 * float(knots.size() - 1)
+			var k := mini(int(f), knots.size() - 2)
+			var at := func(q: int) -> Vector4:
+				var e: Array = knots[clampi(q, 0, knots.size() - 1)]
+				return Vector4(e[0], e[1], e[2], e[3])
+			var p: Vector4 = (at.call(k) as Vector4).cubic_interpolate(at.call(k + 1), at.call(k - 1), at.call(k + 2), f - k)
+			body.append([p.x, p.y, p.z, maxf(0.006, p.w)])
+		worm.call(body, 10, "dragon")
+		# 머리: 뒤통수 · 눈두덩 · 주둥이 · 들린 코, 벌어진 아래턱
+		worm.call([[0.04, 0.68, 0.16, 0.02], [0.00, 0.68, 0.17, 0.17], [-0.14, 0.70, 0.19, 0.22], [-0.26, 0.70, 0.20, 0.21], [-0.38, 0.66, 0.19, 0.15], [-0.52, 0.64, 0.18, 0.14], [-0.62, 0.68, 0.18, 0.13], [-0.68, 0.69, 0.18, 0.02]], 10, "gilt")
+		worm.call([[-0.10, 0.54, 0.16, 0.03], [-0.16, 0.51, 0.16, 0.10], [-0.32, 0.43, 0.16, 0.085], [-0.48, 0.41, 0.16, 0.065], [-0.54, 0.45, 0.17, 0.01]], 7, "gilt")
+		worm.call([[-0.23, 0.80, 0.36, 0.01], [-0.25, 0.79, 0.38, 0.055], [-0.28, 0.77, 0.38, 0.055], [-0.31, 0.76, 0.36, 0.01]], 7, "gilt")
+		# 뿔 둘 · 갈기 · 수염
+		for e in [[[-0.06, 0.84, 0.24, 0.075], [0.06, 0.98, 0.26, 0.065], [0.24, 1.06, 0.24, 0.050], [0.42, 1.04, 0.20, 0.030], [0.50, 0.96, 0.18, 0.006]], [[-0.18, 0.86, 0.16, 0.065], [-0.10, 1.02, 0.14, 0.055], [0.04, 1.14, 0.12, 0.040], [0.18, 1.18, 0.10, 0.006]],
+				[[0.02, 0.76, 0.24, 0.085], [0.18, 0.84, 0.24, 0.070], [0.32, 0.84, 0.20, 0.045], [0.44, 0.76, 0.16, 0.006]], [[0.04, 0.62, 0.26, 0.080], [0.20, 0.62, 0.28, 0.065], [0.34, 0.70, 0.26, 0.006]],
+				[[-0.56, 0.60, 0.28, 0.035], [-0.72, 0.52, 0.28, 0.030], [-0.78, 0.36, 0.24, 0.024], [-0.68, 0.26, 0.20, 0.006]]]:
+			worm.call(e, 6, "gilt")
+		# 등지느러미
+		for i in [5, 8, 11, 15, 18, 21, 24]:
+			var p: Array = body[i]
+			var q: Array = body[i + 1]
+			var d := Vector2(float(q[0]) - float(p[0]), float(q[1]) - float(p[1])).normalized()
+			var o: Vector2 = Vector2(-d.y, d.x) * (1.0 if i < 13 or i > 22 else -1.0) * float(p[3])
+			worm.call([[p[0] + o.x * 0.7, p[1] + o.y * 0.7, 0.10, 0.075], [p[0] + o.x * 1.35 + d.x * 0.04, p[1] + o.y * 1.35 + d.y * 0.04, 0.10, 0.045], [p[0] + o.x * 1.8 + d.x * 0.12, p[1] + o.y * 1.8 + d.y * 0.12, 0.08, 0.004]], 5, "gilt")
+		# 다리 셋과 발톱
+		for e in [[[0.38, 0.36], [0.66, 0.30], [0.74, 0.10], [0.86, 0.02]], [[-0.22, -0.02], [-0.50, 0.10], [-0.66, -0.04], [-0.78, -0.06]], [[-0.22, -0.52], [-0.48, -0.66], [-0.52, -0.84], [-0.62, -0.92]]]:
+			var a: Vector2 = Vector2(e[0][0], e[0][1])
+			var b: Vector2 = Vector2(e[1][0], e[1][1])
+			var h: Vector2 = Vector2(e[2][0], e[2][1])
+			var to := (Vector2(e[3][0], e[3][1]) - h).normalized()
+			worm.call([[a.x, a.y, 0.10, 0.14], [lerpf(a.x, b.x, 0.6), lerpf(a.y, b.y, 0.6), 0.14, 0.115], [b.x, b.y, 0.12, 0.080], [lerpf(b.x, h.x, 0.7), lerpf(b.y, h.y, 0.7), 0.08, 0.060], [h.x, h.y, 0.08, 0.080], [h.x + to.x * 0.06, h.y + to.y * 0.06, 0.08, 0.01]], 7, "gilt")
+			for k in 3:
+				var w := to.rotated((k - 1) * 0.75)
+				worm.call([[h.x, h.y, 0.10, 0.050], [h.x + w.x * 0.11, h.y + w.y * 0.11, 0.14, 0.040], [h.x + w.x * 0.19, h.y + w.y * 0.19, 0.06, 0.004]], 5, "gilt")
 
 
 ## 가슴의 비단 매듭 둘: 장군 병마용의 갑옷에 달린 채색 띠 매듭(계급의 표시)
@@ -342,24 +517,25 @@ func tails_of_sash(col: Color, y0 := 1.020, ln := 0.44) -> void:
 
 
 ## 옥 노리개: 끈 · 둥근 옥(가운데가 뚫렸다) · 술
-func pendant(a: float, tassel: Color) -> void:
+func pendant(a: float, tassel: Color, out := 0.0) -> void:
+	var hang := Garb.HANG if l.get("long", false) or l.get("lady", false) else 0.0
 	var bw := [["DEF-hips", 1.0]]
 	var wf := func(_p, _a, _r): return bw
 	var e: Array = on(over, 0.880, a)
 	var n: Vector3 = Vector3((e[1] as Vector3).x, 0, (e[1] as Vector3).z).normalized()
 	var side := Vector3.UP.cross(n)
-	var c: Vector3 = (e[0] as Vector3) + n * 0.016
-	var top: Vector3 = (on(over, 1.020, a)[0] as Vector3) + n * 0.014
-	g.loft([[top, side * 0.0035, n * 0.0035, n * -0.0035, 1.0], [c + Vector3(0, 0.030, 0), side * 0.0035, n * 0.0035, n * -0.0035, 1.0]], 5, {"col": tassel, "pat": Garb.P_BARE + Garb.HANG, "w": wf})
+	var c: Vector3 = (e[0] as Vector3) + n * (0.016 + out)
+	var top: Vector3 = (on(over, 1.020, a)[0] as Vector3) + n * (0.014 + out * 0.6)
+	g.loft([[top, side * 0.0035, n * 0.0035, n * -0.0035, 1.0], [c + Vector3(0, 0.030, 0), side * 0.0035, n * 0.0035, n * -0.0035, 1.0]], 5, {"col": tassel, "pat": Garb.P_BARE + hang, "w": wf})
 	var rs := []
 	for i in 17:
 		var t := TAU * float(i) / 16.0
 		var d := side * sin(t) + Vector3.UP * cos(t)
 		rs.append([c + d * 0.021, n * 0.0045, d * 0.0100, d * -0.0100, 1.0])
-	g.loft(rs, 8, {"col": JADE, "pat": Garb.P_GILT + Garb.HANG, "w": wf, "n": 2.8})
+	g.loft(rs, 8, {"col": JADE, "pat": Garb.P_GILT + hang, "w": wf, "n": 2.8})
 	var tz := c - Vector3(0, 0.030, 0)
 	g.loft([Garb.hoop(tz.y + 0.004, tz.z, 0.005, 0.005, 0.005, 0.8, tz.x), Garb.hoop(tz.y - 0.012, tz.z, 0.010, 0.010, 0.010, 1.0, tz.x), Garb.hoop(tz.y - 0.110, tz.z + 0.004, 0.015, 0.012, 0.012, 1.0, tz.x), Garb.hoop(tz.y - 0.112, tz.z + 0.004, 0.003, 0.003, 0.003, 0.5, tz.x)], 8,
-		{"col": tassel, "pat": Garb.P_HAIRS + Garb.HANG, "w": wf, "us": 0.08})
+		{"col": tassel, "pat": Garb.P_HAIRS + hang, "w": wf, "us": 0.08})
 
 
 # ------------------------------------------------------------------ 망토의 목두리
@@ -399,7 +575,10 @@ func mantle(col: Color, clasp: Color) -> void:
 		g.loft(rings, 12, {"col": col, "pat": Garb.P_CLOTH, "w": wf, "us": 0.18, "fold": [2.0, 0.05, 0.08, 0.02, 0.07, 0.03]})
 	var cw := [["DEF-spine.003", 1.0]]
 	var cf := func(_p, _a, _r): return cw
-	for sx in [-1.0, 1.0]:
+	var dragon: bool = (l.get("wear", {}) as Dictionary).get("dragon", false)
+	if dragon:
+		dragons(clasp, cf)
+	for sx in ([] if dragon else [-1.0, 1.0]):
 		var c := roll_at(sx) + Vector3(0, -0.002, 0.012)
 		var n := Vector3(sx * 0.28, 0.12, 1.0).normalized()
 		var u := n.cross(Vector3.UP).normalized()

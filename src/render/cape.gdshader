@@ -18,6 +18,7 @@ uniform vec4 col : source_color = vec4(0.7, 0.15, 0.12, 1.0);
 uniform vec4 line : source_color = vec4(0.66, 0.49, 0.22, 1.0);
 uniform vec4 lining : source_color = vec4(0.16, 0.10, 0.09, 1.0);
 uniform float flash = 0.0;
+uniform float torn = 0.0;                 // 끝단이 해진 정도(0 = 말끔)
 
 uniform sampler2D folds : filter_linear_mipmap_anisotropic, hint_default_black;      // 블렌더로 셈한 주름(tools/blender/bake_cape.py): RG 기울기 · B 높이 · A 그늘
 uniform bool baked = false;
@@ -96,7 +97,18 @@ void vertex() {
 }
 
 void fragment() {
-
+	if (torn > 0.0) {
+		// 해진 끝단: 올이 풀려 들쭉날쭉하고, 몇 군데는 길게 찢어져 올라간다
+		float up_by = len * (1.0 - UV.y);
+		float wx = UV.x * 2.0 * 0.62;
+		float rag = 0.052 * bp_noise(vec2(wx * 11.0 + seed * 7.0, 1.0)) + 0.030 * bp_noise(vec2(wx * 43.0 + seed, 5.0)) + 0.010 * bp_noise(vec2(wx * 170.0, 9.0)) - 0.022;
+		float lane = UV.x * 5.0 + seed + 0.10 * bp_noise(vec2(up_by * 16.0, seed));
+		float cell = floor(lane);
+		float high = 0.10 + 0.20 * bp_noise(vec2(cell * 7.3, seed * 3.0));
+		float gap = 0.17 * (1.0 - up_by / high) * (0.75 + 0.5 * bp_noise(vec2(up_by * 60.0, cell)));
+		bool rip = up_by < high * torn && abs(lane - cell - 0.35 - 0.3 * bp_noise(vec2(cell, 2.0))) < gap;
+		if (up_by < rag * torn || rip) { discard; }
+	}
 	vec2 m = vec2((UV.x - 0.5) * 2.0 * v_half, UV.y * len);      // 미터
 	float gold = 0.0;          // 금실인가
 	vec4 fd = vec4(0.5, 0.5, 0.5, 1.0);
