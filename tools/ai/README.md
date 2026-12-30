@@ -5,6 +5,8 @@
 | 파일 | 하는 일 |
 | --- | --- |
 | `portraits.py` | 인물마다 그림 주문(얼굴 생김·옷·머리). 고증 근거는 `docs/history.md` 12절 |
+| `guest_faces.json` | M4-5의 새 사람 106명의 그림 주문(씨앗과 생김새). `paint.py order`가 `portraits.py`의 화풍 글을 붙여 씀 |
+| `paint.py` | 얼굴을 그림(FLUX.2 klein 4B, CPU만으로 한 장 약 40초) |
 | `portrait_fix.json` | 원본에 멋대로 그려진 낙관·글씨를 지울 자리. 흰 바탕은 `blank`, 옷 위에 남은 낙서 같은 획은 `ink`(둘레 색으로 메움) |
 | `alt_jobs.py` | 초상의 얼굴 자리를 잘라 본으로 주고 '눈 감고 입 벌린 같은 얼굴' 주문을 만듦(눈 깜박임과 말할 때 입). 수염 없는 사람은 `BARE`, 콧수염만 있는 사람은 `LIP`에 적어야 없던 수염이 생기지 않음. 결과 PNG는 `finish_portraits.py`의 둘째 인자 폴더에 |
 | `finish_portraits.py` | 원본 PNG → `assets/portraits/<인물>.webp`(흰 바탕) + 눈·입 조각 `<인물>_t.webp` + `data/portraits.json`(얼굴·눈·입 자리 — 눈·입은 원본과 달라진 곳을 찾아 정함). 조각의 살빛을 원본에 맞춤. 폴더에 없는 인물의 자리는 그대로 둠 |
@@ -52,6 +54,12 @@
 - 슬픈 대사에는 '용맹한 대장' 같은 성품을 주문에 넣지 않음(`acting.py`의 `SAD`: 나이와 소리결만). 넣으면 배고픈 이야기도 씩씩하게 읽음.
 - 주문을 따르는 세기(cfg)는 2로 넉넉함. 24줄을 짝지어 재 보니 3으로 올려도 연기가 커지지 않음(2.20 → 1.99). 연기를 키우는 것은 글(웃음·한숨·끊어 말하기)과 장면을 그리는 지시.
 - 노인을 'frail·thin·shaky·기운 없이'라고 시키면 여자나 아이처럼 높은 소리가 됨. 언제나 'low, hoarse, creaky old MAN's voice'에 떨림과 느림을 더할 것. 늙게 들리는 데는 느린 말이 가장 크고, 소리를 억지로 떨리게 하거나 숨을 섞는 가공은 거의 효과가 없이 부자연스러워지기만 함.
+
+## 얼굴을 새로 그릴 때 (12/30에 다시 갖춤 — 그래픽 카드 없이)
+1. 갖추기(약 5분, 디스크 20GB): 빈 폴더에 `python3 -m venv v` → `v/bin/pip install torch diffusers transformers accelerate opencv-python-headless` → `hf download black-forest-labs/FLUX.2-klein-4B --local-dir k`(Apache 2.0). GGUF로 줄인 모델은 이 환경에서 여섯 배 넘게 느려 쓰지 않음.
+2. `paint.py order 주문.json` → `paint.py k 주문.json 원본`. 한 장에 약 40초, 백 장이면 한 시간 남짓이니 뒤에서 돌림.
+3. **작은 그림으로 모아 눈으로 봄**. 자주 나오는 흠: 단추 달린 옷 · 현대 군모 · 서양 판금 갑옷(→ 주문에 `Qin-dynasty lamellar armor …`과 `guest_faces.json`의 `clothes`를 꼭 붙임), 가짜 낙관(→ `portrait_fix.json`의 `blank`).
+4. 얼굴 자리 재기: `finish_portraits.py 원본 - <haarcascades 폴더>`(폴더는 `cv2.data.haarcascades`) → 눈 감은 얼굴의 주문: `alt_jobs.py 원본 조각 인물…` → `paint.py k 조각/jobs.json 조각` → 다시 `finish_portraits.py 원본 조각 <haarcascades 폴더>`. 수염이 없는 사람은 먼저 `alt_jobs.py`의 `BARE`에.
 
 ## 그림을 새로 넣은 뒤
 1. `godot --headless --path . --import`
