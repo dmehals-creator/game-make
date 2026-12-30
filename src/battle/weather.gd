@@ -151,7 +151,8 @@ func setup(b) -> void:
 	f.sun_light.light_color = s.sun
 	f.sun_light.light_energy = s.sun_e
 	f.sun_light.rotation_degrees = s.rot
-	f.sun_light.shadow_opacity = {"rain": 0.35, "mist": 0.45, "snow": 0.6, "sand": 0.7}.get(id, 1.0)
+	f.sun_light.shadow_opacity = {"rain": 0.35, "mist": 0.45, "snow": 0.30, "sand": 0.7}.get(id, 1.0)
+	f.sun_light.shadow_blur = {"rain": 2.0, "mist": 2.4, "snow": 2.6}.get(id, 1.0)          # 구름 낀 날의 그림자는 번진다(눈밭에 각진 잿빛 조각으로 남지 않게)
 	if f.sun_disc != null:
 		f.sun_disc.visible = s.disc > 0.0
 		if s.disc < 1.0:

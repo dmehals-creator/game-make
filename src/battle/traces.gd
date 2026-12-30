@@ -48,14 +48,19 @@ func setup(b) -> void:
 		m.set_shader_parameter("scar", tex)
 		m.set_shader_parameter("scar_rect", rect)
 		m.set_shader_parameter("blot_col", ink)
-	if b.war != null and b.war.grand.blaze != null:
-		b.war.grand.blaze.shade(1.0 if b.weather.id == "snow" else 0.0, 1.0 if b.weather.id in ["rain", "mist"] else 0.0, tex)
+	shade_reeds()
 	_arrow_mm = _pool(_arrow_mesh(), ARROWS, false)
 	_spear_mm = _pool(_spear_mesh(), ARMS, true)
 	_shield_mm = _pool(_shield_mesh(), ARMS, true, 1.0)
 	b.crowd.fallen = PackedFloat32Array()
 	b.crowd.log_fallen = true
 	b.fx.traces = self
+
+
+## 갈대밭에 눈 · 젖음 · 밟힌 자국을 알린다. 갈대밭은 이 흔적보다 늦게 지어지므로(war.grand.build) battle.gd가 그 뒤에 한 번 더 부른다
+func shade_reeds() -> void:
+	if battle.war != null and battle.war.grand.blaze != null:
+		battle.war.grand.blaze.shade(1.0 if battle.weather.id == "snow" else 0.0, 1.0 if battle.weather.id in ["rain", "mist"] else 0.0, tex)
 
 
 # ---------- 땅의 자국 ----------

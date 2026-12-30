@@ -284,6 +284,7 @@ func _ready() -> void:
 	add_child(hud)
 	if war != null:
 		war.grand.build()
+		traces.shade_reeds()
 		war.add_view()
 	_warm()
 	cam_focus = hero.position + Vector3(0, 1.6, 0)
@@ -620,7 +621,10 @@ func _off_wall(pos: Vector3) -> Vector3:
 	var edge := -80.4 if h.z > -84.0 else -94.4
 	var t := clampf((edge - h.z) / (pos.z - h.z), 0.25, 1.0) if absf(pos.z - h.z) > 0.1 else 1.0
 	var out := h.lerp(pos, t)
-	out.y += (1.0 - t) * 2.2
+	# 벽에 막혀 가까워진 만큼 높이 올라 거리를 지킨다: 그냥 당기면 정수리만 보이고 둘레가 사라졌다
+	var flat := Vector2(out.x - h.x, out.z - h.z).length()
+	var want := cam_dist * lerpf(0.88, 1.0, t)
+	out.y = maxf(out.y + (1.0 - t) * 2.2, h.y + minf(sqrt(maxf(0.0, want * want - flat * flat)), flat * 3.2 + 2.6))
 	return out
 
 

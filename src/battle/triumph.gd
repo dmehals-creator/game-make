@@ -70,6 +70,8 @@ func _begin() -> void:
 			b.crowd.hgt[i] = -100.0
 	if b.officer != null and is_instance_valid(b.officer):
 		b.officer.visible = false
+	if war.siege != null and not war.siege.mine:
+		war.siege.clear_way()
 	if war.king != null and war.king.man != null and is_instance_valid(war.king.man):
 		war.king.man.visible = false
 	# 영웅과 동료가 성문을 바라보고 선다

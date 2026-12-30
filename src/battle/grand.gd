@@ -272,7 +272,7 @@ func _wind_tick(delta: float) -> void:
 	wind_k = sin(a)
 	wind = Vector2(cos(a) * 0.75, -wind_k).normalized() * lerpf(3.2, 7.0, absf(wind_k))
 	if blaze != null:
-		blaze.blow(wind)
+		blaze.blow(wind, delta)
 		battle.field.set_wind(wind)
 
 

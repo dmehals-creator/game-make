@@ -18,6 +18,9 @@
 - 부대가 무너진 소식은 `hud.broke`(전세 띠 아래 작은 글씨, 잇달으면 한 줄로 묶음). 큰 붓글씨(`banner`)는 싸움의 고비에만.
 - 병사들 속에 섞이면 영웅의 머리 위에 금빛 표시(`_draw_here`). 물보라는 `fx.spray` · `battle.gd` `_wade_tick`.
 - 아래 줄의 크기는 `hud.gd`의 `ORDER_H` · `ORDER_PX` · `ORDER_A`.
+- 공성의 안내(둘째 영상): 빗장을 드는 자리는 `siege.latch_spot(p)`(벽 위면 문루 곁, **마당이면 성문 안쪽** z −97.2 — 장수만)과 바닥의 붉은 원(`_spot_tick` · `spot.gdshader`). 목표 글은 층(zone)을 보고 정하고, 문이 열린 뒤에도 매 프레임 다시 적는다(항우가 물러나며 옛 목표를 되살리던 것). 성 밖이 비면(`_clear`) 고른 길의 병기가 `HASTE`로 나아가고 몇 초 뒤 걸리는지 적는다. 열린 뒤 충차는 `ASIDE`까지 비켜선다(문 앞에 서 있으면 싸움과 승리 장면을 가림). `tests/siege_spot.gd`가 지킨다.
+- `hud._draw_marks`: 바로 곁(10m 안)의 표시는 화면 가장자리로 밀지 않는다(엉뚱한 데를 가리킴). 거리 대신 다른 말을 적으려면 `tag`.
+- 가리는 것 비우기: 문짝 · 충차는 `near_cut` + `cut_wide 1`, 마당의 집은 무리 `homes`를 `_home_cut`이. 벽에 막힌 카메라는 당겨진 만큼 높이 오른다(`battle.gd` `_off_wall`).
 
 ## 협공(12/25)
 `src/battle/duo.gd`(전투에서는 `battle.pair`): 동료의 필살기와 영웅의 대기술이 2.8초(`DUO_SEC`) 안에 이어지면 `battle.gd`의 `_duo` → `pair.go(누구)`. 영웅의 칼이 내려앉는 때에 맞춰 둘레가 날아가고(`_land`), 그 뒤는 `skills.json`의 갈래(type)마다 다름 — break 땅 가르기 `_split` · charge 말 떼 `_ride` · arrow 세 겹 화살 `_rain` · plan 꾀의 끈 `_pull`(→ `wits.gd`의 `press`) · rally 북 `_drums` · decoy 등 돌리기 `_turn`. 한 줄 풀이는 `skills.json`의 `_종류`·`duo`(`Companion.duo_text`, 싸움의 귀띔·명부·기록첩이 씀). 화면의 挾 도장은 `duo_cue`. 보기: `--allies 사람id --gauge 100 --link`(동료를 부를 때마다 기세를 채움)와 `--shots-list "c0.3,p0.7,p1.3"`(c = 동료를 부른 뒤, p = 협공이 불린 뒤 초).
@@ -58,6 +61,7 @@
 
 ## 대계(12/24)
 한 싸움에 하나뿐인 큰 꾀: `src/battle/grand.gd`(작전 회의에서 비책 대신 고름, R로 꾀고 R로 터뜨림, 단계 FILL → SURGE → AFTER → DONE, 적이 몰래 꾸민 대계 `foe`·미끼 부대 `_bait`·알림 `_warn`·물러나기 `_pull_out`, 난이도 수치는 맨 위 상수) · `flood.gd`(말린 강·물머리·불어난 강) · `blaze.gd`(갈대 칸 BARE·REED·FIRE·ASH, 불의 벽, 맴도는 새 떼). 강과 갈대밭의 자리와 땅 높이는 `battlefield.gd`의 정적 함수(`lay_bed`·`in_trap`·`water_wall`·`fire_wall`·`parted`), 휩쓸린 병사는 `crowd.gd`의 `S_SWEPT`. 어느 땅에 강·갈대밭이 있는지와 적이 꾀를 쓸 확률은 `battle_calc.gd`의 `GROUND`·`ground`·`foe_grand`. 물·불이 길을 막는 동안에는 `grand.bars(a, b)`를 물어볼 것.
+- 갈대의 흔들림(12/30): 셰이더에서 `TIME × 바람`을 쓰지 말 것 — 바람이 바뀔 때마다 물결이 건너뛰어 싸움이 길수록 미친 듯이 떤다(20초에 9번 → 200초 무렵 51번). 물결의 자리는 `blaze.blow(w, delta)`가 쌓아 `roll_t`로 준다. 크기는 `sway`(1). 눈 · 젖음 · 밟힌 자국은 `traces.shade_reeds()`가 알리는데, 갈대밭이 `war.grand.build()`에서 늦게 지어지므로 그 뒤에 불러야 한다(그 전에는 한 번도 전해지지 않아 밟아도 눕지 않았음).
 
 ## 몸소 나오는 패왕(12/26)
 `src/battle/king.gd`(`war.king`, 적의 대장이 xiangyu인 지도 싸움에만): 끝 물결과 함께 `spawn_champion`으로 나오고, `officer.reeled`(벨 수 없는 장수가 비틀거린 횟수)를 세어 물러남. 추격 단계는 `king.chase`가 맡음. 수치 `BOOK`[쉬움, 보통, 어려움]. 재 보기: `--autotest --bot plan|solo --campaign defend --at xingyang --leader 항우 --ratio 1.0~2.0 --fast`(봇 줄 "패왕:"). `--hero liubang`이면 유방으로, `--log-voice`면 누가 무슨 말을 했는지 찍음. 적장의 말은 `<말>_<영웅>`이 있으면 그것을 함(`battle.gd`의 `_to_hero` — 첫마디 `enter`, 마지막 말 `fall`, 작전 `m_*`, 동료의 협공 `duo`; 지도의 창은 `map_screen.gd`의 `_enter_word`). 새 말에 영웅의 이름을 부르면 다른 영웅일 때의 말도 함께 쓸 것. 벨 수 없는 장수의 칸에 적는 말은 `officer.bar_text`.

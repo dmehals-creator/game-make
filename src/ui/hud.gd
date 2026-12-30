@@ -658,12 +658,12 @@ func _draw_tide(S: Vector2) -> void:
 
 ## 전세 막대(기세)만으로는 알 수 없는 것: 남은 부대와 병사의 차이. 말할 것이 없으면 ""
 func _tide_truth(a, men: Array) -> String:
-	if a.tide > 60.0 or battle.war.siege != null:
-		return ""
 	var left: int = a.alive_units(0).size()
 	var had: int = a.units.filter(func(u): return u.team == 0).size()
-	if had >= 3 and left == 1:
+	if had >= 3 and left == 1 and a.tide <= 60.0:
 		return "마지막 부대만 남았다 — 무너지면 진다"
+	if a.tide > 60.0 or battle.war.siege != null:          # 공성에서는 병사의 수가 성벽 뒤의 군사를 다 말해 주지 않는다
+		return ""
 	if had >= 4 and left == 2 and men[1] > men[0]:
 		return "우리 부대가 둘만 남았다 — 곁에서 지켜라"
 	if a.tide > -18.0 and men[0] * 2 < men[1]:
@@ -726,7 +726,11 @@ func _draw_marks(list: Array, S: Vector2) -> void:
 		if absf(clampf(p.x, 400.0, S.x - 390.0) - mid) < PLAN_W * 0.5 + 96.0:
 			if _top_end() > PLAN_Y:
 				top = _top_end() + 38.0
-		p = Vector2(clampf(p.x, 400.0, S.x - 390.0), clampf(p.y, top, S.y * 0.62))
+			if _banner_on() and not banners[0].get("small", false):          # 큰 붓글씨와 겹쳐 둘 다 안 읽히지 않게 그 아래로
+				top = maxf(top, float(banners[0].get("y", _banner_y(S))) + 118.0)
+		# 바로 곁의 것은 제자리에 둔다: 가장자리로 밀려나면 엉뚱한 데를 가리켜 지나쳐 버린다
+		var near := 1.0 - smoothstep(10.0, 18.0, d) if not cam.is_position_behind(at) else 0.0
+		p = Vector2(clampf(p.x, lerpf(400.0, 90.0, near), S.x - lerpf(390.0, 90.0, near)), clampf(p.y, top, S.y * lerpf(0.62, 0.70, near)))
 		# 두 표가 화면 가장자리에 함께 몰리면 아래로 비켜 세운다
 		for w in used:
 			if absf(w.x - p.x) < 190.0 and absf(w.y - p.y) < 92.0:
@@ -738,7 +742,7 @@ func _draw_marks(list: Array, S: Vector2) -> void:
 		canvas.draw_arc(p, 21.0, -PI * 0.5, -PI * 0.5 + TAU * maxf(0.001, float(m.k)), 40, col, 6.0, true)
 		canvas.draw_arc(p, 25.0, 0.0, TAU, 40, Game.INK, 2.5, true)
 		_t(p + Vector2(-20, 10), String(m.glyph), 27, col.darkened(0.3), Game.font_title, HORIZONTAL_ALIGNMENT_CENTER, 40.0)
-		var tag := "%s %dm" % [m.text, int(d)]
+		var tag: String = m.get("tag", "%s %dm" % [m.text, int(d)])
 		var tw: float = Game.font_bold.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 20.0
 		canvas.draw_rect(Rect2(p.x - tw * 0.5, p.y + 30.0, tw, 28.0), Color(0.937, 0.902, 0.824, 0.86))      # 군사들 위에서도 읽히게 종이를 댄다
 		_t(p + Vector2(-tw * 0.5, 51), tag, 20, Game.INK, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, tw)

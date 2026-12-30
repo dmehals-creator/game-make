@@ -19,6 +19,7 @@ var cell := PackedByteArray()
 var age := PackedFloat32Array()    # 그 상태가 된 지 몇 초
 var heat := PackedFloat32Array()   # 옆 칸의 불에 데워진 만큼(1이 되면 붙는다)
 var wind := Vector2(0.0, 0.0)      # 바람(m/s쯤): 불이 번지는 쪽
+var _roll := 0.0                   # 갈대밭을 지나는 물결의 자리
 var lit := 0                       # 지금 타는 칸
 var burnt := 0                     # 다 탄 칸
 var _z0 := -34.5
@@ -150,12 +151,12 @@ func _build_reeds() -> void:
 		var p := Vector2(rng.randf_range(X0 - 26.0, -X0 + 26.0), rng.randf_range(_z0 - 3.0, _z0 + NZ * CELL + 3.0))
 		if Battlefield.in_reeds(p, rng.randf_range(-0.10, 0.16)):
 			pts.append(p)
-	pts.resize(mini(pts.size(), 7600))
+	pts.resize(mini(pts.size(), 5400))
 	_mm.instance_count = pts.size()
 	for i in pts.size():
 		var p: Vector2 = pts[i]
 		var s := rng.randf_range(0.82, 1.24)
-		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.88, 1.12), s))
+		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.58, 0.80), s))          # 허리에서 가슴께: 사람의 키를 넘으면 그 속의 싸움이 보이지 않는다
 		_mm.set_instance_transform(i, Transform3D(b, Vector3(p.x, Battlefield.ground_at(p.x, p.y) - 0.03, p.y)))
 		_mm.set_instance_custom_data(i, Color(rng.randf(), rng.randf(), 0, 0))
 	var mi := MultiMeshInstance3D.new()
@@ -219,6 +220,8 @@ func _reed_shader() -> Shader:
 shader_type spatial;
 render_mode cull_disabled, diffuse_lambert, specular_disabled;
 uniform vec2 wind = vec2(1.0, 0.2);
+uniform float roll_t = 0.0;         // 물결이 지나온 만큼(blow가 쌓는다)
+uniform float sway = 1.0;           // 흔들림의 크기
 uniform sampler2D scar : hint_default_transparent, filter_linear, repeat_disable;
 uniform vec4 scar_rect = vec4(-64.0, -112.0, 128.0, 128.0);
 uniform sampler2D fire_map : hint_default_black, filter_linear, repeat_disable;
@@ -241,9 +244,11 @@ void vertex() {
 	float h2 = UV.y * UV.y;
 	float sp = length(wind);
 	vec2 wd = wind / max(sp, 0.001);
-	float roll = sin(TIME * (1.0 + sp * 0.22) - dot(wp.xz, wd) * 0.24 + INSTANCE_CUSTOM.y * 0.8) * 0.5 + 0.5;
-	float shake = sin(TIME * 5.0 + INSTANCE_CUSTOM.x * 6.28) * 0.035;
-	vec3 push = vec3(wd.x, 0.0, wd.y) * (0.05 + sp * 0.085 * (0.45 + roll * 0.75) + shake) * h2 * 1.5;
+	// 바람 쪽으로 지긋이 누운 채, 물결이 천천히 지나간다. 물결이 간 만큼(roll_t)은 밖에서 셈한다:
+	// 시간에 바람의 세기를 곱하거나 도는 바람의 쪽으로 물결을 놓으면, 바람이 바뀔 때마다 물결이 건너뛰어 싸움이 길어질수록 미친 듯이 떤다
+	float roll = sin(roll_t - dot(wp.xz, vec2(0.93, 0.37)) * 0.17 + INSTANCE_CUSTOM.y * 0.9) * 0.5 + 0.5;
+	float shake = sin(TIME * 1.7 + INSTANCE_CUSTOM.x * 6.28) * 0.012;
+	vec3 push = vec3(wd.x, 0.0, wd.y) * (0.02 + sp * 0.030 + (0.05 + sp * 0.012) * roll + shake) * h2 * sway;
 	mat3 m = mat3(MODEL_MATRIX);
 	VERTEX += transpose(m) * push / dot(m[0], m[0]);
 	VERTEX.y -= length(push) * 0.35 * h2;
@@ -252,9 +257,9 @@ void vertex() {
 	vec2 to = hero.xz - eye;
 	float along = clamp(dot(wp.xz - eye, to) / max(dot(to, to), 0.01), -0.4, 1.0);
 	float gap = length(wp.xz - eye - to * along);
-	float lane = (1.0 - smoothstep(1.0, 2.7, gap)) * step(-50.0, hero.y) * (1.0 - smoothstep(6.0, 10.0, CAMERA_POSITION_WORLD.y - hero.y));
+	float lane = (1.0 - smoothstep(1.2, 4.0, gap)) * step(-50.0, hero.y) * (1.0 - smoothstep(6.0, 10.0, CAMERA_POSITION_WORLD.y - hero.y));
 	// 밟히면 옆으로 쓰러진다
-	float down = max(smoothstep(0.12, 0.62, trod) * 0.82, lane * 0.74);
+	float down = max(smoothstep(0.07, 0.42, trod) * 0.86, lane * 0.80);
 	float a = INSTANCE_CUSTOM.x * 6.2831;
 	VERTEX.xz += vec2(cos(a), sin(a)) * down * VERTEX.y * 0.75;
 	VERTEX.y *= 1.0 - down;
@@ -279,7 +284,9 @@ void fragment() {
 	vec3 c = COLOR.rgb * mix(0.40, 1.06, smoothstep(0.0, 0.85, v_h)) * mix(0.86, 1.08, v_tone);
 	if (v_ear.x >= 0.0)          // 무더기마다 희고 누름이 달라야 멀리서 눈밭처럼 뭉치지 않는다
 		c *= mix(0.80, 1.0, max(hair, smoothstep(9.0, 26.0, v_far))) * mix(0.62, 1.10, v_tone);
-	c = mix(c, vec3(0.86, 0.88, 0.90), snow * smoothstep(0.3, 1.0, v_h) * 0.8);
+	// 눈: 이삭과 잎 끝에만 얹힌다. 온통 희면 눈밭과 한 덩어리가 되어 그 속의 군사가 보이지 않는다
+	c *= mix(vec3(1.0), vec3(0.46, 0.30, 0.13), snow);          // 짙고 누른 짚빛: 채도가 낮으면 후처리가 종이빛으로 되돌린다
+	c = mix(c, vec3(0.84, 0.86, 0.89), snow * smoothstep(0.40, 0.72, v_h) * mix(0.03, 0.30, step(0.78, v_tone)));
 	c *= 1.0 - wet * 0.28;
 	c = mix(c, vec3(0.045, 0.038, 0.034), clamp(v_fire.g * 1.15 + v_fire.r * 0.55, 0.0, 1.0));
 	// 뒷면도 하늘을 보게(뒤집힌 법선이면 잿빛으로 죽는다). 조금만 어둡게
@@ -310,9 +317,11 @@ func part(at: Vector3) -> void:
 
 
 ## 바람을 바꾼다: 갈대와 풀이 눕는 쪽, 연기가 흐르는 쪽
-func blow(w: Vector2) -> void:
+func blow(w: Vector2, delta := 0.0) -> void:
 	wind = w
+	_roll += delta * (0.50 + w.length() * 0.05)          # 물결 하나가 지나는 데 일고여덟 초
 	_rmat.set_shader_parameter("wind", w)
+	_rmat.set_shader_parameter("roll_t", _roll)
 	if _smoke != null:
 		_fmat.set_shader_parameter("wind", w)
 		_smoke.gravity = Vector3(w.x * 0.62, 0.30, w.y * 0.62)

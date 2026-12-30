@@ -991,7 +991,7 @@ static func streets(f: Node3D, base: Transform3D, team: Color, rng: RandomNumber
 		z -= rng.randf_range(8.4, 10.0)
 	for k in 3:
 		if not lots[k].is_empty():
-			Works.many(f, piece("home%d" % k), lots[k], team, 21 + k)
+			Works.many(f, piece("home%d" % k), lots[k], team, 21 + k).add_to_group("homes")
 	Works.many(f, piece("hall"), [base * Transform3D(Basis().scaled(Vector3.ONE * hs), hall)], team, 24)
 
 

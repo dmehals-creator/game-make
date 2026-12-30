@@ -25,7 +25,7 @@
 - 보기: `tests/visual/folk_view.gd -- --out 파일 --who "0:walk:5,1:give:2" [--gap N --turn N --far 1]`(갈래 : 동작 : 들고 가는 것), `tests/visual/works_view.gd`, 싸움터 `--jump battle --campaign siege|defend --at xingyang --phase hold|win --cam …`.
 
 ## 그림의 바탕
-밤·동틀 녘은 `weather.gd`(`SKY.night`·`dawn()`, `dark`이면 글자가 종이색), 불 `fx.fire(…, glow)`·먼지와 연기 색 `smoke_shade`, 나무 `trees.gd`, 싸운 자리의 흔적 `traces.gd`(땅의 자국 그림 `scar`를 땅·풀 셰이더가 읽음 · 꽂힌 화살·창·방패 · 말 먼지, 셈에는 영향 없음). 잎·풀·갈대는 재질 거칠기 0.25로 두면 먹선이 안 그어짐.
+밤·동틀 녘은 `weather.gd`(`SKY.night`·`dawn()`, `dark`이면 글자가 종이색), 불 `fx.fire(…, glow)`·먼지와 연기 색 `smoke_shade`, 나무 `trees.gd`, 싸운 자리의 흔적 `traces.gd`(땅의 자국 그림 `scar`를 땅·풀 셰이더가 읽음 · 꽂힌 화살·창·방패 · 말 먼지, 셈에는 영향 없음). 잎·풀·갈대는 재질 거칠기 0.25로 두면 먹선이 안 그어짐. 채도가 낮은 밝은 색은 `ink_post`가 종이빛으로 되돌리므로, 눈밭의 갈대처럼 갈려 보여야 하는 것은 짙고 누르게(정점 색은 선형 값). 구름 낀 날(눈 · 비 · 안개)은 `shadow_blur`를 키우고 `shadow_opacity`를 낮춤 — 눈밭에 각진 잿빛 조각이 남지 않게.
 
 ## 몸 짓기(12/26, M4-2)
 — 사람 모델(Quaternius, CC0)에서는 머리 · 손발 · 뼈대만 쓰고 나머지는 코드가 겹겹이 지음. 자리는 쉬는 자세(T자, +Z 앞 · +X 인물의 왼쪽). 부르는 차례: garb ← gear ← wardrobe ← regalia ← lady ← mannequin ← (cape · banner · ribbon · drape) ← doll(거꾸로 preload하면 돌고 돎).

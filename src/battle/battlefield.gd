@@ -239,7 +239,7 @@ func set_grass(gale: float, snow: float) -> void:
 func set_wind(w: Vector2) -> void:
 	if _grass_mat != null and w.length() > 0.1:
 		_grass_mat.set_shader_parameter("wind_dir", w.normalized())
-		_grass_mat.set_shader_parameter("gale", 0.8 + w.length() * 0.28)
+		_grass_mat.set_shader_parameter("gale", 0.7 + w.length() * 0.09)          # 갈대와 함께 잔잔히
 
 
 func grass_material() -> ShaderMaterial:
