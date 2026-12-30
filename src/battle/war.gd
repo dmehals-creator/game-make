@@ -872,7 +872,7 @@ func _wave_tick(delta: float) -> void:
 		if i % 2 == 0:
 			battle.fx.dust(battle.gpos(u.pos, 0.0), 7.0, 26, 2.4)
 		if siege != null:
-			army.order(u, Army.MOVE, at.lerp(aim, 0.25), null, "mind")
+			army.order(u, Army.MOVE, at.lerp(aim, 0.25 if siege.mine else 0.05), null, "mind")          # 성안의 군사는 문길을 틀어막지 않고 마당에 줄을 세워 맞선다
 			continue
 		# 다가와서 줄을 맞춘 뒤 적장의 뜻대로 움직인다
 		army.order(u, Army.MOVE, Army.clamp_field(at.lerp(Vector2(at.x * 0.7, -30.0 if not Battlefield.trap_on() else -38.0), 0.75) if not v.has("to") else at.lerp(aim, 0.4)), null, "mind")

@@ -87,9 +87,18 @@ siege_home;300;^승리|성:;승리;--fixed-fps 60 -- --autotest --fast --campaig
 siege_end;300;^승리|성:;승리;--fixed-fps 60 -- --autotest --fast --campaign defend --ratio 1.5 --wall 60 --bot solo --duel never --seed 34 --either
 trip_siege;600;왕복;[왕복] 통과;--fixed-fps 60 -- --autotest --trip --scenario xingyang --way wall --duel never --bot plan --fast --seed 2
 
-# --- 일기토: 예비 동작을 읽는 봇은 이기고, 아무렇게나 누르는 봇은 진다
-duel_read;120;일기토;일기토 끝: 이김;--fixed-fps 60 -- --autotest --campaign field --fast --phase hold --duel ask --duel-only --leader 항우 --seed 2
-duel_mash;120;일기토;일기토 끝: 짐;--fixed-fps 60 -- --autotest --campaign field --fast --phase hold --duel ask --duel-only --duel-bot mash --seed 5
+# --- 병사들이 제 할 일을 하는가: 병기는 미는 사람이 있을 때만 · 문이 열리면 40초 안에 거의 다 들어가나 · 혼자 남은 적장을 에워싸나
+storm_gate;300;할 일\];[할 일] 통과;--fixed-fps 60 --script tests/storm_check.gd -- --autotest --fast --campaign siege --ratio 0.65 --way gate --duel never --seed 1
+storm_wall;300;할 일\];[할 일] 통과;--fixed-fps 60 --script tests/storm_check.gd -- --autotest --fast --campaign siege --ratio 0.65 --way wall --duel never --seed 6
+storm_field;300;할 일\];[할 일] 통과;--fixed-fps 60 --script tests/storm_check.gd -- --autotest --fast --campaign field --duel never --seed 2
+storm_home;300;할 일\];[할 일] 통과;--fixed-fps 60 --script tests/storm_check.gd -- --autotest --fast --campaign defend --ratio 0.65 --wall 60 --duel never --seed 45
+
+# --- 일기토: 셈이 표대로인가 · 숨을 보고 바꾸는 봇은 이기고, 아흔 넘는 장수에게 아무것도 안 하는 봇은 진다 · 동료를 내보내기 · 지키는 성에서
+duel_math;90;일기토 셈;[일기토 셈] 통과;--script tests/duel_check.gd
+duel_read;120;일기토 끝;일기토 끝: 이김;--fixed-fps 60 -- --autotest --campaign field --fast --phase hold --duel ask --duel-only --leader 사마흔 --seed 2
+duel_mash;120;일기토 끝;일기토 끝: 짐;--fixed-fps 60 -- --autotest --campaign field --fast --phase hold --duel ask --duel-only --duel-bot mash --leader 용저 --seed 5
+duel_ally;120;일기토 끝;일기토 끝: 이김;--fixed-fps 60 -- --autotest --campaign field --fast --phase hold --duel ask --duel-only --duel-bot ally --leader 조참 --seed 3
+duel_home;120;일기토 끝;일기토 끝;--fixed-fps 60 -- --autotest --campaign defend --wall 60 --fast --phase hold --duel ask --duel-only --leader 장한 --seed 4
 
 # --- 짧은 것들: 규칙(곡식 풀기 · 벼슬 · 조언 · 여는 길 · 맡긴 일기토), 그림자극의 손이 늘 보이는지
 rules;60;규칙\];문제 0;--script tests/rules_check.gd

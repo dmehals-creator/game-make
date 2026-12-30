@@ -2,7 +2,7 @@
 // 메시: VERTEX = 쉬는 자세(T자) 위치, CUSTOM0 = 뼈 번호 4개, CUSTOM1 = 무게 4개, COLOR = (바탕색 sRGB, a = 편 색 비율), UV.x = 무늬 번호
 // 뼈 행렬 그림(anim_tex): 가로 = 뼈마다 3칸(3×4 행렬의 행), 세로 = 구운 장면(mannequin.gd bake)
 // 인스턴스 INSTANCE_CUSTOM = (동작, 동작 시간, 무작위, 편 + 번쩍임 0~0.99)
-// 동작: 0 서기, 1 걷기, 2 공격, 3 맞음, 4 쓰러짐, 5 패주, 6 날아감
+// 동작: 0 서기, 1 걷기, 2 공격, 3 맞음, 4 쓰러짐, 5 패주, 6 날아감, 7 병기를 민다(쇠뇌병은 재기)
 // clip[동작] = (첫 줄, 장면 수, 길이 초, 방식) — 방식 0 스스로 되풀이, 1 시간값으로 되풀이, 2 한 번(시간값 0~1)
 // clip2[동작] = (끝 비율, 타격 때(동작 비율), 타격 때(게임 비율), -) — 한 번 하는 동작을 게임 시간에 맞춰 늘이고 줄임
 // UV = (무늬 번호, 묶음: 1 무기 — 달아날 때 버림 · 2~4 머리쓰개 갈래 — 병사마다 하나만 남긴다), UV2 = 겉면 좌표(무늬마다 뜻이 다름, garb.gd)
@@ -27,6 +27,7 @@ uniform vec2 head_mix = vec2(0.4, 0.75);   // 머리쓰개 세 갈래의 몫(누
 uniform float riderless = 0.0;             // 1이면 말만 그린다(일기토: 탄 사람은 장수 인형)
 uniform float horse_from = 1000000.0;      // 이 번호부터는 말의 뼈: 쉬는 자리를 모델 공간에서 서 있는 말(미터)로 바꾼다
 uniform vec4 shield_line : source_color = vec4(0.10, 0.07, 0.06, 1.0);
+uniform float stow = 0.0;                  // 1이면 병기를 미는 동안(7) 무기를 내려놓는다
 uniform float lively = 1.0;                // 움직임의 결(12법칙): 0이면 옛 움직임 그대로(tests/visual/motion_view.gd)
 uniform float rough = 0.8;                // 지도의 군사는 0.07(먹선을 거의 뺀다 — map_post.gdshader)
 
@@ -164,8 +165,8 @@ void vertex() {
 		v.z += lean * up * (0.6 + 0.25 * up);
 		v.x += side * up;
 	}
-	if (ai == 5 && UV.y > 0.5 && UV.y < 1.5) {
-		v = vec3(0.0);  // 달아나는 병사는 무기를 버렸다
+	if ((ai == 5 || ai == 7 && stow > 0.5) && UV.y > 0.5 && UV.y < 1.5) {
+		v = vec3(0.0);  // 달아나는 병사는 무기를 버렸다. 병기를 미는 병사는 내려놓았다
 	}
 	v_rnd = vec3(fract(rnd * 7.31 + 0.11), fract(rnd * 13.73 + 0.37), fract(rnd * 29.17 + 0.71));
 	if (UV.y > 1.5) {

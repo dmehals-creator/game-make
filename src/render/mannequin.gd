@@ -314,18 +314,18 @@ static func skin() -> Skin:
 
 # ------------------------------------------------------------------ 병사 무리(GPU 스킨)
 ## 병사 종류: 0 극병(찰갑·극), 1 검방패병(갑옷 없이 옷·방패), 2 장수(갈관·망토·긴 칼, 더 큼), 3 쇠뇌병(옷·쇠뇌), 4 기병(말 탄 극병)
-## 동작표(종류마다): 게임 동작 번호 0 서기 · 1 걷기 · 2 공격 · 3 맞음 · 4 쓰러짐 · 5 달아남 · 6 날아감
+## 동작표(종류마다): 게임 동작 번호 0 서기 · 1 걷기 · 2 공격 · 3 맞음 · 4 쓰러짐 · 5 달아남 · 6 날아감 · 7 병기를 민다("@"는 folk.gd가 지은 자세)
 ## 한 칸 = [동작 이름("A+B"는 이어 붙임), 방식(0 스스로 되풀이 · 1 시간값으로 되풀이 · 2 한 번), 끝(동작 비율), 타격(동작 비율), 타격(게임 비율)]
 ## 공격은 게임에서 무기가 닿는 때(0.62)에 동작에서 무기가 가장 빠른 때가 오게 늘이고 줄인다. 쓰러짐은 바닥에 눕는 데(0.56)까지만.
 ## 극병·검방패병은 선 자세에서 시작하고 끝나는 동작끼리 묶어 바뀔 때 튀지 않게 했다. 장수는 낮게 웅크린 칼 자세.
 const _SLASH := "Sword_Regular_A+Sword_Regular_A_Rec"
 const CROWD_CLIPS := [
 	[["Idle", 0, 1.0, 0.0, 0.0], ["Jog_Fwd", 1, 1.0, 0.0, 0.0], [_SLASH, 2, 1.0, 0.18, 0.62], ["Hit_Chest", 2, 1.0, 0.0, 0.0],
-		["Death01", 2, 0.56, 0.0, 0.0], ["Jog_Fwd", 1, 1.0, 0.0, 0.0], ["Hit_Knockback", 2, 1.0, 0.0, 0.0]],
+		["Death01", 2, 0.56, 0.0, 0.0], ["Jog_Fwd", 1, 1.0, 0.0, 0.0], ["Hit_Knockback", 2, 1.0, 0.0, 0.0], ["@shove", 1, 1.0, 0.0, 0.0]],
 	[["Idle_Shield", 0, 1.0, 0.0, 0.0], ["Jog_Fwd", 1, 1.0, 0.0, 0.0], [_SLASH, 2, 1.0, 0.18, 0.62], ["Hit_Chest", 2, 1.0, 0.0, 0.0],
-		["Death01", 2, 0.56, 0.0, 0.0], ["Jog_Fwd", 1, 1.0, 0.0, 0.0], ["Hit_Knockback", 2, 1.0, 0.0, 0.0]],
+		["Death01", 2, 0.56, 0.0, 0.0], ["Jog_Fwd", 1, 1.0, 0.0, 0.0], ["Hit_Knockback", 2, 1.0, 0.0, 0.0], ["@shove", 1, 1.0, 0.0, 0.0]],
 	[["Sword_Idle", 0, 1.0, 0.0, 0.0], ["Jog_Fwd", 1, 1.0, 0.0, 0.0], ["Sword_Attack", 2, 0.85, 0.26, 0.62], ["Hit_Chest", 2, 1.0, 0.0, 0.0],
-		["Death01", 2, 0.56, 0.0, 0.0], ["Jog_Fwd", 1, 1.0, 0.0, 0.0], ["Hit_Knockback", 2, 1.0, 0.0, 0.0]],
+		["Death01", 2, 0.56, 0.0, 0.0], ["Jog_Fwd", 1, 1.0, 0.0, 0.0], ["Hit_Knockback", 2, 1.0, 0.0, 0.0], ["@shove", 1, 1.0, 0.0, 0.0]],
 	[["Pistol_Idle", 0, 1.0, 0.0, 0.0], ["Jog_Fwd", 1, 1.0, 0.0, 0.0], ["Pistol_Shoot", 2, 1.0, 0.12, 0.62], ["Hit_Chest", 2, 1.0, 0.0, 0.0],
 		["Death01", 2, 0.56, 0.0, 0.0], ["Jog_Fwd", 1, 1.0, 0.0, 0.0], ["Hit_Knockback", 2, 1.0, 0.0, 0.0], ["Pistol_Reload", 2, 1.0, 0.0, 0.0]],
 ]
@@ -370,6 +370,7 @@ static func crowd_material(kind: int) -> ShaderMaterial:
 		clip2.append(Vector4(1, 0, 0, 0))
 	mat.set_shader_parameter("clip", clip)
 	mat.set_shader_parameter("clip2", clip2)
+	mat.set_shader_parameter("stow", 1.0 if kind != K_BOW else 0.0)
 	return mat
 
 
@@ -606,6 +607,9 @@ static func bake(clip_names: Array, fps: float = 30.0, force_loop: Array = []) -
 	var clips := {}
 	var stride := {}
 	for cn in clip_names:
+		if String(cn).begins_with("@"):
+			nrows = _bake_made(String(cn), fps, all, nrows, clips, stride)
+			continue
 		var parts := String(cn).split("+")
 		var ok := true
 		for pn in parts:
@@ -653,6 +657,27 @@ static func bake(clip_names: Array, fps: float = 30.0, force_loop: Array = []) -
 			stride[cn] = (sp[sp.size() / 2] if sp.size() > 0 else 0.0) * total
 	var img := Image.create_from_data(nb * 3, nrows, false, Image.FORMAT_RGBAF, all.to_byte_array())
 	return {"tex": ImageTexture.create_from_image(img), "clips": clips, "stride": stride, "rows": nrows}
+
+
+## folk.gd가 뼈를 굽히고 손을 뻗어 지은 자세(MOVES)를 병사의 동작으로 굽는다. 돌려줌: 다음 줄
+static func _bake_made(cn: String, fps: float, all: PackedFloat32Array, first: int, clips: Dictionary, stride: Dictionary) -> int:
+	var Folk = load("res://src/render/folk.gd")
+	var d := data()
+	var skin_: Skin = d["skin"]
+	var bind_bone: PackedInt32Array = d["bind_bone"]
+	var toe: int = (d["names"] as PackedStringArray).find("DEF-toe.L")
+	var m: Dictionary = Folk._move(cn.substr(1), false)
+	var length: float = (d["anims"][m["clip"]]["anim"] as Animation).length
+	var n := maxi(2, int(round(length * fps)))
+	var foot := PackedVector3Array()
+	for k in n:
+		var glob: Array[Transform3D] = Folk.pose(m, float(k) / float(n))
+		foot.append(glob[toe].origin)
+		for b in skin_.get_bind_count():
+			_push_mat(all, glob[bind_bone[b]] * skin_.get_bind_pose(b))
+	clips[cn] = Vector4(first, n, length, 1.0)
+	stride[cn] = Folk._pace(foot, length)
+	return first + n
 
 
 ## 동작의 뼈별 트랙 번호: [위치, 회전, 크기] 각각 뼈 수만큼(-1 = 없음)
@@ -808,6 +833,45 @@ static func _rx(a: float) -> Basis:
 	return Basis(Vector3.RIGHT, a)
 
 
+## 앞발을 들고 일어선 말(원본에 없는 동작): 엉덩이를 축으로 몸을 들고, 뒷다리는 땅에 남기고, 앞다리는 접어 허공을 긁는다. u 0~1 한 번
+static func _rear_pose(u: float) -> Array[Transform3D]:
+	var h := horse_data()
+	var names: PackedStringArray = h["names"]
+	var world: Transform3D = h["world"]
+	var e := smoothstep(0.0, 0.34, u) * (1.0 - smoothstep(0.62, 1.0, u))
+	var g: Array[Transform3D] = []
+	for t in h["grest"]:
+		g.append(world * (t as Transform3D))
+	var about := func(p: Vector3, a: float) -> Transform3D:
+		return Transform3D(Basis(), p) * Transform3D(_rx(a), Vector3.ZERO) * Transform3D(Basis(), -p)
+	var o := func(b: String) -> Vector3:
+		return g[names.find(b)].origin
+	var hip: Vector3 = (o.call("BackLeg.L") + o.call("BackLeg.R")) * 0.5
+	var lift := -deg_to_rad(44.0) * e
+	var body: Transform3D = Transform3D(Basis(), Vector3(0, -0.05 * e, 0.0)) * about.call(hip, lift)
+	var by := {"Body": body}
+	by["Neck"] = body * (about.call(o.call("Neck"), deg_to_rad(20.0) * e) as Transform3D)
+	by["Tail1"] = body * (about.call(o.call("Tail1"), -lift * 0.8) as Transform3D)
+	for q in ["L", "R"]:
+		var paw := sin(u * 19.0 + (0.0 if q == "L" else 2.2)) * 0.30 * e
+		var up: Transform3D = body * (about.call(o.call("FrontLeg." + q), (-deg_to_rad(38.0) + paw) * e) as Transform3D)
+		by["FrontLeg." + q] = up
+		var low: Transform3D = up * (about.call(o.call("FrontLowLeg." + q), (deg_to_rad(88.0) - paw * 1.4) * e) as Transform3D)
+		by["FrontLowLeg." + q] = low
+		by["FrontFoot." + q] = low
+		var hind: Transform3D = body * (about.call(o.call("BackLeg." + q), -lift * 0.86) as Transform3D)
+		by["BackLeg." + q] = hind
+		by["BackFoot." + q] = hind
+	var inv := world.affine_inverse()
+	var out: Array[Transform3D] = []
+	for i in names.size():
+		var b := i
+		while b >= 0 and not by.has(names[b]):
+			b = h["parents"][b]
+		out.append(inv * (by[names[b]] as Transform3D if b >= 0 else Transform3D()) * g[i])
+	return out
+
+
 static func _to_dir(d: Vector3) -> Basis:
 	return Basis(Quaternion(Vector3.DOWN, d.normalized()))
 
@@ -908,6 +972,73 @@ static func rider_anim() -> Dictionary:
 	var img := Image.create_from_data(nb * 3, rows, false, Image.FORMAT_RGBAF, all.to_byte_array())
 	_rider = {"tex": ImageTexture.create_from_image(img), "clips": clips, "rows": rows}
 	return _rider
+
+
+# ------------------------------------------------------------------ 일기토의 말
+## 장수 인형이 타는 말(탄 사람은 그리지 않는다): 서기 · 달리기 · 걷기 · 앞발 들기 · 휘청임. 말의 뼈만 굽는다(뼈 칸은 기병과 같은 자리)
+const STEED := [["idle", "Idle", 2, 1.0], ["run", "Run", 24, 0.8333], ["walk", "Walk", 24, 1.3333], ["rear", "", 36, 1.5]]
+static var _steed: Dictionary = {}
+
+
+static func steed_anim() -> Dictionary:
+	if not _steed.is_empty():
+		return _steed
+	var h := horse_data()
+	var hskin: Skin = h["skin"]
+	var world: Transform3D = h["world"]
+	var nr: int = (data()["skin"] as Skin).get_bind_count()
+	var back := (h["names"] as PackedStringArray).find("Torso")
+	var back0 := (world * (h["grest"][back] as Transform3D)).affine_inverse()
+	var none := PackedFloat32Array()
+	none.resize(nr * 12)
+	var all := PackedFloat32Array()
+	var clips := {}
+	var seats := {}
+	var rows := 0
+	for c in STEED:
+		var n: int = c[2]
+		clips[c[0]] = Vector4(rows, n, c[3], 2.0 if c[0] == "rear" else 1.0)
+		seats[c[0]] = []
+		var hl: float = ((h["anims"][c[1]] as Dictionary)["anim"] as Animation).length if c[1] != "" else 0.0
+		for k in n:
+			# 걷기는 원본의 앞쪽 절반이 한 바퀴이고 나머지는 멈춰 서 있다
+			var hg := _rear_pose(float(k) / (n - 1)) if c[0] == "rear" else _horse_pose(c[1], hl * k / n * (0.5 if c[0] == "walk" else 1.0))
+			var bm: Transform3D = world * hg[back] * back0
+			(seats[c[0]] as Array).append(Transform3D(bm.basis.orthonormalized(), bm * Vector3(0.0, 1.5, 0.02)))
+			all.append_array(none)
+			for b in hskin.get_bind_count():
+				_push_mat(all, world * hg[(h["bind_bone"] as PackedInt32Array)[b]] * hskin.get_bind_pose(b))
+		rows += n
+	var img := Image.create_from_data((nr + hskin.get_bind_count()) * 3, rows, false, Image.FORMAT_RGBAF, all.to_byte_array())
+	_steed = {"tex": ImageTexture.create_from_image(img), "clips": clips, "seats": seats}
+	return _steed
+
+
+static func steed_material() -> ShaderMaterial:
+	var b := steed_anim()
+	var m := ShaderMaterial.new()
+	m.shader = load("res://src/render/soldier.gdshader")
+	m.set_shader_parameter("anim_tex", b["tex"])
+	var clip := PackedVector4Array()
+	var clip2 := PackedVector4Array()
+	for e in ["idle", "run", "rear", "idle", "idle", "run", "idle", "walk"]:          # soldier.gdshader의 동작 번호 차례(둘째가 앞발 들기, 일곱째가 걷기)
+		clip.append(b["clips"][e])
+		clip2.append(Vector4(1.0, 0.0, 0.0, 0.0))
+	m.set_shader_parameter("clip", clip)
+	m.set_shader_parameter("clip2", clip2)
+	m.set_shader_parameter("no_flip", 1.0)
+	m.set_shader_parameter("horse_from", float((data()["skin"] as Skin).get_bind_count()))
+	m.set_shader_parameter("riderless", 1.0)
+	return m
+
+
+## 그 걸음의 그 때(u 0~1)에 안장이 있는 자리와 기울기(말의 자리 기준, 말의 크기 1): 장수 인형을 태운다(saddle.gd)
+static func seat(clip: String, u: float) -> Transform3D:
+	var a: Array = steed_anim()["seats"][clip]
+	var loops := clip != "rear"
+	var f := (fposmod(u, 1.0) if loops else clampf(u, 0.0, 1.0)) * float(a.size() if loops else a.size() - 1)
+	var i := mini(int(f), a.size() - 1)
+	return (a[i] as Transform3D).interpolate_with(a[(i + 1) % a.size() if loops else mini(i + 1, a.size() - 1)], f - floorf(f))
 
 
 static func _push_mat(all: PackedFloat32Array, m: Transform3D) -> void:

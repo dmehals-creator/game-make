@@ -280,6 +280,23 @@ static func resolve(w: World, a: Dictionary) -> Dictionary:
 	return r
 
 
+## 일기토에서 무력 a가 무력 b를 이길 몫(특별한 일이 없을 때). 아흔이 넘는 사람은 아흔이 못 되는 사람에게 거의 지지 않는다(12/30 운영자).
+## 같은 쪽끼리는 차이 다섯이면 6할, 열이면 8할. 싸움터의 일기토(src/battle/bout.gd)와 맡긴 싸움의 소식이 함께 쓴다.
+## la · lb = 상처와 지침으로 깎인 무력. 아흔이 넘는 사람은 깎여도 그 힘이 한꺼번에 사라지지 않는다(열이 깎이면 98%가 84%로)
+const SAP := 0.25
+
+static func duel_odds(a: float, b: float, la := 0.0, lb := 0.0) -> float:
+	var d := (a - la) - (b - lb)
+	var w := minf(0.96, 0.5 + 0.016 * absf(d) + 0.0014 * d * d)
+	if d < 0.0:
+		w = 1.0 - w
+	if a >= 90.0 and b < 90.0:
+		w = maxf(w, minf(0.99, 1.0 / (1.0 + exp(-4.184 + SAP * (la - lb)))))
+	elif b >= 90.0 and a < 90.0:
+		w = minf(w, maxf(0.01, 1.0 / (1.0 + exp(4.184 - SAP * (lb - la)))))
+	return w
+
+
 ## 맡긴 싸움에서도 무력이 높은 장수는 적장과 겨룬다: 보고에 한 줄. 셈에는 들지 않고(난수도 쓰지 않는다) 이미 정해진 적장의 끝에 말을 맞춘다
 const BRAVE := 84
 
@@ -296,7 +313,7 @@ static func bout(w: World, a: Dictionary, r: Dictionary, def: Dictionary) -> Str
 			best = cid
 	if best == "":
 		return ""
-	var odds := clampi(45 + (int(w.chars[best]["str"]) - int(w.chars[foe]["str"])) * 2, 0, 80)
+	var odds := roundi(80.0 * duel_odds(float(w.chars[best]["str"]), float(w.chars[foe]["str"])))
 	if absi(hash("일기토 %d %d %s" % [w.rng.seed, w.now(), a.to])) % 100 >= odds:
 		return ""
 	var end := "밀려 말머리를 돌렸다"

@@ -68,6 +68,9 @@
 ## 병사 굽기 `mannequin.gd` · `soldier.gdshader`
 `src/render/mannequin.gd` 위의 것들을 불러 병사(`crowd_mesh`, 다섯 병종 × 가까운 · 먼)와 장수(`body_mesh`)를 짓고, 군중용 애니메이션을 그림 한 장(뼈 행렬)으로 굽기(`bake`, "A+B"는 두 동작 잇기). 병종 표 `CROWD_CLIPS`. `soldier.gdshader`가 그 그림으로 GPU에서 뼈를 움직임(INSTANCE_CUSTOM = 동작·진행·난수·편+번쩍임). 머리·얼굴은 픽셀마다(`body_pattern.gdshaderinc`의 `head_color`).
 
+- 병사의 동작 번호(INSTANCE_CUSTOM.x): 0 서기 · 1 걷기 · 2 공격 · 3 맞음 · 4 쓰러짐 · 5 패주 · 6 날아감 · **7 병기를 민다**(12/30: `folk.gd`의 "shove", 무기는 등에 진다. 진행은 병기가 간 거리 `push_stride`에 맞추므로 발이 미끄러지지 않음).
+- **일기토의 말**(12/30, `mannequin.gd`의 `steed_*`): 기병의 메시에서 탄 사람을 뺀 것. 말의 뼈만 따로 굽고(`steed_anim`, 14ms — 기병 굽기에 얹으면 1.8초가 듦) 동작은 서기 0 · 달리기 1 · 앞발 들기 2(원본에 없어 `_rear_pose`로 지음) · 걷기 7. 탄 사람은 `seat(동작, 진행)`이 주는 안장의 자리와 기울기를 따라감.
+
 ## 수묵 후처리와 땅의 셰이더 `src/render/*.gdshader`
 `src/render/*.gdshader` 수묵 후처리(`ink_post`), 땅(`ground` 질감 섞기·바둑판 무늬 숨기기)·풀(`grass` 바람)·강·산·깃발·병사·몸(`body`). 화면 전체 후처리는 불투명 물체 뒤에 그려지므로 반투명 효과는 render_priority 10. 계단 현상은 SMAA로 없앰(MSAA를 켜면 후처리가 읽는 깊이·법선이 비어 먹선이 사라짐). 글자 굵기는 `FontVariation.variation_opentype`에 `name_to_tag("wght")`로 넣어야 먹음.
 

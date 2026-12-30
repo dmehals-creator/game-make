@@ -37,18 +37,18 @@ func _process(_d: float) -> bool:
 		t0 = n
 	if hooked < 0 and sg.lads.any(func(l): return l.on):
 		hooked = n - t0
-	if n == 30 + 60 * 17:
-		check("성 밖이 비면 사다리가 곧 걸린다", hooked > 0 and hooked < 60 * 16, "%.1f초" % (hooked / 60.0))
+	if n == 30 + 60 * 21:
+		check("성 밖이 비면 사다리가 곧 걸린다(맨 뒤에서 떠나도)", hooked > 0 and hooked < 60 * 21, "%.1f초" % (hooked / 60.0))
 		h.position = b.gpos(Vector2(-8, -106), 0.0)
-	if n == 60 + 60 * 17:
+	if n == 60 + 60 * 21:
 		check("마당에서의 목표", "성문 안쪽" in b.objective, b.objective)
 		check("마당에서의 표시", sg.marks().any(func(q): return q.at.distance_to(Vector2(0, -97.2)) < 1.0))
 		check("아직 닫혀 있다", sg.opened == "")
 		h.position = b.gpos(Vector2(0.4, -97.4), 0.0)
-	if n == 60 + 60 * 20:
+	if n == 60 + 60 * 24:
 		check("성문 안쪽에 서면 열린다", sg.opened == "wall", sg.opened)
-	if n == 60 + 60 * 29:
-		check("충차가 문 앞을 비운다", sg.ram.x > 12.0, "x %.1f z %.1f" % [sg.ram.x, sg.ram.z])
+	if n == 60 + 60 * 33:
+		check("충차가 문 앞을 비운다", sg.ram.z > -60.0, "x %.1f z %.1f" % [sg.ram.x, sg.ram.z])
 		check("열린 뒤의 목표", not "사다리" in b.objective and b.objective != "", b.objective)
 		print("[공성 안내] 어긋남 %d" % bad)
 		quit(1 if bad > 0 else 0)

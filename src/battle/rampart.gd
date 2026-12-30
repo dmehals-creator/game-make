@@ -14,6 +14,9 @@ const GW := 15.5                  # 문 돈대 너비의 반
 const GH := 10.4                  # 돈대의 높이
 const MOUTH := 4.4                # 문길 너비의 반
 const TALL := 6.2                 # 문길의 높이
+const PUSH_Y := 1.16              # 병기를 미는 가로대의 높이(folk.gd "shove"의 손)
+const RAM_BARS := [-2.62, -0.78, 1.02]          # 충차의 가로대(뒤 · 가운데 · 앞)
+const LAD_BARS := [-3.05, -0.95, 1.15]          # 운제의 가로대
 const BAST := [-96.0, -52.0, 52.0, 96.0]          # 치가 서는 자리
 
 static var _made := {}
@@ -682,6 +685,8 @@ static func _ladder(w: Works) -> void:
 		w.beam(Vector3(s * 1.1, 0.9, 2.4), Vector3(s * 0.75, 4.3, 0.75), 0.17, 0.17)
 	for z in [-2.9, -1.0, 1.0, 2.9]:
 		w.beam(Vector3(-1.2, 0.85, z), Vector3(1.2, 0.85, z), 0.18, 0.18)
+	for z in LAD_BARS:
+		w.pole(Vector3(-2.35, PUSH_Y / 0.88, z), Vector3(2.35, PUSH_Y / 0.88, z), 0.066, 0.066, 7)          # 사람들이 미는 가로대(0.88로 줄여 세운다)
 	w.beam(Vector3(-0.95, 4.3, 0.65), Vector3(0.95, 4.3, 0.65), 0.17, 0.17)
 	# 생가죽을 씌운 앞막이
 	w.ink(Works.LOG_D.lightened(0.10), Works.SACK)
@@ -723,6 +728,8 @@ static func _ram(w: Works) -> void:
 	for z in [-2.4, 0.0, 2.3]:
 		w.beam(Vector3(-1.05, 2.35, z), Vector3(1.05, 2.35, z), 0.15, 0.15)
 		w.beam(Vector3(-1.2, 0.8, z), Vector3(1.2, 0.8, z), 0.15, 0.15)
+	for z in RAM_BARS:
+		w.pole(Vector3(-2.25, PUSH_Y, z), Vector3(2.25, PUSH_Y, z), 0.062, 0.062, 7)          # 사람들이 미는 가로대
 	w.gable(Vector3(0, 2.4, 0), 2.6, 2.3, 1.25, {"pat": Works.SACK, "color": Color(0.36, 0.27, 0.19), "over": 0.4, "side": 0.5, "eave": 0.10, "wall": Works.LOG_D, "wall_pat": Works.BOARDS, "ribs": false, "rough": 0.06})
 	w.xf = Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3.ZERO) * w.xf
 	w.home()

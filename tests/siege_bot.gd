@@ -141,6 +141,9 @@ func _jump(sg, b) -> void:
 	for l in sg.lads:
 		l.z = sg.LAD_TO + 0.5
 		l.wait = 0.0
+	for e in [sg.ram] + sg.lads:
+		if e.crew != null:
+			e.crew.place(Vector2(e.x, e.z), PI)          # 미는 사람들도 함께
 	if Game.has_arg("--strip"):
 		b.hero.position = b.gpos(Vector2(3.0, -83.4), 0.0)
 	if sg.mine:

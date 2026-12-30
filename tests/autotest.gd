@@ -101,7 +101,12 @@ func _physics_process(delta: float) -> void:
 		return
 	if _duel_on:
 		_duel_on = false
-		note("일기토 끝: %s · %d합 · %.1f초 · 되치기 %d · 전세 %d · 체력 %d" % ["이김" if not battle.result_duel.is_empty() else "짐", battle.duel.bouts, battle.duel.log.sec, battle.duel.parries, int(battle.war.army.tide), int(h.hp)])
+		var far := 0.0
+		for g in battle.duel.log.gaps:
+			far = maxf(far, g[1])
+		note("일기토 끝: %s · %d합 · %.1f초 · 꾀 %d번 · 칼이 닿은 거리 %.1fm까지%s · 전세 %d · 체력 %d · 마당 %s" % ["이김" if battle.duel.win else "짐", battle.duel.bout.n, battle.duel.log.sec, battle.duel.log.tricks, far, "" if far < 3.0 else "(멀다)", int(battle.war.army.tide), int(h.hp), " ".join(battle.duel.log.beats)])
+		if Game.has_arg("--duel-log"):
+			print(battle.duel.log.gaps)
 		if Game.has_arg("--duel-only"):
 			Game.quit(0)
 			set_physics_process(false)
@@ -145,11 +150,10 @@ func _physics_process(delta: float) -> void:
 
 
 # ---------- 일기토 ----------
-## --duel-bot read: 기운을 읽는다(사람처럼 가끔 놓친다) · mash: 아무 때나 휘두른다 · ally: 첫 동료를 내보낸다
+## --duel-bot read: 숨을 보고 방향을 바꾸고 꾀를 부린다(--duel-skill 만큼 제때) · mash: 아무것도 누르지 않는다 · ally: 첫 동료를 내보낸다 · refuse: 받지 않는다
 var _duel_on := false
-var _duel_seen := -1
-var _duel_ok := true
-var _duel_n := 0
+var _duel_n := -1                      # 마지막으로 마음을 정한 합(한 합에 한 번: 화면이 흐르는 때와 상관없이 같은 판이 되게)
+var _duel_rng := RandomNumberGenerator.new()
 var _taking := false
 
 
@@ -184,16 +188,15 @@ func _siege_shots() -> void:
 				Game.quit(0)
 			return
 
-func _duel(h, delta: float) -> void:
+func _duel(h, _delta: float) -> void:
 	var d = battle.duel
 	var how := Game.arg_value("--duel-bot", "read")
 	var press := []
-	var hold := []
-	var move := Vector2.ZERO
 	if _shots_dir != "":
-		var q: Dictionary = d.tell()
-		var at := {"d0_ask": not d.on and d.ask.get("t", 0.0) > 0.5, "d1_ring": d.step == "ring" and d.t > 1.7, "d2_charge": d.step == "charge" and d.t > 1.18, "d3_white": q.get("kind", "") == "white" and q.k > 0.7,
-			"d4_red": q.get("kind", "") == "red" and q.k > 0.7, "d5_open": d.st in ["reel", "open"] and d.st_t > 0.3 and d.step == "fight", "d6_last": d.step == "last" and d.t > 1.5, "d7_proxy": d.proxy != null and d.step == "fight" and d.t > 2.0}
+		var u := float(d.mv.get("t", 0.0))
+		var m := String(d.mv.get("name", "")) if d.step == "fight" else ""
+		var at := {"d0_ask": not d.on and d.ask.get("t", 0.0) > 0.5, "d1_ring": d.step == "ring" and d.t > 1.5, "d2_pass": m == "pass" and u > float(d.mv.hit), "d3_run": m == "run" and d.mv.set and u > float(d.mv.blows[1]),
+			"d4_whirl": m == "whirl" and u > 3.0, "d5_trick": m in ["bow", "horse", "taunt", "lure"] and u > 2.2, "d6_last": d.step == "last" and d.t > 2.4, "d7_proxy": d.proxy != null and d.step == "fight" and d.t > 2.0}
 		var only := Game.arg_value("--shots-of", "")          # 이 이름들만(쉼표로), 다 찍으면 끝
 		for w in at:
 			if at[w] and not _shot_marks.has(w) and (only == "" or w in only.split(",")):
@@ -210,38 +213,30 @@ func _duel(h, delta: float) -> void:
 				press = ["ally_1"]
 			else:
 				press = ["lock"]
-		h.bot = {"move": move, "press": press, "hold": hold}
+		h.bot = {"move": Vector2.ZERO, "press": press, "hold": []}
 		return
 	if not _duel_on:
 		_duel_on = true
-		note("일기토: %s 대 %s(%s)" % [d.our_name(), d.foe_name(), battle.foe_id])
-	_duel_n += 1
+		_duel_n = -1
+		_duel_rng.seed = int(Game.arg_value("--seed", "1"))
+		note("일기토: %s 대 %s(%s) · 이길 몫 %d%%" % [d.our_name(), d.foe_name(), battle.foe_id, roundi(100.0 * d.bout.chance())])
 	if h.bot == null:
 		return
 	var tl: Dictionary = d.tell()
-	var to: Vector2 = d.foe.pos2() - h.pos2()
-	if d.bouts != _duel_seen:
-		_duel_seen = d.bouts
-		_duel_ok = randf() < float(Game.arg_value("--duel-skill", "0.8"))
-	if how == "mash":
-		if _duel_n % 14 == 0:
-			press = ["heavy" if randi() % 4 == 0 else "light"]
-	elif tl.is_empty():
-		if to.length() > 3.4:
-			move = _to_input(to.normalized(), h.cam_yaw)
-	elif tl.kind == "white":
-		if tl.left < (0.2 if _duel_ok else 0.45) and (_duel_ok or _duel_n % 3 > 0):
-			hold = ["guard"]
-	elif tl.kind == "red":
-		if tl.left < 0.13 and _duel_ok and h.inv_t <= 0.0:
-			move = _to_input(to.normalized().rotated(1.5), h.cam_yaw)
-			press = ["dodge"]
-	elif tl.kind == "open":
-		if to.length() > 2.4:
-			move = _to_input(to.normalized(), h.cam_yaw)
-		if to.length() < 4.0 and h.state in ["idle", "move", "guard"] and tl.left > 0.3:
-			press = ["heavy"]
-	h.bot = {"move": move, "press": press, "hold": hold}
+	if not tl.is_empty() and how != "mash" and d.bout.n != _duel_n:
+		_duel_n = d.bout.n
+		if _duel_rng.randf() < float(Game.arg_value("--duel-skill", "0.8")):
+			# 숨이 차면 막고, 고르면 몰아친다. 틈이 보이면 꾀를 부린다
+			var want := int(tl.ours)
+			if tl.breath < 0.30:
+				want = 1
+			elif tl.breath > 0.75 or tl.their_breath < 0.42 and tl.breath > 0.45:
+				want = 0
+			if want != int(tl.ours):
+				press = [["light", "guard"][want]]
+			elif tl.left > 0 and tl.wish == "" and d.bout.n >= 2 and _duel_rng.randf() < 0.45:
+				press = ["heavy"]
+	h.bot = {"move": Vector2.ZERO, "press": press, "hold": []}
 
 
 # ---------- 지휘(부대 싸움) ----------

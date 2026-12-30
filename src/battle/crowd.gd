@@ -45,6 +45,11 @@ const BLAST := 0.22               # 필살기 한가운데서도 대열이 선 �
 const ATTACK_T := 0.85
 const FEUD_POWER := 2.0          # 저희끼리 등을 찌르는 싸움은 훨씬 아프다(wits.gd)
 const RIVER_Z := 22.0
+## 맡은 일(병사마다, 12/30): 병기를 민다(crew.gd) · 줄지어 간다 · 차례를 기다린다(route.gd) · 적장을 에워싼다(ring.gd).
+## 곁에 적이 붙으면 일을 놓고 싸우고, 떨쳐 내면 다시 한다. SIGHT = 그동안 적을 알아보는 거리
+enum { J_NONE, J_PUSH, J_FILE, J_WAIT, J_RING }
+const SIGHT := [0.0, 2.3, 2.7, 3.6, 3.4]
+const GRIP := 0.75                # 손잡이에서 이만큼 안이면 잡은 것이다
 
 signal soldier_killed(idx: int, team: int, by_hero: bool)
 signal hero_struck(dmg: float, from: Vector2)
@@ -97,6 +102,13 @@ var flash := PackedFloat32Array()
 var retarget := PackedFloat32Array()
 var rnd := PackedFloat32Array()
 var fly_t := PackedFloat32Array()
+var job := PackedByteArray()
+var job_at := PackedVector2Array()     # 일하는 자리
+var job_yaw := PackedFloat32Array()    # 거기서 볼 쪽
+var job_v := PackedFloat32Array()      # 걸음(병기를 밀 때는 병기의 빠르기, 줄에서는 줄의 빠르기)
+var grip := PackedByteArray()          # 1 = 손잡이를 잡고 있다(그리는 동작이 다르다)
+var push_stride := 1.6
+var bulk := PackedFloat32Array()       # 비켜 가야 할 병기의 몸 [x, z, 길이의 반, 반지름]…(siege.gd)
 
 var sq_team := PackedByteArray()
 var sq_anchor := PackedVector2Array()
@@ -190,6 +202,7 @@ func setup(max_per_kind: Array) -> void:
 	var b := Mannequin.crowd_anim()
 	run_stride = maxf(0.5, float(b["stride"]["Jog_Fwd"]))
 	run_min_rate = Mannequin.crowd_cycle_rate(0.0)
+	push_stride = maxf(0.4, float(b["stride"].get("@shove", 1.6)))
 	for k in max_per_kind.size():
 		var cap := int(max_per_kind[k])
 		var mat := Mannequin.crowd_material(k)
@@ -326,6 +339,11 @@ func _add_soldier(t: int, k: int, p: Vector2, f: float, s: int, local: Vector2, 
 	retarget.append(randf() * 0.5)
 	rnd.append(randf())
 	fly_t.append(0.0)
+	job.append(J_NONE)
+	job_at.append(p)
+	job_yaw.append(f)
+	job_v.append(0.0)
+	grip.append(0)
 	vel.append(Vector2.ZERO)
 	imp.append(0.0)
 	blast_t.append(0.0)
@@ -529,7 +547,10 @@ func _update_squads(delta: float) -> void:
 			_ranks_tick(s, delta, eng)
 		var to := sq_goal[s] - sq_anchor[s]
 		var d := to.length()
-		if d > 0.3 and speed > 0.0:
+		if walls and speed > 0.0 and d > 0.3 and Bulwark.zone(sq_anchor[s]) != Bulwark.zone(sq_goal[s]):
+			sq_anchor[s] = sq_goal[s]          # 다른 층으로 가는 부대: 닻이 벽을 뚫고 지나는 동안 병사들이 벽 밑에서 헤매지 않게 자리만 먼저 옮긴다
+			sq_face[s] = yaw_of(to)
+		elif d > 0.3 and speed > 0.0:
 			sq_anchor[s] += to / d * minf(d, speed * delta)
 			if mode != M_FOLLOW:
 				sq_face[s] = lerp_angle(sq_face[s], yaw_of(to), 1.0 - exp(-2.0 * delta))
@@ -639,6 +660,7 @@ func _update_soldier(i: int, delta: float) -> void:
 		flash[i] = maxf(0.0, flash[i] - delta * 4.0)
 		return
 	flash[i] = maxf(0.0, flash[i] - delta * 4.0)
+	grip[i] = 0
 	blast_t[i] = maxf(0.0, blast_t[i] - delta)
 	st_t[i] += delta
 	if stt == S_SWEPT:
@@ -712,6 +734,7 @@ func _update_soldier(i: int, delta: float) -> void:
 	retarget[i] -= delta
 	var mode := sq_mode[s]
 	var kd := kind[i]
+	var jb := job[i]
 	if kd == 4 and _ride(i, s, p, mode, delta):
 		return
 	var engage_r := 2.6 if mode == M_HOLD else 7.0
@@ -721,6 +744,8 @@ func _update_soldier(i: int, delta: float) -> void:
 			engage_r = 2.2
 		elif sq_open[s] > 0.0:
 			engage_r = maxf(engage_r, 5.0)
+	if jb != J_NONE:
+		engage_r = SIGHT[jb]
 	if retarget[i] <= 0.0:
 		retarget[i] = 0.35 + rnd[i] * 0.3
 		tgt[i] = nearest_enemy(i, engage_r)
@@ -810,10 +835,13 @@ func _update_soldier(i: int, delta: float) -> void:
 				want = way - to / maxf(d, 0.1) * clampf((2.45 + rnd[i] * 0.35 - d) * 3.0, -0.4, 1.7)
 		else:
 			want = to / d * speed
+	elif jb != J_NONE:
+		_toil(i, jb, p, delta)
+		return
 	else:
 		var sp := sq_anchor[s] + _rot(slot[i], sq_face[s])
 		if walls:
-			sp = Bulwark.way(p, sp)
+			sp = Bulwark.way(p, Bulwark.snug(sp, sq_anchor[s]), false, rnd[i])
 		var to2 := sp - p
 		var d2 := to2.length()
 		if d2 > 0.25:
@@ -829,6 +857,45 @@ func _update_soldier(i: int, delta: float) -> void:
 		state[i] = S_IDLE
 	p = _separate(i, p, delta)
 	pos[i] = _clamp_field(p, i)
+
+
+## 맡은 일을 한다(곁에 적이 없을 때): 자리로 가서, 손잡이를 잡았으면 병기와 함께 움직인다
+func _toil(i: int, jb: int, p: Vector2, delta: float) -> void:
+	var to := job_at[i] - p
+	var d := to.length()
+	if jb == J_PUSH and d < GRIP:
+		p = p.lerp(job_at[i], 1.0 - exp(-16.0 * delta))
+		face[i] = lerp_angle(face[i], job_yaw[i], 1.0 - exp(-10.0 * delta))
+		grip[i] = 1
+		state[i] = S_WALK if absf(job_v[i]) > 0.05 else S_IDLE
+		phase[i] = fposmod(phase[i] + delta * job_v[i] / push_stride, 1.0)
+		pos[i] = _clamp_field(p, i)
+		return
+	var want := Vector2.ZERO
+	if d > (0.2 if jb != J_WAIT else 0.45):
+		want = to / d * minf(maxf(job_v[i], 0.0) * 1.18 + 1.4 if jb != J_PUSH else 4.6, d * 3.0 + 0.4)
+	if want.length_squared() > 0.01:
+		p += want * delta
+		state[i] = S_WALK
+		var turned := d > (0.7 if jb != J_RING else 3.2)
+		face[i] = lerp_angle(face[i], yaw_of(want) if turned else job_yaw[i], 1.0 - exp(-8.0 * delta))
+		var rate := maxf(want.length() / run_stride, run_min_rate)
+		if not turned and want.dot(Vector2(sin(face[i]), cos(face[i]))) < 0.0:
+			rate = -rate          # 적장을 본 채 뒷걸음으로 물러난다
+		phase[i] = fposmod(phase[i] + delta * rate, 1.0)
+	else:
+		state[i] = S_IDLE
+		face[i] = lerp_angle(face[i], job_yaw[i], 1.0 - exp(-5.0 * delta))
+	pos[i] = _clamp_field(_separate(i, p, delta), i)
+
+
+## 둘러선 병사가 나서서 한 번 찌른다(맞히는 셈은 ring.gd)
+func thrust(i: int, at: Vector2) -> void:
+	state[i] = S_ATTACK
+	st_t[i] = 0.0
+	tgt[i] = -1
+	retarget[i] = ATTACK_T + 0.1
+	face[i] = yaw_of(at - pos[i])
 
 
 ## 이간: 같은 편 그 부대의 가장 가까운 병사(9m 안)
@@ -868,14 +935,19 @@ func strikes_drop(i: int) -> void:
 ## 멈추거나 느려지면 false를 돌려줘 보병처럼 맞붙어 싸운다.
 func _ride(i: int, s: int, p: Vector2, mode: int, delta: float) -> bool:
 	imp[i] = maxf(0.0, imp[i] - delta)
-	if mode == M_HOLD or (mode == M_FOLLOW and hero_pos.distance_to(p) < 9.0):
+	var jb := job[i]
+	if jb != J_NONE:
+		var at := job_at[i] - p
+		var far := at.length()
+		vel[i] = vel[i].lerp(at / maxf(far, 0.01) * minf(maxf(job_v[i], 4.0) * 1.2, far * 2.0), 1.0 - exp(-4.0 * delta)) if far > 0.6 else vel[i].lerp(Vector2.ZERO, 1.0 - exp(-4.0 * delta))
+	elif mode == M_HOLD or (mode == M_FOLLOW and hero_pos.distance_to(p) < 9.0):
 		vel[i] = vel[i].lerp(Vector2.ZERO, 1.0 - exp(-3.0 * delta))
 		if vel[i].length() < 1.5:
 			return false
 	else:
 		var sp := sq_anchor[s] + _rot(slot[i], sq_face[s])
 		if walls:
-			sp = Bulwark.way(p, sp)
+			sp = Bulwark.way(p, Bulwark.snug(sp, sq_anchor[s]), false, rnd[i])
 		var to := sp - p
 		var d := to.length()
 		var top: float = (RUN[4] if mode == M_CHARGE else MARCH[4]) * sq_speed[s] * (0.94 + rnd[i] * 0.12)
@@ -884,7 +956,9 @@ func _ride(i: int, s: int, p: Vector2, mode: int, delta: float) -> bool:
 	var v := vel[i]
 	var sp2 := v.length()
 	if sp2 < 0.8:
-		if mode != M_HOLD and sq_goal[s].distance_to(sq_anchor[s]) < 1.0:
+		if jb != J_NONE and retarget[i] <= 0.0 and nearest_enemy(i, 3.0) >= 0:
+			return false
+		if jb == J_NONE and mode != M_HOLD and sq_goal[s].distance_to(sq_anchor[s]) < 1.0:
 			return false
 		face[i] = lerp_angle(face[i], sq_face[s], 1.0 - exp(-4.0 * delta))
 	else:
@@ -1002,6 +1076,11 @@ func _separate(i: int, p: Vector2, delta: float) -> Vector2:
 		var lh := dh.length()
 		if lh < 1.1 and lh > 0.001:
 			push += dh / lh * (1.1 - lh) * 2.0
+	for b in range(0, bulk.size() if job[i] != J_PUSH else 0, 4):          # 미는 이들은 병기에 붙어 선다
+		var q := p - Vector2(bulk[b], clampf(p.y, bulk[b + 1] - bulk[b + 2], bulk[b + 1] + bulk[b + 2]))
+		var lq := q.length()
+		if lq < bulk[b + 3]:
+			push += (q / lq if lq > 0.05 else Vector2(1.0 if rnd[i] < 0.5 else -1.0, 0.0)) * (bulk[b + 3] - lq) * 1.6
 	nudge[i] = push
 	return p + push * minf(1.0, delta * 10.0)
 
@@ -1429,12 +1508,16 @@ func _write_buffers() -> void:
 			buf[o + 9] = 0.0
 			buf[o + 10] = c * sc
 			buf[o + 11] = p.y
-			# 동작 번호와 시간값(soldier.gdshader): 0 서기 · 1 걷기 · 2 공격 · 3 맞음 · 4 쓰러짐 · 5 달아남 · 6 날아감
+			# 동작 번호와 시간값(soldier.gdshader): 0 서기 · 1 걷기 · 2 공격 · 3 맞음 · 4 쓰러짐 · 5 달아남 · 6 날아감 · 7 병기를 민다
 			var anim := 0.0
 			var at := 0.0
 			match state[i]:
+				S_IDLE:
+					if grip[i] == 1:
+						anim = 7.0
+						at = phase[i]
 				S_WALK:
-					anim = 1.0
+					anim = 7.0 if grip[i] == 1 else 1.0
 					at = phase[i]
 				S_ATTACK:
 					anim = 2.0
@@ -1499,6 +1582,10 @@ func _write_buffers() -> void:
 func _update_flags() -> void:
 	if flag_cloth == null:
 		return
+	if flag_cloth.multimesh.instance_count < sq_team.size():          # 싸우는 동안 새 분대가 섰다(새 충차를 미는 공병)
+		flag_cloth.queue_free()
+		flag_poles.queue_free()
+		make_flags()
 	var cloth := flag_cloth.multimesh
 	var poles := flag_poles.multimesh
 	for s in sq_team.size():

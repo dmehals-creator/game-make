@@ -58,6 +58,8 @@ func tick(t: float) -> Array:
 
 func _begin() -> void:
 	var war = b.war
+	if b.ring != null:
+		b.ring.clear()
 	# 적은 달아났고, 문 앞의 쓰러진 이들은 치웠다
 	for u in war.army.alive_units(1):
 		war.army.vanish(u)

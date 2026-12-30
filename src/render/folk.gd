@@ -59,6 +59,8 @@ const MOVES := {
 	"rest": {"clip": "Idle", "fps": 8.0, "reach": {"R": ["DEF-spine.003", YOKE, Vector3(-0.8, -1.0, -0.1), Vector3(-0.030, -0.330, 0.300)]}},
 	"kneel": {"clip": "Fixing_Kneeling", "part": 0.16, "frames": 16, "bend": {"DEF-spine.001": 4.0, "DEF-spine.002": 4.0, "DEF-spine.003": 2.0, "DEF-neck": 24.0}},      # 서 있다가 꿇어 엎드린다(되풀이하지 않음: 병사의 재질로만 씀)
 	"play": {"clip": "Fixing_Kneeling", "fps": 10.0, "span": [0.34, 0.60], "bend": {"DEF-neck": 6.0}},      # 앉아서 거문고를 탄다(동작의 가운데만 오간다: 일어서지 않는다)
+	"shove": {"clip": "Walk", "step": true, "bend": {"DEF-spine.001": 17.0, "DEF-spine.002": 9.0, "DEF-spine.003": 3.0, "DEF-neck": -16.0},
+		"reach": {"R": ["root", Vector3(-0.25, 1.17, 0.66), Vector3(-1.0, -0.7, 0.0)], "L": ["root", Vector3(0.25, 1.17, 0.66), Vector3(1.0, -0.7, 0.0)]}},      # 몸을 기울여 병기의 가로대를 민다(싸움터의 병사, mannequin.gd의 "@shove")
 }
 ## 짐이 얹히는 오른 어깨 위(쉬는 자세)
 const YOKE := Vector3(-0.176, 1.522, -0.050)

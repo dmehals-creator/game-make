@@ -191,8 +191,24 @@ static func _cross(p: Vector2, to: Vector2) -> Vector2:
 	return Vector2(s * 18.2, -85.05) if p.y < -84.7 else Vector2(s * 14.2, -85.05)
 
 
-## p에서 to로 가려면 지금 어디를 보고 걸어야 하는가(갈 길이 없으면 to 그대로). lone = 장수(문루 앞길을 건널 수 있다)
-static func way(p: Vector2, to: Vector2, lone := false) -> Vector2:
+## 분대의 닻이 있는 층에서 벗어난 자리를 그 층 안으로 들인다: 벽 위에 선 부대의 뒷줄 자리가 마당에 걸리면 그 병사만 계단을 내려갔다(우왕좌왕의 까닭)
+static func snug(sp: Vector2, anchor: Vector2) -> Vector2:
+	match zone(anchor):
+		0:
+			return Vector2(sp.x, maxf(sp.y, -77.6)) if absf(sp.x) > 3.6 or not gate else sp
+		1:
+			if on_gate(anchor) or on_ladder(anchor):
+				return sp
+			var s := signf(anchor.x)
+			return Vector2(s * clampf(sp.x * s, 17.4, END - 1.0), clampf(sp.y, -89.8, -85.3))
+	var q := Vector2(clampf(sp.x, -YARD + 1.0, YARD - 1.0), clampf(sp.y, DEPTH + 0.8, -95.8))
+	if q.y > STAIR_B - 1.2 and absf(absf(q.x) - STAIR) < 2.4:
+		q.y = STAIR_B - 1.2          # 계단의 몸
+	return q
+
+
+## p에서 to로 가려면 지금 어디를 보고 걸어야 하는가(갈 길이 없으면 to 그대로). lone = 장수(문루 앞길을 건널 수 있다), lane = 문길의 어느 줄로 지날까(0~1, 병사마다)
+static func way(p: Vector2, to: Vector2, lone := false, lane := 0.35) -> Vector2:
 	var a := zone(p)
 	var b := zone(to)
 	if lone and a == 1 and b == 1 and not on_ladder(p) and (on_gate(p) or on_gate(to) or not gate and (p.x > 0.0) != (to.x > 0.0)):
@@ -207,7 +223,8 @@ static func way(p: Vector2, to: Vector2, lone := false) -> Vector2:
 	if a != 1 and b != 1:
 		if not gate:
 			return to
-		var x := clampf(p.x, -2.6, 2.6)
+		var in_ := 3.5 - 2.6 * lane
+		var x := clampf(p.x, -in_, in_)
 		if a == 0:
 			return Vector2(x, -98.0) if absf(p.x) < 3.7 and p.y < -77.6 else Vector2(x, -78.6)
 		return Vector2(x, -75.0) if absf(p.x) < 3.7 and p.y > -96.8 else _round(p, Vector2(x, -96.0))

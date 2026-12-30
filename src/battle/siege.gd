@@ -2,7 +2,7 @@ extends Node3D
 ## 성을 두고 벌이는 싸움(12/29 운영자: "너무 백병전 위주고 공성전도 있었으면"). 설계 design.md 0-11절 가 · 나, 땅의 셈은 bulwark.gd.
 ## 치는 싸움: 문(충차) · 벽(운제) · 말(끌어내기) · 꾀(안에서 열기) 가운데 어느 것으로든 문이 열리면 성안의 군사와 끝을 본다.
 ## 지키는 싸움: 우리가 벽 위에 선다. 사다리를 밀고(세게 세 번), 돌과 끓는 물을 쏟고(E), 화살로 병기를 태우고(4), 기병을 내보내(1) 병기를 부순다.
-## 병기는 저절로 따라온다: 치는 편의 보병이 곁에 있으면 빨리, 없으면 천천히.
+## 병기는 사람이 민다(crew.gd): 손잡이를 잡은 병사가 모자라면 움직이지도 치지도 않는다. 우리 진영에서 떠나 보병의 뒤를 따라간다.
 
 const Army = preload("res://src/battle/army.gd")
 const Crowd = preload("res://src/battle/crowd.gd")
@@ -10,6 +10,8 @@ const Bulwark = preload("res://src/battle/bulwark.gd")
 const Battlefield = preload("res://src/battle/battlefield.gd")
 const Rampart = preload("res://src/battle/rampart.gd")
 const Works = preload("res://src/render/works.gd")
+const Crew = preload("res://src/battle/crew.gd")
+const Route = preload("res://src/battle/route.gd")
 
 const WAYS := {
 	"gate": {"name": "문 — 충차", "do": "보병이 붙으면 충차가 문을 부순다"},
@@ -18,12 +20,25 @@ const WAYS := {
 	"ruse": {"name": "꾀 — 안에서 열기", "do": "횃불이 오르면 안에서 문을 연다"},
 }
 const ORDER := ["gate", "wall", "call", "ruse"]
-const RAM_FROM := -40.0
+const RAM_FROM := -9.0                 # 병기가 떠나는 자리: 우리 진영의 앞(지키는 싸움에서는 FOE_FROM)
 const RAM_TO := -77.4
-const LAD_FROM := -42.0
+const LAD_FROM := -8.0
 const LAD_TO := -79.0
+const FOE_FROM := -21.0
+## 병기를 미는 자리(옆, 앞). 뒤의 가로대부터 채운다(rampart.gd의 RAM_BARS · LAD_BARS)
+const RAM_SEATS := [Vector2(-0.56, -3.26), Vector2(0.56, -3.26), Vector2(-1.80, -3.26), Vector2(1.80, -3.26), Vector2(-1.82, -1.42), Vector2(1.82, -1.42), Vector2(-0.62, -1.42), Vector2(0.62, -1.42), Vector2(-1.82, 0.38), Vector2(1.82, 0.38)]
+const LAD_SEATS := [Vector2(-0.95, -3.32), Vector2(0.95, -3.32), Vector2(-1.80, -3.32), Vector2(1.80, -3.32), Vector2(-1.80, -1.48), Vector2(1.80, -1.48), Vector2(-1.80, 0.37), Vector2(1.80, 0.37)]
+const RAM_MIN := 4                     # 이만큼은 붙어야 움직인다
+const LAD_MIN := 3
+const RAM_PACE := 2.7                  # 자리가 다 찼을 때의 걸음(m/s)
+const LAD_PACE := 2.9
+const SECOND := 0.36                   # 고르지 않은 길의 병기는 이만큼의 걸음으로 뒤따른다
+const RUN := 1.5                       # 성 밖이 비면(막을 적이 없으면) 뛰어서 민다
+const LINE_SEC := 11.0                 # 문이 열린 뒤 성안의 적이 마당에 줄을 지킨 채 맞는 동안(문길로 몰려와 틀어막으면 아무도 못 들어간다)
+const LINE_IN := 34                    # 우리 군사가 이만큼 마당에 들 때까지는 그 줄을 지킨다(문이 열렸을 때 우리가 멀리 있어도)
+const LINE_MAX := 48.0                 # 그래도 이만큼 지나면 나온다
+const RAM_BACK := -58.0                # 문이 열린 뒤 충차가 물러나 멈추는 자리(두 줄 사이)
 const LATCH_R := 3.1                   # 빗장을 드는 자리의 반지름
-const HASTE := 3.0                     # 성 밖이 비었을 때 병기가 나아가는 빠르기(m/s)
 const RAM_SEC := 3.0                   # 한 번 치는 데 드는 때
 const SORTIE := 150.0                  # 이때까지 문이 닫혀 있으면 적이 열고 나온다
 const TORCH := 30.0                    # 꾀를 골랐을 때 성안의 우리 사람이 횃불을 올리는 때
@@ -33,7 +48,7 @@ const LAST_MIN := 37.0
 const TIRED := 235.0                   # 이보다 길어지면 밀리던 쪽이 지쳐 무너져 간다(한 판이 다섯 분을 넘지 않게)
 const BOIL_CD := 20.0
 const BURN_CD := 18.0
-const ASIDE := 12.5                    # 문이 열린 뒤 충차가 비켜서는 자리(x)
+const ASIDE := 12.5                    # 이긴 뒤의 볼거리에서 충차를 치워 두는 자리(x)
 const REACH := 6.5                     # 돌과 끓는 물이 미치는 거리(벽을 따라)
 
 var battle = null
@@ -65,6 +80,16 @@ var stats := {"boil": 0, "tip": 0, "burn": 0, "rock": 0}
 var _taunted := -1.0                   # 적장을 이긴 뒤 문이 열리기까지
 var _latch := 0.0
 var _clear := false                   # 치는 싸움: 성 밖의 적이 모두 무너졌다
+var _foot := true                     # 성 밖에 아직 버티는 적의 보병과 쇠뇌가 있다
+var gates: Array = []                 # 열린 문으로 들어가는 두 줄(왼쪽 · 오른쪽, route.gd)
+var climbs := {}                      # 사다리마다 오르는 줄
+var stairs := {}                      # 벽 위에서 마당으로 내려오는 줄(-1 왼쪽 · 1 오른쪽)
+var _in: Array = []                   # 들어가는 줄에 넣은 부대
+var _up: Array = []                   # 사다리에 오르는 줄에 넣은 부대
+var _open_t := 0.0                    # 문이 열린 지
+var _came := 0                        # 마당에 든 우리 군사(많았을 때)
+var _sweep_t := 0.0
+var _tops := {}                       # 벽 위에 올라선 사람 수(사다리마다)
 var _spot: MeshInstance3D = null      # 빗장을 드는 자리: 바닥의 붉은 원
 var _spot_mat: ShaderMaterial = null
 var _assign_t := 0.0
@@ -112,14 +137,47 @@ func setup(w) -> void:
 	if not mine:
 		army.tide_hi = 92.0          # 문이 열리기 전에는 끝나지 않는다
 	var col: Color = Battlefield.tint(false)
-	ram = {"node": Works.alone(self, Rampart.piece("ram"), Transform3D.IDENTITY, _dye(col)), "z": RAM_FROM, "x": 0.0, "hp": 1.0, "swing": 0.0, "on": false, "dead": false, "fire": {}}
+	ram = {"node": Works.alone(self, Rampart.piece("ram"), Transform3D.IDENTITY, _dye(col)), "z": _home_z(RAM_FROM), "x": 0.0, "v": 0.0, "hp": 1.0, "swing": 0.0, "on": false, "dead": false, "fire": {}, "crew": null}
 	(ram.node.material_override as ShaderMaterial).set_shader_parameter("near_cut", 8.0)
 	(ram.node.material_override as ShaderMaterial).set_shader_parameter("cut_wide", 1.0)
 	for k in 2:
-		lads.append({"node": Works.alone(self, Rampart.piece("ladder"), Transform3D.IDENTITY, _dye(col)), "z": LAD_FROM - 4.0 * k, "x": Bulwark.LAD_X[k], "on": false, "hp": 3, "lives": 2 + spare if mine else 9, "fall": -1.0, "back": 0.0, "dead": Battlefield.moat, "wait": (14.0 if k == 0 else 40.0) if mine else 0.0})
+		lads.append({"node": Works.alone(self, Rampart.piece("ladder"), Transform3D.IDENTITY, _dye(col)), "z": _home_z(LAD_FROM), "x": Bulwark.LAD_X[k], "v": 0.0, "on": false, "hp": 3, "lives": 2 + spare if mine else 9, "fall": -1.0, "back": 0.0, "dead": Battlefield.moat, "wait": (8.0 if k == 0 else 34.0) if mine else 0.0, "crew": null})
 		lads[k].node.visible = not Battlefield.moat
 	_build_doors()
+	_man_engine(ram)
+	for l in lads:
+		if not l.dead:
+			_man_engine(l)
 	_place()
+	_crews(0.0)
+
+
+## 병기가 떠나는 자리: 치는 편의 진영
+func _home_z(ours: float) -> float:
+	return FOE_FROM if mine else ours
+
+
+## 병기에 딸린 공병을 붙인다(crew.gd)
+func _man_engine(e: Dictionary) -> void:
+	var is_ram: bool = e == ram
+	var seats: Array = RAM_SEATS if is_ram else LAD_SEATS
+	e.crew = Crew.new(crowd, 1 if mine else 0, seats, RAM_MIN if is_ram else LAD_MIN, seats.size())
+	e.crew.muster(Vector2(e.x, e.z), PI, seats.size(), 5.0 if not mine else 5.6)
+
+
+## 병기에서 손을 놓는다: 빌려 온 병사는 제 부대로, 딸린 공병은 가까운 보병 부대에 든다. 돌려줌: 놓은 사람들
+func _let_go(e: Dictionary) -> PackedInt32Array:
+	if e.crew == null:
+		return PackedInt32Array()
+	var out: PackedInt32Array = e.crew.release()
+	var best = null
+	for u in army.alive_units(1 if mine else 0):
+		if u.kind == Army.INF and not u in guards and (best == null or u.pos.distance_to(Vector2(e.x, e.z)) < best.pos.distance_to(Vector2(e.x, e.z))):
+			best = u
+	if best != null:
+		e.crew.enlist(best)
+	e.crew = null
+	return out
 
 
 func _dye(c: Color) -> ShaderMaterial:
@@ -185,7 +243,9 @@ func wave_spot(i: int) -> Vector2:
 
 
 func posted(u) -> bool:
-	return mine or u in guards
+	if mine or u in guards:
+		return true
+	return not opened in ["", "sortie"] and Bulwark.zone(u.pos) == 2 and (_open_t < LINE_SEC or _open_t < LINE_MAX and _came < LINE_IN)
 
 
 # ---------- 세우기(war.spawn 뒤) ----------
@@ -341,6 +401,7 @@ func open(how: String) -> void:
 		return
 	battle.hud.banner(word[0], word[1], how != "sortie", 3.0)
 	battle.objective = "성안의 적을 깨뜨려라"
+	stay = false          # 앞서 「지켜라」고 한 부대도 함께 들어간다(들어가지 않게 하려면 다시 지키라 하면 된다)
 	if how != "sortie":
 		army.add_tide({"gate": 14.0, "wall": 20.0, "call": 8.0, "ruse": 22.0}[how])
 		for u in army.alive_units(1):
@@ -356,9 +417,164 @@ func open(how: String) -> void:
 		battle.hero.hp = minf(battle.hero.max_hp, battle.hero.hp + battle.hero.max_hp * 0.4)
 		for u in army.alive_units(0):
 			army.cheer(u, 16.0)
-	for u in army.alive_units(0):
-		if u.kind != Army.BOW and u.order != Army.FOLLOW:
-			army.order(u, Army.CHARGE, Vector2.INF, null, "player")
+	_open_t = 0.0
+	_came = 0
+	_in.clear()
+	for r in climbs.values():
+		r.cut(5.0)
+
+
+# ---------- 줄지어 들어가기(치는 싸움) ----------
+## 문이 열리면 두 줄로(보병 → 쇠뇌 → 기병), 사다리가 걸리면 한 줄로, 벽 위에 있던 사람은 계단으로. 길은 모두 route.gd.
+## 부대의 닻은 먼저 마당에 옮겨 두고 사람은 저마다의 길로 들어간다: 닻이 벽을 뚫고 지나가면 병사들이 벽 밑에서 헤맸다
+func _storm_tick(delta: float) -> void:
+	if mine:
+		return
+	for r in climbs.values() + stairs.values() + gates:
+		r.tick(delta)
+	if opened == "":
+		return
+	_open_t += delta
+	if _open_t < 1.2:
+		return
+	if gates.is_empty():
+		_lay_gates()
+	var in_yard: bool = Bulwark.zone(battle.hero.pos2()) == 2
+	var line: Array = army.alive_units(0).filter(func(u): return not u in _in and u.order != Army.BACK and not (stay and u.by == "player") and (u.order != Army.FOLLOW or in_yard))
+	line.sort_custom(func(a, b): return a.pos.distance_squared_to(Vector2(0, -78)) < b.pos.distance_squared_to(Vector2(0, -78)))
+	var foot: bool = line.any(func(u): return u.kind == Army.INF)
+	for u in line:
+		if opened == "sortie" and _foot and u.kind != Army.INF:
+			continue          # 적이 쏟아져 나오는 동안에는 보병이 문 앞에서 맞선다
+		if u.kind == Army.CAV and (foot or gates[0].waiting() + gates[1].waiting() > 8):
+			# 말은 사람의 줄이 다 든 뒤에: 그동안 문 앞으로 다가와 선다
+			if u.goal.distance_to(Vector2(0, -42)) > 3.0 and u.engaged < 0.2 or u.order == Army.CHARGE and Bulwark.zone(u.pos) == 0:
+				army.order(u, Army.MOVE, Vector2(0, -42), null, "mind")
+			continue
+		_enter(u)
+	_sweep_t -= delta
+	if _sweep_t <= 0.0:
+		_sweep_t = 1.5
+		_stragglers()
+		var n := 0
+		for i in crowd.count:
+			if crowd.team[i] == 0 and crowd.alive(i) and Bulwark.zone(crowd.pos[i]) == 2:
+				n += 1
+		_came = maxi(_came, n)
+
+
+const YARD := [Vector2(-11, -102), Vector2(11, -102), Vector2(0, -104.5), Vector2(-28, -104), Vector2(28, -104), Vector2(0, -108.5), Vector2(-12, -108.5), Vector2(12, -108.5)]
+
+
+func _lay_gates() -> void:
+	var foot := PackedFloat32Array([-1.15, 0.0, 1.15])
+	for s in [-1.0, 1.0]:
+		gates.append(Route.new(crowd, PackedVector2Array([Vector2(s * 6.0, -64.0), Vector2(s * 2.5, -76.6), Vector2(s * 2.4, -98.4)]), foot, 1.25, 4.8, _through))
+	var horse := Route.new(crowd, PackedVector2Array([Vector2(0, -64.0), Vector2(0, -98.4)]), PackedFloat32Array([-2.1, 0.0, 2.1]), 3.3, 6.4, _through)
+	horse.wide = 5
+	gates.append(horse)
+
+
+## 부대 하나가 들어간다: 성 밖의 사람은 문으로, 벽 위의 사람은 계단으로
+func _enter(u) -> void:
+	var low := []
+	var high := []
+	for s in u.squads:
+		for i in army._men_of(s):
+			if crowd.alive(i) and crowd.state[i] != Crowd.S_ROUT and crowd.job[i] in [Crowd.J_NONE, Crowd.J_WAIT]:
+				match Bulwark.zone(crowd.pos[i]):
+					0:
+						if crowd.job[i] == Crowd.J_NONE:
+							low.append(i)
+					1:
+						high.append(i)
+	army.plant(u, YARD[_in.size() % YARD.size()], PI)
+	_in.append(u)
+	if u.order != Army.FOLLOW:
+		army.order(u, Army.MOVE, u.goal, null, "mind")
+	u.pow = maxf(u.pow if u.pow_t > 0.0 else 1.0, 1.3)          # 열린 문으로 밀고 드는 기세
+	u.pow_t = maxf(u.pow_t, 14.0)
+	_to_gate(low, u.pos.x, u.kind == Army.CAV)
+	_to_stairs(high)
+
+
+func _to_gate(ids: Array, x: float, horse := false) -> void:
+	if ids.is_empty():
+		return
+	if horse:
+		gates[2].add(ids)
+		return
+	var k := 0 if x < 0.0 else 1
+	if gates[k].waiting() > gates[1 - k].waiting() + 24:
+		k = 1 - k
+	gates[k].add(ids)
+
+
+func _to_stairs(ids: Array) -> void:
+	for sd in [-1, 1]:
+		var some := ids.filter(func(i): return (crowd.pos[i].x > 0.0) == (sd > 0) and not Bulwark.on_ladder(crowd.pos[i]))
+		if some.is_empty():
+			continue
+		if not stairs.has(sd):
+			stairs[sd] = Route.new(crowd, PackedVector2Array([Vector2(sd * Bulwark.STAIR, -88.4), Vector2(sd * Bulwark.STAIR, -104.8)]), PackedFloat32Array([-0.5, 0.5]), 1.25, 3.6, _through)
+			stairs[sd].line = 0.0
+			stairs[sd].tail = false
+		stairs[sd].add(some)
+
+
+## 문이나 계단을 다 지났다: 부대의 자리로 간다
+func _through(_i: int) -> void:
+	pass
+
+
+## 줄에서 떨어져 나와 밖에 남은 사람 · 늦게 온 사람 · 충차를 밀던 사람을 다시 줄에 세운다: 한 사람도 밖에 남지 않게
+func _stragglers() -> void:
+	var foot := [[], []]
+	var horse := []
+	var high := []
+	for i in crowd.count:
+		if crowd.team[i] != 0 or crowd.job[i] != Crowd.J_NONE and crowd.job[i] != Crowd.J_WAIT or not crowd.alive(i) or crowd.state[i] == Crowd.S_ROUT or crowd.tgt[i] != -1:
+			continue
+		var id: int = crowd.sq_unit[crowd.squad[i]]
+		if id < 0 or id >= army.units.size() or not army.units[id] in _in:
+			continue
+		match Bulwark.zone(crowd.pos[i]):
+			0:
+				if crowd.job[i] == Crowd.J_NONE:
+					if crowd.kind[i] == 4:
+						horse.append(i)
+					else:
+						foot[0 if crowd.pos[i].x < 0.0 else 1].append(i)
+			1:
+				high.append(i)
+	_to_gate(foot[0], -1.0)
+	_to_gate(foot[1], 1.0)
+	_to_gate(horse, 0.0, true)
+	_to_stairs(high.filter(func(i): return not stairs.values().any(func(r): return r.has(i))))
+
+
+## 걸린 사다리로 오른다(k = 0 왼쪽 · 1 오른쪽)
+func _climb(k: int, ids: Array) -> void:
+	if not climbs.has(k):
+		var s := -1.0 if k == 0 else 1.0
+		var x: float = Bulwark.LAD_X[k]
+		climbs[k] = Route.new(crowd, PackedVector2Array([Vector2(x, -70.0), Vector2(x, -75.6), Vector2(x, -83.6), Vector2(x - s * 0.6, -86.4)]), PackedFloat32Array([0.0]), 1.0, 4.2, _on_top.bind(k))
+		climbs[k].line = 8.0
+	climbs[k].add(ids)
+
+
+## 벽 위에 올라섰다: 빗장 쪽으로 석 줄을 지어 나아간다(다섯이 빗장 곁에 서면 문이 열린다). 문이 이미 열렸으면 계단으로
+func _on_top(i: int, k: int) -> void:
+	if opened != "":
+		_to_stairs([i])
+		return
+	var n: int = _tops.get(k, 0)
+	_tops[k] = n + 1
+	var s := -1.0 if k == 0 else 1.0
+	crowd.job[i] = Crowd.J_WAIT
+	crowd.job_at[i] = Vector2(s * minf(Bulwark.LATCH + 0.4 + 1.25 * (n / 3), 44.0), [-87.6, -86.3, -88.9][n % 3])
+	crowd.job_yaw[i] = Crowd.yaw_of(Vector2(-s, 0))
+	crowd.job_v[i] = 3.4
 
 
 # ---------- 매 프레임(war.tick) ----------
@@ -373,6 +589,8 @@ func tick(delta: float) -> void:
 	for k in 2:
 		_lad_tick(k, delta)
 	_place()
+	_crews(delta)
+	_storm_tick(delta)
 	_stone_tick(delta)
 	_assign_t -= delta
 	if _assign_t <= 0.0:
@@ -382,6 +600,16 @@ func tick(delta: float) -> void:
 		_home_tick(delta)
 	else:
 		_ways_tick(delta)
+
+
+## 적이 무너진 뒤(chase)에도 들어가던 줄은 끝까지 들어간다
+func after(delta: float) -> void:
+	_door_tick(delta)
+	_tower_tick(delta)
+	_home_cut(delta)
+	_place()
+	_crews(delta)
+	_storm_tick(delta)
 
 
 ## 문루 앞길에 올라서면 카메라가 문루 안에 들어앉는다: 그동안 문루를 성기게 비운다
@@ -419,19 +647,47 @@ func _home_cut(delta: float) -> void:
 		_homes_mat = null
 
 
-## 치는 편의 보병이 곁에서 밀고 있나: 0 아무도 · 0.5 영웅만 · 1
-func _pushers(at: Vector2, r := 9.0) -> float:
-	var t := 1 if mine else 0
-	var n: int = crowd.query(at, r, t).size()
+## 적이 병기의 앞을 막아섰나
+func _barred(at: Vector2) -> bool:
 	var bar := 0
-	for i in crowd.query(at + Vector2(0, -3.0), 5.0, 1 - t):
+	for i in crowd.query(at + Vector2(0, -3.6), 4.6, 0 if mine else 1):
 		if not Bulwark.sheer(crowd.pos[i], at):
 			bar += 1
-	if bar > 5:
-		return 0.0
-	if n >= 6:
-		return 1.0
-	return 0.5 if not mine and battle.hero.pos2().distance_to(at) < r else 0.0
+	return bar > 5
+
+
+## 우리 병기는 보병의 뒤를 따라간다: 성 밖에 버티는 보병이 있으면 앞줄보다 다섯 걸음 뒤, 말만 남았으면 조금 앞서도 된다
+func _behind(z: float) -> bool:
+	return mine or _clear or z > _front() + (5.0 if _foot else -6.0)
+
+
+## 병기마다의 공병을 제자리에: 병기가 덜컹거리고 물러났다 칠 때 손잡이를 잡은 사람도 함께 움직인다
+func _crews(delta: float) -> void:
+	if ram.crew != null:
+		ram.crew.tick(delta, Vector2(ram.x, float(ram.z) + _rock()), PI + float(ram.x) * 0.05, ram.v)
+	for l in lads:
+		if l.crew != null:
+			l.crew.tick(delta, Vector2(l.x, l.z), PI, l.v if not l.on else 0.0)
+	var bulk := PackedFloat32Array()
+	if not ram.dead:
+		bulk.append_array([ram.x, ram.z, 2.0, 1.75])
+	for l in lads:
+		if not l.dead and not l.on and l.back <= 0.0 and l.fall < 0.0:
+			bulk.append_array([l.x, l.z, 1.9, 1.7])
+	crowd.bulk = bulk
+
+
+## 병기에 부딪힌 장수는 옆으로 비켜 간다
+func bump(p: Vector2) -> Vector2:
+	for b in range(0, crowd.bulk.size(), 4):
+		var c := Vector2(crowd.bulk[b], clampf(p.y, crowd.bulk[b + 1] - crowd.bulk[b + 2], crowd.bulk[b + 1] + crowd.bulk[b + 2]))
+		var d := p - c
+		var r: float = crowd.bulk[b + 3] + 0.5
+		if d.length_squared() < r * r:
+			if absf(d.x) < 0.05:
+				d.x = 0.05
+			p = c + d.normalized() * r
+	return p
 
 
 func _ram_tick(delta: float) -> void:
@@ -441,37 +697,47 @@ func _ram_tick(delta: float) -> void:
 			spare -= 1
 			ram.dead = false
 			ram.hp = 1.0
-			ram.z = RAM_FROM - 2.0
+			ram.z = _home_z(RAM_FROM) - 2.0
 			ram.on = false
 			ram.swing = 0.0
 			ram.node.scale = Vector3.ONE
+			_man_engine(ram)
 			battle.hud.banner("충차가 또 온다", "적이 새 충차를 밀고 온다", false, 2.2)
 			Game.sfx("drum", -2.0, 0.7)
 		return
-	if ram.dead or opened != "" and ram.x >= ASIDE:
+	ram.v = 0.0
+	if ram.dead or ram.crew == null:
 		return
+	var c = ram.crew
 	if opened != "":
-		# 길을 비켜 준다: 문 앞에서 물러난 뒤 벽 쪽 곁으로 끝까지 빠진다(문 앞에 서 있으면 들고 나는 싸움과 이긴 뒤의 볼거리를 가린다)
-		ram.z = move_toward(ram.z, -71.5, delta * 2.8)
-		if ram.z > -74.5:
-			ram.x = move_toward(ram.x, ASIDE, delta * 2.8)
+		# 길을 비켜 준다: 들어가는 두 줄 사이로 곧게 물러나 멈추고, 밀던 사람들도 무기를 들고 뒤따라 들어간다
+		ram.swing = 0.0
+		if c.hands > 0:
+			ram.v = -minf(3.2, 1.2 + c.hands * 0.25)
+			ram.z = minf(RAM_BACK, float(ram.z) - ram.v * delta)
+		if ram.z >= RAM_BACK or c.hands + c.coming == 0:
+			ram.v = 0.0
+			_let_go(ram)
 		return
-	var push := _pushers(Vector2(0, ram.z))
 	if ram.z > RAM_TO:
-		var lazy := 0.95 if way == "gate" and clock > 6.0 else 0.3
-		if _clear and way == "gate":
-			lazy = HASTE
-		if ram.z < _front() - 12.0 and not _clear:
-			lazy = 0.0          # 보병보다 앞서 홀로 나가지 않는다
-		ram.z = maxf(RAM_TO, ram.z - delta * (maxf(lazy, 2.1 * push) if not mine else (1.0 * maxf(push, 0.4) if clock > 14.0 else 0.0)))
+		var top := 1.5 if mine else RAM_PACE * (1.0 if way == "gate" else SECOND) * (RUN if _clear else 1.0)
+		if clock < (13.0 if mine else (2.0 if way == "gate" else 12.0)) or not _behind(ram.z) or _barred(Vector2(0, ram.z)):
+			top = 0.0
+		ram.v = c.pace(top)
+		ram.z = maxf(RAM_TO, float(ram.z) - ram.v * delta)
+		if not mine and clock > 10.0 and way == "gate" and c.short() > 0 and c.coming == 0:
+			war.tip("crew", "충차를 밀 사람이 없다 — 보병이 곁에 가면 저절로 붙는다")
 		return
 	if not ram.on:
 		ram.on = true
 		battle.hud.banner("충차가 문에 닿았다", "쇠뇌대로 성가퀴를 눌러라 — 돌이 떨어진다" if not mine else "%s 돌과 끓는 물 · %s 불화살" % [Game.button_name("chance"), Game.button_name("cmd_volley")], not mine, 2.6)
-	if push <= 0.0 and way != "gate" and not mine:
+	if c.hands < c.least:
+		ram.swing = move_toward(ram.swing, 0.0 if ram.swing < 0.72 else 1.0, delta * 0.8)          # 밀 사람이 모자라다: 통나무가 멎는다
+		if ram.swing >= 1.0:
+			ram.swing = 0.0
 		return
 	var was: float = ram.swing
-	ram.swing += delta / RAM_SEC * (1.0 if push >= 1.0 else 0.62)
+	ram.swing += delta / RAM_SEC * lerpf(0.6, 1.0, clampf(float(c.hands - c.least) / 5.0, 0.0, 1.0))
 	if was < 0.72 and ram.swing >= 0.72:
 		gate_hp = maxf(0.0, gate_hp - 1.0 / gate_max)
 		Game.sfx("quake", -3.0, 0.8)
@@ -485,6 +751,16 @@ func _ram_tick(delta: float) -> void:
 			open("gate")
 	if ram.swing >= 1.0:
 		ram.swing = 0.0
+
+
+## 충차가 뒤로 물러났다가 치는 만큼(앞뒤로, m)
+func _rock() -> float:
+	var s: float = ram.swing
+	if s <= 0.0:
+		return 0.0
+	if s < 0.6:
+		return lerpf(0.0, 1.1, smoothstep(0.0, 0.6, s))
+	return lerpf(1.1, -0.35, pow((s - 0.6) / 0.12, 2.0)) if s < 0.72 else lerpf(-0.35, 0.0, smoothstep(0.72, 1.0, s))
 
 
 ## 이긴 뒤의 볼거리: 충차가 아직 문 앞에 있으면 곁으로 치운다
@@ -521,28 +797,40 @@ func _lad_tick(k: int, delta: float) -> void:
 				l.dead = true
 				l.node.visible = false
 			else:
-				l.z = LAD_FROM - 6.0
+				l.z = _home_z(LAD_FROM) - (10.0 if mine else 0.0)
 				l.hp = 3
 		return
+	l.v = 0.0
 	if l.back > 0.0:
 		l.back -= delta
+		if l.back <= 0.0:
+			_man_engine(l)          # 새 사다리와 새 사람들
 		return
-	if l.on:
+	if l.on or l.crew == null:
+		return
+	if opened != "" and not mine:
+		_let_go(l)          # 문이 열렸다: 사다리는 세워 두고 문으로 간다
 		return
 	l.wait -= delta
-	if l.wait > 0.0:
-		return
-	var push := _pushers(Vector2(l.x, l.z), 8.0)
-	var lazy := 1.25 if way == "wall" or mine else 0.28
-	if _clear and way == "wall":
-		lazy = HASTE          # 막아서는 적이 없다: 빈 들에서 사다리만 기다리게 하지 않는다
-	elif not mine and l.z < _front() - 12.0:
-		lazy = 0.0
-	l.v = maxf(lazy, 1.9 * push)
+	var c = l.crew
+	var top := 2.3 if mine else LAD_PACE * (1.0 if way == "wall" else SECOND) * (RUN if _clear else 1.0)
+	if l.wait > 0.0 or not mine and clock < (2.0 if way == "wall" else 12.0) or not _behind(l.z) or _barred(Vector2(l.x, l.z)):
+		top = 0.0
+	l.v = c.pace(top)
+	if not mine and clock > 10.0 and way == "wall" and c.short() > 0 and c.coming == 0:
+		war.tip("crew", "사다리를 밀 사람이 없다 — 보병이 곁에 가면 저절로 붙는다")
 	l.z = maxf(LAD_TO, l.z - delta * float(l.v))
 	if l.z <= LAD_TO:
 		l.on = true
+		l.v = 0.0
 		Bulwark.dock(k, true)
+		var hands := _let_go(l)
+		if not mine and way == "wall":
+			_climb(k, Array(hands))          # 밀던 사람들이 가장 먼저 오른다
+			stay = false          # 지키고 섰던 부대도 뒤따라 오른다
+			for u in army.alive_units(0):
+				if u.kind == Army.INF and u.order == Army.HOLD:
+					u.by = "mind"
 		Game.sfx("clang", -2.0, 0.6)
 		if mine:
 			battle.hud.banner("%s 사다리가 걸렸다" % ["왼쪽", "오른쪽"][k if battle.cam_yaw < 1.0 else 1 - k], "달려가 세게 세 번 — 밀어 넘어뜨려라", false, 2.6)
@@ -551,14 +839,27 @@ func _lad_tick(k: int, delta: float) -> void:
 			battle.say(battle.hero_id, "b_charge", 3, 0.4)
 
 
+## 병기가 떠난 자리에서 성까지 얼마나 왔나(0~1)
+func _gone(z: float, from: float, to: float) -> float:
+	var a := _home_z(from)
+	return clampf((z - a) / (to - a), 0.0, 1.0)
+
+
 ## 병기의 자리: 밀고 가는 덜컹거림, 충차는 뒤로 물러났다가 친다(예비 동작), 넘어가는 사다리는 느리게 시작해 빠르게
+## 땅의 높낮이를 따라 앉힌다: [높이, 앞뒤로 기운 만큼, 옆으로 기운 만큼]
+func _lay(x: float, z: float) -> Vector3:
+	var f: float = battle.ground_y(Vector2(x, z - 2.3))
+	var b: float = battle.ground_y(Vector2(x, z + 2.3))
+	var l: float = battle.ground_y(Vector2(x - 1.5, z))
+	var r: float = battle.ground_y(Vector2(x + 1.5, z))
+	return Vector3((f + b) * 0.5, atan((f - b) / 4.6), atan((r - l) / 3.0))
+
+
 func _place() -> void:
 	var rn: Node3D = ram.node
-	var s: float = ram.swing
-	var push := 0.0
-	if s > 0.0:
-		push = lerpf(0.0, 1.1, smoothstep(0.0, 0.6, s)) if s < 0.6 else (lerpf(1.1, -0.35, pow((s - 0.6) / 0.12, 2.0)) if s < 0.72 else lerpf(-0.35, 0.0, smoothstep(0.72, 1.0, s)))
-	rn.transform = Transform3D(Basis(Vector3.UP, PI + float(ram.x) * 0.05) * Basis(Vector3.BACK, 0.012 * sin(float(ram.z) * 5.0)), Vector3(ram.x, 0.03 * absf(sin(float(ram.z) * 4.0)), float(ram.z) + push))
+	var push := _rock()
+	var g := _lay(ram.x, ram.z)
+	rn.transform = Transform3D(Basis(Vector3.RIGHT, g.y) * Basis(Vector3.BACK, g.z) * Basis(Vector3.UP, PI + float(ram.x) * 0.05) * Basis(Vector3.BACK, 0.012 * sin(float(ram.z) * 5.0)), Vector3(ram.x, g.x + 0.03 * absf(sin(float(ram.z) * 4.0)), float(ram.z) + push))
 	for l in lads:
 		if l.dead:
 			continue
@@ -568,8 +869,9 @@ func _place() -> void:
 			tilt = 1.45 * pow(clampf(l.fall, 0.0, 1.0), 2.4)
 		elif l.hp < 3:
 			tilt = 0.05 * (3 - int(l.hp)) + 0.02 * sin(clock * 9.0) * (3 - int(l.hp))
-		n.visible = l.back <= 0.0 and l.wait <= 6.0
-		n.transform = Transform3D(Basis(Vector3.RIGHT, tilt) * Basis(Vector3.UP, PI).scaled(Vector3.ONE * 0.88), Vector3(l.x, 0.025 * absf(sin(float(l.z) * 4.0)), l.z))
+		n.visible = l.back <= 0.0
+		g = _lay(l.x, l.z) if not l.on else Vector3.ZERO
+		n.transform = Transform3D(Basis(Vector3.RIGHT, tilt + g.y) * Basis(Vector3.BACK, g.z) * Basis(Vector3.UP, PI).scaled(Vector3.ONE * 0.88), Vector3(l.x, g.x + 0.025 * absf(sin(float(l.z) * 4.0)), l.z))
 
 
 ## 벽 위에서 떨어지는 돌: 충차 곁을 노린다. 쇠뇌대가 성가퀴를 겨누고 있으면 뜸해진다
@@ -612,6 +914,8 @@ func _smash(q: Dictionary) -> void:
 	crowd.killer = "떨어진 돌"
 	var c := 0
 	for i in crowd.query(at, q.r, 1 - int(q.team)):
+		if crowd.grip[i] == 1 and randf() < 0.7:
+			continue          # 충차의 가죽 지붕이 막아 준다
 		if c < 4 and not Bulwark.sheer(crowd.pos[i], at):
 			crowd.damage(i, 6.0, (crowd.pos[i] - at).normalized(), 4.0, 3.0 if randf() < 0.5 else 0.0, false)
 			c += 1
@@ -656,6 +960,10 @@ func _assign() -> void:
 		if u.engaged > 0.2:
 			continue
 		var foe = army.nearest_foe(u)
+		if opened != "" and not mine:
+			if u in _in and foe != null and u.order != Army.CHARGE:
+				army.order(u, Army.CHARGE, Vector2.INF, null, "mind")          # 마당에 든 부대는 남은 적에게 달려든다. 들어가는 일은 _storm_tick
+			continue
 		if foe != null and not mine and opened == "" and foe.kind == Army.CAV and foe.pos.distance_to(u.pos) > 14.0:
 			foe = null          # 멀리서 맴도는 말은 창을 든 보병을 붙들지 못한다
 		if foe != null:
@@ -663,16 +971,29 @@ func _assign() -> void:
 			if (mine or opened != "" or Bulwark.zone(u.pos) != 0) and u.order != Army.CHARGE:
 				army.order(u, Army.CHARGE, Vector2.INF, null, "mind")
 			continue
-		var spot := Vector2(-9.0 + 9.0 * (i % 3), -60.0)
+		var spot := Vector2([-9.5, 9.5, -10.5, 10.5, 0.0][(i - 1) % 5], -50.0 + 9.5 * ((i - 1) / 2))
 		if opened != "":
 			spot = Vector2(-5.0 + 5.0 * (i % 3), -99.0)
 		elif mine:
 			spot = _foe_spot(i)
 		elif way == "wall" and i <= 4 and not Battlefield.moat:
 			var k := i % 2
-			spot = Vector2(Bulwark.LAD_X[k] * (0.66 if Bulwark.zone(u.pos) == 1 else 0.86), -87.4) if lads[k].on else Vector2(Bulwark.LAD_X[k], maxf(float(lads[k].z) + 3.0, -74.0))
-		elif way != "ruse" or ram.on:
-			spot = Vector2([0.0, -8.0, 8.0][i % 3], maxf(float(ram.z) + 4.5, -73.0))
+			if lads[k].on:
+				# 사다리가 걸렸다: 온 부대가 한 줄로 오른다
+				if not u in _up:
+					_up.append(u)
+					army.order(u, Army.HOLD, u.pos, null, "mind")
+					var men := []
+					for q in u.squads:
+						for m in army._men_of(q):
+							if crowd.job[m] == Crowd.J_NONE:
+								men.append(m)
+					_climb(k, men)
+				continue
+			var past: bool = lads[k].z < -68.0          # 사다리가 지날 길은 비워 두었다가, 지나간 뒤에 그 뒤로 모인다
+			spot = Vector2(Bulwark.LAD_X[k] * (1.0 if past else 0.74), -58.0 if i <= 2 else -48.0)
+		elif way == "gate":
+			spot.y -= 7.5          # 충차가 지날 가운데를 비우고 양옆에 선다. 문이 열리면 그 자리에서 곧장 두 줄이 된다
 		if u.goal.distance_to(spot) > 3.0 or u.order != Army.MOVE and u.pos.distance_to(spot) > 6.0:
 			army.order(u, Army.MOVE, spot, null, "mind")
 
@@ -700,6 +1021,7 @@ func _foe_spot(i: int) -> Vector2:
 
 
 func _ways_tick(delta: float) -> void:
+	_foot = army.alive_units(1).any(func(u): return not u in guards and u.kind != Army.CAV and Bulwark.zone(u.pos) == 0)
 	if opened != "":
 		# 성 밖과 마당이 비었는데 벽 위에만 남은 군사는 활을 버린다
 		if war.waves.is_empty() and not army.alive_units(1).any(func(u): return not u in guards):
@@ -784,8 +1106,12 @@ func lad_eta() -> int:
 	var best := 99.0
 	for l in lads:
 		if not l.dead:
-			best = minf(best, 0.0 if l.on else (float(l.z) - LAD_TO) / maxf(0.6, float(l.get("v", 1.25))))
+			best = minf(best, 0.0 if l.on else _lad_sec(l))
 	return ceili(best) if best < 99.0 else 0
+
+
+func _lad_sec(l: Dictionary) -> float:
+	return (float(l.z) - LAD_TO) / (float(l.v) if l.v > 0.3 else LAD_PACE * (1.0 if way == "wall" else SECOND) * (RUN if _clear else 1.0))
 
 
 ## 빗장을 드는 자리: 바닥의 붉은 원. 서 있으면 안에서부터 차오른다(글과 화살표만으로는 어디에 서야 하는지 몰라 지나쳐 버렸다)
@@ -846,11 +1172,11 @@ func marks() -> Array:
 			for k in 2:
 				var l: Dictionary = lads[k]
 				if not l.dead:
-					var eta := ceili((float(l.z) - LAD_TO) / maxf(0.6, float(l.get("v", 1.25))))
-					out.append({"at": Vector2(l.x, maxf(float(l.z), -76.0)), "y": 4.4, "glyph": "梯", "text": "오른다" if l.on else ("%d초 뒤에 걸린다 ·" % eta if _clear else "사다리가 간다"), "k": clampf((float(l.z) - LAD_FROM) / (LAD_TO - LAD_FROM), 0.0, 1.0), "col": red})
+					var none: bool = not l.on and l.crew != null and l.crew.short() > 0
+					out.append({"at": Vector2(l.x, maxf(float(l.z), -76.0)), "y": 4.4, "glyph": "梯", "text": "오른다" if l.on else ("사다리 — 밀 사람이 없다" if none else ("%d초 뒤에 걸린다 ·" % ceili(_lad_sec(l)) if _clear else "사다리가 간다")), "k": _gone(l.z, LAD_FROM, LAD_TO), "col": red})
 		"gate":
 			if not ram.dead and p.distance_to(Vector2(0, ram.z)) > 11.0:
-				out.append({"at": Vector2(0, ram.z), "y": 4.4, "glyph": "衝", "text": "충차" if _pushers(Vector2(0, ram.z)) > 0.0 or ram.on else "충차 — 밀 사람이 없다", "k": 1.0 - gate_hp if ram.on else clampf((float(ram.z) - RAM_FROM) / (RAM_TO - RAM_FROM), 0.0, 1.0), "col": red})
+				out.append({"at": Vector2(0, ram.z), "y": 4.4, "glyph": "衝", "text": "충차 — 밀 사람이 없다" if ram.crew != null and ram.crew.short() > 0 else "충차", "k": 1.0 - gate_hp if ram.on else _gone(ram.z, RAM_FROM, RAM_TO), "col": red})
 		"call":
 			if p.distance_to(Vector2(0, -80)) > 27.0:
 				out.append({"at": Vector2(0, -66), "y": 3.4, "glyph": "呼", "text": "이름을 부를 자리", "k": 1.0, "col": red})
@@ -923,6 +1249,8 @@ func _home_tick(delta: float) -> void:
 
 ## 적이 무너졌다: 지키던 성이면 문을 열고 뒤쫓는다. 치던 성이면 — 문이 아직 닫혀 있어도 버틸 군사가 없으니 안에서 문을 연다
 func on_rout() -> void:
+	for e in [ram] + lads:
+		_let_go(e)
 	if not mine:
 		if opened == "":
 			opened = "yield"
@@ -941,10 +1269,12 @@ func on_rout() -> void:
 func stand_of(from: Vector2, want: Vector2) -> Vector2:
 	match Bulwark.zone(from):
 		0:
+			if opened != "" and not mine:
+				return Vector2(0.0, -104.0)          # 문이 열렸으면 마당에서 마지막으로 버틴다: 우리 군사가 줄지어 들어가 에워싼다
 			return want if Bulwark.zone(want) == 0 else Vector2(clampf(from.x * 0.4, -5.0, 5.0), -70.0)
 		1:
 			return want if Bulwark.zone(want) == 1 else Vector2(from.x + (9.0 if from.x < 0.0 else -9.0), from.y)
-	return want if Bulwark.zone(want) == 2 else Vector2(clampf(from.x, -8.0, 8.0), -98.0)
+	return Vector2(clampf(want.x, -9.0, 9.0), clampf(want.y, -104.5, -102.5)) if Bulwark.zone(want) == 2 else Vector2(clampf(from.x, -8.0, 8.0), -103.0)
 
 
 ## 무너진 적의 대장과 벽을 사이에 두고 갈라섰으면(한쪽은 벽 위, 한쪽은 마당) 몇 숨 뒤 한신이 있는 데로 온다 — 서로 못 찾아 싸움이 끝나지 않는 일이 없게
@@ -956,7 +1286,7 @@ func meet(o, hero, delta: float) -> void:
 	var worn: float = float(o.hp) + float(hero.hp)
 	_still = _still + delta if is_equal_approx(worn, _worn) else 0.0
 	_worn = worn
-	if _apart < 9.0 and _still < 16.0:
+	if _apart < (9.0 if Bulwark.zone(h) != 0 or opened == "" else 24.0) and _still < (16.0 if _apart <= 0.0 else 26.0):
 		return
 	_apart = 0.0
 	_still = 0.0
@@ -1063,6 +1393,7 @@ func hit_ram(v: float) -> void:
 	if ram.hp > 0.0:
 		return
 	ram.dead = true
+	_let_go(ram)
 	_ram_back = lerpf(18.0, 11.0, heavy)
 	battle.hud.banner("충차가 부서졌다", "" if spare == 0 else "뒤에 또 하나가 있다", true, 2.2)
 	battle.fx.dust(Vector3(ram.x, 1.0, ram.z), 5.0, 30, 2.4)
@@ -1148,6 +1479,7 @@ func _sally_tick() -> void:
 			if not lads[k].dead and not lads[k].on and lads[k].fall < 0.0 and u.pos.distance_to(Vector2(lads[k].x, lads[k].z)) < 7.0 and lads[k].back <= 0.0 and lads[k].wait <= 0.0:
 				lads[k].dead = true
 				lads[k].node.visible = false
+				_let_go(lads[k])
 				battle.fx.dust(Vector3(lads[k].x, 1.0, lads[k].z), 5.0, 26, 2.0)
 				battle.hud.pop("기병이 운제를 부쉈다", true)
 				army.add_tide(8.0)
@@ -1205,7 +1537,7 @@ func rows() -> Array:
 			var l: Dictionary = lads[k]
 			var side: String = ["왼쪽", "오른쪽"][k if not mine else 1 - k]
 			var say := "걸렸다" if l.on else ("넘어졌다" if l.fall >= 0.0 or l.back > 0.0 else ("부서졌다" if l.dead else "온다"))
-			out.append(["%s 사다리" % side, clampf((float(l.z) - LAD_FROM) / (LAD_TO - LAD_FROM), 0.0, 1.0) if not l.dead and l.back <= 0.0 else 0.0, say, red if mine else blue])
+			out.append(["%s 사다리" % side, _gone(l.z, LAD_FROM, LAD_TO) if not l.dead and l.back <= 0.0 else 0.0, say, red if mine else blue])
 	return out
 
 

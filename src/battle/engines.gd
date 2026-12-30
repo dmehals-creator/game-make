@@ -1,6 +1,7 @@
 extends Node3D
 ## 성을 치는 것: 성벽으로 다가가는 운제(높은 사다리 수레), 줄을 당겨 돌을 던지는 발석거, 문을 칠 때를 기다리는 충차와 그것을 부리는 사람들.
 ## 싸움이 벌어지는 자리(x ±62) 바깥 양옆에만 서고, 싸움의 셈에는 들어가지 않는다.
+## 치는 싸움에서는 우리 진영의 앞줄 곁에서 떠난다(12/30 운영자: "공성병기들이 적진에 있는것은 맞지 않아").
 ## 운제는 성을 치는 쪽으로 전세가 기운 만큼 다가간다(물러나지는 않는다). 근거와 그때의 모습인지 모르는 것은 history.md 29절.
 ## 틀 = 치는 성의 문(rampart.gd와 같음): 원점은 성문 앞면, +z가 성 밖. 병기의 앞은 저마다 +z라 돌려 세운다.
 
@@ -31,7 +32,7 @@ var _wall_top := 8.0
 
 ## 병기가 설 자리(나무와 바위가 비켜 설 곳): [Rect2(x, z, 너비, 깊이)…]
 static func plots(lay: String, sides: Array) -> Array:
-	var z := Vector2(-86.0, -24.0) if lay == "siege" else Vector2(-66.0, 34.0)
+	var z := Vector2(-86.0, 12.0) if lay == "siege" else Vector2(-66.0, 34.0)
 	return sides.map(func(s: float) -> Rect2: return Rect2(63.0 if s > 0.0 else -84.0, z.x, 21.0, z.y - z.x))
 
 
@@ -51,12 +52,12 @@ func build(f, at: Transform3D, team: Color, lay: String, sides: Array, near: boo
 	for s in sides:
 		var x: float = s * (1.0 if siege else -1.0)          # 지키는 싸움의 틀은 돌아서 있다
 		for i in 2:
-			var from := (35.0 + 4.5 * i) if siege else (86.0 + 4.0 * i)
+			var from := (77.0 + 3.5 * i) if siege else (86.0 + 4.0 * i)
 			_cars.append({"x": x * (69.6 + 8.6 * i), "from": from, "to": (5.0 if near else 14.5) if siege else 34.0, "men": []})
-		guns.append(Vector3(x * 67.4, 0, 50.0 if siege else 76.0))
+		guns.append(Vector3(x * 67.4, 0, 87.5 if siege else 76.0))
 		if s > 0.0 or sides.size() == 1:
-			guns.append(Vector3(x * 76.0, 0, 52.5 if siege else 78.0))
-		rams.append(_spot(x * 66.6, 23.0 if siege else 62.0))
+			guns.append(Vector3(x * 76.0, 0, 90.0 if siege else 78.0))
+		rams.append(_spot(x * (66.0 if siege else 66.6), 79.0 if siege else 62.0))
 	for c in _cars:
 		cars.append(Transform3D.IDENTITY)
 		for q in [Vector2(-1.75, 1.2), Vector2(1.75, 1.3), Vector2(-0.55, 3.55), Vector2(0.6, 3.6)]:

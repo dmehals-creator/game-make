@@ -1168,6 +1168,18 @@ func place(u: Unit, at: Vector2, face: float) -> void:
 			crowd.vel[i] = Vector2.ZERO
 
 
+## 부대의 닻만 그 자리로 옮긴다: 사람은 저마다의 길로 찾아간다(siege.gd — 문과 사다리를 줄지어 지나는 부대)
+func plant(u: Unit, at: Vector2, face: float) -> void:
+	u.goal = at
+	u.face = face
+	var live := u.squads.filter(func(s): return crowd.sq_mode[s] != Crowd.M_ROUT and crowd.sq_alive[s] > 0)
+	for k in live.size():
+		var s: int = live[k]
+		crowd.sq_anchor[s] = at + slot_of(u, k, live.size(), face)
+		crowd.sq_goal[s] = crowd.sq_anchor[s]
+		crowd.sq_face[s] = face
+
+
 ## 분대원 번호들(부대장 포함)
 func _men_of(s: int) -> PackedInt32Array:
 	var out := PackedInt32Array()

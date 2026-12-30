@@ -10,6 +10,7 @@ const Battlefield = preload("res://src/battle/battlefield.gd")
 const Crowd = preload("res://src/battle/crowd.gd")
 const Hero = preload("res://src/hero/hero.gd")
 const Officer = preload("res://src/battle/officer.gd")
+const Ring = preload("res://src/battle/ring.gd")
 const Fx = preload("res://src/battle/fx.gd")
 const Traces = preload("res://src/battle/traces.gd")
 const Hud = preload("res://src/ui/hud.gd")
@@ -27,6 +28,7 @@ var field: Node3D
 var crowd: Node3D
 var hero: Node3D
 var officer = null
+var ring = null                        # 홀로 남은 적장을 에워싼 군사들(ring.gd)
 var fx: Node3D
 var traces: Node3D                      # 싸움이 남긴 흔적(눈에 보이는 것뿐)
 var hud: CanvasLayer
@@ -580,7 +582,7 @@ func _campaign_rout() -> void:
 	if story != null and story.no_chase():
 		story.on_rout()
 		return
-	crowd.set_mode(Crowd.HAN, Crowd.M_CHARGE, Vector2(0, -30))
+	crowd.set_mode(Crowd.HAN, Crowd.M_CHARGE, Vector2(0, -30) if not crowd.walls else Vector2.ZERO)
 	hud.banner("%s군이 무너진다" % enemy_name, "「달아나라!」", true, 2.4)
 	Game.sfx("roar", 0.0)
 	Game.music("chase", -8.0)
@@ -1151,6 +1153,12 @@ func _phase_tick(delta: float) -> void:
 		"chase":
 			if story != null and officer != null and officer == story.champ:
 				officer = null
+			if war != null and war.siege != null:
+				war.siege.after(delta)
+			if ring == null:
+				ring = Ring.new(self)
+			if officer != null and is_instance_valid(officer) and phase_t > 0.5:
+				ring.tick(delta, officer)          # 홀로 남은 적장을 에워싼다
 			if war != null and war.king != null:
 				war.king.chase(delta)          # 벨 수 없는 항우: 뒤를 막다가 군사를 물린다
 			else:
@@ -1166,6 +1174,8 @@ func _phase_tick(delta: float) -> void:
 					_set_phase("victory")
 				elif officer != null and war != null and war.siege != null:
 					war.siege.meet(officer, hero, delta)
+		"victory" when ring != null and ring.on:
+			ring.rest()
 		"victory" when story != null or triumph != null:
 			if phase_t > (3.0 if story != null else 0.9) and _end_tw != null and _end_tw.is_valid() and skip_pressed():
 				_end_tw.set_speed_scale(60.0)
@@ -1230,6 +1240,9 @@ func _spawn_officer() -> void:
 	p = clamp_hero(p, hero.pos2() if crowd.walls else Vector2(0, 10))
 	if war != null and war.siege != null:
 		p = war.siege.stand_of(hero.pos2(), p)
+		if Battlefield.Bulwark.zone(p) == 2:
+			officer.home = p          # 마당 한가운데를 지킨다: 구석의 계단 밑으로 끌려가면 둘레도 카메라도 막힌다
+			officer.leash = 12.5
 	officer.position = gpos(p, 0.0)
 	officer.yaw = atan2(hero.pos2().x - p.x, hero.pos2().y - p.y)
 	var s: int = crowd.add_squad(Crowd.ZHAO, 1, p + Vector2(0, -3.0), officer.yaw, 4, 3, 80.0, 5.0)
@@ -1416,7 +1429,7 @@ func _trails(delta: float) -> void:
 		var ad = allies[k].doll
 		fx.trail(1 + k, ad.sword_base.global_position, ad.sword_tip.global_position, allies[k].state in ["attack", "skill"], delta, allies[k].state == "skill", 1.5 if allies[k].state == "skill" else 0.5)
 	if officer != null:
-		fx.trail(9, officer.doll.sword_base.global_position, officer.doll.sword_tip.global_position, officer.state == "attack" or duel != null and duel.on and duel.st in ["swing"], delta, false, 0.5)
+		fx.trail(9, officer.doll.sword_base.global_position, officer.doll.sword_tip.global_position, officer.state == "attack" and not (duel != null and duel.on), delta, false, 0.5)
 	_post_flash = maxf(0.0, _post_flash - delta * 1.5)
 	post_mat.set_shader_parameter("flash", _post_flash)
 
@@ -1698,8 +1711,8 @@ func clamp_hero(p: Vector2, prev: Vector2 = Vector2(0, 10)) -> Vector2:
 		var d := p - Vector2(b.x, b.y)
 		if d.length_squared() < b.z * b.z and d.length_squared() > 0.0001:
 			p = Vector2(b.x, b.y) + d.normalized() * b.z
-	if duel != null and duel.on and duel.step == "fight":
-		p = duel.spot() + (p - duel.spot()).limit_length(8.8)          # 둘러선 군사들 안에서
+	if war != null and war.siege != null:
+		p = war.siege.bump(p)          # 충차와 사다리 수레의 몸을 뚫고 지나지 않는다
 	return Battlefield.camp_wall(p, prev, 0.9)
 
 
@@ -1743,7 +1756,7 @@ const MOMENTUM_HIT := {"front": 0.12, "side": 0.35, "back": 0.45, "open": 0.75, 
 
 func strike(src, shape: String, rng: float, half: float, dmg: float, knock: float, lift: float, heavy: bool, name: String) -> int:
 	if duel != null and duel.on:
-		return duel.hero_hits(rng, heavy)
+		return 0          # 일기토의 칼은 duel.gd가 셈한다
 	if heavy and war != null and war.siege != null:
 		war.siege.heavy_at(src.pos2(), src.forward2(), rng)
 	var p: Vector2 = src.pos2()
@@ -1880,7 +1893,6 @@ class Spot:
 ## 유방의 술독처럼 던지는 몸짓: how = {"dist": 거리, "sec": 날아가는 시간}. 떨어진 둘레의 적이 비틀거린다
 func hurl(src, h: Array, how: Dictionary) -> void:
 	if duel != null and duel.on:
-		duel.hero_hits(3.4, true)
 		return
 	var f: Vector2 = src.forward2()
 	var to: Vector2 = src.pos2() + f * float(how.dist)
@@ -2019,6 +2031,8 @@ func officer_strike(o, rng: float, half: float, dmg: float) -> void:
 	if o.might > 1.0:
 		_sweep_ours(o, rng + 0.8, half)
 		dmg *= o.might
+	elif ring != null:
+		ring.swept(o, rng + 0.5, half)
 	var d: Vector2 = hero.pos2() - o.pos2()
 	var dist := d.length()
 	if dist > rng + 0.5 or crowd.walls and Battlefield.Bulwark.sheer(hero.pos2(), o.pos2()):
