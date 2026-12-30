@@ -60,13 +60,19 @@ func _init() -> void:
 		var fc: Array = faces[id].face
 		if fc[0] < 0.2 or fc[0] > 0.8 or fc[1] < 0.12 or fc[1] > 0.55 or fc[2] < 0.15 or fc[2] > 0.6:
 			_no("얼굴 자리가 이상함 %s %s" % [id, fc])
-		if not faces[id].has("lips"):
+		# 눈 · 입 조각이 아직 없는 얼굴은 가만히 있는 그림으로 나온다(입 자리는 조각이 있을 때만 쓴다)
+		if faces[id].has("alt") and not faces[id].has("lips"):
 			_no("입 자리 표시 없음 %s(tools/ai/mouth_marks.py)" % id)
 		if faces[id].has("alt"):
 			alt += 1
 			if not ResourceLoader.exists("res://assets/portraits/%s_t.webp" % id):
 				_no("눈·입 조각 없음 %s" % id)
 	print("초상 %d장 · 눈과 입이 움직이는 얼굴 %d" % [faces.size(), alt])
+	var bare := []
+	for id in JSON.parse_string(FileAccess.get_file_as_string("res://data/guests.json")).people:
+		if not faces.has(id):
+			bare.append(id)
+	print("새 사람 가운데 얼굴이 없어 그림자로 나오는 사람 %d: %s" % [bare.size(), ", ".join(PackedStringArray(bare))])
 	# 시나리오에 나오는 사람은 모두 얼굴과 목소리가 있어야 한다(시대마다)
 	var ids := []
 	for sid in World.SCENARIOS:

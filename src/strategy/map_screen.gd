@@ -1937,6 +1937,7 @@ func _show_banner() -> void:
 # ---------- 흐름: 소식 한 장 → 새 동료 → 고를 사건 → 쳐들어온 싸움 → 새 달 ----------
 func _pump() -> void:
 	refresh()
+	gv.hush()
 	# 알림 사건과 지난달 일은 '이번 달 소식' 한 장에 모아 한 번에 치운다
 	if _news_due() and not gv.folds():
 		_dlg_news()
@@ -1962,6 +1963,7 @@ func _pump() -> void:
 		return
 	if phase == "orders" and acts.turn():
 		return
+	gv.tell_hushed()
 	if phase == "defend":
 		if not w.incoming.is_empty():
 			if _govern_defend():
@@ -3519,10 +3521,10 @@ func _attack_build(from: String, to: String, st: Dictionary, maxt: int) -> void:
 		r.get("name", "") if r.get("name", "") != "" else ROAD_NAMES.get(rk, rk),
 		"" if prize.is_empty() else "    [font_size=23][color=#7A5A12]얻으면 명물 「%s」 — %s[/color][/font_size]" % [prize.name, Rules.sight_line(w, to)]], 28))
 	# 이름난 싸움이면 알릴 말이 많으니 사람 칸을 조금 낮춘다
-	var chip_h := 196.0 if Advice.who(w) == "" else 150.0
+	var chip_h := 190.0 if Advice.who(w) == "" else 144.0
 	for hid in _heroes_all():
 		if not Special.find(w, Orders.make_attack(w, from, to, hid, [], 1000), false, hid).is_empty():
-			chip_h = 130.0 if Advice.who(w) == "" else 100.0
+			chip_h = 124.0 if Advice.who(w) == "" else 94.0
 			break
 	var ready := _ready_chars_at(from)
 	v.add_child(_lbl("대장", 22, Game.INK3))
