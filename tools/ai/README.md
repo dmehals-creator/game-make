@@ -58,8 +58,8 @@
 ## 얼굴을 새로 그릴 때 (12/30에 다시 갖춤 — 그래픽 카드 없이)
 1. 갖추기(약 5분, 디스크 20GB): 빈 폴더에 `python3 -m venv v` → `v/bin/pip install torch diffusers transformers accelerate opencv-python-headless` → `hf download black-forest-labs/FLUX.2-klein-4B --local-dir k`(Apache 2.0). GGUF로 줄인 모델은 이 환경에서 여섯 배 넘게 느려 쓰지 않음.
 2. `paint.py order 주문.json` → `paint.py k 주문.json 원본`. 한 장에 약 40초, 백 장이면 한 시간 남짓이니 뒤에서 돌림.
-3. **작은 그림으로 모아 눈으로 봄**. 자주 나오는 흠: 단추 달린 옷 · 현대 군모 · 서양 판금 갑옷(→ 주문에 `Qin-dynasty lamellar armor …`과 `guest_faces.json`의 `clothes`를 꼭 붙임), 가짜 낙관(→ `portrait_fix.json`의 `blank`).
-4. 얼굴 자리 재기: `finish_portraits.py 원본 - <haarcascades 폴더>`(폴더는 `cv2.data.haarcascades`) → 눈 감은 얼굴의 주문: `alt_jobs.py 원본 조각 인물…` → `paint.py k 조각/jobs.json 조각` → 다시 `finish_portraits.py 원본 조각 <haarcascades 폴더>`. 수염이 없는 사람은 먼저 `alt_jobs.py`의 `BARE`에.
+3. **작은 그림으로 모아 눈으로 봄**. 자주 나오는 흠: 단추 달린 옷 · 현대 군모 · 서양 판금 갑옷(→ 주문에 `Qin-dynasty lamellar armor …`과 `guest_faces.json`의 `clothes`를 꼭 붙임), 가짜 낙관(→ `portrait_fix.json`의 `blank`). 짧게 적으면 다른 시대 것이 나오는 말: `cap` · `hat`(야구 모자 · 챙 넓은 모자), `crown`(서양 왕관), `hood`(단추 달린 두건), `books`(종이책), `cup`(손잡이 달린 찻잔), `map`(인쇄한 지도) → `cloth headwrap` · `topknot` · `crossed-collar robe` · `rolled bundles of narrow bamboo slips`처럼 **모양을 적음**(12/30에 스물다섯 장을 다시 그림).
+4. 얼굴 자리 재기: `finish_portraits.py 원본 - <haarcascades 폴더>`(폴더는 `cv2.data.haarcascades`) → 눈 감은 얼굴의 주문: `alt_jobs.py 원본 조각 인물…` → `paint.py k 조각/jobs.json 조각` → 다시 `finish_portraits.py 원본 조각 <haarcascades 폴더>`. 수염이 없는 사람은 먼저 `alt_jobs.py`의 `BARE`에. 가는 콧수염만 있으면 `LIP`, 굵은 콧수염만 있으면 `THICK`(가늘다고 적으면 감은 얼굴의 콧수염이 줄어 말할 때마다 깜박임). 얼굴을 못 찾거나 손까지 얼굴로 잡으면 `portrait_fix.json`의 `face`에 네모를 적음. 마무리는 옛 사람의 입 자리도 다시 재서 값이 조금 바뀌니, `data/portraits.json`에서 옛 사람 것은 되돌림.
 
 ## 그림을 새로 넣은 뒤
 1. `godot --headless --path . --import`
