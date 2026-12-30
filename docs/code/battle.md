@@ -12,6 +12,13 @@
 - 때릴 때의 멈춤은 온 세상(`Engine.time_scale`)이 아니라 때린 몸과 맞은 몸만(`battle.stop` · `held`). 온 세상을 늦추는 것은 필살기를 그 싸움에서 처음 쓸 때 · 받아치기 같은 큰 순간의 `slowmo`뿐. 새 필살기를 넣을 때 `Game.hitstop`을 되살리지 말 것.
 - 처음 쓰는 효과 · 초상 · 목소리는 싸움을 여는 화면에서 미리 읽음(`fx.gd`의 데우기). 설정 화면에 「지난 싸움」의 가장 긴 끊김이 한 줄로 나옴.
 
+## 화면이 바른말을 하게(12/30, M4-6 — 운영자의 싸움 영상을 보고)
+- 전세 막대는 기세(`army.tide`)뿐이라 83명 대 247명에도 「밀고 있다」고 나왔다 → `hud.gd` `_tide_truth`가 남은 부대 · 병사 차이를 먼저 말한다(마지막 부대가 무너지면 기세와 상관없이 진다: `war.gd` `_check_end`).
+- 부대가 놀 때의 쪽지 `war.nudge`(`_nudge_tick`): 대장 혼자 24m 넘게 앞섰거나 부대의 절반이 명령을 기다리면 「따르라」 단추를 띄운다. 배움 쪽지(`lesson`)와 같은 자리이고 `card()`가 고른다. 열전과 공성에서는 뜨지 않는다.
+- 부대가 무너진 소식은 `hud.broke`(전세 띠 아래 작은 글씨, 잇달으면 한 줄로 묶음). 큰 붓글씨(`banner`)는 싸움의 고비에만.
+- 병사들 속에 섞이면 영웅의 머리 위에 금빛 표시(`_draw_here`). 물보라는 `fx.spray` · `battle.gd` `_wade_tick`.
+- 아래 줄의 크기는 `hud.gd`의 `ORDER_H` · `ORDER_PX` · `ORDER_A`.
+
 ## 협공(12/25)
 `src/battle/duo.gd`(전투에서는 `battle.pair`): 동료의 필살기와 영웅의 대기술이 2.8초(`DUO_SEC`) 안에 이어지면 `battle.gd`의 `_duo` → `pair.go(누구)`. 영웅의 칼이 내려앉는 때에 맞춰 둘레가 날아가고(`_land`), 그 뒤는 `skills.json`의 갈래(type)마다 다름 — break 땅 가르기 `_split` · charge 말 떼 `_ride` · arrow 세 겹 화살 `_rain` · plan 꾀의 끈 `_pull`(→ `wits.gd`의 `press`) · rally 북 `_drums` · decoy 등 돌리기 `_turn`. 한 줄 풀이는 `skills.json`의 `_종류`·`duo`(`Companion.duo_text`, 싸움의 귀띔·명부·기록첩이 씀). 화면의 挾 도장은 `duo_cue`. 보기: `--allies 사람id --gauge 100 --link`(동료를 부를 때마다 기세를 채움)와 `--shots-list "c0.3,p0.7,p1.3"`(c = 동료를 부른 뒤, p = 협공이 불린 뒤 초).
 

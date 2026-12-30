@@ -287,6 +287,13 @@ func _ready() -> void:
 		war.add_view()
 	_warm()
 	cam_focus = hero.position + Vector3(0, 1.6, 0)
+	var sd := Game.arg_value("--stand", "").split_floats(",", false)          # 사진용: 영웅과 동료를 이 자리에 세운다
+	if sd.size() >= 2:
+		var o: Vector3 = hero.position
+		for h in allies:
+			h.position += Vector3(sd[0], 0.0, sd[1]) - Vector3(o.x, 0.0, o.z)
+		hero.position = Vector3(sd[0], 0.0, sd[1])
+		cam_focus = hero.position + Vector3(0, 1.6, 0)
 	var cv := Game.arg_value("--cam", "")
 	if cv != "":
 		fixed_cam = cv.split_floats(",")
@@ -1382,6 +1389,7 @@ func _physics_process(delta: float) -> void:
 			officer.queue_free()
 			officer = null
 	_food_tick(delta)
+	_wade_tick(delta)
 	_han_volley_tick(delta)
 	_phase_tick(delta)
 	if duel != null:
@@ -1494,7 +1502,51 @@ func busy(what: String, sec: float) -> void:
 	_busy_t = sec
 
 
+## 얕은 강을 건널 때: 발치의 물보라(영웅과 동료는 걸음마다, 병사는 눈앞의 몇만)
+var _wade := {}
+var _wade_cd := 0.0
+var _wade_rng := RandomNumberGenerator.new()          # 제 주사위: 온 게임의 randf를 쓰면 싸움의 우연이 달라진다
+func _wade_tick(delta: float) -> void:
+	var w = crowd.water
+	if w == null or not Battlefield.bed_on:
+		return
+	for h in [hero] + allies:
+		var p := Vector2(h.position.x, h.position.z)
+		var was: Array = _wade.get(h, [p, 0.0])
+		var go: Vector2 = p - was[0]
+		var left: float = was[1] - go.length()
+		if left <= 0.0:
+			left = 0.0
+			if go.length() > 0.012 and w.depth_at(p) > 0.08 and not Battlefield.in_bed(p, 0.0):
+				fx.spray(Vector3(p.x, w.level + 0.06, p.y), Vector3(go.x, 0.0, go.y).normalized(), go.length() > 0.09)
+				left = 0.85
+		_wade[h] = [p, left]
+	_wade_cd -= delta
+	if _wade_cd > 0.0 or crowd.count == 0:
+		return
+	_wade_cd = 0.09
+	var here: Vector2 = hero.pos2()
+	for t in 14:
+		var i: int = _wade_rng.randi() % int(crowd.count)
+		if crowd.state[i] in [1, 5] and crowd.pos[i].distance_squared_to(here) < 480.0 and w.depth_at(crowd.pos[i]) > 0.10:
+			fx.spray(Vector3(crowd.pos[i].x, w.level + 0.06, crowd.pos[i].y), Vector3(crowd.vel[i].x, 0.0, crowd.vel[i].y).normalized())
+			return
+
+
+## 가려진 영웅의 금빛 테두리: 직접 싸울 때만(볼거리와 일기토에서는 끈다)
+var _veil := 0.0
+func _veil_tick(delta: float) -> void:
+	if hero == null or hero.doll == null:
+		return
+	var on: bool = phase in ["hold", "signal_ready", "chase"] and not cine_cam and hero.state != "dead" and (duel == null or not duel.on) and (war == null or war.view == null or war.view.k < 0.2)
+	var was := _veil
+	_veil = move_toward(_veil, 1.0 if on else 0.0, delta * 4.0)
+	if was != _veil or _veil > 0.0 and hero.doll._xray == null:
+		hero.doll.xray(_veil)
+
+
 func _process(_delta: float) -> void:
+	_veil_tick(_delta)
 	var now := Time.get_ticks_usec()
 	var sec := float(now - _hitch_at) / 1e6
 	_hitch_at = now

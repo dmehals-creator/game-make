@@ -41,7 +41,7 @@ func setup(b) -> void:
 	data.fill(0)
 	tex = ImageTexture.create_from_image(Image.create_from_data(N, N, false, Image.FORMAT_RGBA8, data))
 	var rect := Vector4(RECT.position.x, RECT.position.y, RECT.size.x, RECT.size.y)
-	var ink := Vector3(0.235, 0.040, 0.034) if Game.settings.blood else Vector3(0.075, 0.068, 0.062)
+	var ink := Vector3(0.155, 0.034, 0.024) if Game.settings.blood else Vector3(0.075, 0.068, 0.062)
 	for m in [b.field.ground_material(), b.field.grass_material()] + b.field._bed_mats:
 		if m == null:
 			continue

@@ -8,6 +8,8 @@ const PRIO := 10
 var traces = null                      # 싸움이 남긴 흔적(traces.gd)
 var _bursts: Array = []
 var _bi := 0
+var _wets: Array = []                 # 물보라(spray)
+var _wi := 0
 var _trails := {}
 var _trail_mat: ShaderMaterial
 const RING_N := 60
@@ -119,6 +121,34 @@ func _sh(kind: String, code: String) -> Shader:
 		sh.code = code
 		_shaders[kind] = sh
 	return _shaders[kind]
+
+
+## 물보라: 얕은 강을 디딘 발치에서 튀는 물방울
+func spray(at: Vector3, dir: Vector3, big: bool = false) -> void:
+	if _wets.is_empty():
+		var g := Gradient.new()
+		g.set_color(0, Color(0.90, 0.89, 0.83, 0.92))
+		g.set_color(1, Color(0.62, 0.66, 0.64, 0.0))
+		for i in 8:
+			var q: CPUParticles3D = _bursts[0].duplicate()
+			q.material_override = _bursts[0].material_override
+			q.color_ramp = g
+			q.spread = 42.0
+			q.lifetime = 0.5
+			q.gravity = Vector3(0, -11, 0)
+			q.scale_amount_min = 0.25
+			q.scale_amount_max = 0.8
+			add_child(q)
+			_wets.append(q)
+	var p: CPUParticles3D = _wets[_wi]
+	_wi = (_wi + 1) % _wets.size()
+	p.global_position = at
+	p.direction = (dir * 0.7 + Vector3.UP).normalized()
+	p.amount = 22 if big else 11
+	p.initial_velocity_min = 1.2
+	p.initial_velocity_max = 4.6 if big else 3.0
+	p.restart()
+	p.emitting = true
 
 
 ## 튐: 먹(검정) 또는 피(붉은 먹)

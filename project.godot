@@ -50,6 +50,14 @@ near_k={
 "type": "float",
 "value": 1.0
 }
+ford_line={
+"type": "vec4",
+"value": Vector4(9999, 0, 0, 0)
+}
+ford={
+"type": "vec4",
+"value": Vector4(-9, 8.5, 1.05, 0)
+}
 
 [rendering]
 

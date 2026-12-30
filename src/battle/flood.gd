@@ -5,7 +5,7 @@ extends Node3D
 const Battlefield = preload("res://src/battle/battlefield.gd")
 
 enum { FORD, DRY, SURGE, HIGH, FALL }
-const LEVEL_FORD := -0.60           # 무릎까지 오는 여울
+const LEVEL_FORD := -0.70           # 정강이가 잠기는 여울(다리가 뚝 잘려 보이지 않게 얕게)
 const LEVEL_DRY := -0.95            # 바닥에 한 줄기만
 const LEVEL_HIGH := 0.34            # 둑을 넘친 물
 const FAR := 96.0                   # 물머리가 이만큼 밖에서 와서 이만큼 밖으로 나간다
@@ -134,6 +134,49 @@ void vertex() {
 	wpos = vec3(w.x, y, w.z);
 	v_pass = smoothstep(-0.5, 4.0, (front - w.x) * dir);
 }
+float grad(vec2 p) {
+	// 기울기 잡음(-0.7~0.7): 값 잡음은 길게 늘이면 네모난 얼룩이 된다
+	vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+	vec4 a = vec4(hash(i), hash(i + vec2(1, 0)), hash(i + vec2(0, 1)), hash(i + vec2(1, 1))) * 6.2831853;
+	return mix(mix(dot(vec2(cos(a.x), sin(a.x)), f), dot(vec2(cos(a.y), sin(a.y)), f - vec2(1, 0)), u.x),
+		mix(dot(vec2(cos(a.z), sin(a.z)), f - vec2(0, 1)), dot(vec2(cos(a.w), sin(a.w)), f - vec2(1, 1)), u.x), u.y);
+}
+// 붓으로 그은 물결 한 겹: 흐름을 따라 누운 가는 줄. 군데군데 끊기고, 가운데가 굵고 끝이 가늘다
+float stroke(vec2 q, float gap, float thick, float seed) {
+	float u = q.y / gap + grad(vec2(q.x * 0.16, q.y * 0.22 + seed)) * 1.5 + grad(vec2(q.x * 0.55 + seed, q.y * 0.5)) * 0.42;
+	float row = floor(u);
+	float press = smoothstep(0.02, 0.42, grad(vec2(q.x * 0.21 + row * 7.31, row * 3.7 + seed)));
+	float d = abs(fract(u) - 0.5) * gap;
+	float w = thick * press;
+	float fw = max(fwidth(q.y) * 0.75, 0.004);
+	return (1.0 - smoothstep(w - fw * 0.5, w + fw, d)) * step(0.001, press) * clamp(thick / fw, 0.0, 1.0);
+}
+vec3 calm(float depth, vec3 view_w, float far) {
+	vec2 q = vec2(wpos.x - run * dir, off(wpos.xz));
+	// 바닥이 비치는 물가 → 쪽빛 먹이 고인 가운데
+	float murk = clamp(depth / 0.34 + grad(q * vec2(0.11, 0.30)) * 0.34, 0.0, 1.0);
+	float peb = grad(wpos.xz * vec2(3.1, 4.2)) * 0.5 + grad(wpos.xz * 9.0) * 0.35;
+	vec3 bed = vec3(0.250, 0.205, 0.140) * (1.0 + peb * 0.55 * (1.0 - smoothstep(14.0, 40.0, far)));
+	vec3 c = mix(bed, vec3(0.105, 0.170, 0.172), smoothstep(0.0, 0.42, murk));
+	c = mix(c, vec3(0.028, 0.082, 0.112), smoothstep(0.36, 1.0, murk));
+	// 하늘빛이 어린 물낯: 낮게 볼수록 종이빛이 짙다. 잔물결이 그 빛을 가로로 흩는다
+	float rip = grad(q * vec2(0.9, 5.5) + vec2(TIME * 0.35, 0.0)) + 0.6 * grad(q * vec2(2.3, 11.0) - vec2(TIME * 0.5, 4.0));
+	float graze = 1.0 - clamp(view_w.y, 0.0, 1.0);
+	float sky = clamp(pow(graze, 3.0) * 0.92 + rip * 0.17 * (1.0 - smoothstep(12.0, 45.0, far)), 0.0, 0.80);
+	c = mix(c, vec3(0.560, 0.520, 0.430), sky);
+	// 붓으로 그은 물결: 먹 줄 두 겹과 그 등에 얹힌 흰 줄
+	float ink = max(stroke(q, 1.10, 0.050, 3.0), stroke(q * vec2(1.35, 1.0), 0.62, 0.024, 21.0) * 0.7);
+	float lit = stroke(q + vec2(0.6, 0.075), 1.10, 0.034, 3.0);
+	c = mix(c, vec3(0.018, 0.030, 0.038), ink * 0.62 * smoothstep(0.05, 0.4, murk));
+	c = mix(c, vec3(0.80, 0.78, 0.70), lit * 0.55);
+	// 물가: 숨 쉬듯 드나드는 흰 줄과, 한 뼘 안쪽의 옅은 줄
+	float lap = depth + grad(vec2(wpos.x * 0.7, wpos.z * 0.7)) * 0.035 + sin(TIME * 0.9 + wpos.x * 0.35) * 0.012;
+	float dw = max(fwidth(depth), 0.003);
+	float rim = (1.0 - smoothstep(0.018, 0.018 + dw * 1.5, abs(lap - 0.040))) * smoothstep(-0.25, 0.10, grad(q * vec2(0.8, 0.4) + 9.0));
+	float rim2 = (1.0 - smoothstep(0.008, 0.008 + dw * 1.5, abs(lap - 0.125))) * smoothstep(-0.05, 0.25, grad(q * vec2(0.5, 0.4) + 31.0));
+	c = mix(c, vec3(0.86, 0.84, 0.77), clamp(rim * 0.75 + rim2 * 0.40, 0.0, 1.0));
+	return c;
+}
 void fragment() {
 	float deep_k = clamp((wpos.y - ground(wpos.xz)) / 1.35, 0.0, 1.0);
 	float wild = rage * v_pass;
@@ -162,6 +205,10 @@ void fragment() {
 	float churn = (1.0 - smoothstep(8.0, 19.0, s + (n2 - 0.5) * 11.0)) * rage * step(-6.0, s);
 	foam = max(foam, churn * mix(smoothstep(0.18, 0.46, n3 * 0.6 + n2 * 0.4 + churn * 0.16), 1.0, 1.0 - smoothstep(5.0, 9.0, s)));
 	c = mix(c, vec3(0.90, 0.905, 0.88), clamp(foam, 0.0, 1.0));
+	if (wild < 0.98) {
+		vec3 vw = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
+		c = mix(calm(wpos.y - ground(wpos.xz), vw, length(VERTEX)), c, smoothstep(0.05, 0.75, wild));
+	}
 	ALBEDO = c;
 	ROUGHNESS = 0.25;
 	// 둑을 넘쳐 얇게 번진 물은 젖은 땅 위에서 사라진다
@@ -556,6 +603,18 @@ func _push() -> void:
 	_mat.set_shader_parameter("dir", dir)
 	_mat.set_shader_parameter("rage", rage)
 	_mat.set_shader_parameter("run", _run)
+	# 발목의 물무늬(contact.gdshader)와 물보라(battle.gd)가 쓸 물 높이. 사나운 물에는 없다
+	var calm := stage in [FORD, FALL] and rage < 0.4
+	RenderingServer.global_shader_parameter_set("ford_line", Battlefield.bed_c)
+	RenderingServer.global_shader_parameter_set("ford", Vector4(level if calm else -9.0, Battlefield.BED_HALF, Battlefield.BED_DEEP, 0.0))
+
 	if _wmat != null:
 		_wmat.set_shader_parameter("front", front)
 		_wmat.set_shader_parameter("dir", dir)
+
+
+## 이 자리에 선 사람의 물 깊이(m). 물이 없거나 사나우면 0
+func depth_at(p: Vector2) -> float:
+	if not stage in [FORD, FALL] or rage >= 0.4:
+		return 0.0
+	return maxf(0.0, level - Battlefield.ground_at(p.x, p.y))

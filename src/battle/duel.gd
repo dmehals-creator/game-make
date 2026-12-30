@@ -40,6 +40,7 @@ var war = null
 var on := false
 var done := false                  # 한 싸움에 한 번
 var ask := {}                      # 적장이 부르는 중 {t}
+var _call_t := 0.0                 # 부를 수 있게 된 지(처음 얼마 동안 크게 알린다)
 var can_call := false              # 화면에 「이름을 부른다」를 띄운다
 var calls := 0
 var gauge := 0.0
@@ -145,6 +146,7 @@ func field_tick(delta: float) -> void:
 	can_call = u != null and calls < 2 and _call_cd <= 0.0 and u.pos.distance_to(battle.hero.pos2()) < NEAR_CALL and war.clock > 6.0 and not Battlefield.parted(battle.hero.pos2(), u.pos)
 	var gate: float = war.siege.taunt() if war.siege != null and calls < 2 and _call_cd <= 0.0 else -1.0
 	can_call = can_call or gate >= 0.0          # 성문 앞에서 벽 위를 보고 부른다
+	_call_t = _call_t + delta if can_call else 0.0
 	if can_call and battle.hero._pressed("lock"):
 		call_out(maxf(gate, 0.0))
 
@@ -1030,13 +1032,20 @@ func draw_ask(hud, S: Vector2) -> void:
 			if a.up() and not a.wise:
 				rows.append([Game.button_name("ally_%d" % (k + 1)), "%s 내보낸다" % World.eul(a.title), false])
 	else:
-		rows.append([key, "%s의 이름을 부른다 (일기토)" % foe_name(), false])
+		rows.append([key, "%s의 이름을 부른다 (일기토)" % foe_name(), true])
 	var w := 440.0
-	var hgt := 46.0 * rows.size() + (66.0 if not ask.is_empty() else 14.0)
+	var hgt := 46.0 * rows.size() + (66.0 if not ask.is_empty() else 44.0)
 	var x := S.x - w - 30.0
 	var y := S.y * 0.5 - hgt * 0.5 + 60.0
+	if ask.is_empty():
+		x += (1.0 - minf(1.0, _call_t / 0.25)) * 60.0
 	hud._panel(Rect2(x, y, w, hgt))
 	var yy := y + 8.0
+	if ask.is_empty():
+		# 뜬 뒤 다섯 숨 동안 붉은 테두리가 뛴다
+		var beat := (0.5 + 0.5 * sin(_call_t * 7.0)) * clampf(6.0 - _call_t, 0.0, 1.0)
+		hud.canvas.draw_rect(Rect2(x - 4, y - 4, w + 8, hgt + 8), Color(Game.HAN, 0.85 * beat), false, 4.0)
+		hud._t(Vector2(x + 20, y + 76), "이기면 적 전군의 기세가 꺾인다", 20, Color("#8a1c12"), Game.font_bold)
 	if not ask.is_empty():
 		hud._t(Vector2(x + 18, yy + 32), "%s 부른다" % World.i_ga(foe_name()), 28, Color("#8a1c12"), Game.font_bold)
 		hud._t(Vector2(x, yy + 32), "그냥 두면 거절", 20, Game.INK3, Game.font_bold, HORIZONTAL_ALIGNMENT_RIGHT, w - 18.0)

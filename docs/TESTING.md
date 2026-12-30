@@ -100,3 +100,4 @@ main에 푸시하면 Actions(`빌드와 시험`)가 봇 시험과 내보내기�
 - 뒤에서 여러 일을 함께 돌릴 때(12/25): `nice`는 `setsid`로 띄운 묶음끼리는 듣지 않음(리눅스 autogroup). 급한 일(녹음)에는 `echo -5 > /proc/<pid>/autogroup`, 시험에는 `echo 15 > …` — 이렇게 하니 녹음이 두 배로 빨라짐.
 - 소리 장치가 없어 ALSA 오류가 찍히는 것은 무시(`tools/bot_summary.py`도 이 줄은 빼고 셈).
 - 12/16 확인: Actions의 GITHUB_TOKEN(`contents: write`)으로 태그와 Releases를 만들 수 있음(빌드 3 → `m2-build-3`, 이 세션에서 직접은 막힘). 빌드 한 번 약 14분(시험까지, 12/26 빌드 27). 같은 갈래에 새로 푸시하면 돌던 빌드는 취소됨. 내보내기 틀은 공식 .tpz에서 범위 요청으로 필요한 파일만 받음(약 10초).
+- 사진용 `--stand x,z`(12/30): 영웅과 동료를 그 자리에 세움. 강 한가운데는 `--campaign field --bed --stand 1,-22`.

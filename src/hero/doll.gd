@@ -33,6 +33,8 @@ var ribbons: Array = []
 var drape: Drape = null                # 긴 치마와 넓은 소매(책사 · 우희)
 var flag: MeshInstance3D = null       # 책사의 명령 깃발(천). 자루가 기울어도 바람 쪽으로 날린다
 var body_mat: ShaderMaterial
+var _body_mi: MeshInstance3D
+var _xray: ShaderMaterial
 var arms_mat: ShaderMaterial          # 손에 쥔 무기의 재질
 var skel: Skeleton3D
 var _cur := {}
@@ -170,6 +172,7 @@ func _make_body(cloth: Color, armor: Color, trim: Color, look: Dictionary, cape_
 		mi.mesh = load(carved + ".res") if carved != "" else Mannequin.body_mesh(bl)
 	mi.skin = Mannequin.skin()
 	skel.add_child(mi)
+	_body_mi = mi
 	mi.skeleton = NodePath("..")
 	body_mat = ShaderMaterial.new()
 	body_mat.shader = load("res://src/render/body.gdshader")
@@ -494,6 +497,20 @@ func _pose_bone(g: Dictionary, bn: String, q: Basis) -> void:
 	var p := skel.get_bone_parent(i)
 	var pg: Basis = g.get(p, _g0.get(p, Basis()))
 	skel.set_bone_pose_rotation(i, (pg.inverse() * gb).get_rotation_quaternion())
+
+
+## 병사와 깃발에 가려도 보이게(xray.gdshader). 직접 움직이는 영웅에게만. k = 짙기(0 끔)
+func xray(k: float) -> void:
+	if _xray == null:
+		if k <= 0.0 or _body_mi == null:
+			return
+		_xray = ShaderMaterial.new()
+		_xray.shader = load("res://src/render/xray.gdshader")
+		_xray.render_priority = 9
+	_xray.set_shader_parameter("strength", k)
+	var on: Material = _xray if k > 0.01 else null
+	if _body_mi.material_overlay != on:
+		_body_mi.material_overlay = on
 
 
 func set_flash(v: float) -> void:

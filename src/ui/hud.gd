@@ -118,6 +118,19 @@ func banner(title: String, sub: String = "", red: bool = false, life: float = 3.
 		banners.pop_front()
 
 
+## 부대가 무너졌다는 짧은 소식: 싸움을 가리지 않게 전세 띠 바로 아래에 작게. 잇달으면 한 줄로 묶는다
+func broke(side: String, unit: String, red: bool) -> void:
+	for b in banners:
+		if b.get("small", false) and b.red == red and b.names.size() < 3:
+			b.names.append(unit)
+			b.title = "%s 무너졌다" % World.i_ga(side + " " + " · ".join(b.names))
+			b.t = minf(b.t, 0.25)
+			return
+	banners.append({"title": "%s 무너졌다" % World.i_ga(side + " " + unit), "sub": "", "red": red, "t": 0.0, "life": 1.7, "small": true, "names": [unit]})
+	if banners.size() > 3:
+		banners.pop_front()
+
+
 func pop(text: String, red: bool = false) -> void:
 	# 한꺼번에 여럿이 뜨면 줄을 나눈다(같은 자리에 겹쳐 쓰지 않게)
 	var line := 0
@@ -148,7 +161,7 @@ func _process(delta: float) -> void:
 	hurt_flash = maxf(0.0, hurt_flash - real * 2.0)
 	unit_flash = maxf(0.0, unit_flash - real * 0.8)
 	mark_t = maxf(0.0, mark_t - real)
-	notes_y = move_toward(notes_y, 282.0 if banners.is_empty() else 408.0, real * 900.0)
+	notes_y = move_toward(notes_y, 282.0 if banners.is_empty() or banners[0].get("small", false) else 408.0, real * 900.0)
 	for q in notes:
 		q.t += real
 	while notes.size() > 0 and notes[0].t > NOTE_SEC:
@@ -533,6 +546,7 @@ func _draw_hud() -> void:
 			_draw_objective(S)
 			_draw_armies(S)
 		_draw_strikes()
+		_draw_here()
 		_draw_ally_tags()
 		_draw_burst(S)
 		_draw_radar(S)
@@ -555,7 +569,12 @@ func _draw_hud() -> void:
 		b["y"] = maxf(float(b.get("y", 0.0)), _banner_y(S))   # 떠 있는 동안에는 위로 도로 올라가지 않는다
 		var by: float = b.y
 		var col: Color = red if b.red else ink
-		_brush(Vector2(0, by), b.title, 120, Color(col.r, col.g, col.b, a2), HORIZONTAL_ALIGNMENT_CENTER, S.x, 14)
+		if b.get("small", false):
+			var nw := Game.font_title.get_string_size(b.title, HORIZONTAL_ALIGNMENT_LEFT, -1, 46).x
+			_swash(Vector2(S.x * 0.5, by - 15.0), nw + 170.0, 66.0, a2, b.t / 0.22)
+			_brush(Vector2(0, by), b.title, 46, Color(Color("#a01e14") if b.red else Game.INK, a2), HORIZONTAL_ALIGNMENT_CENTER, S.x, 0)
+		else:
+			_brush(Vector2(0, by), b.title, 120, Color(col.r, col.g, col.b, a2), HORIZONTAL_ALIGNMENT_CENTER, S.x, 14)
 		if b.sub != "":
 			var sw := Game.font_bold.get_string_size(b.sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x
 			_swash(Vector2(S.x * 0.5 + 8.0, by + 51.0), sw + 210.0, 62.0, a2, b.t / 0.3)
@@ -627,7 +646,29 @@ func _draw_tide(S: Vector2) -> void:
 		say = "전세 — 밀리고 있다"
 	if battle.story != null and battle.story.tide_say() != "":
 		say = battle.story.tide_say()
-	_t(Vector2(x, 114), say, 18, Game.HAN if a.tide > 18.0 else (Game.INK3 if a.tide > -18.0 else Color("#8a2f10")), Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, w)
+	else:
+		var hard := _tide_truth(a, men)
+		if hard != "":
+			# 기세만 보면 이기는 듯해도 부대가 바닥났으면 그것부터 말한다
+			var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.008)
+			_t(Vector2(x, 115), hard, 21, Color("#8a1c12").lerp(Color("#d8381f"), beat), Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, w)
+			return
+	_t(Vector2(x, 114), say, 19, Game.HAN if a.tide > 18.0 else (Game.INK3 if a.tide > -18.0 else Color("#8a2f10")), Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, w)
+
+
+## 전세 막대(기세)만으로는 알 수 없는 것: 남은 부대와 병사의 차이. 말할 것이 없으면 ""
+func _tide_truth(a, men: Array) -> String:
+	if a.tide > 60.0 or battle.war.siege != null:
+		return ""
+	var left: int = a.alive_units(0).size()
+	var had: int = a.units.filter(func(u): return u.team == 0).size()
+	if had >= 3 and left == 1:
+		return "마지막 부대만 남았다 — 무너지면 진다"
+	if had >= 4 and left == 2 and men[1] > men[0]:
+		return "우리 부대가 둘만 남았다 — 곁에서 지켜라"
+	if a.tide > -18.0 and men[0] * 2 < men[1]:
+		return "기세는 버티지만 병사가 모자란다" if a.tide <= 18.0 else "기세는 우리 것 — 병사는 적이 두 배"
+	return ""
 
 
 ## 열전의 싸움: 전세 띠 양옆의 칸(그 싸움에만 있는 셈)과 싸움터 위에 뜨는 표시. 무엇을 보일지는 story_*.gd가 정한다
@@ -779,7 +820,7 @@ func _lesson_y() -> float:
 
 
 func _top_end() -> float:
-	if battle.war != null and not battle.war.lesson.is_empty():
+	if battle.war != null and not battle.war.card().is_empty():
 		return _lesson_y() + 54.0
 	return _plan_y() + (88.0 if _plan_on() else -10.0)
 
@@ -789,18 +830,20 @@ func _banner_on() -> bool:
 
 
 func _banner_y(S: Vector2) -> float:
+	if banners[0].get("small", false):
+		return _top_end() + 58.0
 	return maxf(S.y * 0.3, _top_end() + 108.0)
 
 
 func _pop_y(S: Vector2) -> float:
-	return maxf(S.y * 0.42, float(banners[0].get("y", _banner_y(S))) + 186.0) if _banner_on() else S.y * 0.42
+	return maxf(S.y * 0.42, float(banners[0].get("y", _banner_y(S))) + 186.0) if _banner_on() and not banners[0].get("small", false) else S.y * 0.42
 
 
 ## 협공 도장이 올라갈 수 있는 가장 높은 자리
 func _cue_top(S: Vector2) -> float:
 	var y := 450.0
 	if _banner_on():
-		y = maxf(y, float(banners[0].get("y", _banner_y(S))) + 136.0)
+		y = maxf(y, float(banners[0].get("y", _banner_y(S))) + (40.0 if banners[0].get("small", false) else 136.0))
 	for p in pops:
 		y = maxf(y, maxf(float(p.y), _pop_y(S)) + int(p.line) * 64.0 + 66.0)
 	return minf(y, S.y - 330.0)
@@ -921,6 +964,33 @@ func _draw_burst(S: Vector2) -> void:
 	_t(Vector2(x + bw + 24.0, y + 40.0), how[1], 28, Color("#8a1c12", _burst_k), f)
 
 
+## 영웅이 여기 있다: 병사들 속에 섞이면 머리 위에 금빛 표시와 이름
+var _here_k := 0.0
+var _here_cd := 0.0
+var _here_on := false
+func _draw_here() -> void:
+	var h = battle.hero
+	var dt := get_process_delta_time()
+	_here_cd -= dt
+	if _here_cd <= 0.0:
+		_here_cd = 0.2
+		var near := 0
+		for tm in [0, 1]:
+			near += battle.crowd.query(h.pos2(), 3.0, tm).size()
+		_here_on = near >= (3 if _here_on else 5) and h.state != "dead" and faces.cut == null
+	_here_k = move_toward(_here_k, 1.0 if _here_on else 0.0, dt * 5.0)
+	var cam: Camera3D = battle.cam
+	var at: Vector3 = h.global_position + Vector3(0, 2.35, 0)
+	if _here_k <= 0.01 or cam.is_position_behind(at):
+		return
+	var p := cam.unproject_position(at) + Vector2(0, -4.0 + sin(Time.get_ticks_msec() * 0.005) * 3.0)
+	for q in [[13.0, Color(0.07, 0.055, 0.045, 0.9 * _here_k)], [9.0, Color(0.98, 0.79, 0.30, _here_k)]]:
+		var r: float = q[0]
+		canvas.draw_colored_polygon(PackedVector2Array([p + Vector2(-r, -r * 0.9), p + Vector2(r, -r * 0.9), p + Vector2(0, r * 0.9)]), q[1])
+	canvas.draw_string_outline(Game.font_bold, p + Vector2(-80, -20), battle.hero_name, HORIZONTAL_ALIGNMENT_CENTER, 160.0, 24, 7, Color(0.07, 0.055, 0.045, 0.9 * _here_k))
+	canvas.draw_string(Game.font_bold, p + Vector2(-80, -20), battle.hero_name, HORIZONTAL_ALIGNMENT_CENTER, 160.0, 24, Color(1.0, 0.86, 0.50, _here_k))
+
+
 ## 지금 영웅에게 칼을 든 병사: 머리 위 붉은 붓 자국. 칼이 닿을 때가 가까울수록 굵고 짧아진다(막거나 구를 때를 알 수 있게)
 func _draw_strikes() -> void:
 	var cr = battle.crowd
@@ -947,7 +1017,7 @@ func _draw_strikes() -> void:
 
 ## 새 조작 귀띔(war.gd의 lesson): 위쪽 가운데 종이 쪽지. 누를 단추는 붉은 칸
 func _draw_lesson(S: Vector2) -> void:
-	var q: Dictionary = battle.war.lesson
+	var q: Dictionary = battle.war.card()
 	if q.is_empty():
 		return
 	var f := Game.font_bold

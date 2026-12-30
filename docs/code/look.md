@@ -37,12 +37,15 @@
 - 보기: `xvfb-run … godot --path . --resolution 1280x720 --script tests/visual/look_view.gd -- --out 폴더 --views close,foe,hero,heroback,ride --kinds 0,1,2,3,4 --heroes hanxin,yuji,foe_crest,kid --pose guard|run --warm 30`(싸움터와 같은 빛 · 먹선. `--warm`은 망토와 띠가 가라앉을 때까지, `--flash 0,0.3,1`은 영웅마다 맞았을 때의 번쩍임). 망토는 `--fixed-fps 60`으로 보아야 제 모습.
 
 ## 블렌더로 빚은 몸(12/30, M4-6) `tools/blender/` → `assets/bodies/`
-— 지금은 한신과 항우. `assets/bodies/<얼굴 이름>.res`가 있고 `main`(주인공)이면 `doll.gd`의 `carved_body`가 그 몸을 씀. `-- --old-body`를 주면 앞의 몸(견주기).
+— 지금은 한신 · 항우 · 유방. `assets/bodies/<얼굴 이름>.res`가 있고 `main`(주인공)이면 `doll.gd`의 `carved_body`가 그 몸을 씀. `-- --old-body`를 주면 앞의 몸(견주기).
 - 다시 만들기: `pip install bpy==5.3.1 scipy pillow`(python 3.13) → `dump_body.gd`(코드가 지은 몸을 겉면마다의 격자로) → `bake_body.py`(주름 셈 · 비늘 · 그늘, 약 40초) → `pack_body.gd`(.res) → `godot --import`. 망토는 `bake_cape.py`(누구나 함께 씀). 실행법은 파일마다 맨 위에.
 - 그림 둘: `_nrm`(굴곡 RG) · `_mix`(R 그늘 · G 밝기 · B 닳음 · A 끈과 금실). 빛깔은 셰이더(`body.gdshader`의 `baked_col`)가 정점 색으로 칠하므로 옷 빛을 바꿔도 다시 굽지 않아도 됨. `.import`는 VRAM 압축(BPTC)과 밉맵을 켜 둠.
 - 겪은 함정: 넉넉한 천을 그냥 구기면 잘게 자글거림 → 큰 주름의 길을 먼저 잡고 짧게 가라앉힐 것. 안쪽 몸과의 부딪힘은 천을 안으로 빨아들임(품이 꺼짐) → 제자리로 돌아오려는 약한 힘(`hold`)으로 품을 지킬 것(기록의 「품」 숫자로 확인). `--script`로 도는 도구가 미리 읽는 파일에서는 `Game.함수()`를 부르면 읽히지 않음.
 
 - 항우만의 것: `wardrobe.gd`의 `beast`(어깨의 청동 짐승 얼굴 · 쇠 머리띠와 못 박은 상투관, `regalia.gd`의 `beast_shoulders` · `king_band`)와 `long`(쇳조각을 길게), `heroes.gd`의 `hem`(엮은 끈의 빛). 겉면을 지을 때 `tag`를 주면 `bake_body.py`가 그 이름으로 새김(`beast` · `studs`). 짐승 얼굴은 은 · 주나라 그릇의 무늬에서 떠올린 꾸밈이고, 이런 어깨 갑옷이 그때 있었다고 확인한 것은 아님.
+- 옷장(`wardrobe.gd`)의 칸: `rim: "stud"`(못 박은 가죽 테두리 — 못은 셰이더 25번 무늬의 `m.b`), `jade`(허리의 옥패 자리), `low`(갑옷 자락을 얼마나 내릴지). `heroes.gd`의 `torn`(망토가 해진 정도) · `lining`(망토 안감).
+- 빗어 올린 머리(`regalia.gd` `combed`): 이마의 머리선은 `ROOT_E`(높이) · `ROOT_R`(이마에서의 반지름 mm), 가닥과 윤기는 `hero_head.gdshaderinc`(`hh_strand` · `hh_shine`), 얼굴 그림 쪽의 머리선은 `face3d.gdshader`의 `swept`. 머리선이 곧은 줄이면 가발처럼, 고르게 번쩍이면 대머리처럼 보인다.
+- 함정: 새로 구운 그림의 `.import`를 다른 사람 것에서 베끼면 uid가 겹쳐 그 사람의 그림이 나온다(uid · path 줄을 지우고 `--import`). GDScript에서 배열 속 `PackedVector3Array`에 `append`하면 복사본에만 들어간다. 셰이더의 `PROJECTION_MATRIX[1][1]`은 음수라 크기로 쓸 때 `abs`가 있어야 한다 — `ink_post`의 `foot`에도 같은 흠이 있어 몸 안쪽 먹선(`e2`)이 늘 꺼져 있다. 켜면 온 그림의 모습이 달라지므로 그대로 두었다.
 
 ## 얼굴 그림의 눈과 입(12/30)
 - 초상은 옆으로 비껴 본 얼굴이라 정면으로 펴면 먼 쪽 눈이 콧대에 가려 번짐 → `face3d.py --eyes`(항우 · 조구 · 용저 · 영포 · 주가). 온전한 눈이 없는 장평 · 이필은 이 길로 못 고침.
@@ -75,4 +78,9 @@
 - 글씨 없는 전장 사진: `--jump battle … --bare --shot`.
 - 먼 산(`mountain.gdshader`): 바위 결(부벽준), 옅은 먹 한 겹(없으면 눈 덮인 산처럼 희다), 앞 두 겹에 선 소나무(`pine`: 칸마다 하나, 뿌리가 산마루 아래일 때만), 산허리의 안개 띠. 결을 비탈 기울기로 크게 비틀면 소용돌이 무늬가 된다.
 - 들: 풀숲은 제 주사위(`own`)로 심는다 — 온 게임의 `randf`를 더 쓰거나 덜 쓰면 싸움 시험의 우연이 달라진다. 두 진을 잇는 오솔길과 물웅덩이는 셰이더(웅덩이는 낮은 땅에만). 붓 결(`sweep`)은 높이 오르면 걷는다(지휘 화면에서 빗금무늬가 된다).
+- 해(12/30): 판이 아니라 `ink_post`가 하늘에 그린다(`sun_at` · `sun_r` · `halo_k`, 구름이 덮는다). 밤의 달만 옛 판. 날씨마다의 황토빛 · 흙먼지는 `weather.gd`의 `GRADE`, 흙먼지 빛깔은 `DUST`, 가장자리는 `vignette`.
+- 발밑(`contact.gdshader`): 땅에서는 접지 그늘, 얕은 강에서는 발목의 물무늬. 병사는 부대의 인스턴스 자리를 그대로 받으므로 품이 거의 들지 않는다. 물 높이는 전역 값 `ford` · `ford_line`(`flood.gd`의 `_push`가 넣고 `lay_bed`가 지움). 미리 곱한 섞기라 어둡게도 밝게도 된다.
+- 땅의 자국(`ground.gdshader`의 `ruts` · `prints` · `stones`, 모두 `detail`이 0이면 꺼짐 = 「낮음」).
+- 강물(`flood.gd`의 `calm`): 값 잡음을 길게 늘이면 네모난 얼룩(회색 위장 무늬)이 되므로 기울기 잡음(`grad`)과 붓 줄(`stroke`)로. 사나운 물은 옛 그림 그대로 `rage`로 섞는다. 물이 불투명해 다리가 잘려 보이므로 여울은 얕게(`LEVEL_FORD` -0.70).
+- 가려진 영웅(`xray.gdshader`, `doll.xray`): 앞을 막은 것이 `own`(0.75m)보다 멀면 금빛 그림자를 비춘다. 직접 움직이는 영웅에게만, 볼거리와 일기토에서는 끈다(`battle.gd` `_veil_tick`).
 - 한군의 옷은 어두운 쪽으로만 가라앉힐 것: 잿빛을 섞으면 분홍으로 뜬다.

@@ -451,6 +451,7 @@ static func parted(a: Vector2, b: Vector2) -> bool:
 ## 전장마다 강이 다르게 굽이친다(이름으로 정해 같은 땅은 늘 같은 강)
 static func lay_bed(name: String, on: bool, reeds: bool = false) -> void:
 	bed_on = on
+	RenderingServer.global_shader_parameter_set("ford", Vector4(-9.0, BED_HALF, BED_DEEP, 0.0))      # 물이 있으면 flood.gd가 넣는다
 	reeds_on = reeds and not on
 	torrent = false
 	ablaze = false

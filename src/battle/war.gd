@@ -106,6 +106,8 @@ const CHANCE_CD := 11.0
 ## 새 조작 귀띔: 꼭 필요한 순간에 한 번씩. 해 보면 다시는 나오지 않는다(Game.learned)
 const LESSON_SEC := 9.0
 var lesson := {}               # {id, keys: [조작 이름…], text, t}
+var nudge := {}                # 부대가 놀고 있다는 쪽지(배움 쪽지와 같은 꼴). 명령하면 사라진다
+var _nudge_cd := 6.0
 var _lesson_cd := 5.0
 var _lesson_said := {}         # 이번 싸움에서 말해 준 횟수(한 싸움에 한 번, 금방 사라지는 틈만 두 번)
 var chance := {}               # {u(보낼 우리 부대), v(칠 적 부대), title, act, t}
@@ -574,7 +576,37 @@ func zeal() -> float:
 	return (1.0 - 0.5 * alone) * gift.zeal()
 
 
+## 지금 띄울 쪽지: 배움 쪽지가 먼저
+func card() -> Dictionary:
+	return lesson if not lesson.is_empty() else nudge
+
+
+## 부대가 놀고 있으면 명령을 권한다: 오래 명령이 없거나, 대장 혼자 앞서 나갔을 때
+func _nudge_tick(delta: float) -> void:
+	_nudge_cd -= delta
+	if not nudge.is_empty():
+		nudge.t += delta
+	if battle.phase != "hold" or army.over or battle.story != null or siege != null or grand.showing():
+		nudge = {}
+		return
+	var us: Array = army.alive_units(0).filter(func(u): return not u.tied and not u.guest)
+	var idle: int = us.filter(func(u): return army.waiting(u)).size()
+	var h: Vector2 = battle.hero.pos2()
+	var alone: bool = not us.is_empty() and us.all(func(u): return u.pos.distance_to(h) > 24.0 and u.order == Army.HOLD and u.idle_t > 5.0)
+	var want: bool = alone or idle * 2 >= us.size() and idle > 0
+	if not nudge.is_empty():
+		if not want or nudge.t > LESSON_SEC:
+			nudge = {}
+			_nudge_cd = 14.0
+		return
+	if want and _nudge_cd <= 0.0 and lesson.is_empty():
+		nudge = {"id": "nudge", "keys": ["cmd_follow"], "t": 0.0,
+			"text": "대장 혼자 앞서 나왔다 — 부대를 데려오라" if alone else "부대가 명령을 기다린다 — 따르게 하라"}
+		Game.sfx("ui_move", -2.0, 1.2)
+
+
 func _lead_tick(delta: float) -> void:
+	_nudge_tick(delta)
 	_breath_tick(delta)
 	gift.tick(delta)
 	_lead_cd -= delta
@@ -949,14 +981,14 @@ func _on_broken(u) -> void:
 	if u.team == 1 and battle.story != null and battle.story.mute_foe():
 		return
 	if u.team == 1:
-		battle.hud.banner("%s 무너졌다" % World.i_ga("적 " + u.name), "", true, 1.8)
+		battle.hud.broke("적", u.name, true)
 		battle.say(battle.hero_id, "o_break", 2, 0.3)
 		Game.sfx("roar", -2.0)
 		Game.sfx("gong", -8.0, 1.2)
 		Game.add_shake(0.4)
 		battle.hero.momentum = minf(100.0, battle.hero.momentum + 9.0)
 	else:
-		battle.hud.banner("%s 무너졌다" % World.i_ga("우리 " + u.name), "", false, 1.8)
+		battle.hud.broke("우리", u.name, false)
 		battle.say(battle.hero_id, "o_lost", 2, 0.3)
 		Game.sfx("drum", 0.0, 0.6)
 	battle.battle_unit_broken(u)
