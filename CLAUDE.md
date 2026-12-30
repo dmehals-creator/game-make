@@ -46,7 +46,7 @@
 - Godot 4.7.2(받는 곳은 docs/TESTING.md) → 처음 한 번 `godot --headless --path . --editor --quit`.
 - 고친 뒤: 읽히는지 `godot --headless --path . res://tests/parse.tscn`(5초) → 걸리는 시험만 `tools/run_jobs.sh <godot> tests/jobs.txt 4 '<이름 고르기>'` → 전부(82가지, 약 19분)는 올리기 전에 한 번. 자동 빌드도 같은 목록을 돌림.
 - 새 한자를 쓰면 `python3 tools/check_glyphs.py`.
-- 올리기: main에 푸시하면 Actions가 시험하고, 맨 위 커밋 메시지에 `[release]`가 있으면 Releases에 올림(약 13분). 문서만 바꾼 푸시는 빌드하지 않음.
+- 올리기: main에 푸시하면 Actions가 시험하고, 맨 위 커밋 메시지에 `[release]`가 있으면 Releases에 올림(약 31분). 문서만 바꾼 푸시는 빌드하지 않음.
 
 ## 7. 아껴 일하기(12/29 운영자의 부탁)
 - 한 판(시험판)이 끝나면 다음 판은 새 대화에서. 새 대화가 읽을 것은 이 글, design.md의 그 절, docs/code/의 그 글뿐.
