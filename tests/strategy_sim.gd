@@ -30,6 +30,10 @@ var counsel_log: Dictionary = {}   # 책사가 하자고 한 일(--bot counsel)
 var march := ""                    # --march never: 팽성에 가지 않는다 · always: 갈 수 있으면 간다
 var march_log: Array = []          # [달, 떠난 수, 우리 군사 전, 뒤, 패왕의 군사, 제후, 살아온 몫]
 var thin := 1.0                    # 지킬 군사를 얼마나 얇게 남길까(1 = 넉넉히)
+var style := ""
+var guest_log: Array = []          # 판마다 얻은 사람들
+var guest_months: Array = []       # 판마다 손님이 온 달(시작부터 몇 달째)
+var hoards: Array = []
 var more_n := 0                    # 기한을 늘린 횟수
 var act_log: Dictionary = {2: [], 3: [], 4: []}      # 막이 열린 달들(시작부터 몇 달째)
 
@@ -56,6 +60,8 @@ func _init() -> void:
 				scenario = a[i + 1]
 			"--march":
 				march = a[i + 1]
+			"--style":
+				style = a[i + 1]
 			"--keep":
 				keep = int(a[i + 1])
 			"--watch":
@@ -135,6 +141,8 @@ func _play(seed_value: int, w: World = null) -> Dictionary:
 		Turn.start(w)
 	var months := 0
 	var max_chu := w.chu
+	var came := []
+	var hoard := 0.0          # 쌓인 곡식이 군사가 먹는 몇 달 치인가(가장 클 때)
 	var invaded := false
 	while w.ended == "" and months < 84:
 		_resolve(w, brain_rng)
@@ -161,7 +169,7 @@ func _play(seed_value: int, w: World = null) -> Dictionary:
 		var ahead := Turn.ahead(w)
 		var works := {}
 		for a in ahead:
-			if a[0] == "build":
+			if a[0] == "build" and not String(w.provs[a[2]].project.kind).begins_with("work_"):
 				works[a[2]] = [w.provs[a[2]].project.kind, Rules.count(w.provs[a[2]], w.provs[a[2]].project.kind), int(w.provs[a[2]].slots)]
 		var step := Hegemon.plan(w) if Hegemon.on(w) else {}
 		if watch != "" and not w.is_mine(watch):
@@ -171,6 +179,10 @@ func _play(seed_value: int, w: World = null) -> Dictionary:
 				Hegemon.line(w, step), " ".join(PackedStringArray(step.list.slice(0, 3).map(func(x): return "%s %d" % [x.to, int(x.n)])))])
 		Turn.next_month(w)
 		_check_ahead(w, seed_value, ahead, works)
+		while int(w.stats.get("guests", 0)) > came.size():
+			came.append(months)
+		if months > 6:
+			hoard = maxf(hoard, float(w.grain()) / maxf(1.0, Rules.grain_use(w, w.player)))
 		_check_lord(w, seed_value, step)
 		_invariants(w, seed_value)
 		if econ:
@@ -185,6 +197,9 @@ func _play(seed_value: int, w: World = null) -> Dictionary:
 		max_chu = maxi(max_chu, w.chu)
 		invaded = invaded or not w.chu_army.is_empty()
 		months += 1
+	guest_months.append(came)
+	guest_log.append(w.chars_of(w.player))
+	hoards.append(hoard)
 	if verbose:
 		for e in w.chronicle:
 			print("  ", World.key_text(int(e.t)), " ", e.text)
@@ -366,24 +381,17 @@ func _one_order(w: World, rng: RandomNumberGenerator, history: bool) -> bool:
 				Orders.recruit(w, who, t)
 				return true
 	# 5) 숨은 인재가 있을 만한 곳 뒤지기(강주·함양)
-	for pid in (["jiangzhou", "xianyang", "chengdu"] if scenario == "hanzhong" else w.provs_of(w.player)):
-		if w.is_mine(pid) and _has_hidden(w, pid):
-			var who := _searcher(w)
-			if who != "":
-				Orders.search(w, who, pid)
-				return true
+	#    → 12/30부터는 찾아가 뵙기: 하나만 모자란 사람 가운데 이름난 사람부터(한 달에 한 번)
+	if not w.flags.has("_bot_visit_%d" % w.now()):
+		w.flags["_bot_visit_%d" % w.now()] = true
+		var near := _near_guest(w)
+		if near != "" and Guests.visit(w, near).get("ok", false):
+			return true
 	# 6) 앞쪽 땅에서 징병(곡식과 민심이 넉넉할 때)
 	for pid in w.provs_of(w.player):
 		if _is_front(w, pid) and float(w.provs[pid].support) > 45.0 and w.gold() > 400 and w.grain() > w.troops_of(w.player) * 2 \
 				and Orders.can_draft(w, pid) == "":
 			Orders.draft(w, pid)
-			return true
-	# 7) 떠도는 인재 찾기(숨은 사람이 없는 땅에서)
-	if not Orders.wanderers(w).is_empty() and not w.flags.has("_bot_wander_%d" % w.now()):
-		w.flags["_bot_wander_%d" % w.now()] = true
-		var who := _searcher(w)
-		if who != "" and w.chars[who].at in w.provs_of(w.player) and not _has_hidden(w, w.chars[who].at):
-			Orders.search(w, who, w.chars[who].at)
 			return true
 	# 8) 앞으로 병사 모으기
 	if _push_front(w):
@@ -668,6 +676,7 @@ func _governors(w: World) -> void:
 
 ## 시설: 앞쪽 땅은 병영·대장간, 객사 하나, 나머지는 곡식이 모자라지 않게 논밭과 시장
 func _builds(w: World) -> void:
+	_styles(w)
 	for pid in w.provs_of(w.player):
 		var p: Dictionary = w.provs[pid]
 		if not p.project.is_empty():
@@ -680,6 +689,20 @@ func _builds(w: World) -> void:
 		if want == "" or w.gold() - int(Rules.fac(w, want).cost) < 350:
 			continue
 		Orders.build(w, pid, want)
+
+
+## --style 고르기: 땅마다의 결을 차례로 고른다(예: --style 倉市 는 첫 땅 곡창, 다음 땅 저자 …)
+func _styles(w: World) -> void:
+	if style == "":
+		return
+	var i := 0
+	for pid in w.provs_of(w.player):
+		if String(w.provs[pid].get("style", "")) == "":
+			Rules.set_style(w, pid, style[i % style.length()])
+		i += 1
+		var st := Rules.style(w, pid)
+		if st != "" and w.grain() > 60000 and Orders.can_build(w, pid, "work_" + st) == "":
+			Orders.build(w, pid, "work_" + st)
 
 
 func _want_build(w: World, pid: String) -> String:
@@ -714,11 +737,14 @@ func _is_front(w: World, pid: String) -> bool:
 	return pid == "nanzheng" and not w.is_mine("chencang")
 
 
-func _has_hidden(w: World, pid: String) -> bool:
-	for cid in w.chars:
-		if w.chars[cid].status == "hidden" and w.chars[cid].at == pid:
-			return true
-	return false
+func _near_guest(w: World) -> String:
+	var best := ""
+	var all := Guests.rumors(w)
+	for pid in all:
+		for x in all[pid]:
+			if int(x.lack) == 1 and Guests.can_visit(w, x.cid) == "" and (best == "" or Guests.star(x.cid) and not Guests.star(best)):
+				best = x.cid
+	return best
 
 
 func _best(w: World, stat: String) -> String:
@@ -938,7 +964,11 @@ func _random(w: World, rng: RandomNumberGenerator) -> void:
 			1:
 				Orders.move(w, pid, q, [cid] if cid != "" else [], rng.randi_range(0, int(w.provs[pid].troops)))
 			2:
-				Orders.search(w, cid, tp)
+				Guests.visit(w, t)
+				if rng.randf() < 0.2:
+					Guests.feast(w, pid)
+				if rng.randf() < 0.2:
+					Rules.set_style(w, pid, (Rules.STYLES + [""])[rng.randi_range(0, 5)])
 			3:
 				Orders.recruit(w, cid, t)
 			4:
@@ -973,9 +1003,11 @@ func _check_ahead(w: World, seed_value: int, list: Array, works: Dictionary) -> 
 	for a in list:
 		match a[0]:
 			"build":
+				if not works.has(a[2]):
+					continue
 				var k: Array = works[a[2]]
 				var p: Dictionary = w.provs[a[2]]
-				if w.is_mine(a[2]) and (int(p.slots) != int(k[2]) + 1 if k[0] == "expand" else Rules.count(p, k[0]) != int(k[1]) + 1):
+				if w.is_mine(a[2]) and int(p.get("taken", -99999)) < w.now() - 1 and (int(p.slots) != int(k[2]) + 1 if k[0] == "expand" else not w.report.done.any(func(x): return x[0] == a[2] and x[1] == k[0])):
 					_err(seed_value, "'다음 달'과 다름: %s" % a[1])
 			"harvest":
 				if not w.report.get("harvest", false):
@@ -989,6 +1021,9 @@ func _check_ahead(w: World, seed_value: int, list: Array, works: Dictionary) -> 
 					if Plots.sung(w, a[2]):
 						_err(seed_value, "'다음 달'과 다름: %s" % a[1])
 				elif a[2] != "" and not w.is_mine(a[2]) and not w.flags.has("flooded_" + a[2]):
+					_err(seed_value, "'다음 달'과 다름: %s" % a[1])
+			"guest":
+				if w.chars[a[3]].faction != w.player:
 					_err(seed_value, "'다음 달'과 다름: %s" % a[1])
 			"meet":
 				for m in w.meets:
@@ -1027,7 +1062,7 @@ func _invariants(w: World, seed_value: int) -> void:
 			_err(seed_value, "%s 돈·곡식 음수" % fid)
 	for cid in w.chars:
 		var c: Dictionary = w.chars[cid]
-		if not (c.status in ["active", "hidden", "free", "away", "captive", "dead", "offmap", "wander"]):
+		if not (c.status in ["active", "hidden", "free", "away", "captive", "dead", "offmap", "wander", "guest", "army", "with"]):
 			_err(seed_value, "%s 상태 이상 %s" % [cid, c.status])
 		if int(c.loyalty) < 0 or int(c.loyalty) > 100:
 			_err(seed_value, "%s 충성 범위 밖" % cid)
@@ -1106,5 +1141,22 @@ func _summary(rows: Array) -> void:
 				t[i] += float(m[i]) / march_log.size()
 		print("     동벌초 %d판: 평균 %s · 떠난 군사 %d · 우리 군사 %d → %d · 패왕 %d · 제후 %.1f · 살아온 몫 %.2f" % [march_log.size(), World.key_text(roundi(t[0])), t[1], t[2], t[3], t[4], t[5], t[6]])
 	print("     '다음 달' 줄: 달마다 평균 %.1f가지 · 기한을 늘린 횟수 %d" % [float(ahead_n) / maxf(1.0, ahead_months), more_n])
+	if scenario != "" and not guest_months.is_empty():
+		var first := 0.0
+		var rate := 0.0
+		var least := 99
+		for g in guest_months.size():
+			var c4: int = guest_months[g].filter(func(m): return m < 4).size()
+			first += c4
+			least = mini(least, c4)
+			rate += float(guest_months[g].size() - c4) / maxf(1.0, float(rows[g].months) - 4.0)
+		var last := guest_log.map(func(x): return x.size())
+		var ids := {}
+		for x in guest_log:
+			for c in x:
+				ids[c] = int(ids.get(c, 0)) + 1
+		print("     손님: 첫 넉 달 평균 %.1f명(가장 적은 판 %d) · 그 뒤 한 달 %.2f명 · 끝에 우리 사람 평균 %.0f명 · 가장 많이 쌓인 곡식 평균 %.1f달 치(최고 %.1f)" % [first / guest_months.size(), least, rate / guest_months.size(),
+			last.reduce(func(a, b): return a + b, 0.0) / last.size(), hoards.reduce(func(a, b): return a + b, 0.0) / hoards.size(), hoards.max()])
+		print("     손님표 ", ",".join(PackedStringArray(ids.keys().filter(func(k): return ids[k] * 2 > guest_log.size()))))
 	print("==== %s 봇 %d판: %s · 이긴 판 평균 %.1f달(가장 빠름 %s, 가장 늦음 %s) · 항우 침공 %d판 · 배신 %d번 · 규칙 위반 %d" % [bot, n, str(tally), avg,
 		str(months_win[0]) if not months_win.is_empty() else "-", str(months_win[-1]) if not months_win.is_empty() else "-", inv, bet, errors])

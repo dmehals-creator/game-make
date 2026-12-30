@@ -36,7 +36,16 @@ static func can_build(w: World, pid: String, kind: String) -> String:
 	var p: Dictionary = w.provs[pid]
 	if not p.project.is_empty():
 		return "이미 %s 하는 중" % World.eul(Rules.fac(w, p.project.kind).get("name", ""))
-	if kind == "expand":
+	if kind.begins_with("work_"):
+		if Rules.style(w, pid) != kind.substr(5):
+			return "먼저 그 결을 이루어야 한다"
+		if Rules.work_at(w, kind.substr(5)) != "":
+			return "이미 %s에 있다" % w.pname(Rules.work_at(w, kind.substr(5)))
+		if w.provs.values().any(func(x): return x.owner == w.player and x.project.get("kind", "") == kind):
+			return "이미 짓는 중"
+		if w.grain() < int(f.grain):
+			return "곡식이 모자란다(%s)" % Rules.fmt(int(f.grain))
+	elif kind == "expand":
 		if int(p.slots) >= Rules.SLOTS_MAX:
 			return "더 넓힐 수 없다(%d칸)" % Rules.SLOTS_MAX
 	elif Rules.free_slots(p) <= 0:
@@ -54,8 +63,10 @@ static func build(w: World, pid: String, kind: String) -> Dictionary:
 	var f := Rules.fac(w, kind)
 	var cost := Rules.build_cost(w, pid, kind)
 	w.factions[w.player].gold = w.gold() - cost
-	w.provs[pid].project = {"kind": kind, "left": int(f.months), "cost": cost, "since": w.now()}
-	var when := "다음 달" if int(f.months) <= 1 else "%d달 뒤" % int(f.months)
+	w.factions[w.player].grain = w.grain() - int(f.get("grain", 0))
+	var months := Rules.build_months(w, pid, kind)
+	w.provs[pid].project = {"kind": kind, "left": months, "cost": cost, "since": w.now()}
+	var when := "다음 달" if months <= 1 else "%d달 뒤" % months
 	return {"ok": true, "msg": "%s에서 %s 시작 — %s 끝남" % [w.pname(pid), f.name, when]}
 
 
@@ -68,6 +79,8 @@ static func cancel_build(w: World, pid: String) -> Dictionary:
 	if int(pr.get("since", -1)) != w.now():
 		back /= 2
 	w.factions[w.player].gold = w.gold() + back
+	if int(pr.get("since", -1)) == w.now():
+		w.factions[w.player].grain = w.grain() + int(Rules.fac(w, pr.kind).get("grain", 0))
 	w.provs[pid].project = {}
 	return {"ok": true, "msg": "짓기를 그만두었다(돈 %d금 돌려받음)" % back}
 
@@ -190,7 +203,7 @@ static func make_attack(w: World, from: String, to: String, leader: String, lieu
 	surprise = surprise or int(w.flags.get("open_" + to, Plots.NEVER)) >= w.now()
 	return {"faction": w.player, "from": from, "to": to, "troops": troops, "train": float(w.provs[from].train),
 		"leader": leader, "lieuts": lieuts.slice(0, BattleCalc.MAX_LIEUTS), "road": r.get("kind", ""), "surprise": surprise,
-		"forge": Rules.count(w.provs[from], "forge") > 0}
+		"forge": Rules.count(w.provs[from], "forge") > 0, "drill": Rules.style_v(w, from, "power")}
 
 
 ## 출병. mode "auto"면 맡겨서 바로 끝나고, "direct"면 전장 설정(setup)을 돌려준다(전투가 끝나면 finish_direct).
@@ -394,6 +407,12 @@ static func recruit_chance(w: World, cid: String, target: String) -> float:
 	if is_bond(cid, target):
 		p += BOND_RECRUIT
 	p += Rules.sight_sum(w, "recruit")
+	if w.provs.has(t.at) and w.is_mine(t.at):
+		p += Rules.style_v(w, t.at, "recruit") + (0.08 if Rules.gov_way(w, t.at) == "호탕" else 0.0)
+		p += 0.10 if t.status == "captive" and Rules.skill_at(w, t.at, "gentle") else 0.0
+	if not w.old:
+		p += 0.10 if Rules.has_skill_in(w, w.player, "seer") else 0.0
+		p += 0.15 if t.orig != "" and w.chars_of(w.player).any(func(x): return w.chars[x].skill == "lineage" and w.chars[x].orig == t.orig) else 0.0
 	return clampf(p, 0.02, 0.95)
 
 
@@ -430,6 +449,7 @@ static func release(w: World, target: String) -> Dictionary:
 	if t.status != "captive" or t.captor != w.player:
 		return _fail("우리가 잡은 포로가 아님")
 	t.captor = ""
+	Guests.note(w, "mercy")
 	var home := Events.capital(w, t.faction) if t.faction != "" and w.alive(t.faction) else ""
 	if home != "":
 		t.status = "active"
@@ -558,7 +578,11 @@ static func scheme_skill(kind: String, sk: String) -> bool:
 static func scheme_chance(w: World, kind: String, cid: String, target: String) -> float:
 	var p := _scheme_base(w, kind, cid, target)
 	var more := Rules.sight_sum(w, "scheme") + Court.boon(w, w.player, "advisor")
-	return clampf(p + more, 0.0, maxf(p, 0.97)) if p > 0.0 and more > 0.0 else p
+	if not w.old:
+		more += 0.06 if Rules.has_skill_in(w, w.player, "omen") else 0.0
+		more -= 0.10 if Rules.gov_way(w, w.chars[cid].at) == "곧음" else 0.0
+		more += 0.20 if kind == "song" and Rules.has_skill_in(w, w.player, "music") else 0.0
+	return clampf(p + more, 0.02, maxf(p, 0.97)) if p > 0.0 and not is_zero_approx(more) and p < 1.0 else p
 
 
 static func _scheme_base(w: World, kind: String, cid: String, target: String) -> float:

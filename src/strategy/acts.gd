@@ -229,7 +229,10 @@ static func _people(w: World, d: Dictionary) -> void:
 		var c: Dictionary = w.chars[cid]
 		if c.status == "offmap" and s.get("status", "") != "offmap":
 			var fid: String = s.get("faction", "")
-			if fid != "" and (not w.alive(fid) or w.provs_of(fid).is_empty()):
+			if fid != "" and not Guests.data().people.has(cid) and (not w.alive(fid) or w.provs_of(fid).is_empty()):
+				continue
+			if Guests.data().people.has(cid):
+				Guests.enter(w, cid, s)
 				continue
 			w.chars[cid] = w._person(cid, s)
 			if fid == w.player:

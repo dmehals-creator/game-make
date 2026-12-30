@@ -176,7 +176,7 @@ static func _spots(w: World, m: Dictionary) -> Array:
 
 
 static func put(w: World, id: String, pid: String) -> void:
-	w.meets.append({"id": id, "at": pid, "until": w.now() + STAY - 1, "since": w.now()})
+	w.meets.append({"id": id, "at": pid, "until": w.now() + STAY - 1 + (1 if not w.old and Rules.has_skill_in(w, w.player, "omen") else 0), "since": w.now()})
 	w.say("%s: %s" % [w.pname(pid), meet(id).get("sign", "")], "meet")
 
 
@@ -382,7 +382,7 @@ static func apply(w: World, pid: String, cid: String, effects: Array, got: Dicti
 				"qin_ghosts":
 					out.append("장한의 부하들을 흔들기 쉬워졌다")
 				"scholars_trust":
-					out.append("객사에 인재가 더 자주 찾아온다")
+					out.append("땅마다 소문이 한 사람 더 들린다")
 		elif ef.has("reveal"):
 			var hid := _reveal(w, "")
 			if hid != "":
@@ -396,6 +396,14 @@ static func apply(w: World, pid: String, cid: String, effects: Array, got: Dicti
 			if hid != "":
 				out.append("사냥꾼들의 우두머리 %s 만났다(%s)" % [World.eul(w.cname(hid)), w.pname(w.chars[hid].at)])
 				got["found"] = hid
+		elif ef.has("wish"):
+			var near := Guests.nudge(w, pid)
+			if near != "":
+				out.append("소문의 %s 한 걸음 가까워졌다" % ("사람이" if not Guests.known(w, near) else World.i_ga(w.cname(near))))
+		elif ef.has("nick"):
+			if not c.is_empty():
+				c["nick"] = ef.nick
+				out.append("%s 「%s」라 불리게 되었다" % [World.i_ga(c.name), ef.nick])
 		elif ef.has("later"):
 			var l: Dictionary = ef.later
 			w.later.append({"t": w.now() + int(l.months), "text": l.text, "effects": l.effects, "at": pid, "cid": cid})
@@ -421,7 +429,7 @@ static func _reveal(w: World, at: String) -> String:
 	var far := []
 	for cid in w.chars:
 		var c: Dictionary = w.chars[cid]
-		if c.status != "hidden" or (at != "" and c.at != at):
+		if c.status != "hidden" or (at != "" and c.at != at) or c.get("known", false):
 			continue
 		if w.is_mine(c.at):
 			mine.append(cid)
@@ -431,5 +439,10 @@ static func _reveal(w: World, at: String) -> String:
 	if from.is_empty():
 		return ""
 	var hid: String = w.pick(from)
+	if not w.old and w.chars[hid].status == "hidden":
+		# 얼굴을 알게 되고, 그 자리에서 한 걸음 가까워진다
+		w.chars[hid]["known"] = true
+		w.chars[hid]["given"] = int(w.chars[hid].get("given", 0)) + 1
+		return hid
 	w.chars[hid].status = "free"
 	return hid

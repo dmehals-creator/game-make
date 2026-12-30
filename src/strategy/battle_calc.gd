@@ -85,6 +85,12 @@ static func power(w: World, side: Dictionary, troops: float) -> float:
 		m *= 1.15
 	if "cavalry" in sk and terrain in ["plain", "city"]:
 		m *= 1.10
+	if side.get("faction", "") == w.player and not w.old:
+		if not side.has("folk"):
+			side["folk"] = _folk(w, side, sk)          # 한 싸움에 한 번만 센다
+		m *= float(side.folk)
+	if "baiyue" in sk and terrain in ["river", "forest"]:
+		m *= 1.10
 	if attacking and "raider" in sk:
 		m *= 1.05
 	if ls == "overlord":
@@ -108,8 +114,23 @@ static func power(w: World, side: Dictionary, troops: float) -> float:
 		m *= float(ROAD_ATTACK.get(side.get("road", ""), 1.0))
 	if side.get("trapped", false):
 		m *= Plots.TRAP_POWER
+	m *= float(side.get("blunt", 1.0))                 # 관문 · 요새 앞에서 무뎌진 적
 	m *= 1.0 + Court.boon(w, side.get("faction", ""), "general")        # 대장군(court.gd)
 	return p * m * float(side.get("vigor", 1.0))       # 지친 군대(hegemon.gd의 지침)
+
+
+## 사람과 고을에서 오는 힘(guests.json의 재주 · 결 · 큰 공사)
+static func _folk(w: World, side: Dictionary, sk: Array) -> float:
+	var m := 1.0 + float(side.get("drill", 0.0))
+	if Rules.work_at(w, "武") != "":
+		m *= 1.05
+	if side.get("forge", false) and Rules.has_skill_in(w, w.player, "iron"):
+		m *= 1.0 + Rules.FORGE_POWER * 0.5
+	if side.get("attacking", false) and "cavalry" in sk and Rules.has_skill_in(w, w.player, "herds"):
+		m *= 1.05
+	if "guard" in sk and w.lord(w.player) in [side.get("leader", "")] + Array(side.get("lieuts", [])):
+		m *= 1.08
+	return m
 
 
 static func morale0(w: World, side: Dictionary) -> float:
@@ -137,6 +158,14 @@ static func fight(w: World, att: Dictionary, def: Dictionary, rng: RandomNumberG
 	var dm := morale0(w, def)
 	var a_sk := _skills(w, att)
 	var d_sk := _skills(w, def)
+	if "climber" in a_sk and float(def.get("wall", 0.0)) >= 50.0:
+		def = def.duplicate()
+		def.wall = float(def.wall) * 0.8            # 등성: 성벽의 힘을 다섯에 하나 덜어 낸다
+	var heal := 1.0
+	if not w.old and w.player in [att.get("faction", ""), def.get("faction", "")]:
+		if not att.has("heal"):
+			att["heal"] = 0.94 if Rules.has_skill_in(w, w.player, "healer") else 1.0
+		heal = float(att.heal)
 	var a_overlord := _leader_skill(w, att) == "overlord"
 	var d_overlord := _leader_skill(w, def) == "overlord"
 	var fa := exp(rng.randfn(0.0, FORTUNE))
@@ -150,8 +179,8 @@ static func fight(w: World, att: Dictionary, def: Dictionary, rng: RandomNumberG
 		var D := power(w, def, dt) * fd
 		var share := A / maxf(A + D, 1.0)
 		var j := rng.randf_range(0.85, 1.15)
-		var al := at * LOSS * (1.0 - share) * j * (0.9 if "veteran" in a_sk else 1.0)
-		var dl := dt * LOSS * share * (2.0 - j) * (0.9 if "veteran" in d_sk else 1.0)
+		var al := at * LOSS * (1.0 - share) * j * (0.9 if "veteran" in a_sk else 1.0) * (heal if att.get("faction", "") == w.player else 1.0)
+		var dl := dt * LOSS * share * (2.0 - j) * (0.9 if "veteran" in d_sk else 1.0) * (heal if def.get("faction", "") == w.player else 1.0)
 		at = maxf(0.0, at - al)
 		dt = maxf(0.0, dt - dl)
 		am -= al / maxf(at + al, 1.0) * 150.0 + maxf(0.0, 0.5 - share) * 24.0 + (3.0 if d_overlord else 0.0)
@@ -190,6 +219,8 @@ static func defender_side(w: World, pid: String, surprise: bool = false) -> Dict
 	var side := {"faction": p.owner, "troops": int(p.troops), "train": float(p.train), "leader": leader,
 		"lieuts": rest.slice(0, MAX_LIEUTS), "attacking": false, "terrain": p.terrain, "wall": float(p.wall),
 		"surprise": surprise, "forge": Rules.count(p, "forge") > 0, "sight": Rules.sight_v(w, pid, "defend"), "sung": p.owner != w.player and Plots.sung(w, pid)}
+	if p.owner == w.player:
+		side["drill"] = Rules.style_v(w, pid, "power")
 	if Hegemon.here(w, pid):
 		# 항우의 본군이 머무는 성: 지키던 군사에 본군이 더해지고, 패왕이 몸소 이끈다
 		var k := Hegemon.share(w, pid)
@@ -210,7 +241,16 @@ static func attacker_side(w: World, a: Dictionary) -> Dictionary:
 	return {"faction": a.faction, "troops": int(a.troops), "train": float(a.train), "leader": a.get("leader", ""),
 		"lieuts": a.get("lieuts", []), "attacking": true, "terrain": p.terrain, "road": a.get("road", ""),
 		"surprise": a.get("surprise", false), "forge": a.get("forge", false), "trapped": a.get("trapped", false),
-		"vigor": a.get("vigor", 1.0)}
+		"vigor": a.get("vigor", 1.0), "drill": a.get("drill", 0.0), "blunt": blunt(w, a)}
+
+
+## 관문의 결은 쳐들어온 적의 힘을 다섯에 하나 덜고, 요새는 이웃 땅까지 열에 하나 던다
+static func blunt(w: World, a: Dictionary) -> float:
+	if a.faction == w.player or not w.is_mine(a.to) or w.old:
+		return 1.0
+	var k := 1.0 + Rules.style_v(w, a.to, "siege")
+	var fort := Rules.work_at(w, "關")
+	return k * (0.9 if fort != "" and (fort == a.to or a.to in w.neighbors(fort)) else 1.0)
 
 
 ## 미리 굴려 본 이길 가능성(0~1). 게임의 주사위는 건드리지 않는다.
@@ -234,6 +274,8 @@ static func resolve(w: World, a: Dictionary) -> Dictionary:
 	var r := fight(w, att, def)
 	apply(w, a, r, def)
 	r["bout"] = bout(w, a, r, def)
+	r["wall0"] = float(def.get("wall", 0.0))
+	Guests.after_battle(w, a, r)
 	Court.sync(w)                    # 싸움에서 잃은 사람의 벼슬자리를 비운다
 	return r
 
@@ -385,6 +427,7 @@ static func apply_direct(w: World, a: Dictionary, result: Dictionary) -> Diction
 				_merit(w, cid, 2)        # 한신 곁에서 함께 싸운 동료
 	if bool(r.win) == ours:
 		_feat(w, a, def if not ours else a, String(result.get("grade", "")), r)
+	Guests.after_battle(w, a, r)
 	r["king"] = int(result.get("king", 0))
 	if r.king > 0 and Hegemon.on(w):
 		Hegemon.faced(w)

@@ -269,6 +269,8 @@ static func month(w: World) -> void:
 	for cid in w.chars_of(w.player):
 		if w.chars[cid].skill == "divine":
 			see += 0.25
+	if not w.old and Rules.has_skill_in(w, w.player, "law"):
+		see += 0.10
 	if first or w.roll(clampf(see, 0.15, 0.9)):
 		if eye == "":
 			eye = _sharpest(w)
@@ -285,6 +287,10 @@ static func month(w: World) -> void:
 
 static func _enemy_works(w: World, fid: String, pid: String) -> void:
 	var p: Dictionary = w.provs[pid]
+	if not w.old and (Rules.gov_way(w, pid) == "곧음" or Rules.skill_at(w, pid, "chivalry")):
+		var g := Rules.valid_governor(w, pid)
+		w.say("%s의 첩자가 %s에 들었으나 %s 두려워 그냥 돌아갔다." % [w.fname(fid), w.pname(pid), World.eul(w.cname(g)) if Rules.gov_way(w, pid) == "곧음" else "의협을"], "good")
+		return
 	var weak := ""
 	for cid in (w.chars_of(w.player) if fid == "chu" else w.chars_at(pid, w.player)):
 		var c: Dictionary = w.chars[cid]

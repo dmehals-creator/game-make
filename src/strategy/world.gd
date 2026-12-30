@@ -72,6 +72,11 @@ var spy: Dictionary = {}
 var agents: Dictionary = {}
 ## 이 판에서 기록첩(album.gd)에 처음 적힌 것 {갈래: [id…]} — 판이 끝날 때 보여 준다
 var fresh: Dictionary = {}
+## 손님(guests.gd): 맞이하기를 기다리는 사람 · 다음 달에 오기로 못 박은 사람 · 잔치한 달
+var guests: Dictionary = {"here": [], "due": [], "fed": {}}
+## 태수의 사연(tales.gd): 지금 열린 것 {id, at, cid} · 지난 것 {id: 달} · 마지막 달
+var tale: Dictionary = {}
+var told: Dictionary = {}
 var stats: Dictionary = {"won": 0, "lost": 0, "taken": 0, "lost_provs": 0, "betrayals": 0, "recruited": 0, "schemes_ok": 0, "schemes_fail": 0}
 var rng := RandomNumberGenerator.new()
 
@@ -118,6 +123,7 @@ static func read_scenario(id: String, legacy: bool = false) -> Dictionary:
 			m.merge(own.get(x, {"status": "offmap"}), true)
 			all[x] = m
 		d[k] = all
+	Guests.dress(d, id)
 	return d
 
 
@@ -243,7 +249,7 @@ func to_dict() -> Dictionary:
 		"factions": factions, "provs": provs, "roads": roads, "chars": chars, "flags": flags, "fired": fired,
 		"queue": queue, "incoming": incoming, "chu_army": chu_army, "schemes": schemes, "chronicle": chronicle,
 		"ended": ended, "stats": stats, "report": report, "joined": joined, "trade": trade, "posts": posts,
-		"meets": meets, "met": met, "later": later, "spy": spy, "agents": agents, "fresh": fresh, "rng_seed": rng.seed, "rng_state": rng.state}
+		"meets": meets, "met": met, "later": later, "spy": spy, "agents": agents, "fresh": fresh, "guests": guests, "tale": tale, "told": told, "rng_seed": rng.seed, "rng_state": rng.state}
 
 
 static func from_dict(d: Dictionary) -> World:
@@ -268,13 +274,14 @@ static func from_dict(d: Dictionary) -> World:
 		w.set(k, d[k].duplicate(true))
 	# 12/23에 생긴 것(그 전 저장에는 없다)
 	w.trade = d.get("trade", {"t": 0, "n": 0}).duplicate()
-	for k in ["meets", "met", "later", "spy", "agents", "fresh"]:
+	for k in ["meets", "met", "later", "spy", "agents", "fresh", "guests", "tale", "told"]:
 		if d.has(k):
 			w.set(k, d[k].duplicate(true))
 	w.rng.seed = d.rng_seed
 	w.rng.state = d.rng_state
 	w.began = int(d.get("began", w.day(sd.get("start", [-206, 4]))))
 	w._mend()
+	Guests.mend(w)          # 12/30에 더한 사람들
 	# 12/29에 생긴 벼슬: 그 전 저장에는 이야기에 정해진 벼슬부터 채운다
 	if d.has("posts"):
 		w.posts = d.posts.duplicate()
@@ -543,20 +550,21 @@ func on_join(cid: String) -> void:
 	var c: Dictionary = chars[cid]
 	if not joined.has(cid):
 		joined.append(cid)
-	if c.skill in ["bayu", "band"] and not c.get("brought", false) and provs.has(c.at) and is_mine(c.at):
+	Guests.on_join(self, cid)
+	if c.skill in ["bayu", "band", "baiyue"] and not c.get("brought", false) and provs.has(c.at) and is_mine(c.at):
 		c.brought = true
 		var p: Dictionary = provs[c.at]
 		var t0 := int(p.troops)
-		var tr := 55.0 if c.skill == "bayu" else 45.0
+		var tr := 55.0 if c.skill != "band" else 45.0
 		p.train = (t0 * float(p.train) + 3000 * tr) / float(t0 + 3000)
 		p.troops = t0 + 3000
-		var who := "종(賨) 용사" if c.skill == "bayu" else "무리"
+		var who: String = {"bayu": "종(賨) 용사", "baiyue": "백월의 병사"}.get(c.skill, "무리")
 		say("%s 데려온 %s 3,000명이 %s에 들었다." % [i_ga(c.name), who, pname(c.at)], "good")
 
 
-## 배신하지 않는 장수(충절·의병)
+## 배신하지 않는 장수(충절·의병·스스로 찾아온 사람)
 static func steadfast(c: Dictionary) -> bool:
-	return c.get("skill", "") in ["loyal", "band"]
+	return c.get("skill", "") in ["loyal", "band"] or c.get("came", false)
 
 
 ## 자리를 떠났거나 잡히거나 죽은 태수를 치운다(명령·싸움·사건 뒤마다)

@@ -41,10 +41,11 @@ const HOST_PER_POP_AI := 1400.0   # 다른 나라는 제 땅에서 싸우니 조
 const GARRISON_POP := 100.0       # 뒤의 땅에 남겨 두는 군사: 인구(만)마다 이만큼(적어도 GARRISON_MIN)
 const GARRISON_MIN := 1000
 const KEY_KEEP := 15000          # 잃으면 판이 끝나는 땅(형양의 막의 낙양)은 군사가 앞으로 지나가도 이만큼은 늘 남긴다
+const SHRINE_SUPPORT := 1.0       # 사당 하나가 한 달에 올리는 민심
 const REWARD_GOLD := 100          # 상 한 번(한 사람, 한 달에 한 번)
 ## 시설·일마다 태수의 어느 능력을 쓰는가
-const FAC_STAT := {"farm": "pol", "market": "pol", "barracks": "cha", "wall": "pol", "inn": "cha", "forge": "str", "draft": "cha"}
-const FAC_ORDER := ["farm", "market", "barracks", "wall", "inn", "forge"]
+const FAC_STAT := {"shrine": "pol", "farm": "pol", "market": "pol", "barracks": "cha", "wall": "pol", "inn": "cha", "forge": "str", "draft": "cha"}
+const FAC_ORDER := ["farm", "market", "barracks", "wall", "inn", "forge", "shrine"]
 const SLOTS_MAX := 8
 
 
@@ -75,10 +76,130 @@ static func gov_has(w: World, pid: String, skill: String) -> bool:
 
 
 static func has_skill_in(w: World, fid: String, skill: String, pid: String = "") -> bool:
-	for cid in w.chars_of(fid):
-		if w.chars[cid].skill == skill and (pid == "" or w.chars[cid].at == pid):
+	for c in w.chars.values():          # 재주부터 견준다(셈이 잦은 곳이라 목록을 만들지 않는다)
+		if c.skill == skill and c.faction == fid and c.status == "active" and (pid == "" or c.at == pid):
 			return true
 	return false
+
+
+## 그 땅에 이 재주를 가진 우리 사람이 있는가(태수가 아니어도)
+static func skill_at(w: World, pid: String, skill: String) -> bool:
+	return w.is_mine(pid) and has_skill_in(w, w.player, skill, pid)
+
+
+## 태수의 버릇(우리 땅에서만. guests.json의 ways)
+static func gov_way(w: World, pid: String) -> String:
+	if w.old or not w.is_mine(pid):
+		return ""
+	var g := valid_governor(w, pid)
+	return Guests.way(g) if g != "" else ""
+
+
+# ---------- 고을의 결(12/30, guests.json의 styles) ----------
+const STYLES := ["倉", "市", "武", "文", "關"]
+
+
+## 이 결에 드는 시설: 칸이 모자란 땅은 칸만큼만(많은 것부터 던다)
+static func style_need(w: World, pid: String, st: String) -> Dictionary:
+	var need: Dictionary = Guests.data().styles[st].need.duplicate()
+	var sum := 0
+	for k in need:
+		sum += int(need[k])
+	while sum > int(w.provs[pid].slots):
+		var big := ""
+		for k in need:
+			if big == "" or int(need[k]) > int(need[big]):
+				big = k
+		need[big] = int(need[big]) - 1
+		sum -= 1
+	return need
+
+
+## 결에 아직 모자란 시설: {시설: 몇}
+static func style_lack(w: World, pid: String, st: String) -> Dictionary:
+	var need := style_need(w, pid, st)
+	var out := {}
+	for k in need:
+		var n := int(need[k]) - count(w.provs[pid], k)
+		if n > 0:
+			out[k] = n
+	return out
+
+
+## 이룬 결("" = 아직). 우리 땅에서만 힘이 된다
+static func style(w: World, pid: String) -> String:
+	var st := String(w.provs[pid].get("style", ""))
+	return st if st != "" and not w.old and w.is_mine(pid) and style_lack(w, pid, st).is_empty() else ""
+
+
+static func style_v(w: World, pid: String, key: String) -> float:
+	var st := style(w, pid)
+	if st == "":
+		return 0.0
+	var v := float(Guests.data().styles[st].effect.get(key, 0.0))
+	return v * 2.0 if st == "文" and key != "rumor" and skill_at(w, pid, "books") else v
+
+
+## 그 큰 공사가 선 우리 땅("" = 없음)
+static func work_at(w: World, st: String) -> String:
+	if w.old:
+		return ""
+	var pid := String(w.guests.get("works", {}).get(st, ""))
+	return pid if pid != "" and w.is_mine(pid) else ""
+
+
+## 결을 고른다(""은 맡김). 맡긴 땅이 되고, 태수가 모자란 것부터 바로 짓는다
+static func set_style(w: World, pid: String, st: String) -> Dictionary:
+	if not w.is_mine(pid):
+		return {"ok": false, "msg": "우리 땅이 아님"}
+	var p: Dictionary = w.provs[pid]
+	p["style"] = st
+	p.auto = true
+	if st == "":
+		return {"ok": true, "msg": "태수에게 맡겼다"}
+	var got := style_step(w, pid, 0)
+	return {"ok": true, "msg": "%s — %s" % [Guests.data().styles[st].name, got if got != "" else ("이미 이루었다" if style(w, pid) != "" else "돈이 모이는 대로 태수가 짓는다")]}
+
+
+## 결에 드는 것 하나를 짓기 시작한다. 빈 칸이 없으면 결에 들지 않는 것 하나를 헐고 짓는다. 한 일의 글을 돌려준다
+static func style_step(w: World, pid: String, spare: int) -> String:
+	var p: Dictionary = w.provs[pid]
+	var st := String(p.get("style", ""))
+	if st == "" or not p.project.is_empty():
+		return ""
+	var lack := style_lack(w, pid, st)
+	if lack.is_empty():
+		return ""
+	var k: String = lack.keys()[0]
+	if w.gold() - build_cost(w, pid, k) < spare:
+		return ""
+	var gone := ""
+	if free_slots(p) <= 0:
+		var i := style_spare(w, pid, st)
+		if i < 0:
+			return ""
+		gone = fac(w, p.builds[i]).get("name", "")
+		Orders.demolish(w, pid, i)
+	Orders.build(w, pid, k)
+	var nm: String = fac(w, k).get("name", k)
+	return "%s 헐고 %s" % [World.eul(gone), nm] if gone != "" else nm
+
+
+## 헐어도 되는 시설의 자리(결에 들지 않고 가장 많은 것). 성벽은 앞줄에서 헐지 않는다
+static func style_spare(w: World, pid: String, st: String) -> int:
+	var p: Dictionary = w.provs[pid]
+	var need := style_need(w, pid, st)
+	var best := -1
+	var bn := -1
+	for i in p.builds.size():
+		var b: String = p.builds[i]
+		var over := count(p, b) - int(need.get(b, 0))
+		if over <= 0 or b == "wall" and is_front(w, pid):
+			continue
+		if over > bn:
+			bn = over
+			best = i
+	return best
 
 
 # ---------- 시설 ----------
@@ -96,7 +217,7 @@ static func count(p: Dictionary, kind: String) -> int:
 
 ## 빈 칸 수(짓는 중인 시설도 칸을 차지한다. 땅 넓히기는 칸을 차지하지 않는다)
 static func free_slots(p: Dictionary) -> int:
-	var busy := 0 if p.project.is_empty() or p.project.kind == "expand" else 1
+	var busy := 0 if p.project.is_empty() or p.project.kind == "expand" or String(p.project.kind).begins_with("work_") else 1
 	return int(p.slots) - p.builds.size() - busy
 
 
@@ -104,7 +225,16 @@ static func free_slots(p: Dictionary) -> int:
 static func build_cost(w: World, pid: String, kind: String) -> int:
 	if kind == "expand":
 		return 200 + 100 * maxi(0, int(w.provs[pid].slots) - 3)
-	return int(fac(w, kind).get("cost", 0))
+	var cost := float(fac(w, kind).get("cost", 0))
+	if gov_way(w, pid) == "법":
+		cost *= 0.85
+	if kind == "farm" and gov_has(w, pid, "farmer"):
+		cost *= 0.5
+	return int(cost)
+
+
+static func build_months(w: World, pid: String, kind: String) -> int:
+	return int(fac(w, kind).get("months", 1)) + (1 if gov_way(w, pid) == "고요" else 0)
 
 
 # ---------- 나라의 크기와 전쟁의 해 ----------
@@ -131,15 +261,15 @@ static func war_year(w: World, what: String) -> float:
 ## 시설 하나가 한 달에 내는 양(태수·민심 반영)
 static func farm_unit(w: World, pid: String) -> float:
 	var p: Dictionary = w.provs[pid]
-	return FARM_GRAIN * gov_mult(w, pid, "farm") * support_factor(p) * (1.25 if gov_has(w, pid, "supply") else 1.0) * (1.0 + sight_v(w, pid, "farm")) * war_year(w, "farm")
+	return FARM_GRAIN * gov_mult(w, pid, "farm") * support_factor(p) * (1.25 if gov_has(w, pid, "supply") else (1.2 if gov_has(w, pid, "farmer") else 1.0)) * (1.0 + sight_v(w, pid, "farm")) * war_year(w, "farm")
 
 
 static func market_unit(w: World, pid: String) -> float:
-	return MARKET_GOLD * gov_mult(w, pid, "market") * support_factor(w.provs[pid]) * war_year(w, "market")
+	return MARKET_GOLD * (1.3 if gov_has(w, pid, "trader") else 1.0) * gov_mult(w, pid, "market") * support_factor(w.provs[pid]) * war_year(w, "market")
 
 
 static func barracks_unit(w: World, pid: String) -> float:
-	return BARRACKS_TROOPS * gov_mult(w, pid, "barracks") * support_factor(w.provs[pid]) * war_year(w, "barracks")
+	return BARRACKS_TROOPS * (1.0 + style_v(w, pid, "troops")) * gov_mult(w, pid, "barracks") * support_factor(w.provs[pid]) * war_year(w, "barracks")
 
 
 ## 시설 하나의 효과를 한 줄로(옆 창·짓기 창·연대기)
@@ -154,7 +284,11 @@ static func fac_effect(w: World, pid: String, kind: String) -> String:
 		"wall":
 			return "성벽 +%d · 매달 +%d 고침" % [int(WALL_ADD), int(WALL_FIX)]
 		"inn":
-			return "떠돌던 인재가 찾아옴 · 찾기 +%d%% · 등용 +%d%%" % [int(INN_SEARCH * 100), int(INN_RECRUIT * 100)]
+			if w.old:
+				return "떠돌던 인재가 찾아옴 · 찾기 +%d%% · 등용 +%d%%" % [int(INN_SEARCH * 100), int(INN_RECRUIT * 100)]
+			return "사람을 재운다 · 등용 +%d%%" % int(INN_RECRUIT * 100)
+		"shrine":
+			return "민심 +%d/달 · 글 하는 사람이 찾아옴" % int(SHRINE_SUPPORT)
 		"forge":
 			return "이 땅 군대 힘 +%d%% · 훈련 +%d/달" % [int(FORGE_POWER * 100), int(FORGE_TRAIN)]
 	return ""
@@ -227,7 +361,14 @@ static func sight_line(w: World, pid: String) -> String:
 # ---------- 한 달 들어오는 것 ----------
 static func gold_income(w: World, pid: String) -> int:
 	var p: Dictionary = w.provs[pid]
-	return int((float(p.pop) * BASE_GOLD * support_factor(p) + count(p, "market") * market_unit(w, pid)) * Hegemon.tax(w, pid) * (1.0 + Court.boon(w, p.owner, "chancellor"))) + int(p.get("well", 0)) + int(sight_v(w, pid, "gold"))
+	var more := 1.0 + Court.boon(w, p.owner, "chancellor")
+	var plus := int(p.get("well", 0)) + int(sight_v(w, pid, "gold"))
+	if w.is_mine(pid) and not w.old:
+		var wy := gov_way(w, pid)
+		more *= (1.0 + style_v(w, pid, "gold")) * {"셈": 1.15, "어짐": 0.95}.get(wy, 1.0)
+		more *= 1.0 + (0.08 if work_at(w, "市") != "" else 0.0) + (0.06 if has_skill_in(w, w.player, "ledger") else 0.0)
+		plus += (-20 if wy == "호탕" else 0) + (100 if gov_has(w, pid, "iron") else 0) + (40 if gov_has(w, pid, "herds") else 0)
+	return maxi(0, int((float(p.pop) * BASE_GOLD * support_factor(p) + count(p, "market") * market_unit(w, pid)) * Hegemon.tax(w, pid) * more) + plus)
 
 
 static func grain_income(w: World, pid: String, harvest: bool = false) -> int:
@@ -235,7 +376,8 @@ static func grain_income(w: World, pid: String, harvest: bool = false) -> int:
 	var farms := count(p, "farm") * farm_unit(w, pid)
 	var g := float(p.pop) * BASE_GRAIN * support_factor(p) + farms
 	if harvest:
-		g += farms * HARVEST_X
+		g += farms * (HARVEST_X + (1 if work_at(w, "倉") != "" and w.is_mine(pid) else 0) + (1 if gov_has(w, pid, "granary") and w.is_mine(pid) else 0))
+	g *= 1.0 + style_v(w, pid, "grain") + (0.1 if gov_has(w, pid, "herds") else 0.0)
 	return int(g * Hegemon.tax(w, pid) * (1.0 + Court.boon(w, p.owner, "chancellor"))) + int(sight_v(w, pid, "grain"))
 
 
@@ -250,7 +392,7 @@ static func grain_use(w: World, fid: String) -> int:
 	var t := float(w.troops_of(fid))
 	if has_skill_in(w, fid, "supply"):
 		t *= 0.9
-	return int(t * GRAIN_PER_TROOP * (1.0 - Court.boon(w, fid, "granary")))
+	return int(t * GRAIN_PER_TROOP * (1.0 - Court.boon(w, fid, "granary"))) + (Guests.pay(w) if fid == w.player else 0)
 
 
 ## 한 달 동안 들어오는 돈 합계(화면 표시용)
@@ -297,10 +439,14 @@ static func do_draft(w: World, pid: String) -> int:
 	f.gold = int(f.gold) - price
 	var t0 := int(p.troops)
 	p.troops = t0 + add
-	p.train = (t0 * float(p.train) + add * RECRUIT_TRAIN) / float(t0 + add)
+	p.train = (t0 * float(p.train) + add * fresh_train(w, p.owner)) / float(t0 + add)
 	p.pop = maxf(1.0, float(p.pop) - add / 20000.0)
-	p.support = maxf(0.0, float(p.support) - DRAFT_SUPPORT)
+	p.support = maxf(0.0, float(p.support) - DRAFT_SUPPORT * (0.5 if gov_way(w, pid) == "어짐" else 1.0))
 	return add
+
+
+static func fresh_train(w: World, fid: String) -> float:
+	return 40.0 if fid == w.player and work_at(w, "武") != "" else RECRUIT_TRAIN
 
 
 # ---------- 곡식 사고팔기(할 일을 쓰지 않는다) ----------
@@ -319,13 +465,28 @@ static func trader(w: World) -> String:
 	return ""
 
 
+## 장사하는 사람(둘까지) · 저자의 결에서 얻는 흥정
+static func haggle(w: World) -> float:
+	if w.old:
+		return 0.0
+	var n := 0
+	for cid in w.chars_of(w.player):
+		if w.chars[cid].skill == "trader":
+			n += 1
+	var st := 0.0
+	for pid in w.provs_of(w.player):
+		st = maxf(st, style_v(w, pid, "trade"))
+	return 0.05 * mini(n, 2) + st
+
+
 ## n석(1,000 단위)을 살 때 내는 돈·팔 때 받는 돈
 static func grain_cost(w: World, n: int) -> int:
-	return int(ceil(grain_price(w) * (GRAIN_BUY - (GRAIN_HAGGLE if trader(w) != "" else 0.0) - sight_sum(w, "haggle")) * n / 1000.0))
+	return int(ceil(grain_price(w) * maxf(0.75, GRAIN_BUY - (GRAIN_HAGGLE if trader(w) != "" else 0.0) - sight_sum(w, "haggle") - haggle(w)) * (0.9 if has_skill_in(w, w.player, "granary") else 1.0) * n / 1000.0))
 
 
 static func grain_worth(w: World, n: int) -> int:
-	return int(grain_price(w) * (GRAIN_SELL + (GRAIN_HAGGLE if trader(w) != "" else 0.0) + sight_sum(w, "haggle")) * n / 1000.0)
+	# 사서 곧바로 되파는 것이 남지 않게 살 때의 값을 넘지 않는다
+	return mini(int(grain_price(w) * (GRAIN_SELL + (GRAIN_HAGGLE if trader(w) != "" else 0.0) + sight_sum(w, "haggle") + haggle(w)) * n / 1000.0), grain_cost(w, n))
 
 
 ## 한 달에 사고팔 수 있는 양: 시장이 많을수록 많다
@@ -333,7 +494,7 @@ static func trade_cap(w: World) -> int:
 	var n := 0
 	for pid in w.provs_of(w.player):
 		n += count(w.provs[pid], "market")
-	return TRADE_BASE + TRADE_MARKET * n + int(sight_sum(w, "trade"))
+	return (TRADE_BASE + TRADE_MARKET * n + int(sight_sum(w, "trade"))) * (2 if work_at(w, "市") != "" else 1)
 
 
 static func trade_left(w: World) -> int:
@@ -390,7 +551,7 @@ static func month_economy(w: World) -> void:
 		if tr > 0:
 			var t0 := int(p.troops)
 			p.troops = t0 + tr
-			p.train = (t0 * float(p.train) + tr * RECRUIT_TRAIN) / float(t0 + tr)
+			p.train = (t0 * float(p.train) + tr * fresh_train(w, p.owner)) / float(t0 + tr)
 			p.pop = maxf(1.0, float(p.pop) - tr / 40000.0)
 			if p.owner == w.player:
 				rep.troops[pid] = tr
@@ -398,19 +559,53 @@ static func month_economy(w: World) -> void:
 		if float(p.train) < TRAIN_SELF_CAP:
 			tg += TRAIN_SELF
 		if p.owner == w.player:
-			tg += drill + sight_v(w, pid, "train")
-		if tg > 0.0 and float(p.train) < TRAIN_CAP:
-			p.train = minf(TRAIN_CAP, float(p.train) + tg)
-		if count(p, "wall") > 0:
-			p.wall = minf(100.0, float(p.wall) + WALL_FIX * count(p, "wall"))
+			tg += drill + sight_v(w, pid, "train") + (1.0 if gov_way(w, pid) == "엄함" else 0.0) + (1.0 if skill_at(w, pid, "music") else 0.0)
+		var cap := maxf(TRAIN_CAP, style_v(w, pid, "train_cap"))
+		if tg > 0.0 and float(p.train) < cap:
+			p.train = minf(cap, float(p.train) + tg)
+		var fix := WALL_FIX * count(p, "wall") + (2.0 if gov_way(w, pid) == "엄함" else 0.0) + (5.0 if p.get("work", "") == "關" and w.is_mine(pid) else 0.0)
+		if fix > 0.0:
+			p.wall = minf(100.0, float(p.wall) + fix)
 		# 민심은 천천히 제자리로 돌아가고, 예법 태수는 끌어올린다. 사람은 민심이 좋으면 조금씩 는다.
 		var base := support_base(w, pid)
 		p.support = clampf(float(p.support) + (base - float(p.support)) * 0.04 + (calm if p.owner == w.player else 0.0), 0.0, 100.0)
 		if gov_has(w, pid, "scholar"):
 			p.support = minf(100.0, float(p.support) + 3.0)
+		_hearts(w, pid)
 		if float(p.support) > 50.0:
 			p.pop = minf(float(p.pop) * 1.004, float(p.pop) + 0.2)
 	w.report = rep
+
+
+## 사당 · 결 · 태수의 버릇과 재주가 민심과 인구에 하는 일. 버릇마다 민심이 넘지 않는 자리가 있다
+const WAY_TOP := {"법": 75.0, "셈": 80.0, "엄함": 70.0}
+
+
+static func hearts_up(w: World, pid: String) -> float:
+	var up := count(w.provs[pid], "shrine") * SHRINE_SUPPORT + style_v(w, pid, "support")
+	if not w.is_mine(pid) or w.old:
+		return up
+	up += 1.0 if gov_way(w, pid) in ["고요", "어짐"] else 0.0
+	up += 2.0 if gov_has(w, pid, "quiet") or gov_has(w, pid, "gentle") else 0.0
+	up += 1.0 if skill_at(w, pid, "healer") else 0.0
+	var g := valid_governor(w, pid)
+	if g != "" and w.chars[g].skill == "lineage" and w.chars[g].orig == String(w.scen.provinces[pid].get("owner", "")):
+		up += 2.0
+	return up
+
+
+static func _hearts(w: World, pid: String) -> void:
+	var p: Dictionary = w.provs[pid]
+	var up := hearts_up(w, pid)
+	var top := float(WAY_TOP.get(gov_way(w, pid), 100.0))
+	if float(p.support) + up <= top:
+		p.support = float(p.support) + up
+	else:
+		p.support = maxf(minf(float(p.support), top), float(p.support) - 1.0)
+	if gov_has(w, pid, "law") and w.is_mine(pid):
+		p.support = maxf(50.0, float(p.support))
+	if gov_way(w, pid) == "고요" or gov_has(w, pid, "quiet") and w.is_mine(pid):
+		p.pop = minf(float(p.pop) * 1.004, float(p.pop) + 0.2)
 
 
 ## 뒤에서 대는 것(시나리오 자료의 "rear"): 관중의 소하가 달마다 군사와 곡식을 보낸다.
@@ -541,9 +736,30 @@ static func month_builds(w: World) -> void:
 					w.report.done.append([pid, kind])
 				w.say("%s: %s (지금 %d칸)" % [w.pname(pid), fac(w, kind).get("done", ""), int(p.slots)], "build")
 			continue
+		if kind.begins_with("work_"):
+			p["work"] = kind.substr(5)
+			if not w.guests.has("works"):
+				w.guests["works"] = {}
+			w.guests.works[kind.substr(5)] = pid
+			if p.owner == w.player:
+				if w.report.has("done"):
+					w.report.done.append([pid, kind])
+				w.say("%s: %s — %s" % [w.pname(pid), fac(w, kind).get("done", ""), fac(w, kind).get("desc", "")], "build")
+			continue
 		if p.builds.size() >= int(p.slots):
 			continue
+		var was := style(w, pid)
 		p.builds.append(kind)
+		if p.owner == w.player and not w.old:
+			if String(p.get("style", "")) == "":
+				# 손으로 지어 이룬 결도 결이다
+				for st in STYLES:
+					if style_lack(w, pid, st).is_empty() and style_need(w, pid, st).get(kind, 0) > 0:
+						p["style"] = st
+						break
+			if was == "" and style(w, pid) != "":
+				var sd: Dictionary = Guests.data().styles[style(w, pid)]
+				w.say("%s 「%s」의 고을이 되었다 — %s." % [World.i_ga(w.pname(pid)), sd.name, sd.text], "good")
 		if kind == "wall":
 			p.wall = minf(100.0, float(p.wall) + WALL_ADD)
 			if p.owner == w.player:
@@ -556,6 +772,7 @@ static func month_builds(w: World) -> void:
 
 ## 태수에게 맡긴 땅(p.auto)은 돈이 넉넉할 때 태수가 알아서 하나씩 짓는다. 이만큼은 늘 남겨 둔다(상·계략·급한 성벽 몫).
 const AUTO_SPARE := 500
+const STYLE_SPARE := 150           # 고른 결을 이루는 데는 돈을 덜 아낀다
 ## 이만큼은 있어야 곡식 걱정이 없다고 본다(몇 달 치)
 const AUTO_GRAIN_MONTHS := 5.0
 
@@ -568,7 +785,8 @@ const RELIEF_AUTO := 40.0          # 맡긴 땅의 태수는 민심이 이보다
 
 
 static func relief_cost(w: World, pid: String) -> int:
-	return int(clampf(roundf(float(w.provs[pid].pop) * RELIEF_PER_POP / 100.0) * 100.0, 1000.0, 6000.0))
+	var n := clampf(roundf(float(w.provs[pid].pop) * RELIEF_PER_POP / 100.0) * 100.0, 1000.0, 6000.0)
+	return int(n * (0.5 if work_at(w, "倉") != "" else 1.0))
 
 
 static func do_relief(w: World, pid: String) -> int:
@@ -647,6 +865,13 @@ static func month_auto(w: World) -> void:
 	mine.sort_custom(func(a, b): return AI.threat(w, a, w.player) > AI.threat(w, b, w.player))
 	for pid in mine:
 		if not is_auto(w, pid):
+			continue
+		# 고른 결에 모자란 것부터
+		var st := String(w.provs[pid].get("style", ""))
+		if st != "" and not style_lack(w, pid, st).is_empty():
+			var did := style_step(w, pid, STYLE_SPARE)
+			if did != "":
+				done.append("%s %s" % [w.pname(pid), did])
 			continue
 		var kind := auto_pick(w, pid)
 		if kind == "" or w.gold() - build_cost(w, pid, kind) < AUTO_SPARE:

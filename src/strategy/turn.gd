@@ -15,6 +15,7 @@ static func start(w: World) -> void:
 static func end_month(w: World) -> void:
 	if w.ended != "":
 		return
+	Guests.lock(w)
 	AI.run_all(w)
 
 
@@ -57,11 +58,13 @@ static func finish_month(w: World) -> void:
 		defend(w, 0)
 	if w.ended != "":
 		return
+	Guests.welcome_all(w)          # 창을 넘긴 손님이 있으면 맞이한 것으로
 	Rules.month_economy(w)
 	Rules.month_rear(w)
 	Rules.month_builds(w)
 	Rules.month_auto(w)
-	Rules.month_visits(w)
+	if w.old:
+		Rules.month_visits(w)
 	_loyalty(w)
 	_betrayals(w)
 	_timers(w)
@@ -69,8 +72,11 @@ static func finish_month(w: World) -> void:
 		Hegemon.month(w)
 	Plots.month(w)
 	_advance(w)
+	Guests.month(w)
 	Encounters.month(w)
+	Tales.month(w)
 	Events.check(w)
+	Guests.reseat(w)
 	_returns(w)
 	Court.sync(w)
 
@@ -101,6 +107,8 @@ static func _returns(w: World) -> void:
 static func next_month(w: World) -> void:
 	end_month(w)
 	finish_month(w)
+	Guests.welcome_all(w)
+	Tales.settle(w)
 
 
 # ---------- 다음 달 ----------
@@ -115,6 +123,10 @@ static func ahead(w: World) -> Array:
 		if pl.act == "attack":
 			line += " — 버틸 가망 %d%%" % roundi(Hegemon.hold_odds(w, pl.to) * 100.0)
 		out.append(["lord", line, pl.to])
+	for x in Guests.due(w):
+		out.append(["guest", "%s에 손님이 온다 — %s" % [w.pname(x.at), Guests.shown_name(w, x.cid)], x.at, x.cid])
+	for cid in Guests.leaving(w):
+		out.append(["betray", "%s의 민심이 %d에 못 미치면 %s 떠난다" % [w.pname(w.chars[cid].at), int(Guests.LEAVE_AT), World.i_ga(w.cname(cid))], cid])
 	for cid in w.chars_of(w.player):
 		if betray_chance(w.chars[cid]) > 0.0 and not w.is_lord(cid):
 			out.append(["betray", "%s 떠날지 모른다(충성 %d)" % [World.i_ga(w.cname(cid)), int(w.chars[cid].loyalty)], cid])
