@@ -20,13 +20,16 @@ const PARRY := 0.30                # 막기를 누른 뒤 이 안에 맞으면 �
 const PACE := 0.42                 # 저울이 움직이는 빠르기: 한 판이 60~90초가 되게
 const LONG := 62.0                 # 이보다 길어지면 한 수 한 수가 커진다
 ## 버릇: 붉은 기운의 몫 · 예고(초) · 빈틈(초) · 다음 수까지(초) · 잇달아 치는 수 · 얼마나 아픈가 · 빈틈이 아닐 때 맞고 되받는 몫
+## tele 예고(초) · runs 초식의 차례(w 막을 수 · r 피할 수). 같은 장수는 늘 같은 차례를 쓰니 겨룰수록 읽힌다(12/30 「일기토가 읽기 어려움」)
+const HARD_TELE := 0.63            # 어려움은 예고가 짧다(M4-4까지의 빠르기)
+const LEARN := 3                   # 처음 이만큼의 합은 예고를 1.5초로
 const HABIT := {
-	"fierce": {"red": 0.42, "tele": 0.74, "gap": 1.15, "wait": [0.35, 0.8], "chain": 0.45, "bite": 1.05, "back": 0.6},
-	"spear": {"red": 0.28, "tele": 0.70, "gap": 1.05, "wait": [0.5, 1.0], "chain": 0.30, "bite": 1.0, "back": 0.7},
-	"guard": {"red": 0.22, "tele": 0.86, "gap": 0.88, "wait": [0.8, 1.5], "chain": 0.15, "bite": 0.95, "back": 0.9},
-	"xiangyu": {"red": 0.60, "tele": 0.66, "gap": 0.98, "wait": [0.3, 0.7], "chain": 0.5, "bite": 1.3, "back": 0.8},
-	"jibu": {"red": 0.25, "tele": 0.90, "gap": 0.72, "wait": [0.7, 1.4], "chain": 0.2, "bite": 1.0, "back": 1.0},
-	"fankuai": {"red": 0.5, "tele": 0.80, "gap": 1.1, "wait": [0.4, 0.9], "chain": 0.35, "bite": 1.15, "back": 0.7},
+	"fierce": {"red": 0.42, "tele": 1.05, "gap": 1.15, "wait": [0.25, 0.6], "runs": ["wwr", "rwr", "wrr"], "bite": 1.05, "back": 0.6},
+	"spear": {"red": 0.28, "tele": 1.02, "gap": 1.05, "wait": [0.35, 0.7], "runs": ["www", "wrw", "wwr"], "bite": 1.0, "back": 0.7},
+	"guard": {"red": 0.22, "tele": 1.18, "gap": 0.88, "wait": [0.5, 1.0], "runs": ["ww", "wwr", "wrw"], "bite": 0.95, "back": 0.9},
+	"xiangyu": {"red": 0.60, "tele": 1.00, "gap": 0.98, "wait": [0.2, 0.5], "runs": ["rrw", "wrr", "rwr"], "bite": 1.3, "back": 0.8},
+	"jibu": {"red": 0.25, "tele": 1.22, "gap": 0.72, "wait": [0.45, 0.9], "runs": ["wrw", "ww", "wwr"], "bite": 1.0, "back": 1.0},
+	"fankuai": {"red": 0.5, "tele": 1.10, "gap": 1.1, "wait": [0.3, 0.6], "runs": ["wrr", "rw", "rwr"], "bite": 1.15, "back": 0.7},
 }
 ## 부르면 나오는 몫(성격마다). 신중한 장수는 전세가 크게 기울어야 나온다
 const COMES := {"fierce": 1.0, "spear": 0.65, "guard": 0.12}
@@ -57,6 +60,10 @@ var _wait := 1.0
 var _tele := 0.7
 var _hit := false
 var _gap := 1.0
+var _run := ""                     # 지금 쓰는 초식의 차례
+var _run_i := 0                    # 그 가운데 몇째 수인가
+var _run_k := -1
+var _quick := false
 var _took := 0.0                   # 이번 빈틈에 얻은 것
 var _h := {}                       # 이 적장의 버릇
 var _bite := 1.0
@@ -225,7 +232,7 @@ func begin(who) -> void:
 	var str_us := _might(proxy.cid if proxy != null else battle.hero_id, 78.0)
 	var str_em := _might(battle.foe_id, 72.0)
 	_bite = float(_h.bite) * [0.72, 1.0, 1.22][lv] * clampf(1.0 + (str_em - str_us) * 0.006, 0.78, 1.3)
-	_h.tele = float(_h.tele) * [1.18, 1.0, 0.92][lv]
+	_h.tele = float(_h.tele) * [1.15, 1.0, HARD_TELE][lv]
 	_px = {"odds": clampf(0.5 + (str_us - str_em) / 70.0, 0.12, 0.88), "next": 0.6}
 	_ring_up()
 	_light = OmniLight3D.new()
@@ -543,13 +550,13 @@ func _foe_tick(delta: float, to: Vector2, d: float) -> void:
 					_took = 0.0
 					_turn("open")
 				else:
-					_rest(0.5 if randf() < float(_h.chain) else 1.0)
+					_rest(0.5 if _run_i < _run.length() else 1.3)
 		"open", "reel":
 			# 빈틈: 헛친 몸이 앞으로 쏠리거나, 되치인 몸이 젖혀진다
 			pose = foe._st.acts["hit"]["keys"][0][1] if st == "reel" else Doll.mix_pose(foe._st.guard, {"torso": Vector3(0.55, 0.3, 0), "head": Vector3(0.2, 0, 0), "hips_y": -0.18, "leg_r": Vector3(-0.8, 0, -0.1), "knee_r": Vector3(0.8, 0, 0), "leg_l": Vector3(0.5, 0, 0.1), "knee_l": Vector3(0.7, 0, 0)}, 0.85)
 			face = 1.0
 			if st_t >= _gap:
-				_rest(1.0)
+				_rest(0.6 if _run_i < _run.length() else 1.3)
 	_light.light_energy = glow * 3.0
 	_light.light_color = Color(1.0, 0.25, 0.12) if kind == "red" else Color(1.0, 0.97, 0.88)
 	_light.position = foe.position + Vector3(0, 1.9, 0) + Vector3(foe.forward2().x, 0, foe.forward2().y) * 0.6
@@ -571,10 +578,23 @@ func _rest(k: float) -> void:
 
 
 func _choose(quick := false) -> void:
-	kind = "red" if randf() < float(_h.red) and not quick else "white"
+	_quick = quick
+	if quick:
+		kind = "white"          # 되받아치는 수는 차례에 들지 않는다
+	else:
+		if _run_i >= _run.length():
+			# 새 초식: 방금 쓴 것은 피해서 고른다
+			var runs: Array = _h.runs
+			_run_k = (_run_k + 1 + randi() % (runs.size() - 1)) % runs.size() if _run_k >= 0 else 0
+			_run = runs[_run_k]
+			_run_i = 0
+		kind = "red" if _run[_run_i] == "r" else "white"
+		_run_i += 1
 	var names: Array = ["h1", "h3", "h2"] if kind == "red" else ["l1", "l2", "l3"]
 	act = foe._st.acts[names[randi() % 3]]
-	_tele = float(_h.tele) * (0.8 if quick else randf_range(0.92, 1.18)) * (1.16 if kind == "red" else 1.0) * (0.92 if gauge > 0.5 else 1.0)
+	_tele = float(_h.tele) * (0.8 if quick else randf_range(0.96, 1.08)) * (1.12 if kind == "red" else 1.0) * (0.94 if gauge > 0.5 else 1.0)
+	if bouts < LEARN and int(Game.settings.difficulty) < 2:
+		_tele = maxf(_tele, 1.5)
 	_hit = false
 	bouts += 1
 	Game.sfx("officer_shout", -6.0 if kind == "white" else -1.0, 1.1 if kind == "white" else 0.85)
@@ -952,16 +972,43 @@ func draw(hud, S: Vector2) -> void:
 	var tl := tell()
 	if tl.is_empty() or battle.cam.is_position_behind(foe.global_position):
 		return
-	# 적장의 몸을 두르는 고리: 조여들어 닿는 순간 몸에 붙는다
+	# 적장의 몸을 두르는 고리: 바깥 고리가 조여들어 안쪽 고리에 붙는 순간이 누를 때
 	var p: Vector2 = battle.cam.unproject_position(foe.global_position + Vector3(0, 1.25, 0))
 	var k: float = tl.k
 	var c := Color("#c8321e") if tl.kind == "red" else (Color("#fffaf0") if tl.kind == "white" else Color("#3d7c6b"))
-	var rad := lerpf(230.0, 96.0, k) if tl.kind != "open" else 112.0
-	hud.canvas.draw_arc(p, rad, 0.0, TAU, 64, Color(ink, 0.85), 15.0, true)
-	hud.canvas.draw_arc(p, rad, 0.0, TAU if tl.kind != "open" else TAU * (1.0 - k), 64, c, 9.0, true)
-	var word: String = {"red": "피하라", "white": "막아라", "open": "빈틈!"}[tl.kind]
+	const IN := 96.0
+	var now: bool = tl.kind == "open" or float(tl.left) <= PARRY
+	if tl.kind == "open":
+		hud.canvas.draw_arc(p, 112.0, 0.0, TAU, 64, Color(ink, 0.85), 15.0, true)
+		hud.canvas.draw_arc(p, 112.0, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - k), 64, c, 9.0, true)
+	else:
+		var rad := lerpf(250.0, IN, k)
+		hud.canvas.draw_arc(p, IN, 0.0, TAU, 64, Color(ink, 0.55), 5.0, true)
+		if now:
+			hud.canvas.draw_circle(p, IN, Color(c, 0.22))
+		hud.canvas.draw_arc(p, rad, 0.0, TAU, 64, Color(ink, 0.85), 22.0 if now else 15.0, true)
+		hud.canvas.draw_arc(p, rad, 0.0, TAU, 64, c, 15.0 if now else 9.0, true)
+	# 무엇을 할지: 큰 붓글씨 하나와 누를 단추
+	var word: Array = {"red": ["避", "피하기"], "white": ["防", "막기"], "open": ["擊", "지금"]}[tl.kind]
 	var act_key: String = Game.button_name({"red": "dodge", "white": "guard", "open": "heavy"}[tl.kind])
-	hud._brush(Vector2(p.x - 200, p.y - 150.0), "%s %s" % [act_key, word] if act_key.length() < 7 else word, 54, Color("#a31f12") if tl.kind == "red" else ink, HORIZONTAL_ALIGNMENT_CENTER, 400.0, 12)
+	var wc := Color("#a31f12") if tl.kind == "red" else (Color("#2c5e50") if tl.kind == "open" else ink)
+	var hp: Vector2 = battle.cam.unproject_position(battle.hero.global_position + Vector3(0, 1.25, 0))
+	var side := 1.0 if p.x >= hp.x else -1.0          # 우리 장수를 가리지 않게 적장의 바깥쪽에
+	if p.x + side * 330.0 > S.x - 150.0 or p.x + side * 330.0 < 150.0:
+		side = -side
+	var at := Vector2(clampf(p.x + side * 330.0, 190.0, S.x - 190.0), clampf(p.y - 60.0, 250.0, S.y - 210.0))
+	var pop := 1.0 + 0.35 * (1.0 - clampf(st_t / 0.14, 0.0, 1.0)) + (0.10 if now else 0.0)
+	hud._brush(Vector2(at.x - 200, at.y + 40.0), word[0], int(136 * pop), wc, HORIZONTAL_ALIGNMENT_CENTER, 400.0, 16)
+	hud._brush(Vector2(at.x - 200, at.y + 104.0), word[1], 50, wc, HORIZONTAL_ALIGNMENT_CENTER, 400.0, 12)
+	hud._t(Vector2(at.x - 200, at.y + 146.0), act_key, 28, ink, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, 400.0, 8)
+	# 초식의 차례: 지나온 수는 옅게, 지금 수는 크게(다음 수까지 보이니 외울 수 있다)
+	if _run.length() > 1 and tl.kind != "open" and not _quick:
+		var x0 := p.x - (_run.length() - 1) * 19.0
+		for i in _run.length():
+			var o := Vector2(x0 + i * 38.0, p.y - 292.0 if p.y > 420.0 else p.y + 292.0)
+			var here := i == _run_i - 1
+			hud.canvas.draw_circle(o, 15.0 if here else 10.0, Color(ink, 0.9 if i >= _run_i - 1 else 0.35))
+			hud.canvas.draw_circle(o, 11.0 if here else 7.0, Color(Color("#c8321e") if _run[i] == "r" else Color("#fffaf0"), 1.0 if i >= _run_i - 1 else 0.35))
 
 
 func _keys(hud, S: Vector2, s: String) -> void:

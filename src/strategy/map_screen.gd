@@ -4178,6 +4178,8 @@ func demo(kind: String, pid: String) -> void:
 			w.provs[pid].builds = Array(fac.split(",", false))
 			w.provs[pid].slots = clampi(w.provs[pid].builds.size() + 1, 5, Rules.SLOTS_MAX)
 			w.provs[pid].wall = float(Game.arg_value("--map-wall", str(w.provs[pid].wall)))
+			w.provs[pid]["style"] = Game.arg_value("--map-style", "")
+			w.provs[pid]["work"] = Game.arg_value("--map-work", "")
 			w.provs[pid].pop = float(Game.arg_value("--map-pop", str(w.provs[pid].pop)))
 	# 사진용: 사람이 많이 모인 나라(--map-people 명수, 도읍에 모아 둠)
 	var seat := Events.capital(w, w.player)

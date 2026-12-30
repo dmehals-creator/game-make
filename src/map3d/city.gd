@@ -114,7 +114,7 @@ func _mi(mesh: Mesh, parent: Node3D, mat: Material = null) -> MeshInstance3D:
 func rebuild() -> void:
 	var p := prov()
 	var hc := _house_count(p)
-	var key := "%s|%d|%d|%d|%d|%s" % [p.owner, wall_level(p), hc, _fac_count(p, "farm"), grade(p), str(p.get("capital", false))]
+	var key := "%s|%d|%d|%d|%d|%s|%s|%s" % [p.owner, wall_level(p), hc, _fac_count(p, "farm"), grade(p), str(p.get("capital", false)), Rules.style(w, pid), p.get("work", "")]
 	if key != _key_base:
 		_key_base = key
 		if _base != null:
@@ -217,6 +217,115 @@ func _build_base(p: Dictionary, hc: int) -> void:
 		hk.house(kind, 4.3 + rng.randf() * 1.0, 3.5 + rng.randf() * 0.7, 2.1 + rng.randf() * 0.5)
 	_mi(hk.mesh(), _base)
 	_smokes = []
+	_build_style(p, flag)
+
+
+## 결을 이룬 고을은 달라 보인다(12/30): 곡창은 곳집의 줄, 저자는 천막의 줄, 무향은 성문 앞 훈련, 글 고을은 큰 나무와 글방, 관문은 겹성벽. 큰 공사는 관아 뒤에 우뚝 선다
+const FRONT := 23.0              # 성벽과 논밭 사이의 빈 띠(z)
+
+
+func _build_style(p: Dictionary, flag: Color) -> void:
+	var st := Rules.style(w, pid)
+	var k := Kit.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(pid) + 11
+	var ok := func(at: Vector3, r: float) -> bool: return _blocks.is_empty() or not Sight.hits(_blocks, at, r, r)
+	match st:
+		"倉":
+			for i in 4:
+				for sx in [-1.0, 1.0]:
+					for at in [Vector3(sx * (10.4 + i * 3.9), 0, -17.2), Vector3(sx * (8.4 + i * 4.4), 0, FRONT)]:
+						if ok.call(at, 1.8):
+							k.at(at)
+							k.granary(1.55)
+		"市":
+			var cloths := [Color(0.72, 0.26, 0.17), Kit.INDIGO, Kit.OCHRE, Color(0.36, 0.44, 0.30)]
+			for i in 5:
+				for sx in [-1.0, 1.0]:
+					var at := Vector3(sx * (7.6 + i * 3.7), 0, FRONT + 0.4 * (i % 2))
+					if ok.call(at, 1.6):
+						k.at(at, 0.0, 1.15)
+						k.stall(Vector3.ZERO, cloths[(i + (2 if sx > 0.0 else 0)) % 4], rng)
+		"武":
+			for i in 4:
+				for sx in [-1.0, 1.0]:
+					var at := Vector3(sx * (8.0 + i * 4.6), 0, FRONT - 1.6)
+					if ok.call(at, 1.0):
+						k.at(at)
+						k.pole(Vector3.ZERO, 6.4, flag, 1.0, 2.6)
+						# 창을 세워 둔 걸이와 짚 허수아비
+						k.box(Vector3(1.4, 1.0, 0), Vector3(1.8, 0.12, 0.12), Kit.TIMBER)
+						for q in 4:
+							k.box(Vector3(0.7 + q * 0.45, 0, 0), Vector3(0.09, 2.2, 0.09), Kit.TIMBER)
+						k.cyl(Vector3(2.9, 0.5, 0.2), 0.34, 1.3, Kit.THATCH, 7)
+		"文":
+			for x in [[Vector3(-12.0, 0, FRONT + 0.4), 0], [Vector3(-18.4, 0, FRONT + 0.2), 1], [Vector3(12.4, 0, FRONT + 0.2), 1], [Vector3(19.0, 0, FRONT + 0.4), 0]]:
+				if ok.call(x[0], 2.4):
+					k.at(x[0])
+					if x[1] == 0:
+						k.big_tree(1.25)
+					else:
+						k.school()
+		"關":
+			for sx in [-1.0, 1.0]:
+				k.home()
+				k.wall_run(Vector3(minf(sx * 28.4, sx * 5.4), 0, FRONT + 1.0), Vector3(maxf(sx * 28.4, sx * 5.4), 0, FRONT + 1.0), 2)
+				k.wall_run(Vector3(sx * 28.4, 0, -14.0), Vector3(sx * 28.4, 0, FRONT + 1.0), 2)
+				k.at(Vector3(sx * 28.4, 0, FRONT + 1.0))
+				k.corner_tower(2, flag)
+	var work := String(p.get("work", ""))
+	if work != "":
+		var c := Vector3(0, 0, -26.5)
+		k.at(c)
+		k.box(Vector3.ZERO, Vector3(20.0, 0.9, 9.0), Kit.STONE, 0.97, Kit.STONE.lightened(0.1))
+		match work:
+			"倉":
+				for i in 5:
+					k.at(c + Vector3(-7.6 + i * 3.8, 0.9, 0.6 * (i % 2)))
+					k.granary(2.1)
+			"市":
+				k.at(c + Vector3(0, 0.9, 0), 0.0, 1.2)
+				k.hall(1, flag)
+			"武":
+				k.at(c + Vector3(-1.0, 0.9, 0.6), 0.0, 0.95)
+				k.barracks(flag)
+			"文":
+				k.at(c + Vector3(-5.0, 0.9, 0), 0.0, 0.9)
+				k.inn(flag)
+				k.at(c + Vector3(5.6, 0.9, 0))
+				k.school()
+			"關":
+				for sx in [-1.0, 1.0]:
+					k.at(c + Vector3(sx * 5.6, 0.9, 0), 0.0, 1.15)
+					k.beacon(flag)
+	if k.size() > 0:
+		_mi(k.mesh(), _base)
+
+
+## 결의 사람들: 저자에 흥정하는 사람, 무향에 줄지어 훈련하는 군사, 글방의 스승과 아이
+func _style_folk(st: String, rng: RandomNumberGenerator) -> void:
+	match st:
+		"倉":
+			for i in 4:
+				_go(rng, Folk.MAN, Folk.SACK, Vector3(rng.randf_range(8.0, 20.0) * (1 if i % 2 == 0 else -1), 0.12, FRONT + 2.0), PI * 0.5, 7.0, 0.9)
+		"市":
+			for i in 6:
+				_pair(rng, Vector3(rng.randf_range(6.0, 22.0) * (1 if i % 2 == 0 else -1), 0.12, FRONT + 1.9))
+			for i in 4:
+				_walk(rng, Vector3(rng.randf_range(7.0, 20.0) * (1 if i % 2 == 0 else -1), 0.12, FRONT + 2.4), PI * 0.5, rng.randf_range(4.0, 9.0))
+		"武":
+			for sx in [-1.0, 1.0]:
+				for r in 2:
+					for q in 9:
+						_arms.append([Transform3D(Basis(), Vector3(sx * (7.2 + q * 1.5), 0.12, FRONT + 0.6 + r * 1.4)), Color(2, -1.0 - 0.006 * q, rng.randf(), 0)])
+		"文":
+			for x in [Vector3(-18.4, 0.6, FRONT), Vector3(12.4, 0.6, FRONT)]:
+				_stand(Folk.ELDER, "talk", Folk.BARE, x + Vector3(0, 0, -0.9), 0.0, rng.randf())
+				for i in 4:
+					_stand(Folk.CHILD if i % 2 == 0 else Folk.MAN, "bow" if i == 1 else "idle", Folk.BARE, x + Vector3(-2.0 + i * 1.3, 0, 1.1), PI, rng.randf())
+		"關":
+			for i in 8:
+				_arms.append([Transform3D(Basis(), Vector3((7.0 + i / 2 * 5.0) * (1 if i % 2 == 0 else -1), 0.12, FRONT + 2.6)), Color(0, 0, rng.randf(), 0)])
 
 
 func _house_spots(rng: RandomNumberGenerator) -> Array:
@@ -312,6 +421,8 @@ func _make_slot(p: Dictionary, i: int, kind: String) -> Dictionary:
 				k.inn(flag)
 			"forge":
 				k.forge(flag)
+			"shrine":
+				k.shrine(flag)
 	var m := _mi(k.mesh(), n)
 	if out and kind != "farm" and kind != "empty":
 		m.scale = Vector3(0.95, 0.95, 0.95)
@@ -471,10 +582,15 @@ func _people(p: Dictionary) -> void:
 			"inn":
 				_pair(rng, c + Vector3(rng.randf_range(-2.6, 1.4), 0.12, rng.randf_range(1.4, 3.2)))
 				_go(rng, Folk.WOMAN, Folk.JAR, c + Vector3(rng.randf_range(-2.0, 1.0), 0.12, 3.4), PI * 0.5, 3.0, 0.7)
+			"shrine":
+				_stand(Folk.ELDER, "bow", Folk.BARE, c + Vector3(-2.2, 0.12, 3.2), PI, rng.randf())
+				_stand(Folk.WOMAN, "bow", Folk.BARE, c + Vector3(-0.8, 0.12, 3.6), PI, rng.randf())
+				_go(rng, Folk.CHILD, Folk.BARE, c + Vector3(3.6, 0.12, 2.0), PI * 0.5, 4.0, 1.1)
 			"forge":
 				_stand(Folk.MAN, "work", Folk.BARE, c + Vector3(-3.4, 0.12, 2.4), 0.4, rng.randf())
 				_stand(Folk.MAN, "work", Folk.BARE, c + Vector3(-1.2, 0.12, 2.6), -0.8, rng.randf())
 				_go(rng, Folk.MAN, Folk.SACK, c + Vector3(1.0, 0.12, 2.6), PI * 0.5, 4.0, 0.9)
+	_style_folk(Rules.style(w, pid), rng)
 	if not p.project.is_empty() and p.project.kind != "expand":
 		# 짓는 곳: 나르는 사람 셋, 일하는 사람 셋, 소리치는 우두머리
 		var c2 := place_of(p, kinds.size())

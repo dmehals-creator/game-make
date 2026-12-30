@@ -528,6 +528,7 @@ static func month_economy(w: World) -> void:
 			w.say("가을걷이: 논밭에서 석 달 치 곡식을 더 거두었다.", "econ")
 		if fid == w.player:
 			rep.use = use
+			rep["pay"] = Guests.pay(w)
 		if int(f.grain) >= use:
 			f.grain = int(f.grain) - use
 		else:

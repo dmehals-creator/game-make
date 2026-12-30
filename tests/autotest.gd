@@ -194,10 +194,13 @@ func _duel(h, delta: float) -> void:
 		var q: Dictionary = d.tell()
 		var at := {"d0_ask": not d.on and d.ask.get("t", 0.0) > 0.5, "d1_ring": d.step == "ring" and d.t > 1.7, "d2_charge": d.step == "charge" and d.t > 1.18, "d3_white": q.get("kind", "") == "white" and q.k > 0.7,
 			"d4_red": q.get("kind", "") == "red" and q.k > 0.7, "d5_open": d.st in ["reel", "open"] and d.st_t > 0.3 and d.step == "fight", "d6_last": d.step == "last" and d.t > 1.5, "d7_proxy": d.proxy != null and d.step == "fight" and d.t > 2.0}
+		var only := Game.arg_value("--shots-of", "")          # 이 이름들만(쉼표로), 다 찍으면 끝
 		for w in at:
-			if at[w] and not _shot_marks.has(w):
+			if at[w] and not _shot_marks.has(w) and (only == "" or w in only.split(",")):
 				_shot_marks[w] = true
 				await _snap(w)
+				if only != "" and _shot_marks.size() >= only.split(",").size():
+					Game.quit(0)
 				return
 	if not d.on:
 		if d.ask.t > 0.8:

@@ -430,6 +430,47 @@ func forge(flag: Color) -> void:
 	pole(Vector3(-6.0, 0, 4.0), 5.0, flag, 0.9, 1.8)
 
 
+## 큰 나무(느티나무): 사당과 글방의 그늘
+func big_tree(s: float = 1.0) -> void:
+	cyl(Vector3.ZERO, 0.75 * s, 3.4 * s, TIMBER.darkened(0.1), 8, 0.7)
+	var g := Color(0.33, 0.44, 0.24)
+	blob(Vector3(0, 4.6 * s, 0), 2.9 * s, 0.72, g, 3, 0.2)
+	blob(Vector3(-1.9 * s, 3.9 * s, 0.7 * s), 1.9 * s, 0.7, g.darkened(0.10), 5, 0.2)
+	blob(Vector3(1.9 * s, 4.0 * s, -0.4 * s), 2.0 * s, 0.7, g.lightened(0.07), 9, 0.2)
+
+
+## 사당(社): 흙으로 쌓은 세 층 단 · 신목 · 붉은 문 · 작은 집
+func shrine(flag: Color) -> void:
+	box(Vector3(-2.2, 0, -1.4), Vector3(7.4, 0.7, 6.6), EARTH, 0.94, EARTH.lightened(0.12))
+	box(Vector3(-2.2, 0.7, -1.4), Vector3(5.2, 0.7, 4.6), EARTH.lightened(0.05), 0.92, EARTH.lightened(0.16))
+	box(Vector3(-2.2, 1.4, -2.2), Vector3(3.2, 1.9, 2.2), PLASTER)
+	for sx in [-1.0, 1.0]:
+		box(Vector3(-2.2 + sx * 1.5, 1.4, -0.7), Vector3(0.24, 1.9, 0.24), RED)
+	hip_roof(Vector3(-2.2, 3.3, -1.9), 3.4, 2.9, 1.5, TILE, 0.8, 0.4)
+	cyl(Vector3(-2.2, 1.4, 0.7), 0.45, 0.7, Color(0.28, 0.36, 0.30), 8, 1.2)       # 제사 솥
+	var keep := xf
+	xf = keep * Transform3D(Basis(), Vector3(4.2, 0, -2.4))
+	big_tree(1.05)
+	xf = keep
+	for sx in [-1.0, 1.0]:
+		box(Vector3(-2.2 + sx * 1.5, 0, 4.6), Vector3(0.32, 3.0, 0.32), RED)
+	box(Vector3(-2.2, 3.0, 4.6), Vector3(4.2, 0.3, 0.4), RED)
+	fence(Vector3(-6.6, 0, 4.6), Vector3(-4.0, 0, 4.6), 0.9)
+	fence(Vector3(-0.4, 0, 4.6), Vector3(6.6, 0, 4.6), 0.9)
+	pole(Vector3(6.0, 0, 3.4), 4.8, flag, 0.7, 2.2)
+
+
+## 나무 그늘 아래 글방: 벽 없는 정자와 책상
+func school() -> void:
+	box(Vector3.ZERO, Vector3(6.4, 0.45, 3.6), STONE.lightened(0.05))
+	for sx in [-1.0, 0.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			box(Vector3(sx * 2.7, 0.45, sz * 1.4), Vector3(0.24, 2.3, 0.24), RED)
+	hip_roof(Vector3(0, 2.75, 0), 5.8, 3.2, 1.5, TILE, 0.9, 0.5)
+	for i in 3:
+		box(Vector3(-1.8 + i * 1.8, 0.45, 0.3), Vector3(1.0, 0.45, 0.5), TIMBER_L)
+
+
 ## 곳간(둥근 곡식 창고): 논밭이 많을수록 관아 곁에 는다
 func granary(r: float = 1.7) -> void:
 	cyl(Vector3.ZERO, r * 1.05, 0.35, STONE, 10)
