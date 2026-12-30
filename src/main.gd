@@ -767,6 +767,9 @@ func _shot_later(path: String, at: String) -> void:
 			n += 1
 		get_viewport().disable_3d = Game.has_arg("--no3d")
 		RenderingServer.render_loop_enabled = true
+		if Game.has_arg("--bare"):              # 화면 글씨를 뺀 그림만
+			for cl in get_tree().root.find_children("*", "CanvasLayer", true, false):
+				cl.visible = false
 		await RenderingServer.frame_post_draw
 		var img := get_viewport().get_texture().get_image()
 		img.save_png(path if list.size() == 1 else path.get_basename() + "_" + q + ".png")

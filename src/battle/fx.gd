@@ -99,8 +99,9 @@ func warm_all(at: Vector3) -> void:
 	var l := line_mark(at, Vector3.FORWARD, 2.0, 0.5, 0.3)
 	splash(at, Vector3.DOWN, true, true)
 	arrows(at, 2.0, 4)
-	volley(PackedVector2Array([Vector2(at.x, at.z)]), Vector2(at.x + 2.0, at.z), 1.0, 0.3, flat, false, 0.5, 0.05)
-	volley(PackedVector2Array([Vector2(at.x, at.z)]), Vector2(at.x + 2.0, at.z), 1.0, 0.3, flat, true, 0.5, 0.05)
+	var level := func(_p: Vector2) -> float: return at.y          # volley는 자리(Vector2) 하나로 높이를 묻는다
+	volley(PackedVector2Array([Vector2(at.x, at.z)]), Vector2(at.x + 2.0, at.z), 1.0, 0.3, level, false, 0.5, 0.05)
+	volley(PackedVector2Array([Vector2(at.x, at.z)]), Vector2(at.x + 2.0, at.z), 1.0, 0.3, level, true, 0.5, 0.05)
 	var pa := path_arrow([Vector2(at.x, at.z), Vector2(at.x + 3.0, at.z)], Game.HAN, 0.6, flat, 0.4)
 	dust(at, 1.0, 6, 0.4)
 	_shards(at)

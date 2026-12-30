@@ -183,7 +183,8 @@ void vertex() {
 	v_tc = tc;
 	v_pat = UV.x;
 	// 옷은 병사마다 물이 조금씩 다르게 들었다
-	vec3 dye = tc * mix(0.80, 1.10, v_rnd.y) * mix(vec3(1.0), vec3(1.10, 0.98, 0.90), v_rnd.z * 0.6);
+	vec3 dye = tc * mix(0.62, 1.12, v_rnd.y) * mix(vec3(1.0), vec3(1.10, 0.98, 0.90), v_rnd.z * 0.6);
+	dye = mix(dye, vec3(dot(dye, vec3(0.3, 0.55, 0.15))) * vec3(1.15, 1.0, 0.86), 0.12 * v_rnd.x);          // 바랜 만큼도 저마다 다르다
 	v_col = mix(bp_srgb(COLOR.rgb), dye * (COLOR.r / 0.6), COLOR.a);
 	vec3 plate = team < 0.5 ? han_armor.rgb : zhao_armor.rgb;
 	if (v_pat > 22.5 && v_pat < 24.5) {
@@ -207,7 +208,7 @@ void vertex() {
 // 흙먼지: 정강이와 밑단에 앉는다
 vec3 dusty(vec3 c, vec3 p) {
 	float k = smoothstep(0.86, 0.10, p.y) * mix(0.10, 0.62, v_rnd.x) * mix(0.55, 1.0, bp_noise(p.xy * 13.0 + p.zz * 9.0));
-	return mix(c, vec3(0.36, 0.27, 0.17) * mix(0.55, 1.0, dot(c, vec3(1.2))), k * 0.62);
+	return mix(c, vec3(0.30, 0.20, 0.12) * mix(0.55, 1.0, dot(c, vec3(1.2))), k * 0.40);
 }
 
 void fragment() {
@@ -230,6 +231,15 @@ void fragment() {
 			if (id == 21 || id == 22 || id == 30) {
 				col = dusty(col, v_rest);
 			}
+		}
+		// 아래로 갈수록 먹이 짙다: 무리가 붉은 덩어리로 뭉치지 않고 한 사람씩 갈라져 보인다
+		float low = smoothstep(1.35, 0.35, v_rest.y);
+		col *= mix(vec3(1.10), vec3(0.50, 0.42, 0.44), low * (id == 26 ? 0.3 : 0.80));
+		if (id == 21) {
+			// 옷자락의 주름: 허리에서 밑단으로 갈수록 깊게 패인 먹 골
+			float fa = atan(v_rest.x, v_rest.z);
+			float fold = bp_noise(vec2(fa * 7.0 + v_rnd.x * 30.0, v_rest.y * 1.6)) * 0.62 + bp_noise(vec2(fa * 17.0 + 9.0, v_rest.y * 2.4)) * 0.38;
+			col *= mix(1.0, mix(0.42, 1.22, smoothstep(0.28, 0.66, fold)), smoothstep(1.10, 0.75, v_rest.y));
 		}
 		if (!FRONT_FACING) {
 			col = id == 26 ? vec3(0.105, 0.062, 0.036) * mix(0.7, 1.15, bp_noise(vec2(v_rest.x * 70.0, v_rest.z * 7.0))) : col * 0.42;      // 방패의 뒤는 나무, 치마와 소매의 안쪽은 어둡게
@@ -262,7 +272,7 @@ void fragment() {
 	NORMAL = n;
 	AO = sh_dome(n, up);
 	AO_LIGHT_AFFECT = 0.0;
-	EMISSION = sh_rim(n, VIEW, up, col) * (id == 7 ? 0.22 : 0.42) + sh_env(n, VIEW, up, mat, col) * 0.7;
+	EMISSION = sh_rim(n, VIEW, up, col) * (id == 7 ? 0.26 : 0.45) + sh_env(n, VIEW, up, mat, col) * 0.7;
 	// 확 밝았다가 빨리 꺼진다. 끝까지 하얗게 덮으면 갑옷이 지워져 석고상처럼 보인다
 	ALBEDO = mix(col, mix(flash_col.rgb, col * 2.4, 0.45), v_flash * v_flash * 0.85);
 	ROUGHNESS = rough;

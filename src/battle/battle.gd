@@ -1595,6 +1595,7 @@ func _kick_tick(real: float) -> void:
 func _fit_quality() -> void:
 	Game.fit_view(get_viewport(), float(get_window().size.y), field.env, field.grass)
 	crowd.near_dist = float(Game.QUALITY[Game.quality_level()].near)
+	field.sun_light.directional_shadow_max_distance = float(Game.QUALITY[Game.quality_level()].sun)
 
 
 ## 뒤를 흐리는 눈(일기토): far = 이 거리부터 흐려진다(0 = 끔). 그림 품질 '낮음'에서는 쓰지 않는다

@@ -141,6 +141,7 @@ var cell_of := PackedInt32Array()
 var kills := [0, 0]
 var log_fallen := false                 # 쓰러진 자리를 적어 둔다(traces.gd가 읽고 비움)
 var fallen := PackedFloat32Array()     # x · z · 쓰러진 쪽 x · z · 병종+10×편, 다섯씩
+var mm_shade: Array = []     # 병종마다 가까운 병사의 그림자만 드리우는 가벼운 모델(그림자에는 얼굴과 손이 보이지 않는다)
 var mm_nodes: Array = []      # 병종마다 [가까운 MultiMeshInstance3D, 먼 것]
 var mm_bufs: Array = []       # 병종마다 쓰기용 배열(가까운 칸 다음에 먼 칸)
 var mm_counts := PackedInt32Array()
@@ -189,6 +190,19 @@ func setup(max_per_kind: Array) -> void:
 			mi.material_override = mat
 			add_child(mi)
 			pair.append(mi)
+		var sm := MultiMesh.new()
+		sm.transform_format = MultiMesh.TRANSFORM_3D
+		sm.use_custom_data = true
+		sm.mesh = pair[1].multimesh.mesh
+		sm.instance_count = cap
+		sm.visible_instance_count = 0
+		var si := MultiMeshInstance3D.new()
+		si.multimesh = sm
+		si.material_override = mat
+		si.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		add_child(si)
+		pair[0].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mm_shade.append(si)
 		mm_nodes.append(pair)
 		var buf := PackedFloat32Array()
 		buf.resize(cap * 32)
@@ -1432,8 +1446,12 @@ func _write_buffers() -> void:
 			buf[o + 15] = float(team[i]) + minf(flash[i], 0.95)
 		var near_mm: MultiMesh = mm_nodes[k][0].multimesh
 		var far_mm: MultiMesh = mm_nodes[k][1].multimesh
-		near_mm.buffer = buf.slice(0, cap * 16)
+		var near_buf := buf.slice(0, cap * 16)
+		near_mm.buffer = near_buf
 		near_mm.visible_instance_count = nn
+		var shade_mm: MultiMesh = mm_shade[k].multimesh
+		shade_mm.buffer = near_buf
+		shade_mm.visible_instance_count = nn
 		far_mm.buffer = buf.slice(cap * 16)
 		far_mm.visible_instance_count = nf
 		mm_bufs[k] = buf

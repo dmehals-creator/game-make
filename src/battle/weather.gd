@@ -9,8 +9,8 @@ const Works = preload("res://src/render/works.gd")
 ## bg = 하늘과 먼 안개의 빛, amb·sun = 둘레 빛과 해(색, 세기), rot = 해의 자리, fog = 안개가 시작하는 거리와 다 덮는 거리, paper = 먹그림의 종이빛
 const SKY := {
 	"clear": {"name": "맑음", "hanja": "晴", "say": "", "plot": {},
-		"bg": Color(0.937, 0.902, 0.824), "amb": Color(0.92, 0.885, 0.85), "amb_e": 0.55, "sun": Color(1.0, 0.94, 0.85), "sun_e": 1.36,
-		"rot": Vector3(-37.0, -68.0, 0.0), "fog": Vector2(45.0, 300.0), "paper": Color(0.937, 0.902, 0.824), "disc": 1.0},
+		"bg": Color(0.937, 0.902, 0.824), "amb": Color(0.80, 0.85, 0.93), "amb_e": 0.46, "sun": Color(1.0, 0.905, 0.755), "sun_e": 1.95,
+		"rot": Vector3(-31.0, -68.0, 0.0), "fog": Vector2(45.0, 300.0), "paper": Color(0.937, 0.902, 0.824), "disc": 1.0},
 	"rain": {"name": "비", "hanja": "雨", "say": "불화살이 듣지 않는다 · 쇠뇌가 약하고 말이 미끄러진다", "bow": 0.72, "reach": 0.92, "cav": 0.86, "pace": 0.95,
 		"plot": {"fire": 0.35, "ambush": 1.15},
 		"bg": Color(0.71, 0.71, 0.69), "amb": Color(0.80, 0.83, 0.86), "amb_e": 0.70, "sun": Color(0.86, 0.90, 0.95), "sun_e": 0.50,
@@ -75,7 +75,7 @@ func choose(k: String) -> void:
 
 
 ## 전장의 공기(ink_post): 땅에 깔린 안개 · 구름의 그늘 · 해 곁의 빛무리 · 몸의 테두리에 도는 하늘빛의 세기
-const AIR := {"clear": Vector4(0.62, 0.62, 0.70, 0.36), "rain": Vector4(0.95, 0.0, 0.0, 0.30), "mist": Vector4(1.25, 0.0, 0.25, 0.30), "snow": Vector4(0.80, 0.25, 0.15, 0.36),
+const AIR := {"clear": Vector4(0.90, 0.55, 1.05, 0.46), "rain": Vector4(0.95, 0.0, 0.0, 0.30), "mist": Vector4(1.25, 0.0, 0.25, 0.30), "snow": Vector4(0.80, 0.25, 0.15, 0.36),
 	"sand": Vector4(0.90, 0.35, 0.60, 0.30), "dusk": Vector4(0.75, 0.45, 1.25, 0.46), "night": Vector4(0.80, 0.30, 0.45, 0.42)}
 
 

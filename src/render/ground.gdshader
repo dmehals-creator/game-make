@@ -100,7 +100,17 @@ void fragment() {
 	float low_k = 1.0 - smoothstep(bed_half * 0.35, bed_half * 0.85, bed_d);
 	c *= 1.0 - low_k * 0.30;
 	c = mix(c, vec3(0.40, 0.37, 0.31), low_k * smoothstep(0.62, 0.78, vnoise(p * 3.3)) * 0.45);
-	// 넓은 얼룩(먹이 번진 듯 옅게)과 종이빛
+	// 수묵의 땅(12/30): 모래빛 한 장이 아니라 먹이 번진 자리 · 마른 붓이 스친 결 · 풀빛이 겹겹이 앉는다
+	float wash = fbm(p * vec2(0.021, 0.034) + 51.0);
+	float damp = smoothstep(0.44, 0.66, wash + (n2 - 0.47) * 0.22) * (1.0 - dirt * 0.55);
+	float moss = smoothstep(0.42, 0.62, n + (n2 - 0.47) * 0.35) * (1.0 - dirt * 0.85) * (1.0 - bank);
+	c = mix(c, c * vec3(0.66, 0.92, 0.50) + vec3(0.004, 0.014, 0.0), moss * 0.72);
+	c *= mix(vec3(1.30, 1.24, 1.14), vec3(0.56, 0.60, 0.66), damp * 0.72);
+	// 번진 먹의 가장자리는 먹이 고여 한 번 더 짙다
+	c *= 1.0 - 0.20 * smoothstep(0.02, 0.30, damp) * (1.0 - smoothstep(0.30, 0.75, damp));
+	// 마른 붓: 바람이 쓸고 간 쪽으로 길게 스친다
+	float sweep = fbm(vec2(dot(p, vec2(0.86, 0.5)) * 0.055, dot(p, vec2(-0.5, 0.86)) * 0.62));
+	c *= 0.86 + 0.30 * smoothstep(0.30, 0.62, sweep);
 	c *= 0.86 + 0.24 * n;
 	c *= 1.0 + high * ((fbm(p * 0.055 + 40.0) - 0.47) * 0.42 + (n2 - 0.47) * 0.16);          // 넓게 번진 먹빛
 	c = mix(c, grade.rgb * dot(c, vec3(0.333)) * 1.35, grade_mix);
@@ -122,6 +132,6 @@ void fragment() {
 	c = mix(c, blot_col * (0.85 + 0.4 * vnoise(p * 4.0)), blot * (1.0 - soot));
 	ALBEDO = c;
 	NORMAL_MAP = nm;
-	NORMAL_MAP_DEPTH = 0.9;
+	NORMAL_MAP_DEPTH = 1.35;
 	ROUGHNESS = 1.0;
 }

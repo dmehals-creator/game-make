@@ -27,7 +27,7 @@ var font_brush: FontFile
 
 var args := PackedStringArray()
 var settings := {"hit_stop": 1, "hitch": "", "blood": true, "shake": true, "volume": 0.8, "voice": 1.0, "difficulty": 1, "seen_prologue": false, "seen_prologue_hanzhong_end": false, "bags": {}, "seen": {}, "seen_prologue_xingyang": false, "seen_prologue_xingyang_end": false,
-	"fullscreen": true, "quality": 0, "auto_quality": 0, "auto_told": 0, "look": 2, "zoom": 8.0, "knows": {}}
+	"fullscreen": true, "quality": 0, "auto_quality": 0, "auto_told": 0, "gpu": "", "look": 2, "zoom": 8.0, "knows": {}}
 const DIFFICULTY_NAMES := ["쉬움", "보통", "어려움"]
 const SETTINGS_PATH := "user://settings.cfg"
 ## 등급(이긴 판만): 이 점수를 넘으면 갑·을, 아니면 병. 진 판은 정.
@@ -352,7 +352,8 @@ func load_settings() -> void:
 	settings.difficulty = clampi(int(arg_value("--difficulty", str(settings.difficulty))), 0, 2)
 	settings.volume = clampf(float(settings.volume), 0.0, 1.0)
 	settings.voice = clampf(float(settings.voice), 0.0, 1.0)
-	settings.auto_quality = maxi(0, int(settings.auto_quality) - 1)      # 지난번에 낮췄으면 한 단계 위에서 다시 재 본다
+	_guess_quality()
+	settings.auto_quality = maxi(_gpu_floor, int(settings.auto_quality) - 1)      # 지난번에 낮췄으면 한 단계 위에서 다시 재 본다
 	settings.quality = clampi(int(arg_value("--quality", str(settings.quality))), 0, 3)
 	settings.look = clampi(int(settings.look), 0, 4)
 	settings.zoom = clampf(float(settings.zoom), ZOOM_MIN, ZOOM_MAX)
@@ -431,9 +432,9 @@ func apply_volume() -> void:
 ## 그림 품질: 입체 그림을 그리는 크기의 몫(FSR로 키움) · 구석 그늘 · 그림자 결 · 풀. 글과 단추는 언제나 화면 크기 그대로 또렷하게 그린다.
 const QUALITY_NAMES := ["알아서", "높음", "보통", "낮음"]
 const QUALITY := [
-	{"scale": 1.0, "ssao": true, "shadow": 4096, "grass": 1.0, "near": 26.0},      # near = 이 거리(미터) 안의 병사는 자세한 모델
-	{"scale": 0.8, "ssao": true, "shadow": 2048, "grass": 0.65, "near": 21.0},
-	{"scale": 0.64, "ssao": false, "shadow": 1024, "grass": 0.4, "near": 16.0}]
+	{"scale": 1.0, "ssao": true, "shadow": 4096, "grass": 1.0, "near": 26.0, "sun": 110.0},      # near = 이 거리(미터) 안의 병사는 자세한 모델 · sun = 해 그림자가 보이는 거리
+	{"scale": 0.8, "ssao": true, "shadow": 2048, "grass": 0.65, "near": 21.0, "sun": 80.0},
+	{"scale": 0.64, "ssao": false, "shadow": 1024, "grass": 0.4, "near": 16.0, "sun": 55.0}]
 const SMOOTH_FPS := 42.0        # 이보다 느린 때가 5초쯤 이어지면 '알아서'가 한 단계 낮춘다
 signal quality_changed
 var _watch: Node = null         # 지금 입체 그림을 그리는 장면(전투·천하 지도). 없으면 재지 않는다
@@ -463,6 +464,23 @@ func fullscreen_text() -> String:
 	return "전체 화면: " + ("켬" if settings.fullscreen else "끔")
 
 
+## 그래픽카드를 보고 처음 품질을 고른다(느린 PC에서 첫 싸움부터 끊기지 않게, 12/30). 바뀐 카드면 다시 고른다
+var _gpu_floor := 0
+
+func _guess_quality() -> void:
+	if DisplayServer.get_name() == "headless" or not OS.get_cmdline_user_args().is_empty():
+		return
+	var name := RenderingServer.get_video_adapter_name()
+	var kind := RenderingServer.get_video_adapter_type()
+	# 본체에 든 내장 그래픽은 '보통'에서, 그래픽카드가 없으면 '낮음'에서 시작한다. 그래도 느리면 '알아서'가 더 낮춘다
+	var first := 1 if kind == RenderingDevice.DEVICE_TYPE_INTEGRATED_GPU else (2 if kind == RenderingDevice.DEVICE_TYPE_CPU else 0)
+	_gpu_floor = first
+	if String(settings.gpu) != name:
+		settings.gpu = name
+		settings.auto_quality = first
+		settings.auto_told = first
+
+
 ## 0 높음 · 1 보통 · 2 낮음
 func quality_level() -> int:
 	return clampi(int(settings.quality) - 1 if int(settings.quality) > 0 else int(settings.auto_quality), 0, 2)
@@ -475,8 +493,8 @@ func quality_text() -> String:
 
 func next_quality() -> String:
 	settings.quality = (int(settings.quality) + 1) % QUALITY_NAMES.size()
-	settings.auto_quality = 0
-	settings.auto_told = 0
+	settings.auto_quality = _gpu_floor
+	settings.auto_told = _gpu_floor
 	_speed_reset(4.0)
 	save_settings()
 	quality_changed.emit()

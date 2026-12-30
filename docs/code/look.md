@@ -11,6 +11,11 @@
 ## 초상 얼굴(12/25)
 `tools/ai/face3d.py`(초상 → `assets/faces/<인물>.webp`·`data/faces3d.json`) → `src/render/face3d.gd`(머리뼈에 붙임, 살빛 `TONE`)·`wardrobe.gd`(사람마다 머리 모양·관·수염·옷깃·긴 옷). `Doll.build`의 모습에 `"face": 인물id`를 주면 됨. 병사는 쓰지 않음. 확인 `tests/visual/face_view.gd`. `doll.gd`에서는 자동 적재 `Game`의 **변수**(font·ours 같은)를 부르지 말 것 — 그림 시험(`--script`)이 깨짐(상수는 됨).
 
+### 얼굴의 이음새(12/30)
+- 운영자: "영웅 얼굴은 너무 짤라붙힌 티가 많이 나". 까닭 셋: ① 얼굴 면의 도는 방향이 뒤집혀 있어(고도는 시계 방향이 앞) `cull_disabled` 셰이더가 면의 방향을 거꾸로 돌림 → 얼굴만 해를 등진 빛을 받아 탁했음(`_outward`가 바로잡음). ② 둘레를 머리 속으로 접어 넣어 턱이 짐 → `_melted`가 테두리에서 머리뼈 겉면(`_land`)까지 여덟 줄로 잇고 법선도 이어 줌. ③ 얼굴과 머리의 살 · 머리카락 셈이 달랐음 → `hero_head.gdshaderinc` 하나를 `body.gdshader`(무늬 3.8)와 `face3d.gdshader`가 함께 씀.
+- 두건 · 투구 · 머리띠를 쓴 사람(`hat`)은 이은 띠를 타원 안으로 눌러 뚫고 나오지 않게 함. 우희(`BARE`)는 옛 길로 짓되 면의 방향만 바로잡음. 볼수염(`jaw`)은 살 위에 셰이더로 그림.
+- 확인: `tests/visual/face_view.gd -- --who … --views headf,headh,heads`(머리만 크게).
+
 ## 군영 · 성 · 백성(12/28, M4-3)
 — 모두 코드로 짓고, 싸움의 셈에는 들어가지 않음(싸우는 자리 x ±62 밖이거나 싸움이 시작되면 비켜남). 근거는 history.md 29절.
 - 목수 `src/render/works.gd`(+ `works.gdshader`: 통나무 · 널 · 기와 · 이엉 · 흙벽 · 천, 눈 · 비 · 그을림 · 등불) → 군영 `src/battle/camp.gd` · 성 `rampart.gd` · 마을 `village.gd` · 성을 치는 병기 `engines.gd`(전세만큼 다가감). 색은 꼭 `ink(색, 무늬)`로(정점의 알파 = 편의 빛깔을 받는 만큼).
@@ -55,3 +60,9 @@
 
 ## 수묵 후처리와 땅의 셰이더 `src/render/*.gdshader`
 `src/render/*.gdshader` 수묵 후처리(`ink_post`), 땅(`ground` 질감 섞기·바둑판 무늬 숨기기)·풀(`grass` 바람)·강·산·깃발·병사·몸(`body`). 화면 전체 후처리는 불투명 물체 뒤에 그려지므로 반투명 효과는 render_priority 10. 계단 현상은 SMAA로 없앰(MSAA를 켜면 후처리가 읽는 깊이·법선이 비어 먹선이 사라짐). 글자 굵기는 `FontVariation.variation_opentype`에 `name_to_tag("wght")`로 넣어야 먹음.
+
+## 전장의 그림과 그리는 양(12/30, M4-6)
+- 땅(`ground.gdshader`): 번진 먹(`damp`, 가장자리가 한 번 더 짙음) · 풀빛(`moss`) · 마른 붓 결(`sweep`). 병사(`soldier.gdshader`): 아래로 갈수록 짙은 먹, 치마의 주름(무늬 21). 흙먼지나 바랜 빛을 세게 섞으면 붉은 옷이 분홍으로 뜨니 조심.
+- 맑은 날의 빛은 `battlefield.gd`와 `weather.gd`의 `SKY["clear"]` 두 곳이 같은 값이어야 함.
+- 가까운 병사의 그림자는 먼 모델로만 드리움(`crowd.gd`의 `mm_shade`, SHADOWS_ONLY): 들판 싸움의 삼각형 464만 → 338만. 품질마다 해 그림자 거리(`QUALITY`의 `sun`) 110 · 80 · 55m. 처음 품질은 그래픽카드 갈래로 고름(`Game._guess_quality`: 내장 = 보통, 없음 = 낮음).
+- 글씨 없는 전장 사진: `--jump battle … --bare --shot`.

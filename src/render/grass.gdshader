@@ -2,9 +2,9 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_lambert, specular_disabled;
 
-uniform vec4 root_col : source_color = vec4(0.38, 0.33, 0.22, 1.0);
+uniform vec4 root_col : source_color = vec4(0.27, 0.26, 0.18, 1.0);
 uniform vec4 tip_col : source_color = vec4(0.86, 0.78, 0.58, 1.0);
-uniform vec4 green_col : source_color = vec4(0.55, 0.55, 0.34, 1.0);
+uniform vec4 green_col : source_color = vec4(0.47, 0.53, 0.32, 1.0);
 uniform vec2 wind_dir = vec2(0.86, 0.5);
 uniform float gale = 1.0;           // 바람의 세기(모래바람이면 크게)
 uniform float snow = 0.0;           // 눈 얹힌 풀
@@ -39,7 +39,7 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 tip = mix(tip_col.rgb, green_col.rgb, v_tint);
+	vec3 tip = mix(tip_col.rgb, green_col.rgb, 0.25 + 0.75 * v_tint);
 	tip = mix(tip, vec3(0.86, 0.88, 0.90), snow * 0.85);
 	vec3 c = mix(mix(root_col.rgb, vec3(0.62, 0.62, 0.60), snow * 0.6), tip, smoothstep(0.0, 1.0, v_h));
 	c = mix(c, blot_col * 1.3, smoothstep(0.25, 0.7, v_scar.x) * 0.75);

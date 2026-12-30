@@ -163,8 +163,8 @@ func _build_environment() -> void:
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Game.PAPER
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.92, 0.885, 0.85)       # 맑은 날의 빛은 weather.gd의 SKY["clear"]와 같은 값(함께 고칠 것)
-	env.ambient_light_energy = 0.55
+	env.ambient_light_color = Color(0.80, 0.85, 0.93)       # 맑은 날의 빛은 weather.gd의 SKY["clear"]와 같은 값(함께 고칠 것)
+	env.ambient_light_energy = 0.46
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	env.ssao_enabled = true
 	env.ssao_radius = 1.6
@@ -190,12 +190,12 @@ func _build_environment() -> void:
 	we.environment = env
 	add_child(we)
 	sun_light = DirectionalLight3D.new()
-	sun_light.light_color = Color(1.0, 0.94, 0.85)
-	sun_light.light_energy = 1.36
+	sun_light.light_color = Color(1.0, 0.905, 0.755)
+	sun_light.light_energy = 1.95
 	sun_light.shadow_enabled = true
 	sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun_light.directional_shadow_max_distance = 110.0
-	sun_light.rotation_degrees = Vector3(-37.0, -68.0, 0.0)       # 옆에서 낮게: 그림자가 길게 누워 부대의 두께가 보인다
+	sun_light.rotation_degrees = Vector3(-31.0, -68.0, 0.0)       # 옆에서 낮게: 그림자가 길게 누워 부대의 두께가 보인다
 	add_child(sun_light)
 	# 붉은 해(낙관처럼)
 	var sun := MeshInstance3D.new()
@@ -1114,7 +1114,7 @@ func _build_grass() -> void:
 		if Vector2((p.x - HAN_CAMP.x) * 0.5, p.z - HAN_CAMP.z).length() < 9.0:
 			continue
 		var trampled := p.z > -6.0 and p.z < 18.0 and absf(p.x) < 40.0
-		if trampled and randf() < 0.8 or p.z > 20.0 and Camp.held(way, p):
+		if trampled and randf() < 0.55 or p.z > 20.0 and Camp.held(way, p):
 			continue
 		p.y = ground_at(p.x, p.z)
 		pts.append(p)
