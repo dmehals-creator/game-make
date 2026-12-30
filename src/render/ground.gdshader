@@ -110,10 +110,10 @@ void fragment() {
 	c *= 1.0 - 0.20 * smoothstep(0.02, 0.30, damp) * (1.0 - smoothstep(0.30, 0.75, damp));
 	// 마른 붓: 바람이 쓸고 간 쪽으로 길게 스친다
 	float sweep = fbm(vec2(dot(p, vec2(0.86, 0.5)) * 0.055, dot(p, vec2(-0.5, 0.86)) * 0.62));
-	c *= 0.74 + 0.44 * smoothstep(0.30, 0.62, sweep);
+	c *= mix(0.74 + 0.44 * smoothstep(0.30, 0.62, sweep), 0.98, smoothstep(0.0, 0.45, high));          // 내려다보면 빗금무늬가 되므로 걷는다
 	// 가까이서 보이는 땅: 손바닥만 한 이끼와 젖은 흙이 얼룩져 모래판처럼 밋밋하지 않다
 	float turf = smoothstep(0.47, 0.60, fbm(p * vec2(0.42, 0.66) + 17.0) * 0.7 + rough * 0.3) * (1.0 - bank) * (1.0 - tread);
-	c = mix(c, c * vec3(0.52, 0.66, 0.40), turf * 0.75);
+	c = mix(c, c * vec3(0.52, 0.66, 0.40), turf * 0.75 * (1.0 - high * 0.8));
 	// 두 진을 잇는 오솔길: 구불구불하고, 수레바퀴 자국 두 줄 사이에 풀이 남았다
 	float along = clamp((han_camp.y - p.y) / max(han_camp.y - zhao_camp.y, 1.0), 0.0, 1.0);
 	float way = abs(p.x - mix(han_camp.x, zhao_camp.x, along * along) - 6.0 * sin(p.y * 0.075) - 2.0 * sin(p.y * 0.21) - (n2 - 0.47) * 3.0);
