@@ -400,6 +400,39 @@ func first_line(cid: String) -> String:
 	return t if t.length() <= 46 else t.get_slice(". ", 0).trim_suffix(".") + "."
 
 
+# ---------- 바쁜 달의 손님 ----------
+var _hushed := []                 # 창 없이 맞이한 손님: [인물, 있는 곳]
+
+
+## 이달에 다른 창(고를 사건 · 새 동료 · 접지 못한 소식)이 이미 있으면, 덜 이름난 손님은 창 없이 맞이해
+## 다른 창이 다 닫힌 뒤 쪽지로 알린다(누르는 수를 늘리지 않게). 이름난 사람과 물음이 있는 사람은 늘 제 창에서.
+func hush() -> void:
+	var wd := w()
+	if not on() or m.quiet or wd.ended != "" or m.phase != "orders" or wd.guests.here.size() != 1:
+		return
+	var x: Dictionary = wd.guests.here[0]
+	if Guests.star(x.cid) or not Guests.ask(x.cid).is_empty():
+		return
+	var news: bool = m._news_due()
+	if news and folds():
+		return
+	if not news and wd.joined.is_empty() and not wd.queue.any(func(q): return q.choose):
+		return
+	var line := first_line(x.cid)
+	if Guests.welcome(wd, x.cid).get("joined", false):
+		_hushed.append([x.cid, x.at, line])
+		m.refresh()
+
+
+func tell_hushed() -> void:
+	if _hushed.is_empty() or m._dlg != null:
+		return
+	var x: Array = _hushed.pop_front()
+	_hushed.clear()
+	Game.sfx("drum_1", -8.0)
+	_tell(x[0], x[2], "%s에 손님으로 와 한에 들었다" % w().pname(x[1]), 7.0)
+
+
 # ---------- 이번 달 소식을 손님 창에 접어 넣기(누르는 수를 늘리지 않게) ----------
 ## 큰일이 없는 달이면 소식 창을 따로 띄우지 않는다
 func folds() -> bool:
@@ -413,7 +446,7 @@ func folds() -> bool:
 		return wd.guests.here.is_empty()
 	# 알림 사건은 하나이고 짧을 때만 함께 싣는다(긴 이야기와 새 막은 제 창에서)
 	var infos := _infos()
-	if infos.size() > 1 or (infos.size() == 1 and (not wd.joined.is_empty() or not Guests.ask(wd.guests.here[0].cid).is_empty() or _long(infos[0].id))):
+	if infos.size() > 1 or (infos.size() == 1 and (not wd.joined.is_empty() or not Guests.ask(wd.guests.here[0].cid).is_empty() or _long(infos[0].id, 215))):
 		return false
 	# 물음이 있는 손님의 창에는 소식까지 넣을 자리가 없다
 	if not Guests.ask(wd.guests.here[0].cid).is_empty():
@@ -447,7 +480,7 @@ func _folded(parent: Control, wide: float, shut := Callable()) -> void:
 	if not m._news_month:
 		return
 	m._hline(parent, 0.25)
-	parent = m._scroll(parent, 250.0)      # 길면 그 안에서 굴린다(창이 화면을 넘지 않게)
+	parent = m._scroll(parent, 290.0)      # 길면 그 안에서 굴린다(창이 화면을 넘지 않게)
 	for q in _infos():
 		var e := Events.find(w(), q.id)
 		parent.add_child(m._rich("[b]%s[/b]  %s" % [m._esc(e.title), m._esc(Events.text(w(), e))], 21, wide))

@@ -71,6 +71,8 @@ https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2
 재질에 `billboard_keep_scale = true`를 꼭 켜고(끄면 태어나지 않은 알갱이가 새까만 조각으로 보임) `xvfb-run … --fixed-fps 30 --script tests/visual/puff_view.gd -- --out 폴더`(약 30초, 새까만 점이 있으면 종료 코드 1).
 
 ## 창 시험에서 한 갈래만
+- `-- --autotest --dialogs --only guest,rumors,tale [--scenario xingyang]`: 고른 창만(12/30). `--album-only`는 기록첩만.
+- 손님의 규칙: `--script tests/guests_test.gd`(157명이 모두 올 수 있는지, 결 · 큰 공사 · 사연 · 옛 저장). 결을 달리 고른 봇: `strategy_sim.gd -- --bot smart --style 倉市`. 창만 찍을 때는 `--no3d`를 붙이면 지도를 그리지 않아 빠름.
 `--dialogs --part 1/4`(명부만 `--roster-only`, 기록첩만 `--album-only`, 싸움이 끝난 뒤의 창 열네 가지만 `--results-only`). 입 모양 그림: `--script tests/visual/mouth_view.gd -- --out 폴더 [--who id,id]`, 적장이 나타나는 띠를 사람마다 한 장에(10초): `xvfb-run … godot --path . --resolution 1920x1080 --fixed-fps 10 res://tests/visual/band_view.tscn -- --out 폴더`, 보물 그림 `tests/visual/relic_view.gd`, 병종은 `crowd_view.gd -- --kinds 3,4 [--lod]`.
 
 ## 화면 사진

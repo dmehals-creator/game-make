@@ -5,6 +5,9 @@
 ## 3D 천하 지도 `src/map3d/`
 `src/map3d/` 3D 천하 지도. `terrain.gd`(시나리오 자료의 산줄기·강·길 → 땅 높낮이, 숲, 물) · `kit.gd`(집·성벽·망루·논밭을 면으로 쌓는 재료) · `city.gd`(땅의 시설·성벽·인구·민심을 보고 지은 만큼 도시를 세움, 크기 등급 `grade`, 짓는 모습 `show_build`) · 거리의 사람은 `city.gd`의 `_people`(몸은 `src/render/folk.gd`, 셰이더 `folk_map.gdshader`), 소달구지 `Kit.ox_cart`·`cart.gdshader` · 셰이더(계절·눈은 전역 변수 `map_month`, `map_post` 먹선 — 거칠기 0.07인 것은 사람으로 보고 선을 옅게). Kit 도형의 맨 끝 값(지붕)에 **0.3~0.7을 쓰지 말 것**: 셰이더가 곡식으로 보고 철마다 키와 빛깔을 바꿈(12/28에 무덤과 뽕나무가 갈라져 보인 까닭).
 
+- 결을 이룬 고을의 모습(12/30): `city.gd`의 `_build_style`(성벽과 논밭 사이의 띠 `FRONT`에 곳집 · 천막 · 훈련 · 글방과 큰 나무 · 겹성벽, 큰 공사는 관아 뒤)과 `_style_folk`. 명물이 앞자리를 쓰는 고을에서는 겹치는 것을 빼고 세움. 사진은 `--map-fac … --map-style 倉 --map-work 倉`.
+- `Kit`의 마지막 값(roof)은 0.5 언저리면 셰이더가 **작물**로 보고 철에 따라 키를 줄임 → 나무나 집에는 0~0.25나 1만.
+
 ## 초상 얼굴(12/25)
 `tools/ai/face3d.py`(초상 → `assets/faces/<인물>.webp`·`data/faces3d.json`) → `src/render/face3d.gd`(머리뼈에 붙임, 살빛 `TONE`)·`wardrobe.gd`(사람마다 머리 모양·관·수염·옷깃·긴 옷). `Doll.build`의 모습에 `"face": 인물id`를 주면 됨. 병사는 쓰지 않음. 확인 `tests/visual/face_view.gd`. `doll.gd`에서는 자동 적재 `Game`의 **변수**(font·ours 같은)를 부르지 말 것 — 그림 시험(`--script`)이 깨짐(상수는 됨).
 

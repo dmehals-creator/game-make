@@ -24,6 +24,14 @@
 - 곁에 없는 사람은 말하지 않음: `Court.absent`·`mouth`. 사건의 말은 `events.gd`가 대신할 사람을 세우고, 글 속의 이름은 `{i:사람}`(조사까지 붙음), 떠나 있어도 편지로 말하는 것은 사건의 `"afar"`. 장량은 206년 11월까지 한(韓)에 가 있음(`hanzhong.json`의 `away`).
 - 봇: `--bot counsel`은 귀띔대로만 함(지도 모의), 보기 `--posts fill|자리:사람,…`·`--map-dlg court [--seat 자리]`.
 
+## 사람이 찾아오는 고을(12/30, M4-5) `guests.gd` · `tales.gd` · `guests_view.gd`
+- 규칙 `guests.gd`(주사위 없음): 자료 `data/guests.json`을 시나리오에 합침(`Guests.dress`). 아직 안 온 사람의 처지(`status`) = `hidden`·`wander`·`free`·`offmap`(`HOPE`)과 `army`(싸움에서 눈에 띔)·`with`(벗이 오면 따라옴)·`guest`(와서 기다림). 뜻 `wishes`가 모두 차면 `due` → 달을 넘길 때 `welcome_all`, 한 달에 하나(글집이 있으면 둘). 벗이 오면 그 사람을 따르는 이는 `coming`에 적혀 다음 달에 옴(같은 달에 창 둘이 뜨지 않게).
+- 앞에 뜨는 "다음 달에 온다"(`Turn.ahead`)는 꼭 맞아야 함 → `strategy_sim`이 달마다 견줌. 사건이 땅을 바꾸면 `reseat`로 다시 앉힘. 달 번호는 음수이니 "아직 없음"은 `Plots.NEVER`(-1이나 0을 쓰지 말 것).
+- 결 `Rules.style`(땅의 `style`) · 큰 공사 `work`(온 나라에 결마다 하나) · 태수의 버릇 `Rules.gov_way`. 힘의 숫자는 `rules.gd`에 있고 창의 글은 자료에서.
+- 사연 `tales.gd`: 누르지 않아도 되는 쪽지. 그대로 넘기면 다음 달 첫머리(`Tales.settle`)에 태수가 제 버릇대로 정함.
+- 화면은 모두 `guests_view.gd`(지도 화면의 `m.gv`): 소문 줄 · 결의 도장 · 「누구를 부를까」(`callers`) · 손님 창(`dlg_guest`) · 사연 · 명부의 「천하의 사람」. 얼굴 그림이 없는 사람은 그림자로 보임(`portrait.gd`의 `_silhouette`) — 그림이 들어오면 저절로 바뀜.
+- **누르는 수를 늘리지 않기**: 손님 창이나 새 동료 창에 그 달의 소식을 접어 넣음(`folds` · `_folded`, 닫을 때 `unfold`). 물음이 있는 손님 · 긴 이야기 · 배신은 접지 않음. 창의 높이가 1080을 넘기 쉬우니 고친 뒤 `--dialogs --only guest`.
+
 ## 민심 올리기(12/29, M4-4)
 `rules.gd`의 `RELIEF_*`(곡식 풀기 +15, 80까지, 할 일 하나, 한 땅에 한 달에 한 번) → `orders.gd`의 `can_relief`·`relief`, 맡긴 땅은 태수가 40 아래에서 스스로(`auto_relief`, 곡식이 석 달 치 넘게 남을 때만). 달 번호가 음수라 `p.fed`의 없는 값은 `Plots.NEVER`.
 

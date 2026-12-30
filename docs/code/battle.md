@@ -8,6 +8,10 @@
 ## 책사의 꾀(12/25)
 `src/battle/wits.gd`: 책사(자료 `data/skills.json`의 `own`·`book`이 있는 사람)가 늘 지금 가장 알맞은 꾀 하나를 쥐고(`pick` → `_weigh`·`_worth`, 두 책사가 같은 꾀를 쥐지 않게 `_taken`), 부르는 단추로 씀(`take` → `land`). 지휘 화면 왼쪽 칸에서는 꾀와 과녁을 골라 씀(`on_unit` 되나·안 되는 까닭, `foretell` 어떤 결과, `grasp` → `battle.call_ally`; 화면은 `command_view.gd`의 `wit_*`). 적장 지략 70부터는 거짓 전령·헛소문(`_foe_tick`·`_trick_tick`, 다시 명령하면 바로잡힘). 책사는 칼 대신 제 성씨 깃발(`doll.gd`의 무기 "flag", `wit_flag.gdshader`, 글자 `companion.gd`의 `GLYPH`)을 들고 영웅 곁에 섬(`_stand`·"shoo"). 화면은 `hud.gd`의 `_draw_wits`(노린 부대의 붉은 도장)와 동료 카드. 공은 `deeds`·`undone`·`broke`. 새 꾀를 만들면 `war.gd`의 `CAUSE`, 대사 `w_<꾀>`(voices_src.py의 `WIT`), 기록 history.md 22절도 함께. 맡기기의 부장 힘은 `battle_calc.gd`의 `might`(무력과 지략 가운데 높은 쪽), 적의 지략은 `sharpest`.
 
+## 끊기지 않는 화면(12/30, M4-5)
+- 때릴 때의 멈춤은 온 세상(`Engine.time_scale`)이 아니라 때린 몸과 맞은 몸만(`battle.stop` · `held`). 온 세상을 늦추는 것은 필살기를 그 싸움에서 처음 쓸 때 · 받아치기 같은 큰 순간의 `slowmo`뿐. 새 필살기를 넣을 때 `Game.hitstop`을 되살리지 말 것.
+- 처음 쓰는 효과 · 초상 · 목소리는 싸움을 여는 화면에서 미리 읽음(`fx.gd`의 데우기). 설정 화면에 「지난 싸움」의 가장 긴 끊김이 한 줄로 나옴.
+
 ## 협공(12/25)
 `src/battle/duo.gd`(전투에서는 `battle.pair`): 동료의 필살기와 영웅의 대기술이 2.8초(`DUO_SEC`) 안에 이어지면 `battle.gd`의 `_duo` → `pair.go(누구)`. 영웅의 칼이 내려앉는 때에 맞춰 둘레가 날아가고(`_land`), 그 뒤는 `skills.json`의 갈래(type)마다 다름 — break 땅 가르기 `_split` · charge 말 떼 `_ride` · arrow 세 겹 화살 `_rain` · plan 꾀의 끈 `_pull`(→ `wits.gd`의 `press`) · rally 북 `_drums` · decoy 등 돌리기 `_turn`. 한 줄 풀이는 `skills.json`의 `_종류`·`duo`(`Companion.duo_text`, 싸움의 귀띔·명부·기록첩이 씀). 화면의 挾 도장은 `duo_cue`. 보기: `--allies 사람id --gauge 100 --link`(동료를 부를 때마다 기세를 채움)와 `--shots-list "c0.3,p0.7,p1.3"`(c = 동료를 부른 뒤, p = 협공이 불린 뒤 초).
 
@@ -38,6 +42,9 @@
 - 이기면 적 부대가 흔들리고, 정해진 끝이 있는 사람(항우 등)은 지면 물러날 뿐 죽지 않음. 지도에서 맡긴 싸움은 `BattleCalc.bout()`이 한 줄로.
 - 카메라는 두 사람의 옆(`_cam`), 뒤는 `battle.lens`로 흐리게.
 - 옵션: `--duel ask|never|yes`, 봇 `--duel-bot read|mash|ally|refuse`, `--duel-skill 0~1`, `--duel-only`(일기토만 보고 끝).
+
+- **읽히는 일기토(12/30, M4-5)**: 장수마다 정해진 초식 `HABIT.runs`(w 막을 수 · r 피할 수)를 차례로 씀 — 무작위로 고르지 않음. 예고 1.0~1.3초, 처음 `LEARN`합은 1.5초, 어려움은 `HARD_TELE`배. 화면은 큰 글자 防 · 避 · 擊, 조여드는 고리(안쪽 고리에 붙는 `PARRY`초가 되치기의 때), 머리 위의 점은 초식의 차례. 예고가 길어진 만큼 쉬는 틈(`wait`)을 줄여 한 판 60~90초를 지킴.
+- 사진: `--duel-only --shots 폴더 --shots-of d3_white,d4_red,d5_open`(셋만 찍고 끝, 36초).
 
 ## 살아 움직이는 몸(12/29, M4-4) `src/hero/vigor.gd`
 디즈니 12법칙을 자세 표 **위에 덧붙이기만** 하는 층: `warp`(예비 동작에 머물다 맞는 순간 가장 빠르게) · `swell`(과장) · `LAG`(몸통 → 팔 → 손) · `carry`(멈추면 쏠렸다 돌아옴, 숨, 사람마다 쉬는 자세 `MANNER`·`EASE`) · `bump`(눌렸다 늘어남, 부피는 그대로). 맞는 때와 닿는 거리는 건드리지 않음 → 난이도가 바뀌지 않음. 병사의 것은 `soldier.gdshader`의 `lively`. 앞뒤 견주기는 `tests/visual/motion_view.gd`(`Vigor.on = false`가 옛 움직임).
