@@ -32,7 +32,7 @@ func seats(side: Control) -> void:
 	for seat in Court.ORDER:
 		g.add_child(_cell(seat, wide))
 	if Court.holder(w(), "advisor") == "":
-		var b: Button = m._btn("책사 자리가 비었다 — 모시면 달마다 귀띔을 들려준다", func() -> void: dlg("advisor"), m.SIDE_W - 60.0)
+		var b: Button = m._btn("책사 자리가 비었다 — 눌러서 모시기", func() -> void: dlg("advisor"), m.SIDE_W - 60.0)
 		b.add_theme_color_override("font_color", Game.HAN)
 		side.add_child(b)
 
@@ -128,6 +128,11 @@ func heed(x: Dictionary) -> void:
 			var maxt := mini(int(wd.provs[d.from].troops), int(float(wd.grain()) / Rules.GRAIN_PER_TROOP))
 			m._select(d.from)
 			m._attack_build(d.from, d.to, {"leader": d.leader, "lieuts": (d.lieuts as Array).duplicate(), "troops": d.troops}, maxt)
+		"call":
+			m._select(d.pid)
+			m._dlg_build(d.pid)
+		"visit":
+			m.gv._visit(d.who)
 		"recruit":
 			m._persuade(d.by, d.who, Orders.recruit_chance(wd, d.by, d.who))
 		"promise":

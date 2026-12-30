@@ -754,13 +754,19 @@ func _set_paused(on: bool) -> void:
 func _shot_later(path: String, at: String) -> void:
 	var list := at.split(",")
 	var n := 0
+	if Game.has_arg("--no3d"):              # 지도의 입체 그림도(작은 화면) 멈춘다: 창만 볼 때 스무 배 빠르다
+		await get_tree().process_frame
+		for sv in get_tree().root.find_children("*", "SubViewport", true, false):
+			sv.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	for q in list:
 		while n < int(q):
 			# 찍기 직전까지는 입체를 그리지 않고 셈만 흘려 보낸다(그림 한 장에 몇 초씩 걸리는 곳에서 빨리 찍으려고)
 			get_viewport().disable_3d = n < int(q) - 4 or Game.has_arg("--no3d")
+			RenderingServer.render_loop_enabled = n >= int(q) - 5
 			await get_tree().process_frame
 			n += 1
-		get_viewport().disable_3d = false
+		get_viewport().disable_3d = Game.has_arg("--no3d")
+		RenderingServer.render_loop_enabled = true
 		await RenderingServer.frame_post_draw
 		var img := get_viewport().get_texture().get_image()
 		img.save_png(path if list.size() == 1 else path.get_basename() + "_" + q + ".png")

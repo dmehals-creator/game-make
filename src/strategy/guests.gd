@@ -347,7 +347,9 @@ static func due(w: World) -> Array:
 			var pid := spot(w, cid) if c.status != "army" else Events.capital(w, w.player)
 			if pid != "" and lack(w, cid, pid) <= 0:
 				ready.append({"cid": cid, "at": pid, "called": int(c.get("called", 0)), "how": "army" if c.status == "army" else "guest"})
-	# 뵙고 온 사람 → 이름난 사람 → 먼저 이야기된 사람
+		elif c.has("coming") and c.status == "with":
+			ready.append({"cid": cid, "at": c.coming if w.is_mine(c.coming) else Events.capital(w, w.player), "called": 1, "how": "with"})
+	# 뵙고 온 사람(벗이 부른 사람) → 이름난 사람 → 먼저 이야기된 사람
 	ready.sort_custom(func(a, b):
 		if (a.called != 0) != (b.called != 0):
 			return a.called != 0
@@ -367,7 +369,7 @@ static func month(w: World) -> void:
 	if not on(w):
 		return
 	for x in w.guests.get("due", []):
-		if w.chars[x.cid].status in HOPE + ["army"]:
+		if w.chars[x.cid].status in HOPE + ["army", "with"]:
 			_stand(w, x.cid, x.at, x.how)
 	w.guests.due = []
 	w.guests["locked"] = false
@@ -423,16 +425,21 @@ static func welcome(w: World, cid: String, ans := -1) -> Dictionary:
 	c.captor = ""
 	c.at = x.at
 	c["came"] = true
+	c.erase("coming")
 	c.loyalty = 100 if Rules.skill_at(w, x.at, "courtesy") else 90
 	c.idle = 0
 	w.stats.recruited += 1
 	w.stats["guests"] = int(w.stats.get("guests", 0)) + 1
-	w.say("%s에 %s 찾아왔다. “%s”" % [w.pname(x.at), World.i_ga(c.name), String(info(cid).get("greet", "써 주십시오.")).get_slice("\n", 0)] if x.how == "guest" else "%s 한에 들었다." % World.i_ga(c.name), "good")
+	w.say("%s에 %s 찾아왔다. “%s”" % [w.pname(x.at), World.i_ga(c.name), _hello(cid)] if x.how == "guest" else "%s 한에 들었다." % World.i_ga(c.name), "good")
 	w.on_join(cid)
 	w.joined.erase(cid)              # 이 장면이 곧 합류 장면이다
 	settle(w, cid)
 	Court.sync(w)
 	return {"joined": true, "say": said}
+
+
+static func _hello(cid: String) -> String:
+	return String(info(cid).get("greet", "이 고을에 머물고 싶습니다.")).get_slice("\n", 0)
 
 
 ## 봇과 넘어간 창을 위해: 기다리는 사람을 모두 맞이한다(물음에는 맞는 답을)
@@ -616,7 +623,7 @@ static func on_join(w: World, cid: String) -> void:
 		if wishes(w, x).any(func(i): return i.get("with", "") == cid):
 			c["known"] = true
 			if c.status == "with":
-				_stand(w, x, w.chars[cid].at, "with", cid)
+				c["coming"] = w.chars[cid].at      # 짐을 꾸려 다음 달에 벗을 따라온다
 
 
 ## 이 사람을 부르는 벗들(손님이 온 창의 한마디: "이 사람이 있으면 ○○도 온다")

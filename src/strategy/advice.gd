@@ -541,6 +541,9 @@ static func _ploy(w: World, out: Array) -> void:
 
 # --- 찾을 사람
 static func _look(w: World, out: Array) -> void:
+	if Guests.on(w):
+		_call(w, out)
+		return
 	if w.orders_left <= 0:
 		return
 	var spot := ""
@@ -570,6 +573,36 @@ static func _look(w: World, out: Array) -> void:
 		"%s 보낸다 (%s)" % [World.eul(w.cname(by)), _pc(bp)], {"do": "search", "by": by, "pid": pid})
 
 
+## 누구를 부를까(12/30): 시설 하나만 지으면 올 사람, 뵙기만 하면 올 이름난 사람
+static func _call(w: World, out: Array) -> void:
+	var r := Guests.rumors(w)
+	var best := []                       # [점수, 땅, 시설, 사람]
+	var see := []                        # [점수, 땅, 사람]
+	for pid in r:
+		for x in Guests.heard(w, pid, r):
+			if int(x.lack) <= 0 or int(x.lack) > (2 if wit(w) >= KEEN else 1):
+				continue
+			var s := 36.0 + (8.0 if Guests.star(x.cid) else 0.0) - 9.0 * (int(x.lack) - 1)
+			if int(x.lack) == 1:
+				for wish in Guests.wishes(w, x.cid):
+					if not wish.has("fac") or Guests.met(w, wish, pid):
+						continue
+					var left := mini(int(wish.get("n", 1)), int(w.provs[pid].slots)) - Guests.fac_n(w.provs[pid], wish.fac)
+					if left == 1 and Orders.can_build(w, pid, wish.fac) == "" and (best.is_empty() or s > float(best[0])):
+						best = [s, pid, wish.fac, x.cid]
+			if w.orders_left > 0 and int(x.lack) == 1 and Guests.star(x.cid) and Guests.can_visit(w, x.cid) == "" and w.gold() >= Guests.GIFT + 200 and (see.is_empty() or s > float(see[0])):
+				see = [s, pid, x.cid]
+	if not best.is_empty():
+		var pid: String = best[1]
+		var who_ := Guests.shown_name(w, best[3])
+		_add(out, "people", float(best[0]), "%s에 %s 하나만 더 지으십시오" % [w.pname(pid), Rules.fac(w, best[2]).name], "%s 그것을 보고 찾아올 것입니다" % World.i_ga(who_),
+			"짓는 창을 연다", {"do": "call", "pid": pid, "kind": best[2]})
+	elif not see.is_empty():
+		var who_ := Guests.shown_name(w, see[2])
+		_add(out, "people", float(see[0]), "%s에 사는 %s 찾아가 뵈십시오" % [w.pname(see[1]), World.eul(who_)], "뵙기만 하면 다음 달에 옵니다. 이름난 사람입니다",
+			"찾아가 뵙는다 (할 일 1 · 돈 %d)" % Guests.gift(w, see[1]), {"do": "visit", "who": see[2]})
+
+
 ## 귀띔대로 한다(창을 거치지 않고). 봇과, 바로 되는 일의 단추가 쓴다
 static func run(w: World, d: Dictionary) -> Dictionary:
 	match d.do:
@@ -579,8 +612,10 @@ static func run(w: World, d: Dictionary) -> Dictionary:
 			return Orders.draft(w, d.pid)
 		"relief":
 			return Orders.relief(w, d.pid)
-		"build":
+		"build", "call":
 			return Orders.build(w, d.pid, d.kind)
+		"visit":
+			return Guests.visit(w, d.who)
 		"reward":
 			return Orders.reward(w, d.who)
 		"trade":

@@ -209,7 +209,18 @@ func _flow(p: Control, gap: int = 8) -> HFlowContainer:
 # ---------- 왼쪽 ----------
 func _people(p: Control) -> void:
 	_head(p, "함께한 사람", w.chars.keys().filter(func(x): return Album.has("people", x)).size(), w.chars.size())
-	var fl := _flow(p, 6)
+	# 온 천하의 백쉰일곱 사람(12/30)은 넉 줄 높이 안에서 굴려 본다
+	var host: Control = p
+	if w.chars.size() > 60:
+		var sc := ScrollContainer.new()
+		sc.custom_minimum_size = Vector2(PAGE, 342)
+		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		sc.follow_focus = true
+		p.add_child(sc)
+		host = sc
+	var fl := _flow(host, 6)
+	if host != p:
+		fl.custom_minimum_size.x = PAGE - 16
 	# 온 천하의 마흔여덟 사람은 한 줄에 열둘씩 넉 줄(예전 지도의 판은 서른여덟)
 	var side := 78.0 if w.chars.size() <= 40 else 64.0
 	for cid in w.chars:
@@ -217,7 +228,7 @@ func _people(p: Control) -> void:
 		var c: Dictionary = w.chars[who]
 		var on := Album.has("people", who)
 		# 아직 만나지 못한 숨은 사람은 이름도 가린다
-		var hid: bool = not on and c.status in ["hidden", "wander", "offmap"]
+		var hid: bool = not on and c.status in ["hidden", "wander", "offmap", "guest", "army", "with"]
 		var b := _cell(Vector2(side, side + 17.0), on, _person_tip(who, on, hid), func() -> void:
 			if on:
 				for k in ["join2", "join", "hello", "enter"]:
@@ -226,6 +237,7 @@ func _people(p: Control) -> void:
 						return)
 		var f := Portrait.make(who, Vector2(side - 8.0, side - 8.0), Portrait.FACE, c.hanja)
 		f.position = Vector2(4, 3)
+		f.lazy = true
 		f.shade = 0.0 if on else 1.0
 		f.modulate.a = 1.0 if on else 0.42
 		b.add_child(f)
@@ -242,8 +254,8 @@ func _people(p: Control) -> void:
 func _person_tip(cid: String, on: bool, hid: bool) -> String:
 	var c: Dictionary = w.chars[cid]
 	if hid:
-		return "[b]아직 만나지 못한 사람[/b] — " + {"hidden": "우리 땅 어딘가에 숨어 산다. 「인재 찾기」로 만난다.",
-			"wander": "천하를 떠돈다. 「객사」를 지어 두면 찾아와 묵는다."}.get(c.status, "먼 곳에 있다. 때가 되면 소식이 온다.")
+		return "[b]아직 만나지 못한 사람[/b] — " + {"hidden": "어느 고을에 숨어 산다. 그 땅의 소문에 귀를 기울이면 만난다.", "army": "우리 군사들 사이에 있다. 싸움에서 눈에 띈다.", "with": "벗이 오면 함께 온다.",
+			"wander": "천하를 떠돈다. 바라던 고을이 보이면 찾아온다.", "guest": "바라던 고을이 보이면 찾아온다."}.get(c.status, "먼 곳에 있다. 때가 되면 소식이 온다.")
 	var t := "[b]%s[/b] %s" % [c.name, c.hanja]
 	if not on:
 		if w.is_lord(cid):

@@ -117,7 +117,7 @@ func _everyone(scen: String) -> void:
 		w.chars[cid].from = []
 		if st == "with":
 			_join(w, Guests.wishes(w, cid)[0]["with"], 0)
-			if w.guests.here.any(func(x): return x.cid == cid):
+			if Guests.due(w).any(func(x): return x.cid == cid):
 				met += 1
 			else:
 				_err("%s %s: 벗이 와도 따라오지 않음" % [scen, cid])

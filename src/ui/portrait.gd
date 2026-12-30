@@ -22,6 +22,9 @@ var edge := 0.0                 # 가장자리가 종이로 스미는 너비
 var shade := 0.0                # 1 = 누군지 모르는 사람(먹 그림자)
 var gray := 0.0                 # 1 = 세상을 떠난 사람
 var see := 0.0                  # 1 = 흰 바탕을 비움
+var lazy := false               # 여럿을 한꺼번에 띄울 때: 뒤에서 읽고 다 되면 나타난다
+var _wait := false
+var _veil := 1.0                # 그림이 없는 사람의 그림자가 걷히는 정도(1 = 그림자)
 var on_paper := false           # 뒤의 종이에 곱하기로 얹음(창 안의 큰 그림)
 var frame_col := Color(0, 0, 0, 0)
 var frame_w := 0.0
@@ -58,17 +61,7 @@ static func has_pic(id: String) -> bool:
 	return id != "" and ResourceLoader.exists(DIR + id + ".webp")
 
 
-## 그림을 뒤에서 미리 읽어 둔다(명부를 처음 열 때 멈칫하지 않게)
-static func preload_all() -> void:
-	_ensure()
-	for id in _info:
-		if has_pic(id):
-			ResourceLoader.load_threaded_request(DIR + id + ".webp")
-			if _info[id].has("alt"):
-				ResourceLoader.load_threaded_request(DIR + id + "_t.webp")
-
-
-## 싸움에 나올 사람만 뒤에서 미리 읽는다
+## 곧 나올 사람만 뒤에서 미리 읽는다(싸움에 나올 사람 · 우리 사람). 157명을 다 읽으면 그림 기억을 600MB쯤 먹는다 → 명부는 lazy로
 static func warm(ids: Array) -> void:
 	_ensure()
 	for id in ids:
@@ -132,7 +125,10 @@ func _apply() -> void:
 	_rect.flip_h = flip
 	for kv in [["edge", edge], ["shade", shade], ["gray", gray], ["see", see]]:
 		_mat.set_shader_parameter(kv[0], kv[1])
-	if ok:
+	if ok and lazy and not ResourceLoader.has_cached(DIR + cid + ".webp"):
+		ResourceLoader.load_threaded_request(DIR + cid + ".webp")
+		_wait = true
+	elif ok:
 		_rect.texture = load(DIR + cid + ".webp")
 		var inf: Dictionary = _info.get(cid, {})
 		var has_alt := inf.has("alt") and ResourceLoader.exists(DIR + cid + "_t.webp")
@@ -210,6 +206,12 @@ func _layout() -> void:
 
 
 func _process(delta: float) -> void:
+	if _wait:
+		var st := ResourceLoader.load_threaded_get_status(DIR + cid + ".webp")
+		if st != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			_wait = false
+			if st == ResourceLoader.THREAD_LOAD_LOADED:
+				_rect.texture = ResourceLoader.load_threaded_get(DIR + cid + ".webp")
 	if not live or _mat == null:
 		return
 	_blink_t -= delta
@@ -248,9 +250,43 @@ func reveal(sec: float = 0.55) -> void:
 	tw.tween_method(func(v: float) -> void: _mat.set_shader_parameter("reveal", v), 0.0, 1.0, sec).set_ease(Tween.EASE_OUT)
 
 
+## 그림자(shade = 1)가 걷히며 얼굴이 드러난다: 손님이 오는 순간. delay초는 그림자로 서 있는다
+func unveil(sec: float, delay: float) -> void:
+	shade = 1.0
+	if _mat != null:
+		_mat.set_shader_parameter("shade", 1.0)
+	var tw := create_tween().set_ignore_time_scale(true)
+	tw.tween_interval(delay)
+	tw.tween_method(func(v: float) -> void:
+		_veil = 1.0 - v
+		if _mat != null:
+			_mat.set_shader_parameter("unveil", v)
+		if not has_pic(cid):
+			queue_redraw(), 0.0, 1.0, sec).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
+## 그림이 아직 없는 사람의 그림자: 상투와 어깨만
+func _silhouette(a: float) -> void:
+	var col := Color(Game.INK, a)
+	var u := minf(size.x, size.y)
+	var c := Vector2(size.x * 0.5, size.y * 0.5 if mode == FACE else size.y * 0.36)
+	var by := size.y
+	draw_circle(c + Vector2(0, -u * 0.27), u * 0.075, col)
+	draw_circle(c + Vector2(0, -u * 0.05), u * 0.185, col)
+	draw_rect(Rect2(c.x - u * 0.075, c.y + u * 0.08, u * 0.15, u * 0.16), col)
+	var sh := PackedVector2Array([Vector2(c.x - u * 0.44, by), Vector2(c.x - u * 0.40, c.y + u * 0.36), Vector2(c.x - u * 0.26, c.y + u * 0.24),
+		Vector2(c.x - u * 0.06, c.y + u * 0.17), Vector2(c.x + u * 0.06, c.y + u * 0.17), Vector2(c.x + u * 0.26, c.y + u * 0.24), Vector2(c.x + u * 0.40, c.y + u * 0.36), Vector2(c.x + u * 0.44, by)])
+	if by > c.y + u * 0.37:
+		draw_colored_polygon(sh, col)
+
+
 func _draw() -> void:
 	if not has_pic(cid):
 		draw_rect(Rect2(Vector2.ZERO, size), Color(Game.PAPER, 0.6))
+		if shade > 0.5 and _veil > 0.02:
+			_silhouette(0.86 * _veil)
+			if _veil > 0.6:
+				return
 		var t := glyph if glyph != "" else "?"
 		var fs := int(minf(size.x * (0.86 / maxf(1.0, t.length() * 0.98)), size.y * 0.62))
 		var f: Font = Game.font_title

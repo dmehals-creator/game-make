@@ -13,6 +13,7 @@ uniform vec4 crop = vec4(0.0, 0.0, 1.0, 1.0);          // 그림에서 보여 �
 uniform vec4 paper : source_color = vec4(0.937, 0.902, 0.824, 1.0);
 uniform vec4 ink : source_color = vec4(0.118, 0.110, 0.102, 1.0);
 uniform float shade = 0.0;      // 1 = 누군지 모르는 사람(먹 그림자)
+uniform float unveil = 0.0;     // 0 → 1 먹 그림자가 걷히며 얼굴이 드러남(shade = 1일 때)
 uniform float gray = 0.0;       // 1 = 세상을 떠난 사람(색이 빠짐)
 uniform float reveal = 1.0;     // 0 → 1 먹이 번지며 드러남
 uniform float edge = 0.0;       // 가장자리가 종이로 스미는 너비(0~0.5)
@@ -82,7 +83,12 @@ void fragment() {
 	float body = 1.0 - smoothstep(0.93, 0.985, min(c.r, min(c.g, c.b)));
 	float n = vnoise(uv * 9.0) * 0.6 + vnoise(uv * 27.0) * 0.4;
 	vec3 sil = mix(vec3(1.0), ink.rgb * 1.5 + 0.22 * n, max(body, 0.0));
-	c = mix(c, sil, shade);
+	// 그림자가 걷히는 자리: 얼굴에서 바깥으로 번지고, 번지는 끝은 젖은 먹처럼 짙다
+	float ud = length((UV - vec2(0.5, 0.36)) * vec2(aspect, 1.0));
+	float uf = unveil * 1.55 - ud - (n - 0.5) * 0.42;
+	float veil = shade * (1.0 - smoothstep(0.0, 0.10, uf));
+	c = mix(c, sil, veil);
+	c *= 1.0 - 0.42 * shade * step(0.001, unveil) * smoothstep(0.0, 0.05, uf) * (1.0 - smoothstep(0.05, 0.24, uf)) * max(body, 0.0);
 	float a_out = mix(1.0, clamp((1.0 - min(c.r, min(c.g, c.b))) * 9.0, 0.0, 1.0), see);
 	// 먹이 번지며 드러남
 	float rd = length((UV - vec2(0.5, 0.42)) * vec2(aspect, 1.0));

@@ -58,6 +58,7 @@ static func finish_month(w: World) -> void:
 		defend(w, 0)
 	if w.ended != "":
 		return
+	Tales.settle(w)                # 들어 보지 않은 사연은 태수가 스스로 정한 것으로
 	Guests.welcome_all(w)          # 창을 넘긴 손님이 있으면 맞이한 것으로
 	Rules.month_economy(w)
 	Rules.month_rear(w)

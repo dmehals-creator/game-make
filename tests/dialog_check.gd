@@ -2,6 +2,7 @@
 ##   godot --headless --path . -- --autotest --dialogs
 ## 처음 나라(열한 명)와 다 모인 나라(서른여섯 명·긴 숫자·포로 넷) 두 벌로 본다.
 ## 나누어 함께 돌리기: --part 1/3 · 2/3 · 3/3 (명부 굴리기는 첫 묶음에서만)
+## 고친 창만 보기: --only guest,rumors,build
 ## 멈추는 창을 찾을 때는 --loud
 ## 형양(205년): --scenario xingyang 을 함께 주면 그 시대의 창과 사건을 본다
 extends Node
@@ -14,6 +15,7 @@ const KINDS := [
 	["roster", "--join", "hanxin", "--relics", "hanxin:strategy_book,hanxin:night_sword,hanxin:black_horse"],
 	["defend"], ["end", "--map-months", "12"], ["end", "--map-months", "12", "--how", "defeat"], ["end", "--map-months", "12", "--how", "timeout"], ["build"], ["facility"], ["join"], ["found"], ["persuade", "--join", "zhonglimei", "--asker", "hanxin"],
 	["persuade", "--join", "zhonglimei", "--won", "0"], ["report"], ["roster"], ["roster", "--join", "hanxin"],
+	["guest", "--fold", "--map-months", "3"], ["guest", "--join", "shentujia", "--how", "army"], ["guest", "--join", "zhujia"], ["rumors"], ["raze"], ["roster", "--tab", "장수"], ["roster", "--tab", "글"], ["tale"], ["tale", "--tale", "even_meat"],
 	["news", "--map-months", "2"], ["news", "--map-months", "5"], ["news", "--map-months", "8"], ["news", "--map-months", "13"],
 	["none", "--act", "2"], ["march", "--act", "2"], ["home", "--act", "2"], ["home", "--act", "2", "--grade", "정", "--saved", "0.2"], ["news", "--act", "2", "--map-months", "2"],
 	["none", "--act", "3"], ["lords", "--act", "3"], ["finale", "--act", "3"], ["end", "--act", "3"], ["end", "--act", "3", "--how", "defeat"],
@@ -23,6 +25,7 @@ const KINDS := [
 const KINDS_XY := [
 	["none"], ["court"], ["court", "--seat", "chancellor"], ["attack"], ["move"], ["scheme"], ["scheme", "--kind", "beacon"], ["scheme", "--kind", "song"], ["scheme", "--kind", "bait"], ["scheme", "--kind", "discord"], ["scheme", "--kind", "flood"],
 	["recruit", "--join", "longju,xiangbo,jibu,weibao"], ["reward"], ["trade"], ["chronicle"], ["menu"], ["defend"], ["defend", "--by-lord"], ["build"], ["facility"], ["join"], ["found"], ["report"], ["roster"],
+	["guest", "--join", "zhaoping"], ["guest", "--join", "chenying", "--fold", "--map-months", "4"], ["rumors"], ["raze"], ["roster", "--tab", "제후"], ["tale"],
 	["mind"], ["mind", "--rich"], ["lords"], ["lords", "--rich"], ["fief", "--join", "hanxin", "--rich"], ["fief", "--join", "pengyue", "--rich"], ["fief", "--join", "yingbu", "--rich"], ["finale", "--rich"], ["raid", "--rich"],
 	["special", "--special", "anyi"], ["special", "--special", "jingxing"], ["special", "--special", "lixia"], ["special", "--special", "weishui"], ["special", "--special", "sishui"],
 	["end", "--map-months", "34"], ["end", "--map-months", "34", "--how", "defeat"], ["end", "--map-months", "34", "--how", "timeout"],
@@ -67,6 +70,9 @@ func run() -> void:
 	var k := int(part[0]) - 1
 	var parts := maxi(1, int(part[1]))
 	cases = range(cases.size()).filter(func(i): return i % parts == k).map(func(i): return cases[i])
+	var only := Game.arg_value("--only", "").split(",", false)      # 고친 창만: --only guest,rumors,tale
+	if not only.is_empty():
+		cases = cases.filter(func(c): return String(c[0]) in only)
 	for big in [false, true]:
 		for c in cases:
 			Game.args = base + PackedStringArray(["--seed", "3", "--map-sel", seat, "--map-dlg"] + c + (BIG if big else []))

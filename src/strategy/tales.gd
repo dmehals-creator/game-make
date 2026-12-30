@@ -1,5 +1,5 @@
 ## 태수의 사연(guests.json의 tales, 버릇마다 넷). 기연(encounters.gd)과 같은 꼴 · 같은 셈이다. 설계는 docs/design.md 0-12절 마.
-## 숙제가 되지 않게: 한 달에 많아야 하나, 처음 두 달은 없고, 큰 이야기 · 기연 · 손님이 있는 달에는 없다. 창을 닫으면 태수가 스스로 정한다.
+## 숙제가 되지 않게: 한 달에 많아야 하나, 처음 두 달은 없고, 큰 이야기 · 기연 · 손님이 있는 달에는 없다. 단추로만 알리고(緣), 그냥 달을 넘기면 태수가 스스로 정한다.
 class_name Tales
 extends RefCounted
 
@@ -73,7 +73,7 @@ static func can(w: World, ch: Dictionary) -> String:
 
 
 ## 고른 것을 한다. {text, got}
-static func choose(w: World, idx: int) -> Dictionary:
+static func choose(w: World, idx: int, own := false) -> Dictionary:
 	if w.tale.is_empty():
 		return {}
 	var x: Dictionary = w.tale
@@ -95,7 +95,7 @@ static func choose(w: World, idx: int) -> Dictionary:
 		if e.has("later"):
 			e.later.text = Encounters.fill(w, e.later.text, x.at, x.cid)
 	var got := Encounters.apply(w, x.at, x.cid, effects)
-	w.say("%s의 사연 「%s」 — %s" % [w.pname(x.at), t.title, ch.label], "meet")
+	w.say("%s의 사연 「%s」 — %s" % [w.pname(x.at), t.title, ch.label] + ("(태수가 정했다)" if own else ""), "econ" if own else "meet")
 	w.stats["tales"] = int(w.stats.get("tales", 0)) + 1
 	return {"text": Encounters.fill(w, end.text, x.at, x.cid), "got": got, "label": ch.label}
 
@@ -107,6 +107,6 @@ static func settle(w: World) -> Dictionary:
 	var t := find(w.tale.id)
 	for i in t.get("choices", []).size():
 		if can(w, t.choices[i]) == "":
-			return choose(w, i)
+			return choose(w, i, true)
 	w.tale = {}
 	return {}
