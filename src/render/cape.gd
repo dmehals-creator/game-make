@@ -74,15 +74,18 @@ static func body_at(y: float) -> Vector3:
 	return Vector3(_bz[k], _bx[k], _br[k])
 
 
-func setup(skel: Skeleton3D, col: Color, line: Color, main: bool, crest := "") -> void:
+func setup(skel: Skeleton3D, col: Color, line: Color, main: bool, crest := "", carved := false) -> void:
 	_skel = skel
 	if not main:
 		cols = 5
 		rows = 7
 		turns = 2
-	mesh = _sheet(48 if main else 36, 22 if main else 16)
+	mesh = _sheet(72, 30) if carved else _sheet(48 if main else 36, 22 if main else 16)
 	mat = ShaderMaterial.new()
 	mat.shader = load("res://src/render/cape.gdshader")
+	if carved:
+		mat.set_shader_parameter("baked", true)
+		mat.set_shader_parameter("folds", load("res://assets/bodies/cape.png"))
 	mat.set_shader_parameter("col", col)
 	mat.set_shader_parameter("line", line)
 	mat.set_shader_parameter("lining", col.darkened(0.55).lerp(Color(0.10, 0.08, 0.075), 0.35))

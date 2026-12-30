@@ -31,6 +31,12 @@
 - 가까운/먼 모델을 가르는 거리는 그림 품질을 따름(`Game.QUALITY[..].near` 26 · 21 · 16m → `crowd.near_dist`). 정점 색은 셰이더에서 `pow(c, 2.2)`를 거쳐야 함.
 - 보기: `xvfb-run … godot --path . --resolution 1280x720 --script tests/visual/look_view.gd -- --out 폴더 --views close,foe,hero,heroback,ride --kinds 0,1,2,3,4 --heroes hanxin,yuji,foe_crest,kid --pose guard|run --warm 30`(싸움터와 같은 빛 · 먹선. `--warm`은 망토와 띠가 가라앉을 때까지, `--flash 0,0.3,1`은 영웅마다 맞았을 때의 번쩍임). 망토는 `--fixed-fps 60`으로 보아야 제 모습.
 
+## 블렌더로 빚은 몸(12/30, M4-6) `tools/blender/` → `assets/bodies/`
+— 지금은 한신만. `assets/bodies/<얼굴 이름>.res`가 있고 `main`(주인공)이면 `doll.gd`의 `carved_body`가 그 몸을 씀. `-- --old-body`를 주면 앞의 몸(견주기).
+- 다시 만들기: `pip install bpy==5.3.1 scipy pillow`(python 3.13) → `dump_body.gd`(코드가 지은 몸을 겉면마다의 격자로) → `bake_body.py`(주름 셈 · 비늘 · 그늘, 약 40초) → `pack_body.gd`(.res) → `godot --import`. 망토는 `bake_cape.py`(누구나 함께 씀). 실행법은 파일마다 맨 위에.
+- 그림 둘: `_nrm`(굴곡 RG) · `_mix`(R 그늘 · G 밝기 · B 닳음 · A 끈과 금실). 빛깔은 셰이더(`body.gdshader`의 `baked_col`)가 정점 색으로 칠하므로 옷 빛을 바꿔도 다시 굽지 않아도 됨. `.import`는 VRAM 압축(BPTC)과 밉맵을 켜 둠.
+- 겪은 함정: 넉넉한 천을 그냥 구기면 잘게 자글거림 → 큰 주름의 길을 먼저 잡고 짧게 가라앉힐 것. 안쪽 몸과의 부딪힘은 천을 안으로 빨아들임(품이 꺼짐) → 제자리로 돌아오려는 약한 힘(`hold`)으로 품을 지킬 것(기록의 「품」 숫자로 확인). `--script`로 도는 도구가 미리 읽는 파일에서는 `Game.함수()`를 부르면 읽히지 않음.
+
 ## 빛과 재질(12/29, M4-4)
 — 그림 재료를 더하지 않고 셈으로만 고급스럽게. 영웅 · 장수 · 병사 · 망토 · 띠 · 얼굴 · 깃발이 **같은 빛**(`sheen.gdshaderinc`의 `light()`)을 받음.
 - `sheen.gdshaderinc`: 두 단으로 칠한 듯한 명암, 재질 `SH_CLOTH`·`SH_LACQUER`·`SH_STEEL`·`SH_GILT`…(x 번쩍임 · y 날카로움 · z 비단 윤기 · w 뒤에서 비치는 빛), `sh_bump`(높이로 면을 틀기), `sh_rim`(하늘빛이 도는 테두리), `sh_env`(하늘이 비침), `sh_dome`(아래를 보는 면의 그늘 → `AO`). **쓰는 셰이더의 `fragment()`는 `sh_mat`과 `sh_tan`을 꼭 채울 것**(비우면 쓰레기 값으로 번쩍임).

@@ -35,6 +35,7 @@
 ## 쓰는 도구
 
 - Godot Engine 4.7.2(게임을 돌리는 엔진, 실행 파일 안에 들어 있음) — MIT License, https://godotengine.org/license . 엔진과 그 안에 든 부품의 사용 허락 글은 시험판 묶음의 `licenses/LICENSE-GodotEngine.txt`(묶을 때 `tools/licenses.gd`가 엔진이 지닌 글을 그대로 씀)
+- Blender 5.3.1의 파이썬 묶음 `bpy`(옷 주름 셈과 굴곡 · 그늘 굽기, 게임에 넣지 않음. 스크립트는 `tools/blender/`) — GPL, https://www.blender.org/about/license/
 - MediaPipe 0.10.21(초상에서 얼굴 점 찾기, 게임에 넣지 않음) — Apache License 2.0, https://github.com/google-ai-edge/mediapipe
 - FluidSynth(악보 연주, 게임에 넣지 않음) — LGPL 2.1, https://www.fluidsynth.org/
 - FFmpeg(소리 변환, 게임에 넣지 않음) — LGPL/GPL, https://ffmpeg.org/legal.html

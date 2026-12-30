@@ -83,7 +83,7 @@ func build(look: Dictionary) -> void:
 	elif cape_col != null:
 		cape = Cape.new()
 		add_child(cape)
-		cape.setup(skel, cape_col, trim, look.get("main", false), Wardrobe.crest(String(look.get("face", ""))))
+		cape.setup(skel, cape_col, trim, look.get("main", false), Wardrobe.crest(String(look.get("face", ""))), carved_body(look) != "")
 	if not look.has("mesh") and DisplayServer.get_name() != "headless" and (look.get("lady", false) or look.get("long", false)):
 		drape = Drape.new()
 		if look.get("lady", false):
@@ -120,8 +120,29 @@ func _joint(name: String, parent: Node3D, at: Vector3) -> Node3D:
 	return n
 
 
+## 블렌더로 빚어 구운 몸이 있으면 그 자리(assets/bodies/이름), 없으면 "". --old-body: 앞의 몸으로(견주어 볼 때)
+func carved_body(look: Dictionary) -> String:
+	var at := "res://assets/bodies/" + String(look.get("face", ""))
+	return at if bool(look.get("main", false)) and not look.has("mesh") and not "--old-body" in OS.get_cmdline_user_args() and ResourceLoader.exists(at + ".res") else ""
+
+
+## 몸을 지을 때 쓰는 모습(look에 갑옷 · 얼굴의 값을 채운 것). 블렌더로 빚는 도구도 같은 것을 씀
+func body_look(look: Dictionary) -> Dictionary:
+	var face_id := String(look.get("face", ""))
+	var cloth: Color = look.get("cloth", Game.HAN)
+	var bl := look.duplicate()
+	bl.merge({"cloth": cloth, "armor": look.get("armor", Color(0.1, 0.09, 0.08)), "trim": look.get("trim", Game.GOLD), "tint": 0.0, "armored": true, "cape": look.get("cape", cloth),
+		"scabbard": look.get("weapon", "sword") == "sword", "head": "crest" if look.get("cap", true) else "bun", "robe": 1.0})
+	if Face3D.has(face_id):
+		bl["face3d"] = true
+		bl["skin"] = Face3D.skin(face_id)
+		bl["chin"] = Face3D.chin(face_id)
+	return bl
+
+
 func _make_body(cloth: Color, armor: Color, trim: Color, look: Dictionary, cape_col) -> void:
 	var face_id := String(look.get("face", ""))
+	var carved := carved_body(look)
 	skel = Mannequin.make_skeleton()
 	add_child(skel)
 	var mi := MeshInstance3D.new()
@@ -129,20 +150,18 @@ func _make_body(cloth: Color, armor: Color, trim: Color, look: Dictionary, cape_
 	if look.has("mesh"):
 		mi.mesh = look["mesh"]
 	else:
-		var bl := look.duplicate()
-		bl.merge({"cloth": cloth, "armor": armor, "trim": trim, "tint": 0.0, "armored": true, "cape": cape_col,
-			"scabbard": look.get("weapon", "sword") == "sword", "head": "crest" if look.get("cap", true) else "bun", "robe": 1.0})
-		if Face3D.has(face_id):
-			bl["face3d"] = true
-			bl["skin"] = Face3D.skin(face_id)
-			bl["chin"] = Face3D.chin(face_id)
-		mi.mesh = Mannequin.body_mesh(bl)
+		var bl := body_look(look)
+		mi.mesh = load(carved + ".res") if carved != "" else Mannequin.body_mesh(bl)
 	mi.skin = Mannequin.skin()
 	skel.add_child(mi)
 	mi.skeleton = NodePath("..")
 	body_mat = ShaderMaterial.new()
 	body_mat.shader = load("res://src/render/body.gdshader")
 	body_mat.set_shader_parameter("team_col", cloth)
+	if carved != "":
+		body_mat.set_shader_parameter("baked", true)
+		body_mat.set_shader_parameter("bake_nrm", load(carved + "_nrm.png"))
+		body_mat.set_shader_parameter("bake_mix", load(carved + "_mix.png"))
 	if look.has("hair"):
 		body_mat.set_shader_parameter("hair_col", look["hair"])
 	if Face3D.has(face_id):

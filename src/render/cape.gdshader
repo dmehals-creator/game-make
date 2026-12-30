@@ -19,6 +19,12 @@ uniform vec4 line : source_color = vec4(0.66, 0.49, 0.22, 1.0);
 uniform vec4 lining : source_color = vec4(0.16, 0.10, 0.09, 1.0);
 uniform float flash = 0.0;
 
+uniform sampler2D folds : filter_linear_mipmap_anisotropic, hint_default_black;      // 블렌더로 셈한 주름(tools/blender/bake_cape.py): RG 기울기 · B 높이 · A 그늘
+uniform bool baked = false;
+
+varying vec3 v_nn;
+varying vec3 v_tu;
+varying vec3 v_tv;
 varying float v_fold;
 varying float v_half;
 
@@ -73,6 +79,18 @@ void vertex() {
 	float slope = (crease(UV.x + e, UV.y) - crease(UV.x - e, UV.y)) / (2.0 * e);
 	v_fold = f;
 	v_half = length(tu) * 0.5 / size;
+	if (baked) {
+		float hh = (textureLod(folds, UV, 1.0).b - 0.5) * 0.120;
+		// 바람에 주름의 등이 천천히 오르내린다
+		hh *= 1.0 + 0.14 * sin(TIME * 1.3 + UV.x * 9.0 - UV.y * 5.0 + seed);
+		deep = 1.0;
+		f = hh * size;
+		slope = 0.0;
+		v_fold = clamp(hh / 0.022, -1.0, 1.0);
+		v_nn = (MODELVIEW_MATRIX * vec4(n, 0.0)).xyz;
+		v_tu = (MODELVIEW_MATRIX * vec4(normalize(tu), 0.0)).xyz;
+		v_tv = (MODELVIEW_MATRIX * vec4(normalize(tv), 0.0)).xyz;
+	}
 	VERTEX = p + n * deep * f;
 	NORMAL = normalize(cross(tu + n * deep * slope, tv));
 }
@@ -81,7 +99,17 @@ void fragment() {
 
 	vec2 m = vec2((UV.x - 0.5) * 2.0 * v_half, UV.y * len);      // 미터
 	float gold = 0.0;          // 금실인가
-	vec3 c = gp_cloth(col.rgb, vec2(UV.x * 1.4 + seed, m.y * 0.8));
+	vec4 fd = vec4(0.5, 0.5, 0.5, 1.0);
+	vec3 c;
+	if (baked) {
+		fd = texture(folds, UV);
+		vec2 g0 = (fd.rg - 0.5) * 3.0;
+		vec3 nn = normalize(normalize(v_nn) - normalize(v_tu) * g0.x - normalize(v_tv) * g0.y);
+		NORMAL = FRONT_FACING ? nn : -nn;
+		c = col.rgb * mix(0.95, 1.05, bp_noise(vec2(UV.x * 9.0 + seed, m.y * 6.0)));
+	} else {
+		c = gp_cloth(col.rgb, vec2(UV.x * 1.4 + seed, m.y * 0.8));
+	}
 	c *= mix(0.52, 1.10, smoothstep(-0.95, 0.25, v_fold));
 	c *= mix(0.62, 1.0, smoothstep(0.0, 0.16, UV.y));             // 목두리 밑의 그늘
 	// 끝단: 짙은 띠에 구름무늬와 금실 두 줄. 옆 가장자리에도 가는 선
@@ -117,10 +145,16 @@ void fragment() {
 		gold = 0.0;
 		c = lining.rgb * mix(0.55, 1.05, smoothstep(-0.9, 0.6, -v_fold));
 	}
+	if (baked) {
+		float dust = smoothstep(0.34, 0.0, low) * smoothstep(0.30, 0.75, bp_noise(m * vec2(14.0, 8.0) + seed) * 0.7 + 0.3 * smoothstep(0.2, 0.0, low));
+		c = mix(c, vec3(0.22, 0.140, 0.080), dust * (FRONT_FACING ? 0.45 : 0.15));
+		gold *= 1.0 - dust * 0.6;
+		c *= mix(0.45, 1.0, fd.a);
+	}
 	vec3 up = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 	sh_mat = mix(vec4(0.16, 0.30, 0.52, 0.30), vec4(1.10, 0.58, 0.20, 0.0), gold);          // 도톰한 비단: 비껴 보면 윤기, 해를 등지면 빛이 스민다
 	sh_tan = vec3(0.0);
-	AO = sh_dome(NORMAL, up);
+	AO = sh_dome(NORMAL, up) * fd.a;
 	AO_LIGHT_AFFECT = 0.0;
 	ALBEDO = gp_flash(c, flash * 0.8);
 	EMISSION = gp_glow(c, flash * 0.7) + sh_rim(NORMAL, VIEW, up, c);

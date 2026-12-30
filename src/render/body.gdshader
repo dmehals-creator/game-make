@@ -16,6 +16,11 @@ uniform float near_cut = 0.0;                                       // 카메라
 uniform float sewn = 0.0;                                           // 옷단과 소맷부리에 금실로 수놓은 구름무늬(이름 있는 장수)
 uniform vec3 cord_col : source_color = vec3(0.45, 0.10, 0.12);      // 갑옷을 엮은 끈 · 비늘의 테 · 옷단의 가는 선
 
+// 블렌더로 빚어 구운 몸(tools/blender): 굴곡 · 그늘 · 닳은 자국. UV가 음수면 굽지 않은 자리(머리 · 손)
+uniform bool baked = false;
+uniform sampler2D bake_nrm : hint_normal, filter_linear_mipmap_anisotropic;
+uniform sampler2D bake_mix : hint_default_white, filter_linear_mipmap_anisotropic;      // R 그늘 · G 밝기 · B 닳음 · A 끈과 금실
+
 varying vec3 v_rest;
 varying float v_pat;
 varying vec2 v_uv;
@@ -34,6 +39,41 @@ vec3 neck_skin(vec3 p) {
 	return skin_col * mix(0.66, 1.0, smoothstep(1.525, 1.605, p.y + 0.10 * max(0.0, -p.z)));
 }
 
+// 구운 몸의 빛깔과 재질. m = 구운 그림의 값
+vec3 baked_col(int id, vec3 base, vec4 m, vec3 n, out vec4 mat) {
+	float tone = m.g * 2.0;
+	bool gold = base.r > base.b * 4.0 && base.g > base.r * 0.42;
+	vec3 c;
+	if (id == 23 || id == 24) {
+		// 옻칠한 쇳조각: 모서리는 칠이 닳아 쇠가 드러나고, 붉은 끈이 조각을 엮는다
+		c = base * tone * 1.22;
+		c = mix(c, vec3(0.30, 0.285, 0.26) * tone, m.b * 0.80);
+		c = mix(c, collar_col * 0.95 * (0.7 + 0.3 * tone), m.a * 0.92);
+		mat = mix(mix(SH_LACQUER * vec4(0.30 + 0.36 * tone, 1.0, 1.0, 0.0), SH_STEEL * vec4(0.7, 1.0, 1.0, 0.0), m.b * 0.6), SH_CLOTH, m.a);
+	} else if (id == 25 || (gold && (id == 21 || id == 38))) {
+		// 금실로 마름모를 짠 비단 테두리
+		c = mix(collar_col * 0.20, base * 0.80, m.a) * tone;
+		mat = mix(SH_CLOTH, vec4(0.85, 0.50, 0.30, 0.0), m.a);
+	} else if (id == 27 || id == 30) {
+		c = base * tone;
+		c = mix(c, c * 1.9 + vec3(0.012, 0.009, 0.006), m.b);
+		mat = SH_LEATHER * vec4(1.6 - m.b, 1.0, 1.0, 0.0);
+	} else if (id == 39 || id == 29) {
+		c = gp_gilt(base, n) * mix(tone, 0.55, m.b * 0.6);
+		mat = SH_GILT * vec4(1.0 - 0.6 * m.b, 1.0, 1.0, 0.0);
+	} else if (id == 38) {
+		c = gp_silk(base, v_uv) * tone;
+		mat = SH_SILK;
+	} else if (id == 32) {
+		c = base * tone;
+		mat = SH_HAIR;
+	} else {
+		c = base * tone;
+		mat = SH_CLOTH;
+	}
+	return c;
+}
+
 void fragment() {
 	if (near_cut > 0.0 && !IN_SHADOW_PASS && -VERTEX.z < near_cut * near_k) {
 		float n = fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715))));
@@ -42,7 +82,19 @@ void fragment() {
 	vec3 base = mix(bp_srgb(COLOR.rgb), team_col.rgb, COLOR.a);
 	int id = int(v_pat + 0.5);
 	vec3 col;
-	if (id == 37) {
+	vec4 bm = vec4(0.0);
+	vec4 bmat = vec4(0.0);
+	bool bk = baked && UV.x >= 0.0;
+	vec3 bn = NORMAL;
+	if (bk) {
+		bm = texture(bake_mix, UV);
+		vec2 t = texture(bake_nrm, UV).rg * 2.0 - 1.0;
+		if (FRONT_FACING) {
+			vec3 tu = normalize(TANGENT);
+			bn = normalize(tu * t.x + cross(NORMAL, tu) * t.y + NORMAL * sqrt(max(0.02, 1.0 - dot(t, t))));
+		}
+		col = baked_col(id, base, bm, bn, bmat);
+	} else if (id == 37) {
 		col = gp_robe(base, v_uv, v_rest, collar_col, cord_col);
 	} else if (id >= 20) {
 		col = gp_fill(id, base, v_uv, v_rest, NORMAL, cord_col, cord_col, vec3(0.02, 0.016, 0.014));
@@ -98,7 +150,14 @@ void fragment() {
 	vec3 up = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 	float close = 1.0 - smoothstep(0.0070, 0.0160, sh_px(VERTEX, PROJECTION_MATRIX[1][1], VIEWPORT_SIZE.y));
 	sh_tan = vec3(0.0);
-	if (id >= 20) {
+	if (bk) {
+		n = bn;
+		// 흙먼지: 장화와 옷단에 앉는다
+		float dust = smoothstep(0.62, 0.10, v_rest.y) * smoothstep(0.35, 0.75, bp_noise(v_rest.xy * 17.0 + v_rest.zz * 13.0) * 0.6 + bm.r * 0.4);
+		col = mix(col, vec3(0.20, 0.130, 0.075), dust * 0.42);
+		mat = mix(mix(bmat, vec4(1.10, 0.58, 0.20, 0.0), gold), SH_CLOTH, dust * 0.7);
+		col *= mix(0.42, 1.0, bm.r);
+	} else if (id >= 20) {
 		float h = gp_height(id, base, v_uv, v_rest, mat, tilt);
 		if (close > 0.01) {
 			n = sh_bump(n, VERTEX, h * close);
@@ -117,7 +176,7 @@ void fragment() {
 	}
 	sh_mat = mat;
 	NORMAL = n;
-	AO = sh_dome(n, up);
+	AO = sh_dome(n, up) * (bk ? bm.r : 1.0);
 	AO_LIGHT_AFFECT = 0.0;
 	ALBEDO = gp_flash(col, flash);
 	EMISSION = gp_glow(col, flash) + sh_rim(n, VIEW, up, col) + sh_env(n, VIEW, up, mat, col);

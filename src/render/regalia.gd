@@ -27,6 +27,8 @@ var over: Array            # 갑옷 치마와 옷자락을 함께 덮는 겉(띠
 ## 머리부터 발까지 한 사람. M = mannequin.gd(new()), l = 모습(mannequin.gd의 _look_defaults)
 static func dress(M, l: Dictionary) -> Dictionary:
 	var o := {"v": [], "n": [], "c": [], "p": [], "b": [], "w": [], "i": []}
+	if l.has("dump"):
+		o["parts"] = []
 	var w: Dictionary = l.get("wear", {})
 	l["collar"] = Color(String(w.get("collar", "#7d1f25")))
 	l["sash"] = Color(String(w.get("sash", w.get("collar", "#7d1f25"))))
