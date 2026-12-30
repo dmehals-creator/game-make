@@ -29,6 +29,14 @@ uniform vec3 air_col : source_color = vec3(0.937, 0.902, 0.824);
 uniform vec3 sun_dir = vec3(0.0, 1.0, 0.0);         // 해가 있는 쪽
 uniform vec3 sun_col : source_color = vec3(1.0, 0.94, 0.85);
 uniform vec4 zenith : source_color = vec4(0.760, 0.795, 0.785, 0.80);      // 하늘 꼭대기의 빛깔(a = 세기). 지평선의 빛깔은 배경색 그대로
+// 해: 후처리가 하늘에 직접 그린다(구름 뒤에 앉고 둘레로 번진다). weather.gd가 준다
+uniform vec3 sun_at = vec3(0.0);                    // 해가 있는 자리(전장의 좌표)
+uniform float sun_r = 0.0;                          // 반지름(0 = 그리지 않는다)
+uniform vec4 sun_ink : source_color = vec4(0.72, 0.16, 0.12, 1.0);
+uniform float halo_k = 1.0;                          // 해무리의 세기
+uniform vec4 dust : source_color = vec4(0.70, 0.56, 0.37, 0.0);      // 대치선에 깔린 흙먼지(a = 세기)
+uniform float sepia = 0.16;                         // 황토빛으로 물들이는 정도(붉은색은 남긴다)
+uniform float vignette = 0.42;                      // 가장자리의 그늘
 
 void vertex() {
 	POSITION = vec4(VERTEX.xy, 1.0, 1.0);
@@ -125,20 +133,53 @@ void fragment() {
 		float roll = 0.30 + 0.7 * vnoise(p * 0.052 + vec2(TIME * 0.055, TIME * 0.018)) + 1.9 * smoothstep(0.50, 0.78, vnoise(p * vec2(0.018, 0.060) + vec2(TIME * 0.022, 5.0)));
 		float mist = (1.0 - exp(-thick * 0.030 * air.x * roll)) * smoothstep(14.0, 58.0, far);
 		outc = mix(outc, air_col, clamp(mist, 0.0, 0.78));
+		// 흙먼지: 앞의 땅은 맑고, 두 군대가 맞선 가운데에 낮게 깔리고, 먼 성과 산은 옅은 안개가 맡는다
+		if (dust.a > 0.001) {
+			float low = far * 2.1 / dy * (exp(-y0 / 2.1) - exp(-y1 / 2.1));
+			float drift = 0.45 + 1.1 * smoothstep(0.34, 0.74, vnoise(p * vec2(0.034, 0.070) + vec2(TIME * -0.050, 21.0)));
+			float haze = (1.0 - exp(-low * 0.017 * drift)) * smoothstep(15.0, 46.0, far) * (1.0 - 0.6 * smoothstep(110.0, 220.0, far));
+			outc = mix(outc, dust.rgb * mix(0.92, 1.12, gl), clamp(haze * dust.a, 0.0, 0.62));
+		}
+		vec3 to_sun = sun_at - eye;
+		float sun_d = max(length(to_sun), 1.0);
+		to_sun /= sun_d;
+		float ang = sun_r > 0.0 ? length(ray / far - to_sun) * sun_d / sun_r : 99.0;          // 해의 가운데에서 잰 거리(반지름 = 1)
 		if (z > 600.0) {
 			// 하늘: 위로 갈수록 깊어지고, 넓은 붓으로 스친 구름이 천천히 흐른다
 			vec3 rd = ray / far;
 			outc = mix(outc, zenith.rgb, smoothstep(0.03, 0.66, rd.y) * zenith.a);
+			// 붉은 해: 가운데가 밝고 둘레로 짙어지다 물에 번지듯 풀린다. 아래쪽은 옆으로 긴 구름 띠에 잠긴다
+			if (ang < 1.2) {
+				float wob = ang + (vnoise(rd.xy * 90.0) - 0.5) * 0.035;
+				vec3 sc = mix(sun_ink.rgb * vec3(1.28, 1.75, 1.45), sun_ink.rgb * 0.90, smoothstep(0.0, 0.92, wob));
+				sc *= mix(0.92, 1.08, vnoise(rd.xy * 150.0));
+				float v = (rd.y - to_sun.y) * sun_d / sun_r;
+				float u = dot(rd.xz, normalize(vec2(-to_sun.z, to_sun.x))) * sun_d / sun_r;
+				float bank = vnoise(vec2(u * 0.75 + TIME * 0.010, v * 3.6)) * 0.64 + vnoise(vec2(u * 1.9 + 7.0, v * 8.0)) * 0.36;
+				float sunk = smoothstep(0.45, -1.0, v);
+				float veil = smoothstep(0.72 - 0.50 * sunk, 1.06 - 0.32 * sunk, bank);
+				outc = mix(outc, sc, (1.0 - smoothstep(0.93, 1.05, wob)) * (1.0 - veil * 0.90));
+			}
 			vec2 q = rd.xz / (max(rd.y, 0.0) + 0.17);
 			float puff = vnoise(q * vec2(0.9, 1.9) + vec2(TIME * 0.006, 3.0)) * 0.58 + vnoise(q * vec2(2.3, 4.6) + vec2(TIME * 0.010, 7.0)) * 0.28 + vnoise(q * vec2(6.1, 11.0) + vec2(TIME * 0.014, 1.0)) * 0.14;
 			float cover = smoothstep(0.47, 0.72, puff) * smoothstep(0.03, 0.20, rd.y);
-			outc = mix(outc, min(air_col * 1.07 + 0.015, vec3(1.0)), cover * 0.70);
+			outc = mix(outc, min(air_col * 1.07 + 0.015, vec3(1.0)), cover * 0.70 * (ang < 1.1 ? 0.72 : 1.0));
 			outc *= 1.0 - 0.055 * smoothstep(0.40, 0.50, puff) * (1.0 - smoothstep(0.50, 0.60, puff)) * smoothstep(0.03, 0.20, rd.y);      // 구름 가의 옅은 먹
+		}
+		// 해무리: 하늘에서는 넓게, 먼 산에는 옅게 번진다
+		if (sun_r > 0.0 && ang < 14.0) {
+			float out_by = max(ang - 0.92, 0.0);
+			float ring = (exp(-out_by * 2.6) * 0.34 + exp(-out_by * 0.62) * 0.22) * smoothstep(0.86, 1.06, ang) + (1.0 - smoothstep(0.86, 1.06, ang)) * 0.05;
+			ring *= halo_k * smoothstep(90.0, 320.0, z);
+			outc = mix(outc, mix(sun_ink.rgb, vec3(1.0, 0.80, 0.56), smoothstep(0.0, 1.6, out_by) * 0.55 + 0.38), clamp(ring, 0.0, 0.6));
 		}
 		float sd = max(dot(normalize(ray), sun_dir), 0.0);
 		float halo = (pow(sd, 4.0) * 0.30 + pow(sd, 36.0) * 0.34) * air.z * smoothstep(10.0, 150.0, z);
 		outc = 1.0 - (1.0 - outc) * (1.0 - sun_col * halo);
 	}
+	// 황토빛: 낡은 비단 그림처럼 누렇게 물들이되, 붉은 것은 제 빛을 지킨다
+	float gl2 = dot(outc, vec3(0.299, 0.587, 0.114));
+	outc = mix(outc, gl2 * vec3(1.13, 0.985, 0.76), sepia * (1.0 - 0.75 * smoothstep(0.35, 0.75, sat)));
 	// 종이 결
 	float g = vnoise(uv * VIEWPORT_SIZE / 2.2) * 0.55 + vnoise(uv * VIEWPORT_SIZE / 16.0) * 0.45;
 	outc *= 1.0 - grain * (g - 0.5) * 2.0;
@@ -148,7 +189,8 @@ void fragment() {
 	outc = mix(outc, mix(ink.rgb, pig * 0.20 + ink.rgb * 0.18, body * 0.62), clamp(e, 0.0, 1.0) * line_k);
 	// 가장자리를 살짝 어둡게
 	vec2 c = uv - 0.5;
-	outc *= 1.0 - dot(c, c) * 0.32;
+	float rimk = clamp(dot(c, c) * 2.0, 0.0, 1.0);
+	outc *= mix(vec3(1.0), vec3(1.0) - vec3(0.86, 0.96, 1.10) * vignette, rimk * rimk * 0.55 + rimk * 0.45);
 	// 번쩍임(큰 기술, 붉은 깃발)
 	outc = mix(outc, paper.rgb, flash);
 	ALBEDO = outc;

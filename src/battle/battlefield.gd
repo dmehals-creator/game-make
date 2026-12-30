@@ -169,14 +169,14 @@ func _build_environment() -> void:
 	env.ssao_enabled = true
 	env.ssao_radius = 1.6
 	env.ssao_intensity = 2.2
-	# 번짐: 1을 넘는 밝기(불 · 칼빛 · 해를 받은 쇠와 금)에만. 종이빛은 1 아래라 번지지 않는다
+	# 번짐: 1에 가까운 밝기(불 · 칼빛 · 해를 받은 쇠와 금 · 테두리 빛)에만 약하게. 종이빛은 그 아래라 거의 번지지 않는다
 	env.glow_enabled = true
 	env.set_meta("glow", true)
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
-	env.glow_intensity = 0.62
+	env.glow_intensity = 0.70
 	env.glow_strength = 0.92
-	env.glow_bloom = 0.0
-	env.glow_hdr_threshold = 1.0
+	env.glow_bloom = 0.012
+	env.glow_hdr_threshold = 0.97
 	env.glow_hdr_scale = 2.0
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
@@ -197,7 +197,7 @@ func _build_environment() -> void:
 	sun_light.directional_shadow_max_distance = 110.0
 	sun_light.rotation_degrees = Vector3(-31.0, -68.0, 0.0)       # 옆에서 낮게: 그림자가 길게 누워 부대의 두께가 보인다
 	add_child(sun_light)
-	# 붉은 해(낙관처럼)
+	# 붉은 해(낙관처럼). 싸움터에서는 이 자리와 크기를 받아 후처리가 그린다(weather.gd _air · ink_post)
 	var sun := MeshInstance3D.new()
 	var q := QuadMesh.new()
 	q.size = Vector2(64, 64)
@@ -217,24 +217,11 @@ func _sun_shader() -> Shader:
 shader_type spatial;
 render_mode unshaded, cull_disabled, fog_disabled;
 uniform vec4 col : source_color = vec4(0.72, 0.16, 0.12, 1.0);
-uniform vec4 veil : source_color = vec4(0.88, 0.86, 0.80, 1.0);          // 해를 가린 구름의 빛(weather.gd)
-float h(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
-float n(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
 void vertex() { MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]); }
 void fragment() {
-	// 붓으로 찍은 해: 가장자리가 물에 번지고, 아래로 갈수록 옆으로 긴 구름 띠에 잠긴다
-	vec2 q = UV - 0.5;
-	float d = length(q) * 2.0 + (n(UV * 9.0) - 0.5) * 0.030;
+	float d = length(UV - 0.5) * 2.0;
 	if (d > 1.0) { discard; }
-	float wash = n(UV * vec2(5.0, 7.0) + 2.0) * 0.6 + n(UV * 19.0) * 0.4;
-	vec3 c = col.rgb * mix(0.86, 1.16, wash);
-	c = mix(c, col.rgb * 0.80, smoothstep(0.80, 0.96, d) * (1.0 - smoothstep(0.96, 1.0, d)));
-	vec2 s = vec2(UV.x * 1.3 + TIME * 0.006, UV.y * 8.0);
-	float streak = n(s) * 0.62 + n(s * vec2(2.3, 2.1) + 7.0) * 0.38;
-	float low = smoothstep(0.42, 1.02, UV.y);
-	float cloud = smoothstep(0.70 - 0.56 * low, 1.06 - 0.36 * low, streak);
-	ALBEDO = mix(c, veil.rgb, cloud * mix(0.55, 0.94, low));
+	ALBEDO = mix(col.rgb, col.rgb * 0.75, smoothstep(0.86, 1.0, d));
 }
 """
 	return s

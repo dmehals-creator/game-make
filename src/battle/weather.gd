@@ -79,6 +79,12 @@ const AIR := {"clear": Vector4(1.15, 0.55, 1.05, 0.46), "rain": Vector4(0.95, 0.
 	"sand": Vector4(0.90, 0.35, 0.60, 0.30), "dusk": Vector4(0.95, 0.45, 1.25, 0.46), "night": Vector4(0.80, 0.30, 0.45, 0.42)}
 
 
+## 황토빛의 정도와 대치선에 깔린 흙먼지의 짙기(ink_post의 sepia · dust)
+const GRADE := {"clear": Vector2(0.20, 0.62), "rain": Vector2(0.05, 0.0), "mist": Vector2(0.10, 0.12), "snow": Vector2(0.0, 0.0), "sand": Vector2(0.22, 0.80), "dusk": Vector2(0.12, 0.50), "night": Vector2(0.0, 0.10)}
+const DUST := Color(0.735, 0.600, 0.410)
+const SUN_R := 36.0                      # 붉은 해의 반지름(420미터 밖)
+
+
 ## 하늘 꼭대기의 빛깔(지평선은 SKY의 bg): 한낮은 옅은 옥빛, 해 질 녘은 보랏빛으로 넘어간다. a = 세기
 const ZENITH := {"clear": Color(0.760, 0.795, 0.785, 0.80), "rain": Color(0.500, 0.520, 0.540, 0.75), "mist": Color(0.835, 0.840, 0.830, 0.60), "snow": Color(0.640, 0.675, 0.725, 0.75),
 	"sand": Color(0.690, 0.565, 0.400, 0.70), "dusk": Color(0.420, 0.350, 0.455, 0.88), "night": Color(0.065, 0.085, 0.150, 0.75), "dawn": Color(0.560, 0.625, 0.745, 0.80), "storm": Color(0.400, 0.315, 0.205, 0.75)}
@@ -97,14 +103,22 @@ func _air(up := 0.0) -> void:
 	p.set_shader_parameter("sun_dir", (f.sun_light as DirectionalLight3D).basis.z.normalized())
 	p.set_shader_parameter("sun_col", f.sun_light.light_color)
 	p.set_shader_parameter("zenith", _top if _top.a >= 0.0 else ZENITH.get(id, ZENITH["clear"]))
-	if f.sun_disc != null and f.sun_disc.visible and id != "night":
-		# 해를 가린 구름은 그 높이의 하늘빛(ink_post가 하늘에 하는 셈과 같다)
-		var top: Color = _top if _top.a >= 0.0 else ZENITH.get(id, ZENITH["clear"])
-		var at: Vector3 = f.sun_disc.position.normalized()
-		var veil: Color = (f.env as Environment).fog_light_color.lerp(Color(top.r, top.g, top.b), smoothstep(0.03, 0.66, at.y) * top.a * 0.6)
-		f.sun_disc.material_override.set_shader_parameter("veil", veil)
+	# 해: 판때기 대신 후처리가 하늘에 그린다. 밤의 달은 판 그대로
+	var shown: bool = f.sun_disc != null and f.sun_disc.visible and id != "night"
+	if f.sun_disc != null:
+		f.sun_disc.layers = 0 if shown else 1
+	p.set_shader_parameter("sun_r", SUN_R * f.sun_disc.scale.x if shown else 0.0)
+	if shown:
+		var red = f.sun_disc.material_override.get_shader_parameter("col")
+		p.set_shader_parameter("sun_at", f.sun_disc.position)
+		p.set_shader_parameter("sun_ink", red if red != null else Color(0.72, 0.16, 0.12))
+		p.set_shader_parameter("halo_k", float(SKY[id].disc) if SKY.has(id) else 1.0)
+	var g: Vector2 = GRADE.get(id, GRADE["clear"])
+	p.set_shader_parameter("sepia", g.x)
+	p.set_shader_parameter("dust", Color(DUST, g.y * (1.0 - up)))
 	var to: Vector3 = f.sun_light.basis.z.normalized()
 	f.haze(1.0 - clampf((_fog.y - 90.0) / 210.0, 0.0, 1.0))
+	f.ground_material().set_shader_parameter("sun_xz", Vector2(to.x, to.z).normalized())
 	for h in f.hills:
 		h.set_shader_parameter("sun_xz", Vector2(to.x, to.z))
 	var sky: Color = (f.env as Environment).ambient_light_color.lerp(f.sun_light.light_color, 0.35)

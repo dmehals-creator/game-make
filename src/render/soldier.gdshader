@@ -273,7 +273,7 @@ void fragment() {
 	NORMAL = n;
 	AO = sh_dome(n, up);
 	AO_LIGHT_AFFECT = 0.0;
-	EMISSION = sh_rim(n, VIEW, up, col) * (id == 7 ? 0.26 : 0.45) + sh_env(n, VIEW, up, mat, col) * 0.7;
+	EMISSION = sh_rim(n, VIEW, up, col) * (id == 7 ? 0.40 : 0.78) + sh_env(n, VIEW, up, mat, col) * 0.7;
 	// 확 밝았다가 빨리 꺼진다. 끝까지 하얗게 덮으면 갑옷이 지워져 석고상처럼 보인다
 	ALBEDO = mix(col, mix(flash_col.rgb, col * 2.4, 0.45), v_flash * v_flash * 0.85);
 	ROUGHNESS = rough;

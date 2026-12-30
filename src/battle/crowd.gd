@@ -167,6 +167,24 @@ var water = null
 var swept := [0, 0]                     # 물에 쓸려 간 수(편마다)
 
 
+var mm_spots: Array = []                # 병종마다 [가까운 병사, 먼 병사]의 접지 그늘(MultiMesh)
+
+
+## 접지 그늘의 판과 재질(contact.gdshader). 영웅의 것은 doll.gd가 쓴다
+static func contact_mesh(size: Vector2) -> PlaneMesh:
+	var pm := PlaneMesh.new()
+	pm.size = size
+	return pm
+
+
+static func contact_mat(crowded: float) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://src/render/contact.gdshader")
+	m.set_shader_parameter("crowd", crowded)
+	m.render_priority = 1          # 수묵 후처리(0) 바로 뒤, 다른 효과(fx.gd의 PRIO)보다 먼저
+	return m
+
+
 # ---------- 만들기 ----------
 func setup(max_per_kind: Array) -> void:
 	var b := Mannequin.crowd_anim()
@@ -204,6 +222,22 @@ func setup(max_per_kind: Array) -> void:
 		pair[0].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mm_shade.append(si)
 		mm_nodes.append(pair)
+		# 발밑의 접지 그늘: 같은 인스턴스 자리를 받는 납작한 판(가까운 병사 · 먼 병사)
+		var spots := []
+		for far in 2:
+			var cm := MultiMesh.new()
+			cm.transform_format = MultiMesh.TRANSFORM_3D
+			cm.use_custom_data = true
+			cm.mesh = contact_mesh(Vector2(1.25, 2.9) if k == 4 else Vector2(1.18, 1.18))
+			cm.instance_count = cap
+			cm.visible_instance_count = 0
+			var ci := MultiMeshInstance3D.new()
+			ci.multimesh = cm
+			ci.material_override = contact_mat(1.0)
+			ci.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(ci)
+			spots.append(cm)
+		mm_spots.append(spots)
 		var buf := PackedFloat32Array()
 		buf.resize(cap * 32)
 		mm_bufs.append(buf)
@@ -1452,8 +1486,13 @@ func _write_buffers() -> void:
 		var shade_mm: MultiMesh = mm_shade[k].multimesh
 		shade_mm.buffer = near_buf
 		shade_mm.visible_instance_count = nn
-		far_mm.buffer = buf.slice(cap * 16)
+		var far_buf := buf.slice(cap * 16)
+		far_mm.buffer = far_buf
 		far_mm.visible_instance_count = nf
+		mm_spots[k][0].buffer = near_buf
+		mm_spots[k][0].visible_instance_count = nn
+		mm_spots[k][1].buffer = far_buf
+		mm_spots[k][1].visible_instance_count = nf
 		mm_bufs[k] = buf
 
 

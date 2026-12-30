@@ -1017,6 +1017,12 @@ func _radar_units(put: Callable, _c: Vector2) -> void:
 			canvas.draw_rect(Rect2(p - Vector2(12, 12), Vector2(24, 24)), Color("#e07a1c"), false, 2.5)
 
 
+## 아래 줄의 높이 · 글씨 크기 · 종이의 짙기(가운데 병사들의 다리를 덜 가리게 낮고 옅게)
+const ORDER_H := 29.0
+const ORDER_PX := 18
+const ORDER_A := 0.76
+
+
 ## 아래 줄: 명령 단추들(누를 키와 이름)
 func _draw_orders(S: Vector2) -> void:
 	var w = battle.war
@@ -1029,24 +1035,25 @@ func _draw_orders(S: Vector2) -> void:
 	var x := 24.0 + 470.0 + FACE_PX + 6.0 + 16.0
 	for it in items:
 		var key := Game.button_name(it[0])
-		var ks := Game.font_bold.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 20).x + 16.0
-		var ls := Game.font_bold.get_string_size(it[1], HORIZONTAL_ALIGNMENT_LEFT, -1.0, 21).x + 18.0
+		var ks := Game.font_bold.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1.0, ORDER_PX).x + 12.0
+		var ls := Game.font_bold.get_string_size(it[1], HORIZONTAL_ALIGNMENT_LEFT, -1.0, ORDER_PX + 1).x + 13.0
 		var hot: bool = it[0] == "stratagem" and it[2]
-		var a := 0.95 if it[2] else 0.5
-		var y := S.y - 58.0
-		canvas.draw_rect(Rect2(x, y, ks + ls, 38), Color(0.937, 0.902, 0.824, 0.86 * a))
-		canvas.draw_rect(Rect2(x, y, ks, 38), Color(Game.HAN if hot or it[0] == "cmd_view" else Game.INK, a))
-		_t(Vector2(x + 8, y + 27), key, 20, Color(Game.PAPER, a), Game.font_bold)
-		_t(Vector2(x + ks + 9, y + 27), it[1], 21, Color(Game.INK, a), Game.font_bold)
-		canvas.draw_rect(Rect2(x, y, ks + ls, 38), Color(Game.INK, a), false, 2.0)
-		x += ks + ls + 8.0
+		var a := 0.95 if it[2] else 0.58
+		var y := S.y - ORDER_H - 14.0
+		canvas.draw_rect(Rect2(x + ks, y, ls, ORDER_H), Color(0.937, 0.902, 0.824, ORDER_A * a))
+		canvas.draw_rect(Rect2(x, y, ks, ORDER_H), Color(Game.HAN if hot or it[0] == "cmd_view" else Game.INK, a * 0.88))
+		_t(Vector2(x + 6, y + ORDER_H - 8.0), key, ORDER_PX, Color(Game.PAPER, a), Game.font_bold)
+		_t(Vector2(x + ks + 7, y + ORDER_H - 8.0), it[1], ORDER_PX + 1, Color(Game.INK, a), Game.font_bold)
+		canvas.draw_rect(Rect2(x, y, ks + ls, ORDER_H), Color(Game.INK, a * 0.70), false, 1.5)
+		x += ks + ls + 6.0
 	# 처음 얼마 동안만: 손에 익힐 조작
 	if (battle.phase_t < 26.0 or battle.hint != "") and not faces.sub.visible:
 		var s: String = battle.hint if battle.hint != "" else "%s 베기 · %s 세게 · %s 구르기 · %s 막기 · 기세가 차면 %s" % [Game.button_name("light"), Game.button_name("heavy"), Game.button_name("dodge"), Game.button_name("guard"), Game.button_name("ultimate")]
-		var tw := Game.font_bold.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 20).x
+		var tw := Game.font_bold.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1.0, ORDER_PX).x
 		var hx := 24.0 + 470.0 + FACE_PX + 6.0 + 16.0
-		canvas.draw_rect(Rect2(hx, S.y - 98.0, tw + 24.0, 32.0), Color(0.937, 0.902, 0.824, 0.72))
-		_t(Vector2(hx + 12.0, S.y - 75), s, 20, Game.INK2, Game.font_bold)
+		var hy := S.y - ORDER_H - 14.0 - 27.0
+		canvas.draw_rect(Rect2(hx, hy, tw + 14.0, 23.0), Color(0.937, 0.902, 0.824, ORDER_A * 0.80))
+		_t(Vector2(hx + 7.0, hy + 17.5), s, ORDER_PX, Game.INK, Game.font_bold)
 
 
 func _draw_armies(S: Vector2) -> void:

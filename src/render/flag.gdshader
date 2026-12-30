@@ -95,6 +95,6 @@ void fragment() {
 	sh_mat = vec4(0.10, 0.25, 0.30, 0.55);
 	sh_tan = vec3(0.0);
 	ALBEDO = c;
-	EMISSION = sh_rim(NORMAL, VIEW, up, c) * 0.5;
+	EMISSION = sh_rim(NORMAL, VIEW, up, c) * 0.95;
 	ROUGHNESS = 0.6;
 }

@@ -39,6 +39,22 @@ float fbm(vec2 p) {
 	return s;
 }
 
+// 수레 자국 한 줄: 두 바퀴가 판 골(x 골의 깊이 0~1 · y 골 옆면의 기울기 -1~1). from = 지나는 점, dir = 뻗은 쪽
+uniform float ruts = 1.0;            // 수레바퀴 자국의 짙기
+uniform float prints = 1.0;          // 발자국의 짙기
+uniform float stones = 1.0;          // 잔돌의 짙기
+uniform float detail = 1.0;          // 자국과 잔돌을 그리는 거리의 곱(그림 품질: 0 = 그리지 않는다)
+uniform vec2 sun_xz = vec2(-0.93, 0.37);          // 해가 있는 쪽(돌과 골의 밝은 면)
+vec2 cart(vec2 p, vec2 from, vec2 dir, float seed) {
+	vec2 q = p - from;
+	float t = dot(q, dir);
+	float s = dot(q, vec2(-dir.y, dir.x)) + 2.6 * sin(t * 0.043 + seed) + 1.1 * sin(t * 0.131 + seed * 2.3);
+	float w = abs(s) - 0.74;
+	float worn = smoothstep(0.30, 0.62, vnoise(vec2(t * 0.16 + seed * 9.0, sign(s) * 3.0)));          // 끊겼다 이어진다
+	float k = 1.0 - smoothstep(0.03, 0.30, abs(w + (vnoise(p * 3.4) - 0.5) * 0.16 + (vnoise(p * 11.0) - 0.5) * 0.07));
+	return vec2(k, clamp(w / 0.12, -1.0, 1.0) * k * sign(s)) * worn;
+}
+
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
@@ -121,6 +137,55 @@ void fragment() {
 	float rut = (1.0 - smoothstep(0.10, 0.42, abs(way - 0.95))) * path;
 	c = mix(c, vec3(0.40, 0.335, 0.235) * (0.80 + 0.4 * rough), path * 0.62);
 	c *= 1.0 - rut * 0.34;
+	// 싸움터를 오간 자취: 수레 자국 · 발자국 · 잔돌. 멀어지면 걷어 자글거리지 않게 하고 셈도 하지 않는다
+	float away = length(VERTEX);
+	float dry = (1.0 - bank) * (1.0 - snow * 0.8) * (1.0 - high);
+	float ochre = smoothstep(0.42, 0.66, fbm(p * vec2(0.075, 0.052) + 33.0));
+	c *= mix(vec3(1.0), vec3(1.20, 1.06, 0.84), ochre * 0.55 * (1.0 - moss) * (1.0 - high));
+	vec2 dent = vec2(0.0);          // 면의 기울기에 더할 값(x, z)
+	if (away < 70.0 * detail && dry > 0.01) {
+		vec2 a1 = cart(p, vec2(-7.0, -14.0), vec2(0.309, 0.951), 1.0);
+		vec2 a2 = cart(p, vec2(11.0, -22.0), vec2(-0.208, 0.978), 4.0);
+		vec2 a3 = cart(p, vec2(0.0, -34.0), vec2(0.966, 0.259), 7.0);
+		float rk = max(a1.x, max(a2.x, a3.x)) * ruts * dry * (1.0 - smoothstep(38.0, 70.0, away / max(detail, 0.01))) * (1.0 - tread * 0.6);
+		c *= mix(vec3(1.0), vec3(0.74, 0.69, 0.62), rk * (0.55 + 0.6 * rough));
+		dent += (vec2(-0.951, 0.309) * a1.y + vec2(-0.978, -0.208) * a2.y + vec2(-0.259, 0.966) * a3.y) * 0.22 * ruts * dry;
+	}
+	float fine = (1.0 - smoothstep(13.0, 27.0, away / max(detail, 0.01))) * dry;
+	if (fine > 0.01) {
+		// 발자국: 밟힌 흙일수록 촘촘하다. 뒤축과 앞꿈치가 움푹하고 가장자리의 흙이 밀려 밝다
+		vec2 fp = p * vec2(2.6, 1.55) + vec2(vnoise(p * 0.31) * 1.6, 0.0);
+		vec2 fc = floor(fp);
+		vec2 off = (vec2(hash(fc + 3.0), hash(fc + 11.0)) - 0.5) * 0.42;
+		vec2 fq = (fract(fp) - 0.5 - off) / vec2(2.6, 1.55);
+		float yaw = (hash(fc + 19.0) - 0.5) * 0.9;
+		fq = mat2(vec2(cos(yaw), sin(yaw)), vec2(-sin(yaw), cos(yaw))) * fq;
+		float sole = min(length(fq * vec2(1.0, 0.62) - vec2(0.0, 0.040)) - 0.047, length(fq + vec2(0.0, 0.092)) - 0.036);
+		float some = step(hash(fc + 29.0), 0.26 + 0.55 * max(max(dirt * 0.7, tread), path));
+		float in_k = (1.0 - smoothstep(-0.012, 0.010, sole)) * some * prints * fine;
+		float lip = (1.0 - smoothstep(0.0, 0.022, abs(sole - 0.018))) * some * prints * fine;
+		c *= (1.0 - 0.46 * in_k) * (1.0 + 0.30 * lip);
+		// 잔돌: 해를 받은 쪽은 밝고 뒤에는 짧은 그늘이 눕는다
+		for (int i = 0; i < 2; i++) {
+			float den = i == 0 ? 1.7 : 4.6;
+			vec2 sp = p * den + vec2(float(i) * 7.3, 2.0);
+			vec2 cc = floor(sp);
+			float hs = hash(cc + 41.0);
+			vec2 at = (vec2(hash(cc + 5.0), hash(cc + 17.0)) - 0.5) * 0.6;
+			float r = (i == 0 ? 0.062 : 0.022) * mix(0.55, 1.35, hash(cc + 23.0));
+			vec2 sq = (fract(sp) - 0.5 - at) / den;
+			vec2 squash = sq * mix(vec2(1.0), vec2(1.45, 0.85), hash(cc + 31.0));
+			float d = length(squash) / r + (vnoise(p * 60.0) - 0.5) * 0.35;
+			float is = step(hs, i == 0 ? 0.26 : 0.40 + 0.20 * path) * stones * fine;
+			float shade = 1.0 - smoothstep(0.55, 1.35, length((sq + sun_xz * r * 0.75)) / r);
+			float body = 1.0 - smoothstep(0.86, 1.02, d);
+			c *= 1.0 - 0.50 * shade * (1.0 - body) * is;
+			float lit = dot(sq / r, sun_xz) * 0.5 + 0.5;
+			vec3 rock = mix(vec3(0.17, 0.155, 0.135), vec3(0.60, 0.56, 0.48), smoothstep(0.15, 0.95, lit)) * mix(0.75, 1.15, hash(cc + 53.0));
+			c = mix(c, rock, body * is);
+		}
+	}
+	nm.xy = clamp(nm.xy + vec2(dent.x, -dent.y) * 0.5, vec2(0.0), vec2(1.0));
 	c *= 0.86 + 0.24 * n;
 	c *= 1.0 + high * ((fbm(p * 0.055 + 40.0) - 0.47) * 0.42 + (n2 - 0.47) * 0.16);          // 넓게 번진 먹빛
 	c = mix(c, grade.rgb * dot(c, vec3(0.333)) * 1.35, grade_mix);

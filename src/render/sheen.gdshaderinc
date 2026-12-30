@@ -78,6 +78,8 @@ void light() {
 	s *= smoothstep(-0.05, 0.25, nl) * sh_mat.x;
 	// 비단과 살갗은 비껴 볼수록 윤기가 돈다. 쇠도 가장자리에서 해를 받는다
 	float graze = pow(1.0 - nv, 3.0) * smoothstep(-0.10, 0.45, nl);
+	// 역광: 해를 마주 보고 서면 투구와 어깨의 가장자리에 가는 빛이 돈다
+	graze += pow(1.0 - nv, 4.0) * smoothstep(-0.25, 0.60, -dot(VIEW, LIGHT)) * smoothstep(-0.45, 0.20, nl) * 1.1;
 	vec3 tint = mix(vec3(1.0), ALBEDO / max(max(ALBEDO.r, max(ALBEDO.g, ALBEDO.b)), 0.02), 0.55);
 	vec3 shine = (vec3(s) + graze * (sh_mat.z + 0.10)) * tint * l;
 	DIFFUSE_LIGHT += shine / max(ALBEDO, vec3(0.012));

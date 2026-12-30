@@ -1595,6 +1595,7 @@ func _kick_tick(real: float) -> void:
 func _fit_quality() -> void:
 	Game.fit_view(get_viewport(), float(get_window().size.y), field.env, field.grass)
 	crowd.near_dist = float(Game.QUALITY[Game.quality_level()].near)
+	field.ground_material().set_shader_parameter("detail", [1.0, 0.75, 0.0][Game.quality_level()])          # 땅의 자국과 잔돌
 	field.sun_light.directional_shadow_max_distance = float(Game.QUALITY[Game.quality_level()].sun)
 
 

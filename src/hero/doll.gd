@@ -74,6 +74,19 @@ func build(look: Dictionary) -> void:
 	vigor.setup(String(look.get("face", "")), String(look.get("weapon", "sword")))
 	var cape_col = look.get("cape", cloth)
 	_make_body(cloth, armor, trim, look, cape_col)
+	if not look.has("mesh"):
+		# 발밑의 접지 그늘(contact.gdshader)
+		var spot := MeshInstance3D.new()
+		var pm := PlaneMesh.new()
+		pm.size = Vector2(1.45, 1.35)
+		spot.mesh = pm
+		var sm := ShaderMaterial.new()
+		sm.shader = load("res://src/render/contact.gdshader")
+		sm.set_shader_parameter("crowd", 0.0)
+		sm.render_priority = 1
+		spot.material_override = sm
+		spot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(spot, false, Node.INTERNAL_MODE_BACK)
 	if cape_col != null and look.has("mesh"):
 		# 그림자극의 인형: 드리운 모양 그대로(재질을 통째로 바꿔 칠하므로 나부끼지 않는다)
 		cape = MeshInstance3D.new()
