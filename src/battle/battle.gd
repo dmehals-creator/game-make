@@ -127,6 +127,7 @@ var enter_word := ""             # 다음에 나타나는 적장의 첫마디를
 var foe_id := ""
 var _low_said := false
 var _ult_n := 0
+var _ally_used := {}
 ## 함께 나온 동료 장수(companion.gd, 많아야 셋)와 그들의 필살기가 남긴 것
 var allies: Array = []
 var decoy_t := 0.0
@@ -284,6 +285,7 @@ func _ready() -> void:
 	if war != null:
 		war.grand.build()
 		war.add_view()
+	_warm()
 	cam_focus = hero.position + Vector3(0, 1.6, 0)
 	var cv := Game.arg_value("--cam", "")
 	if cv != "":
@@ -924,6 +926,8 @@ func _set_phase(p: String) -> void:
 	hint = ""
 	if story != null:
 		story.on_phase(p)
+	if p in ["victory", "defeat"]:
+		_save_hitch()
 	match p:
 		"intro":
 			show_hud = false
@@ -1250,6 +1254,7 @@ func _officer_enter(name: String, side: String, tip: String) -> void:
 	var band := minf(sec, 3.6) if mid else sec
 	hud.faces.hide_speech()
 	hud.faces.officer_cut(foe_id, name, side, line, tip, enemy_seal, enemy_color().darkened(0.25) if campaign else Game.INK3, band)
+	busy("적장이 나타날 때", 4.0)
 	Game.slowmo(0.12, minf(band - 0.4, 3.2 if mid else 2.2))
 	Game.add_shake(0.5)
 	if Game.voice_who != who:
@@ -1359,7 +1364,7 @@ func _physics_process(delta: float) -> void:
 	hero.cam_yaw = cam_yaw
 	if phase in ["intro", "flags"]:
 		hero.control = false
-	hero.tick(delta)
+	hero.tick(held(hero, delta))
 	crowd.hero_pos = hero.pos2()
 	crowd.hero_alive = hero.state != "dead" and decoy_t <= 0.0
 	for k in allies.size():
@@ -1372,7 +1377,7 @@ func _physics_process(delta: float) -> void:
 	if streak_t <= 0.0:
 		streak = 0
 	if officer != null:
-		officer.tick(delta, hero)
+		officer.tick(held(officer, delta), hero)
 		if officer.gone:
 			officer.queue_free()
 			officer = null
@@ -1441,6 +1446,78 @@ func _zoom_tick(real: float) -> void:
 		_zoom_save -= real
 		if _zoom_save <= 0.0:
 			Game.save_settings()
+
+
+# ---------- 타격 멈춤: 때린 몸과 맞은 몸만 ----------
+const STOP_GAP := 0.35                  # 큰 한 방끼리의 사이
+const STOP_GAP_SMALL := 1.2             # 잔 칼질은 어쩌다 한 번만
+var _stop_at := -9.0
+var stop_log := {"n": 0, "sec": 0.0}
+
+
+## who = 멈출 몸들(hold_t를 가진 것) · hits = 맞은 병사들. 카메라와 다른 병사는 계속 움직인다
+func stop(sec: float, who: Array, hits := PackedInt32Array(), big := false) -> void:
+	var k := Game.stop_k()
+	if k <= 0.0 or time - _stop_at < (STOP_GAP if big else STOP_GAP_SMALL):
+		return
+	_stop_at = time
+	sec = minf(sec * k, 0.085)
+	for b in who:
+		if b != null and is_instance_valid(b) and "hold_t" in b:
+			b.hold_t = maxf(b.hold_t, sec)
+	crowd.stop(hits, sec)
+	stop_log.n += 1
+	stop_log.sec += sec
+
+
+## 멈춘 몸에는 시간이 거의 흐르지 않는다(누른 단추는 그대로 받는다)
+func held(b, delta: float) -> float:
+	if b.hold_t <= 0.0:
+		return delta
+	b.hold_t -= delta
+	return delta * 0.05
+
+
+# ---------- 끊김 재기: 50밀리초를 넘긴 장과 그때 하던 일 ----------
+const HITCH := 0.05
+var _hitch_at := 0
+var _hitch_warm := 0.0
+var _busy := ""
+var _busy_t := 0.0
+var hitch := {"n": 0, "max": 0.0, "why": "", "by": {}}
+var _hitch_saved := false
+
+
+## 지금 하는 큰 일(끊겼을 때 무엇을 하던 중인지 적으려고)
+func busy(what: String, sec: float) -> void:
+	_busy = what
+	_busy_t = sec
+
+
+func _process(_delta: float) -> void:
+	var now := Time.get_ticks_usec()
+	var sec := float(now - _hitch_at) / 1e6
+	_hitch_at = now
+	_hitch_warm += minf(sec, 0.1)
+	_busy_t -= sec
+	if _hitch_warm < 2.0 or get_tree().paused or not get_window().has_focus() or phase in ["victory", "defeat"]:
+		return
+	if sec > HITCH:
+		var why: String = _busy if _busy_t > 0.0 else ("병사가 몰렸을 때" if hero.crowded >= 8 else "싸우는 중")
+		hitch.n += 1
+		hitch.by[why] = int(hitch.by.get(why, 0)) + 1
+		if sec > float(hitch.max):
+			hitch.max = sec
+			hitch.why = why
+
+
+## 싸움이 끝나면 설정 화면에 보일 한 줄로 적어 둔다
+func _save_hitch() -> void:
+	if _hitch_saved:
+		return
+	_hitch_saved = true
+	Game.settings.hitch = "끊김 없음" if int(hitch.n) == 0 else "끊김 %d번, 가장 길게 %.2f초 — %s" % [hitch.n, hitch.max, hitch.why]
+	Game.save_settings()
 
 
 func _update_camera(delta: float) -> void:
@@ -1620,6 +1697,7 @@ func strike(src, shape: String, rng: float, half: float, dmg: float, knock: floa
 	var blocked := 0
 	var firm := 0                  # 대열이 선 병사 몇에게 닿았나
 	var swept := {}                # 부대 싸움: 분대 → [맞은 쪽, 몇 명]
+	var struck := PackedInt32Array()
 	for j in cands:
 		if crowd.walls and Battlefield.Bulwark.sheer(p, crowd.pos[j]):
 			continue
@@ -1662,6 +1740,7 @@ func strike(src, shape: String, rng: float, half: float, dmg: float, knock: floa
 				swept[sq] = [maxi(side, int(swept.get(sq, [0, 0])[0])), int(swept.get(sq, [0, 0])[1]) + 1]
 				hero.momentum = minf(100.0, hero.momentum + float(MOMENTUM_HIT[how]) * perk_momentum * war.zeal())
 			n += 1
+			struck.append(j)
 			if killed:
 				_hero_kill()
 				hero.momentum = minf(100.0, hero.momentum + (0.65 if war == null else 0.45 * war.zeal()) * perk_momentum)
@@ -1702,8 +1781,9 @@ func strike(src, shape: String, rng: float, half: float, dmg: float, knock: floa
 	if war != null and src == hero:
 		war.gift.swung(n, heavy)
 	if n > 0:
-		# 많이 벨수록 칼이 더 오래 걸린다(멈칫 약 0.04~0.06초, 강 0.08~0.14초)
-		Game.hitstop(0.07 + 0.01 * minf(n, 7.0) if heavy else 0.035 + 0.005 * minf(n, 5.0))
+		# 여러 번 때리는 기술은 마지막 한 방만 걸린다
+		if src != hero or hero.last_blow():
+			stop(0.05 if heavy else 0.03, [src], struck, heavy or name == "l4")
 		Game.add_shake(0.8 if heavy else 0.3)
 		cam_hit(f, 20.0 if heavy else (9.0 if name == "l4" else 5.0), 2.2 if heavy else 0.0)
 		Game.sfx("hit_heavy" if heavy else "hit", -1.0)
@@ -1711,15 +1791,15 @@ func strike(src, shape: String, rng: float, half: float, dmg: float, knock: floa
 		officer.parried()
 	if name == "ult" and n > 0:
 		# 필살기가 맞는 순간: 날아가는 적을 느리게 보여 준다
-		Game.hitstop(0.14)
-		Game.slowmo(0.3, 0.6)
+		if _ult_n <= 1:
+			Game.slowmo(0.3, 0.6)
 		Game.add_shake(1.6)
 		cam_hit(f, 30.0, 6.0)
 	if blocked > 0:
 		hit_stats["shield_block"] = int(hit_stats.get("shield_block", 0)) + blocked
 		Game.sfx("block", -5.0 if n > 0 else -1.0)
 		if n == 0:
-			Game.hitstop(0.03)
+			stop(0.03, [src])
 		if not _shield_tip:
 			_shield_tip = true
 			hud.pop("방패에 막혔다 — 거듭 치거나 강공격·옆·뒤로!", false)
@@ -1932,7 +2012,7 @@ func _resolve_hero_hit(dmg: float, from: Vector2, attacker, small := false) -> S
 	match r:
 		"parry":
 			hud.pop("받아치기!", true)
-			Game.hitstop(0.12)
+			stop(0.05, [hero, attacker], PackedInt32Array(), true)
 			Game.slowmo(0.35, 0.35)
 			Game.sfx("clang", 0.0)
 			var dir := Vector3(from.x - hero.pos2().x, 0, from.y - hero.pos2().y).normalized()
@@ -2099,8 +2179,13 @@ func interact() -> void:
 func on_ultimate(_h) -> void:
 	hud.faces.ult_cut(hero_id, String(hero.info.ult), String(hero.info.ult_hanja))
 	_ult_n += 1
+	busy("필살기", 3.0)
 	say(hero_id, "b_ult" if _ult_n % 2 == 1 else "b_ult2", 4)
-	Game.slowmo(0.3, 0.7)
+	# 필살기의 느린 화면은 한 싸움에서 처음 쓸 때만 길게
+	if _ult_n == 1:
+		Game.slowmo(0.3, 0.7)
+	else:
+		Game.slowmo(0.55, 0.25)
 	_post_flash = 0.45
 	crowd.add_morale(Crowd.HAN, 15.0)
 	hero.hp = minf(hero.max_hp, hero.hp + hero.max_hp * 0.15)
@@ -2123,6 +2208,7 @@ func _duo() -> void:
 	hud.faces.duo_cut(hero_id, _ally_who, String(d2.get("name", "협공")), String(d2.get("hanja", "挾 攻")), String(d2.get("mean", "")))
 	say(_ally_who, _to_hero(_ally_who, "duo"), 5, 1.15)
 	hit_stats["duo"] = int(hit_stats.get("duo", 0)) + 1
+	busy("협공", 4.0)
 	Game.slowmo(0.22, 1.0)
 	Game.add_shake(0.8)
 	Game.sfx("gong", 0.0, 1.1)
@@ -2431,6 +2517,24 @@ func allies_at(but) -> Array:
 	return out
 
 
+## 처음 쓰는 순간에 멈칫하지 않게: 나올 사람의 초상과 목소리, 모든 효과를 싸움을 여는 화면에서 미리 읽는다
+func _warm() -> void:
+	if crowd.quick or DisplayServer.get_name() == "headless":
+		return
+	var who := [hero_id, foe_id, "foe_a", "foe_b", String(cfg.get("them_wit_id", ""))]
+	for a in allies:
+		who.append(a.cid)
+	Portrait.warm(who)
+	Game.warm_voices(who)
+	for wait in [0.25, 1.2]:                       # 카메라가 자리를 잡은 뒤, 볼거리가 옮겨 간 뒤 한 번 더
+		get_tree().create_timer(wait).timeout.connect(func() -> void:
+			if not is_inside_tree():
+				return
+			var f := -cam.global_transform.basis.z
+			var at := cam.global_position + Vector3(f.x, 0.0, f.z).normalized() * 18.0
+			fx.warm_all(Vector3(at.x, Battlefield.ground_at(at.x, at.z) - 9.0, at.z)))
+
+
 func _allies_tick(delta: float) -> void:
 	decoy_t = maxf(0.0, decoy_t - delta)
 	for a in allies:
@@ -2493,7 +2597,10 @@ func call_ally(k: int) -> void:
 	else:
 		hud.faces.ally_cut(a.cid, a.title, String(a.skill.get("name", "")), String(a.skill.get("hanja", "")))
 		say(a.cid, "skill", 4)
-	Game.slowmo(0.3, 0.45)
+	busy("동료의 필살기", 3.0)
+	var known: bool = _ally_used.has(a.cid)
+	_ally_used[a.cid] = true
+	Game.slowmo(0.6 if known else 0.3, 0.2 if known else 0.45)
 	Game.sfx("officer_shout", -8.0)
 	_post_flash = 0.25
 
@@ -2558,7 +2665,7 @@ func ally_slam(a, rng: float, dmg: float, knock: float, lift: float, first: bool
 		Game.sfx("ult", -7.0, 1.15)
 	Game.add_shake(1.3 if first else 0.7)
 	if n > 0:
-		Game.hitstop(0.09 if first else 0.05)
+		stop(0.05, [a], PackedInt32Array(), first)
 
 
 ## 병사들과 함께 돌격

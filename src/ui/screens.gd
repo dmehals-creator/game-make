@@ -1019,6 +1019,9 @@ func _settings_grid(v: Control) -> void:
 	_setting(grid, func() -> String: return "화면 흔들림: " + ("켬" if Game.settings.shake else "끔"), func() -> void:
 		Game.settings.shake = not Game.settings.shake
 		Game.save_settings())
+	_setting(grid, func() -> String: return "타격 멈춤: " + Game.STOP_NAMES[clampi(int(Game.settings.hit_stop), 0, 2)], func() -> void:
+		Game.settings.hit_stop = (int(Game.settings.hit_stop) + 1) % 3
+		Game.save_settings())
 	_setting(grid, func() -> String: return "피 표현: " + ("붉은 먹" if Game.settings.blood else "검은 먹"), func() -> void:
 		Game.settings.blood = not Game.settings.blood
 		Game.save_settings())
@@ -1042,6 +1045,13 @@ func _settings_grid(v: Control) -> void:
 	_setting(grid, func() -> String: return "조작 귀띔: " + ("처음부터 다시" if Game.settings.knows.is_empty() else "해 본 것은 빼고"), func() -> void:
 		Game.settings.knows = {}
 		Game.save_settings())
+	if String(Game.settings.hitch) != "":
+		var l := Label.new()
+		l.text = "지난 싸움: " + String(Game.settings.hitch)
+		l.add_theme_font_size_override("font_size", 20)
+		l.add_theme_color_override("font_color", Game.INK2)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(l)
 
 
 ## 처음 화면의 「기록첩」: 판이 끝나도 남는 것(src/core/album.gd)

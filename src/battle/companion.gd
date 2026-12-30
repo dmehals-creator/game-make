@@ -28,6 +28,7 @@ const CAPES := [Color(0.20, 0.29, 0.40), Color(0.55, 0.40, 0.13), Color(0.24, 0.
 
 static var _table: Dictionary = {}
 
+var hold_t := 0.0                  # 타격 멈춤(battle.gd의 stop)
 var battle = null
 var doll: Node3D
 var cid := ""

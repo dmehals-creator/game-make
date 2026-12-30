@@ -430,7 +430,6 @@ func _charge(delta: float) -> void:
 		var at: Vector3 = battle.gpos(_c, 2.1)
 		Game.sfx("clang", 2.0, 0.8)
 		Game.sfx("hit_heavy", -3.0)
-		Game.hitstop(0.14)
 		Game.slowmo(0.22, 0.55)
 		Game.add_shake(0.9)
 		battle.fx.splash(at, Vector3.UP, false)
@@ -478,7 +477,7 @@ func _fight(delta: float) -> void:
 	h.grit = 0.0
 	battle.cam_yaw = _cam_yaw
 	h.cam_yaw = _cam_yaw
-	h.tick(delta)
+	h.tick(battle.held(h, delta))
 	var to: Vector2 = foe.pos2() - h.pos2()
 	var d := to.length()
 	# 겨루는 동안에는 늘 적장을 마주 본다(구를 때만 빼고)
@@ -487,7 +486,7 @@ func _fight(delta: float) -> void:
 	if d < 1.25 and d > 0.05 and h.state != "action":
 		var q: Vector2 = battle.clamp_hero(foe.pos2() - to / d * 1.25, h.pos2())
 		h.position = battle.gpos(q, 0.0)
-	_foe_tick(delta, -to, d)
+	_foe_tick(battle.held(foe, delta), -to, d)
 	if absf(gauge) >= 1.0:
 		_end(gauge > 0.0)
 
@@ -612,7 +611,7 @@ func _strike(d: float) -> void:
 			h.parries += 1
 			push(0.055)
 			battle.hud.pop("되치기!", true)
-			Game.hitstop(0.12)
+			battle.stop(0.05, [h, foe], PackedInt32Array(), true)
 			Game.slowmo(0.35, 0.32)
 			Game.sfx("clang", 1.0)
 			Game.add_shake(0.6)
@@ -633,7 +632,7 @@ func _strike(d: float) -> void:
 	push((-0.17 if kind == "red" else -0.115) * _bite)
 	Game.sfx("hurt", -1.0)
 	Game.sfx("hit_heavy", -2.0)
-	Game.hitstop(0.09)
+	battle.stop(0.05, [h, foe], PackedInt32Array(), true)
 	Game.add_shake(0.7 if kind == "red" else 0.45)
 	battle.cam_hit(way, 14.0, 3.0)
 	battle.hud.hurt_flash = 1.0
@@ -668,7 +667,7 @@ func hero_hits(rng: float, heavy: bool) -> int:
 		foe.doll.vigor.bump(-1.8 if heavy else -0.8)
 		foe.position = battle.gpos(foe.pos2() + dir * (0.9 if heavy else 0.25), 0.0)
 		Game.sfx("hit_heavy" if heavy else "hit", 0.0)
-		Game.hitstop(0.10 if heavy else 0.05)
+		battle.stop(0.05 if heavy else 0.03, [h, foe], PackedInt32Array(), heavy)
 		Game.add_shake(0.6 if heavy else 0.25)
 		battle.cam_hit(dir, 15.0 if heavy else 7.0, 4.0 if heavy else 0.0)
 		battle.fx.splash(at, Vector3(dir.x, 0.4, dir.y), true, heavy)
@@ -722,7 +721,7 @@ func _proxy_fight(delta: float) -> void:
 				push((0.26 if ours else -0.26) * randf_range(0.8, 1.25))
 				o.doll.vigor.bump(-1.5)
 				Game.sfx("clang" if randf() < 0.6 else "hit_heavy", -1.0)
-				Game.hitstop(0.07)
+				battle.stop(0.05, [a, foe], PackedInt32Array(), true)
 				Game.add_shake(0.4)
 				battle.fx.splash(o.global_position + Vector3(0, 1.4, 0), Vector3.UP, false)
 				var back: Vector2 = (to if ours else -to).normalized()
@@ -752,7 +751,6 @@ func _end(w: bool) -> void:
 	battle.hero.control = false
 	cry = {"t": 0.0, "text": "%s 對 %s" % [our_name(), foe_name()], "sub": ""}
 	Game.slowmo(0.2, 1.1)
-	Game.hitstop(0.12)
 	Game.sfx("gong", 0.0, 0.8)
 	var a = us() if win else foe
 	var b = foe if win else us()

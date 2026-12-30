@@ -6,6 +6,7 @@ const Doll = preload("res://src/hero/doll.gd")
 const Hero = preload("res://src/hero/hero.gd")
 const Wardrobe = preload("res://src/render/wardrobe.gd")
 
+var hold_t := 0.0                  # 타격 멈춤(battle.gd의 stop)
 var battle = null
 var doll: Node3D
 var hp := 420.0

@@ -26,7 +26,7 @@ var font_title: FontVariation
 var font_brush: FontFile
 
 var args := PackedStringArray()
-var settings := {"blood": true, "shake": true, "volume": 0.8, "voice": 1.0, "difficulty": 1, "seen_prologue": false, "seen_prologue_hanzhong_end": false, "bags": {}, "seen": {}, "seen_prologue_xingyang": false, "seen_prologue_xingyang_end": false,
+var settings := {"hit_stop": 1, "hitch": "", "blood": true, "shake": true, "volume": 0.8, "voice": 1.0, "difficulty": 1, "seen_prologue": false, "seen_prologue_hanzhong_end": false, "bags": {}, "seen": {}, "seen_prologue_xingyang": false, "seen_prologue_xingyang_end": false,
 	"fullscreen": true, "quality": 0, "auto_quality": 0, "auto_told": 0, "look": 2, "zoom": 8.0, "knows": {}}
 const DIFFICULTY_NAMES := ["쉬움", "보통", "어려움"]
 const SETTINGS_PATH := "user://settings.cfg"
@@ -48,7 +48,6 @@ var map_ready := false
 var pad := false
 var pad_id := 0
 var shake := 0.0
-var _hitstop := 0.0
 var _slow_t := 0.0
 var _slow_scale := 1.0
 var _sfx: Dictionary = {}
@@ -165,9 +164,14 @@ func arg_value(a: String, fallback: String = "") -> String:
 	return fallback
 
 
-# ---------- 히트스톱과 화면 흔들림 ----------
-func hitstop(sec: float) -> void:
-	_hitstop = maxf(_hitstop, sec)
+# ---------- 타격 멈춤과 화면 흔들림 ----------
+## 타격 멈춤은 온 세상이 아니라 때린 몸과 맞은 몸만(battle.gd의 stop) — 온 세상을 멈추면 끊긴 것처럼 보인다(12/30)
+const STOP_K := [0.0, 1.0, 1.7]
+const STOP_NAMES := ["끔", "약하게", "세게"]
+
+
+func stop_k() -> float:
+	return STOP_K[clampi(int(settings.hit_stop), 0, 2)]
 
 
 ## 잠깐 느리게(실제 시간 sec 동안 scale 배속)
@@ -177,7 +181,6 @@ func slowmo(scale: float, sec: float) -> void:
 
 
 func reset_time() -> void:
-	_hitstop = 0.0
 	_slow_t = 0.0
 	Engine.time_scale = 1.0
 
@@ -203,11 +206,8 @@ func _process(delta: float) -> void:
 			_fps_label.text = "초당 %d장 · %s · 그림 품질 %s" % [Engine.get_frames_per_second(), RenderingServer.get_video_adapter_name(), QUALITY_NAMES[quality_level() + 1]]
 	if get_tree().paused:
 		return
-	_hitstop = maxf(0.0, _hitstop - real)
 	_slow_t = maxf(0.0, _slow_t - real)
-	if _hitstop > 0.0:
-		Engine.time_scale = 0.06
-	elif _slow_t > 0.0:
+	if _slow_t > 0.0:
 		Engine.time_scale = _slow_scale
 	else:
 		Engine.time_scale = 1.0
@@ -692,6 +692,22 @@ func voice_table() -> Dictionary:
 	return _voices
 
 
+## 싸움에 나올 사람의 목소리를 뒤에서 미리 읽어 둔다: 첫마디에서 멈칫하지 않게
+var _held_voice := {}
+
+
+func warm_voices(who: Array) -> void:
+	_held_voice.clear()
+	for id in who:
+		for key in voice_table().get(String(id), {}).get("lines", {}):
+			var k := String(key)
+			if k.begins_with("m_"):
+				continue
+			var path := "res://assets/voice/%s/%s.ogg" % [id, k]
+			if ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path) == OK:
+				_held_voice[path] = null
+
+
 ## 말하기. rank가 지금 말하는 대사보다 낮으면 끼어들지 않는다. 대사 글을 돌려준다(없으면 "").
 func voice(who: String, key: String, rank: int = 1, vol_db: float = 0.0) -> String:
 	var t := voice_text(who, key)
@@ -707,7 +723,9 @@ func voice(who: String, key: String, rank: int = 1, vol_db: float = 0.0) -> Stri
 	if _voice.playing:
 		_voice.stop()
 		_voice_end()
-	_voice.stream = load(path)
+	if _held_voice.has(path) and _held_voice[path] == null:
+		_held_voice[path] = ResourceLoader.load_threaded_get(path)
+	_voice.stream = _held_voice[path] if _held_voice.get(path) != null else load(path)
 	_voice.volume_db = vol_db
 	_voice.play()
 	voice_who = who

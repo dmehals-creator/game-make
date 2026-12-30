@@ -86,6 +86,33 @@ func _warm() -> void:
 			l.queue_free())
 
 
+## 모든 효과를 땅속에서 한 번씩: 카메라가 보는 쪽이라 그래픽 카드가 셰이더를 미리 옮겨 적고, 땅에 가려 보이지는 않는다.
+## at = 카메라 앞 땅 밑의 한 점(싸움을 여는 화면에서 battle.gd가 부른다)
+func warm_all(at: Vector3) -> void:
+	var keep = traces
+	traces = null                                  # 그을린 자국은 남기지 않는다
+	var flat := func(_x: float, _z: float) -> float: return at.y
+	ring(at, 3.0, false, 0.3)
+	stain(at, 1.0, true)
+	crack(at, 1.0)
+	volley_mark(at, 2.0, 0.3)
+	var l := line_mark(at, Vector3.FORWARD, 2.0, 0.5, 0.3)
+	splash(at, Vector3.DOWN, true, true)
+	arrows(at, 2.0, 4)
+	volley(PackedVector2Array([Vector2(at.x, at.z)]), Vector2(at.x + 2.0, at.z), 1.0, 0.3, flat, false, 0.5, 0.05)
+	volley(PackedVector2Array([Vector2(at.x, at.z)]), Vector2(at.x + 2.0, at.z), 1.0, 0.3, flat, true, 0.5, 0.05)
+	var pa := path_arrow([Vector2(at.x, at.z), Vector2(at.x + 3.0, at.z)], Game.HAN, 0.6, flat, 0.4)
+	dust(at, 1.0, 6, 0.4)
+	_shards(at)
+	var f := fire(at, 0.8, 0.4, 0.0)
+	get_tree().create_timer(0.6).timeout.connect(func() -> void:
+		douse(f, 0.1)
+		for n in [l, pa]:
+			if n != null and is_instance_valid(n):
+				n.queue_free())
+	traces = keep
+
+
 func _sh(kind: String, code: String) -> Shader:
 	if not _shaders.has(kind):
 		var sh := Shader.new()

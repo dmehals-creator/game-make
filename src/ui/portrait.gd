@@ -68,6 +68,16 @@ static func preload_all() -> void:
 				ResourceLoader.load_threaded_request(DIR + id + "_t.webp")
 
 
+## 싸움에 나올 사람만 뒤에서 미리 읽는다
+static func warm(ids: Array) -> void:
+	_ensure()
+	for id in ids:
+		if has_pic(String(id)):
+			ResourceLoader.load_threaded_request(DIR + String(id) + ".webp")
+			if _info.get(String(id), {}).has("alt"):
+				ResourceLoader.load_threaded_request(DIR + String(id) + "_t.webp")
+
+
 ## 얼굴 한 장(정사각형 칸이면 얼굴이 가득). bust = 가슴까지
 static func make(id: String, sz: Vector2, m: int = FACE, hanja: String = "") -> Portrait:
 	var p := Portrait.new()

@@ -1253,6 +1253,7 @@ func on_finished(result: Dictionary) -> void:
 	print("단계 시각: %s · 가장 긴 이어 베기 %d" % [str(_phase_log), int(result.get("streak", 0))])
 	for a in result.get("allies", []):
 		print("동료 %s · 처치 %d · 필살기 「%s」 %d번 · 쓰러짐 %d번 · 맞은 것 %d" % [a.name, a.kills, a.skill, a.skills, a.downs, int(a.hurt)])
+	print("[멈춤] 몸만 멈춤 %d번, 모두 %.2f초 = 싸움의 %.1f%%" % [battle.stop_log.n, battle.stop_log.sec, 100.0 * float(battle.stop_log.sec) / maxf(battle.time, 1.0)])
 	print("맞은 기록: %s · 받아치기 시도 %d · 쇠뇌로 쓰러뜨림 %d" % [str(battle.hit_stats), _parry_try, int(result.get("volley_kills", 0))])
 	if battle.war != null:
 		print("홀로 싸운 시간 %.0f초 · 보인 틈 %d · 친 틈 %d" % [_alone_sec, int(battle.war.stats.get("seen", 0)), int(battle.war.stats.get("taken", 0))])

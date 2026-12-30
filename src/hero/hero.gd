@@ -7,6 +7,7 @@ const Heroes = preload("res://src/hero/heroes.gd")
 
 signal died
 
+var hold_t := 0.0                  # 타격 멈춤(battle.gd의 stop)
 var battle = null
 var id := "hanxin"
 var info := {}                 # heroes.gd의 표
@@ -407,7 +408,17 @@ func _start(name: String, wish: Vector2) -> void:
 	elif name != "hit" and name != "order":
 		Game.sfx(String(a.get("swing", "swing_heavy" if a.get("heavy", false) else "swing")), -2.0)
 	if a.get("slowmo", false):
-		battle.slowmo(0.35, 0.3)
+		# 큰 한 방의 느린 화면도 처음 몇 번만 또렷하게(되풀이되면 끊긴 것처럼 보인다)
+		_big += 1
+		battle.slowmo(0.35 if _big <= 2 else 0.65, 0.3 if _big <= 2 else 0.16)
+
+
+## 지금 때리는 것이 이 기술의 마지막 한 방인가
+var _big := 0
+
+
+func last_blow() -> bool:
+	return act.is_empty() or act.get("done", []).size() >= act.get("hits", []).size()
 
 
 func _run_action(delta: float, wish: Vector2) -> void:

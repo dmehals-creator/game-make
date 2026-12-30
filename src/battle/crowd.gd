@@ -410,6 +410,7 @@ func nearest_enemy(i: int, r: float) -> int:
 func tick(delta: float) -> void:
 	time += delta
 	turn += 1
+	_fall_late()
 	freeze_t = maxf(0.0, freeze_t - delta)
 	_rebuild_hash()
 	_update_squads(delta)
@@ -420,12 +421,29 @@ func tick(delta: float) -> void:
 			if state[i] == S_ATTACK and tgt[i] == -2 and st_t[i] < ATTACK_T * 0.62:
 				keep.append(i)
 		strikes = keep
-	for i in count:
-		_update_soldier(i, delta)
+	if _stop_t > 0.0:
+		_stop_t -= delta
+		for i in count:
+			_update_soldier(i, delta * 0.05 if _stopped.has(i) else delta)
+	else:
+		for i in count:
+			_update_soldier(i, delta)
 	if quick:
 		return
 	_write_buffers()
 	_update_flags()
+
+
+## 맞은 병사들만 잠깐 멈춘다(타격 멈춤)
+var _stopped := {}
+var _stop_t := 0.0
+
+
+func stop(ids: PackedInt32Array, sec: float) -> void:
+	_stopped.clear()
+	for i in ids:
+		_stopped[i] = true
+	_stop_t = sec if ids.size() > 0 else 0.0
 
 
 func _update_squads(delta: float) -> void:
@@ -1175,7 +1193,7 @@ const GLOW := {"동료": 0.75, "화살 비": 0.5, "세운 창": 0.4, "기병 돌
 
 ## 병사 하나에게 피해. lift > 0 이면 쓰러질 때 날아간다.
 func damage(j: int, amount: float, dir: Vector2, knock: float, lift: float, by_hero: bool) -> bool:
-	if not alive(j):
+	if not alive(j) or _late.has(j):
 		return false
 	hp[j] -= amount
 	flash[j] = maxf(flash[j], 0.9 if by_hero else float(GLOW.get(killer, 0.14)))
@@ -1200,7 +1218,30 @@ func _note_fallen(i: int, dir: Vector2) -> void:
 		fallen.append_array([pos[i].x, pos[i].y, dir.x, dir.y, float(kind[i] + 10 * team[i])])
 
 
+## 한 장에 쓰러지는 병사는 열둘까지, 나머지는 다음 장으로(필살기 한 번에 수십이 쓰러지며 멈칫하지 않게)
+const FALLS := 12
+var _late := {}
+var _falls := 0
+
+
+func _fall_late() -> void:
+	_falls = 0
+	if _late.is_empty():
+		return
+	for j in _late.keys():
+		if _falls >= FALLS:
+			return
+		var w: Array = _late[j]
+		_late.erase(j)
+		if alive(j):
+			_kill(j, w[0], w[1], w[2])
+
+
 func _kill(j: int, dir: Vector2, lift: float, by_hero: bool) -> void:
+	if _falls >= FALLS:
+		_late[j] = [dir, lift, by_hero]
+		return
+	_falls += 1
 	var s := squad[j]
 	if kind[j] == 4:
 		lift = 0.0
