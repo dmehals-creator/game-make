@@ -93,7 +93,7 @@ func loft(rings: Array, seg: int, opt: Dictionary) -> int:
 			pts[r * row + s] = p
 	var start: int = (o["v"] as Array).size()
 	if o.has("parts"):
-		(o["parts"] as Array).append([start, nr, row, closed, "loft"])          # 블렌더로 빚을 때 겉면마다의 격자(tools/blender/dump_body.gd)
+		(o["parts"] as Array).append([start, nr, row, closed, opt.get("tag", "loft")])          # 블렌더로 빚을 때 겉면마다의 격자(tools/blender/dump_body.gd)
 	var col: Color = opt.get("col", Color.WHITE)
 	var tint: float = opt.get("tint", 0.0)
 	var pat: float = opt.get("pat", P_BARE)
@@ -161,7 +161,7 @@ func sheet(grid: Array, opt: Dictionary) -> void:
 	var nrm := PackedVector3Array()
 	var start: int = (o["v"] as Array).size()
 	if o.has("parts"):
-		(o["parts"] as Array).append([start, nr, row, opt.get("closed", false), "sheet"])
+		(o["parts"] as Array).append([start, nr, row, opt.get("closed", false), opt.get("tag", "sheet")])
 	for r in nr:
 		for s in row:
 			var p := pts[r * row + s]

@@ -17,7 +17,7 @@ const INK := "#17161a"
 
 const T := {
 	"hanxin": {"top": "bun", "tie": RED, "ribbon": 0.40, "beard": [0.016, 0.009], "collar": "#7d1f25", "mail": "scale"},
-	"xiangyu": {"top": "diadem", "tie": "#6b4b2a", "wild": true, "beard": [0.050, 0.019], "jaw": 0.008, "collar": INK, "sash": "#7a1a16", "mail": "scale", "bulk": 0.014},
+	"xiangyu": {"top": "diadem", "tie": "#6b4b2a", "wild": true, "beard": [0.072, 0.030], "jaw": 0.012, "collar": INK, "sash": "#7a1a16", "mail": "plate", "long": 0.80, "beast": true, "bulk": 0.014},
 	"liubang": {"top": "bun", "tie": RED, "pin": "#dcd6c4", "beard": [0.046, 0.029], "jaw": 0.012, "collar": "#8f1d22", "mail": "plate"},
 	"yuji": {},
 	"baizhi": {"top": "bun", "tie": "#5b4a86", "collar": "#6a5390"},
@@ -149,7 +149,9 @@ static func add_head(M, out: Dictionary, look: Dictionary) -> void:
 			M._sphere(out, bun, 0.040, hair, 0.0, HW)
 			_repat(out, 54, P_HAIR)
 		M._tube(out, [[1.846, 0.030, 0.030, -0.030], [1.826, 0.034, 0.034, -0.030]], 12, tie, 0.0, P_BARE, _head, true)
-	if top == "crown" or top == "diadem":
+	if top == "diadem" and look.get("crowned", false):
+		M._box(out, bun + Vector3(0, 0.008, 0), Vector3(0.158, 0.008, 0.008), Basis(Vector3.UP, 0.12), Color("#9a8458"), 0.0, 5.0, HW)          # 관과 머리띠는 regalia.gd의 king_band
+	elif top == "crown" or top == "diadem":
 		var g := Color(GOLD) if top == "crown" else Color("#8a6a3a")
 		M._tube(out, [[1.892, 0.040, 0.034, -0.030], [1.880, 0.041, 0.036, -0.030], [1.848, 0.037, 0.034, -0.030], [1.838, 0.040, 0.037, -0.030]], 12, g, 0.0, 5.0, _head, true)
 		M._box(out, bun + Vector3(0, 0.006, 0), Vector3(0.150, 0.008, 0.008), Basis(Vector3.UP, 0.12), g.lightened(0.2), 0.0, 5.0, HW)
@@ -165,7 +167,7 @@ static func add_head(M, out: Dictionary, look: Dictionary) -> void:
 		var bc := Color(String(w.get("band", RED)))
 		M._tube(out, [[1.768, 0.0950, 0.1185, -0.002], [1.738, 0.0985, 0.1245, -0.001]], 20, bc, 0.0, 0.0, _head, true)
 		_tails(M, out, bc, 1.748, 0.17)
-	if top == "diadem":
+	if top == "diadem" and not look.get("crowned", false):
 		M._tube(out, [[1.782, 0.0915, 0.1130, -0.002], [1.776, 0.0935, 0.1170, -0.002], [1.750, 0.0945, 0.1215, -0.001], [1.744, 0.0930, 0.1200, -0.001]], 24, Color("#8a6a3a"), 0.0, 5.0, _head, true)
 		M._box(out, Vector3(0, 1.768, 0.118), Vector3(0.040, 0.046, 0.010), Basis(Vector3.RIGHT, -0.18), Color("#b08a48"), 0.0, 5.0, HW)
 	if w.get("feather", false):

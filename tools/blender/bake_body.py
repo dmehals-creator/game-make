@@ -106,6 +106,54 @@ def noise(h, w, cell, closed, seed=0, oct=3):
     return out / (2 - amp * 2)
 
 
+def beast(h, w):
+    """짐승 얼굴의 높이(0~1쯤)와 골의 짙기. 가로 -1~1, 세로 -1(이마) ~ 1(턱). 은 · 주나라 청동 그릇의 짐승무늬에서"""
+    v, u = np.mgrid[0:h, 0:w]
+    u, v = np.abs(u / (w - 1) * 2 - 1), v / (h - 1) * 2 - 1
+    dome = lambda x, y, rx, ry, p=0.5: np.clip(1 - ((u - x) / rx) ** 2 - ((v - y) / ry) ** 2, 0, 1) ** p
+
+    def stroke(pts, r0, r1):
+        best = np.zeros(u.shape)
+        m = len(pts) - 1
+        for i in range(m):
+            (x0, y0), (x1, y1) = pts[i], pts[i + 1]
+            L = (x1 - x0) ** 2 + (y1 - y0) ** 2 + 1e-9
+            k = np.clip(((u - x0) * (x1 - x0) + (v - y0) * (y1 - y0)) / L, 0, 1)
+            r = r0 + (r1 - r0) * (i + k) / m
+            best = np.maximum(best, np.sqrt(np.clip(1 - ((u - x0 - k * (x1 - x0)) ** 2 + (v - y0 - k * (y1 - y0)) ** 2) / r**2, 0, 1)))
+        return best
+
+    def curl(cx, cy, r, turn, start, way=1):
+        a = np.linspace(0, turn * 2 * np.pi, 26)
+        k = 1 - 0.82 * a / a[-1]
+        return [(cx + r * q * np.cos(start + way * b), cy + r * q * np.sin(start + way * b)) for b, q in zip(a, k)]
+
+    H = 0.18 + 0.30 * dome(0, 0.0, 1.15, 1.15)
+    add = lambda k, m: np.maximum(H, m * k + H * (1 - 0.45 * m))
+    H = add(0.80, stroke([(0.0, -0.62), (0.03, -0.20), (0.05, 0.16)], 0.10, 0.17))                         # 콧등
+    H = add(0.95, dome(0.0, 0.20, 0.24, 0.17))                                                                    # 코
+    H = add(0.78, dome(0.24, 0.40, 0.27, 0.17))                                                                   # 윗입술
+    H = add(0.62, dome(0.62, 0.22, 0.24, 0.22))                                                                   # 볼
+    H = add(1.00, stroke([(0.10, -0.16), (0.30, -0.36), (0.54, -0.42)] + curl(0.66, -0.36, 0.17, 1.15, -2.4), 0.115, 0.045))      # 눈썹이 말려 올라간 뿔
+    H = add(0.72, stroke([(0.0, -0.70), (0.16, -0.62)] + curl(0.27, -0.70, 0.13, 1.1, 2.4, -1), 0.075, 0.035))                         # 이마의 구름
+    H = add(0.70, stroke([(0.66, 0.02)] + curl(0.82, 0.02, 0.15, 1.1, 3.1), 0.070, 0.035))                       # 갈기
+    H = add(0.66, stroke([(0.52, 0.52)] + curl(0.66, 0.52, 0.15, 1.1, 3.1, -1), 0.070, 0.035))
+    socket = dome(0.36, -0.08, 0.235, 0.165, 1.0)
+    H = H - 0.42 * smooth_step(0.0, 0.35, socket)
+    H = np.maximum(H, 0.92 * dome(0.36, -0.07, 0.165, 0.120) * (dome(0.36, -0.07, 0.165, 0.120) > 0.05))      # 부릅뜬 눈
+    H = H - 0.38 * smooth_step(0.0, 0.5, dome(0.34, -0.07, 0.055, 0.050, 1.0))                                 # 눈동자
+    H = H - 0.35 * smooth_step(0.0, 0.5, dome(0.105, 0.235, 0.055, 0.045, 1.0))                               # 콧구멍
+    mouth = dome(0.0, 0.62, 0.50, 0.115, 1.0)
+    H = H - 0.50 * smooth_step(0.0, 0.3, mouth)
+    H = np.maximum(H, 0.80 * stroke([(0.27, 0.50), (0.25, 0.78)], 0.070, 0.015))                               # 송곳니
+    H = np.maximum(H, 0.60 * stroke([(0.09, 0.53), (0.09, 0.64)], 0.050, 0.035))
+    H = add(0.62, dome(0.0, 0.88, 0.34, 0.13))
+    edge = np.minimum(1 - u, 1 - np.abs(v))
+    H = np.where(edge < 0.075, 0.50 + 0.20 * np.sin(np.clip(edge / 0.075, 0, 1) * np.pi), H)                  # 테
+    H = nd.gaussian_filter(H, w / 260)
+    return H, np.clip((nd.gaussian_filter(H, w / 22) - H) * 2.6, 0, 1)
+
+
 class Part:
     def __init__(s, k, e):
         s.k = k
@@ -236,6 +284,18 @@ for p in parts:
         p.low = (p.nr, 49)
     elif p.pat in (24, 23, 25) and not p.closed:
         p.low = (p.nr, 25)
+for p in parts:
+    if p.kind == "beast":
+        # 짐승 얼굴: 굵은 굴곡은 몸의 겉에, 잔 굴곡은 그림에
+        H, D = beast(150, 180)
+        q = lift(p.P, 150, 180, False)
+        n = normals(q, False, lift(p.N, 150, 180, False))
+        side = smooth_step(0.0, 0.05, np.minimum(np.linspace(0, 1, 180), 1 - np.linspace(0, 1, 180)))[None, :] * smooth_step(0.0, 0.05, np.minimum(np.linspace(0, 1, 150), 1 - np.linspace(0, 1, 150)))[:, None]
+        p.moved = q + n * (H * side * p.wide * 0.105)[..., None]
+        p.dark = lambda h, w, D=D: np.clip(nd.zoom(D, (h / 150, w / 180), order=1)[:h, :w], 0, 1)
+        p.low = (25, 31)
+    elif p.kind == "studs":
+        p.low = (p.nr, p.row)
 print("천 셈 끝", flush=True)
 for p in parts:
     if p.moved is not None:
@@ -287,7 +347,7 @@ def pack(dens):
 
 
 for p in parts:
-    p.scale = 0.55 if p.k in (0, 1, 2, 3) or (p.pat == 21 and p.nr == 4 and p.row == 27) else 1.0
+    p.scale = {"beast": 1.9 if p.wide > 0.12 else 4.6, "studs": 2.0}.get(p.kind, 0.0) or 0.55 if p.k in (0, 1, 2, 3) or (p.pat == 21 and p.nr == 4 and p.row == 27) else 1.0
 lo, hi = 200.0, 3000.0
 for _ in range(20):
     mid = (lo + hi) / 2
@@ -342,6 +402,47 @@ def scale_cells(u, v, seed):
     return out, tone, wear, lace
 
 
+def plate_cells(u, v, cw, ch, seed, solid):
+    """세워 엮은 긴 쇳조각(항우): 옆으로 조금씩 포개고, 줄마다 둥근 쇠띠와 못으로 묶는다. solid = 통쇠로 된 목 둘레(0~1)"""
+    row, cx = np.floor(v).astype(int), np.floor(u).astype(int)
+    t, dx = v - row, (u - cx - 0.5) * 2
+    cols = max(int(round(u.max() - u.min())), 1)
+    q = np.random.default_rng(seed).random((128, 128, 6))[row % 128, (cx % cols) % 128]
+    ax, bot = (1 - np.abs(dx)) * 0.5 * cw, (1 - t) * ch
+    rr = 0.009                                                                # 둥근 아래 모서리
+    e = np.where((ax < rr) & (bot < rr), rr - np.hypot(rr - ax, rr - bot), np.minimum(ax, bot))
+    bev = smooth_step(0.0, 0.0026, e)
+    h = (0.0022 + 0.0016 * dx + 0.0024 * (1 - dx**2) + 0.0016 * t + (q[..., 0] - 0.5) * 0.0022 * dx + (q[..., 1] - 0.5) * 0.0020 * t) * bev
+    tone = (0.78 + 0.44 * q[..., 2]) * (0.35 + 0.65 * bev)
+    wear = np.exp(-((e - 0.0024) / 0.0014) ** 2) * (0.35 + 0.8 * q[..., 3])
+    # 쇠띠: 줄이 만나는 자리
+    y = np.minimum(t, 1 - t + 0.0) * ch
+    y = np.where(t < 0.5, t * ch - 0.0045, 1.0)
+    s = np.clip(1 - (y / 0.0052) ** 2, 0, 1)
+    band = s > 0
+    h = np.where(band, 0.0040 + 0.0042 * np.sqrt(s), h)
+    tone = np.where(band, 0.70 + 0.55 * s, tone)
+    wear = np.where(band, smooth_step(0.72, 1.0, s) * 0.75, wear)
+    # 못: 조각이 맞닿는 자리마다 쇠띠 바로 아래
+    d = np.hypot(ax, t * ch - 0.0155) / 0.0047
+    k = np.sqrt(np.clip(1 - d**2, 0, 1))
+    h = np.where(d < 1, 0.0040 + 0.0032 * k, h)
+    tone = np.where(d < 1, 0.8 + 0.5 * k, np.where(d < 1.35, tone * 0.6, tone))
+    wear = np.where(d < 1, smooth_step(0.55, 0.95, k) * 0.9, wear)
+    # 붉은 끈: 조각마다 아래쪽에 두 땀
+    st = np.abs(np.abs(dx) * 0.5 * cw - 0.0062)
+    lace = (1 - smooth_step(0.0014, 0.0022, st)) * smooth_step(0.56, 0.60, t) * (1 - smooth_step(0.80, 0.84, t))
+    h = h + lace * 0.0014
+    wear = wear * (1 - lace)
+    # 통쇠 목가리개와 말아 붙인 아래 선
+    g = solid > 0.5
+    lip = np.exp(-(((solid - 0.5) * 10) ** 2))
+    h = np.where(g, 0.0062, h) + lip * 0.0040
+    tone = np.where(g, 1.0, tone) * (1 + 0.3 * lip)
+    wear = np.where(g, 0.0, wear) * (1 - lip) + lip * 0.7
+    return h, tone, wear, np.where(g | (lip > 0.3), 0, lace)
+
+
 def cavity(h, sr, ss, closed, k):
     return (h - blur(h, sr, ss, closed)) / k
 
@@ -364,7 +465,39 @@ for p in parts:
     tone = np.ones((h, w))
     wear = np.zeros((h, w))
     lace = np.zeros((h, w))
-    if p.pat in (24, 23):
+    if p.kind == "beast":
+        ht = np.zeros((h, w))
+        a = noise(h, w, 0.006 * pxm, p.closed, p.k, 3)
+        tone = (0.80 + 0.35 * a) * (1 - 0.72 * p.dark(h, w))
+        wear = 0.55 * smooth_step(0.15, 0.6, p.dark(h, w))                    # 골에는 푸르게 앉은 때 대신 짙은 때
+        ht = ht + (a - 0.5) * 0.0004
+    elif p.kind == "studs":
+        # 못 박은 쇠띠: 위아래로 말린 테, 앞의 짐승 얼굴 곁부터 못이 돈다
+        s = np.linspace(0, 1, w)[None, :].repeat(h, 0)
+        lenr = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=-1).mean(1))])
+        y = lenr[:, None].repeat(w, 1)
+        e = np.minimum(y, lenr[-1] - y) - 0.007
+        roll = np.clip(1 - ((e - 0.0030) / 0.0030) ** 2, 0, 1) ** 0.5
+        m = 14 if p.wide > 0.4 else 6
+        c = np.abs(((s * m) % 1) - 0.5) / m * p.wide
+        k = np.sqrt(np.clip(1 - (np.hypot(c, y - lenr[-1] / 2) / 0.0052) ** 2, 0, 1))
+        a = noise(h, w, 0.010 * pxm, p.closed, p.k, 4)
+        ht = 0.0022 * roll + 0.0036 * k + (a - 0.5) * 0.0006
+        ring = np.exp(-((np.hypot(c, y - lenr[-1] / 2) - 0.0062) / 0.0011) ** 2)
+        tone = (0.62 + 0.50 * a) * (1 + 0.45 * roll + 0.5 * k) * (1 - 0.5 * ring)
+        wear = smooth_step(0.58, 0.78, a) * 0.6 * (1 - k)
+    elif p.pat == 23:
+        cw, ch = p.wide / max(np.ptp(uv[..., 0]), 1e-6), p.long / max(np.ptp(uv[..., 1]), 1e-6)
+        so = 1 - smooth_step(1.02, 1.30, uv[..., 1]) if p.closed and p.nr > 15 else np.zeros((h, w))
+        ht, tone, wear, lace = plate_cells(uv[..., 0], uv[..., 1], cw, ch, 100 + p.k, so)
+        big = noise(h, w, 0.08 * pxm, p.closed, p.k + 40) - 0.5
+        fine = noise(h, w, 0.004 * pxm, p.closed, p.k + 80, 2)
+        # 세로로 쓸린 자국: 옻이 벗겨져 쇠가 비친다(초상의 붓 자국)
+        rub = nd.gaussian_filter(RNG.random((h, w)), (0.018 * pxm, 0.0022 * pxm)) ; rub = (rub - rub.mean()) / rub.std()
+        ht = ht + big * 0.005 + (fine - 0.5) * 0.0004
+        tone = tone * (0.86 + 0.28 * fine) * (1 + big * 0.45)
+        wear = np.clip(wear * (0.5 + 0.9 * noise(h, w, 0.03 * pxm, p.closed, p.k + 60)) + smooth_step(1.5, 2.8, rub) * 0.45 * (1 - lace), 0, 1)
+    elif p.pat == 24:
         ht, tone, wear, lace = scale_cells(uv[..., 0], uv[..., 1], 100 + p.k)
         big = noise(h, w, 0.09 * pxm, p.closed, p.k + 40) - 0.5
         ht = ht + big * 0.007

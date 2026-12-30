@@ -37,10 +37,17 @@
 - 보기: `xvfb-run … godot --path . --resolution 1280x720 --script tests/visual/look_view.gd -- --out 폴더 --views close,foe,hero,heroback,ride --kinds 0,1,2,3,4 --heroes hanxin,yuji,foe_crest,kid --pose guard|run --warm 30`(싸움터와 같은 빛 · 먹선. `--warm`은 망토와 띠가 가라앉을 때까지, `--flash 0,0.3,1`은 영웅마다 맞았을 때의 번쩍임). 망토는 `--fixed-fps 60`으로 보아야 제 모습.
 
 ## 블렌더로 빚은 몸(12/30, M4-6) `tools/blender/` → `assets/bodies/`
-— 지금은 한신만. `assets/bodies/<얼굴 이름>.res`가 있고 `main`(주인공)이면 `doll.gd`의 `carved_body`가 그 몸을 씀. `-- --old-body`를 주면 앞의 몸(견주기).
+— 지금은 한신과 항우. `assets/bodies/<얼굴 이름>.res`가 있고 `main`(주인공)이면 `doll.gd`의 `carved_body`가 그 몸을 씀. `-- --old-body`를 주면 앞의 몸(견주기).
 - 다시 만들기: `pip install bpy==5.3.1 scipy pillow`(python 3.13) → `dump_body.gd`(코드가 지은 몸을 겉면마다의 격자로) → `bake_body.py`(주름 셈 · 비늘 · 그늘, 약 40초) → `pack_body.gd`(.res) → `godot --import`. 망토는 `bake_cape.py`(누구나 함께 씀). 실행법은 파일마다 맨 위에.
 - 그림 둘: `_nrm`(굴곡 RG) · `_mix`(R 그늘 · G 밝기 · B 닳음 · A 끈과 금실). 빛깔은 셰이더(`body.gdshader`의 `baked_col`)가 정점 색으로 칠하므로 옷 빛을 바꿔도 다시 굽지 않아도 됨. `.import`는 VRAM 압축(BPTC)과 밉맵을 켜 둠.
 - 겪은 함정: 넉넉한 천을 그냥 구기면 잘게 자글거림 → 큰 주름의 길을 먼저 잡고 짧게 가라앉힐 것. 안쪽 몸과의 부딪힘은 천을 안으로 빨아들임(품이 꺼짐) → 제자리로 돌아오려는 약한 힘(`hold`)으로 품을 지킬 것(기록의 「품」 숫자로 확인). `--script`로 도는 도구가 미리 읽는 파일에서는 `Game.함수()`를 부르면 읽히지 않음.
+
+- 항우만의 것: `wardrobe.gd`의 `beast`(어깨의 청동 짐승 얼굴 · 쇠 머리띠와 못 박은 상투관, `regalia.gd`의 `beast_shoulders` · `king_band`)와 `long`(쇳조각을 길게), `heroes.gd`의 `hem`(엮은 끈의 빛). 겉면을 지을 때 `tag`를 주면 `bake_body.py`가 그 이름으로 새김(`beast` · `studs`). 짐승 얼굴은 은 · 주나라 그릇의 무늬에서 떠올린 꾸밈이고, 이런 어깨 갑옷이 그때 있었다고 확인한 것은 아님.
+
+## 얼굴 그림의 눈과 입(12/30)
+- 초상은 옆으로 비껴 본 얼굴이라 정면으로 펴면 먼 쪽 눈이 콧대에 가려 번짐 → `face3d.py --eyes`(항우 · 조구 · 용저 · 영포 · 주가). 온전한 눈이 없는 장평 · 이필은 이 길로 못 고침.
+- 얼굴 점은 다문 입을 바탕으로 하므로 이를 드러낸 입은 입안이 늘어남 → `face3d.py --mouth longju`: 초상의 입을 짝지은 점(`MOUTH`)으로 옮기고, `data/faces3d.json`의 두 입술 사이도 붙임(`shut`). 둘 중 하나만 하면 이가 세로로 늘어남. 한 줄로 웃는 번목 · 하후영 · 낙가는 괜찮아 그대로 둠.
+- 고친 뒤 꼭 게임에서 볼 것(`tests/visual/face_view.gd --who … --views headf`): 그림만 보면 늘어남이 안 보임.
 
 ## 빛과 재질(12/29, M4-4)
 — 그림 재료를 더하지 않고 셈으로만 고급스럽게. 영웅 · 장수 · 병사 · 망토 · 띠 · 얼굴 · 깃발이 **같은 빛**(`sheen.gdshaderinc`의 `light()`)을 받음.

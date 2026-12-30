@@ -3,6 +3,8 @@
   python face3d.py [인물,… | 없으면 wardrobe.gd의 표에 있는 모두]     → assets/faces/<인물>.webp(256×256) · data/faces3d.json(모양·살빛·머리 빛)
 
   python face3d.py --brow yuji     → 다 만든 얼굴 그림의 이마만 다시(MediaPipe 없이 됨)
+  python face3d.py --eyes xiangyu,…     → 콧대에 가려져 번진 먼 쪽 눈만 다시(MediaPipe와 얼굴 틀 없이 됨, data/faces3d.json을 읽음)
+  python face3d.py --mouth longju     → 이를 드러낸 입만 초상에서 다시 앉힘(위와 같음)
 
 하는 일: 초상(3/4쪽을 보는 얼굴)에서 얼굴 점 468개를 찾고 → 고개를 바로 돌린 모양을 셈하고 → 그림을 얼굴 틀에 편다.
 가까운 쪽 얼굴은 그대로, 가려진 먼 쪽 볼은 가까운 쪽을 뒤집어 쓴다. 두 눈은 같은 곳을 보도록 제 눈을 그대로 쓴다.
@@ -33,6 +35,9 @@ WEAR = dict(re.findall(r'^\t"(\w+)": (\{.*\}),$', _W, re.M)); TONE = dict(re.fin
 
 
 def canon():
+    if len(sys.argv) > 2 and sys.argv[1] in ("--brow", "--eyes", "--mouth"):          # 다 만든 그림만 손볼 때: 게임의 자료에서 틀을 되읽는다
+        d = json.load(open(OUT)); b = np.array(d["base"]).reshape(-1, 3)
+        return np.stack([b[:, 0] / CM, (b[:, 1] - EYE) / CM + 2.66, (b[:, 2] - Z0) / CM], 1), np.array(d["tri"]).reshape(-1, 3), np.array(d["uv"]).reshape(-1, 2)
     V, VT, T, TT = [], [], [], []
     for l in open(os.environ.get("CANON", "canonical_face_model.obj")):
         a = l.split()
@@ -129,6 +134,51 @@ def brow(o, M):
     k = (soft(6.2, 6.9, y) * (1 - soft(4.6, 6.0, x)))[..., None]; return o * (1 - k) + np.median(o[m], 0) * k
 
 
+EYES = {"xiangyu": 2.90, "caojiu": 2.95, "longju": 2.95, "yingbu": 2.90, "zhouke": 2.86}          # 눈동자를 앉힐 자리(cm). 초상에서 먼 쪽 눈이 콧대에 가려진 사람: 펴면 눈동자가 콧대의 그늘과 눈썹까지 번진다
+
+
+def eyes(o, M, to):
+    """먼 쪽(그림 왼쪽) 눈을 가까운 눈을 뒤집어 다시 앉힌다. 그대로 뒤집으면 두 눈이 벌어지므로 먼저 눈동자를 눈의 가운데로 민다"""
+    x, y = M[..., 5], M[..., 6]; g = o.mean(2)
+    m = (np.hypot((x - 3.05) / 1.05, (y - 2.45) / .40) < 1); w = np.clip(.32 - g, 0, 1) * m
+    at = float((x * w).sum() / w.sum()); move = at - to          # 눈동자가 있는 자리(cm)와 밀 만큼
+    k = (1 - soft(.45, 1.35, np.abs(x - to))) * (1 - soft(.45, .80, np.abs(y - 2.45)))
+    px = float(np.nanmedian(np.gradient(x, axis=1)[m]))                                                     # 점 하나의 너비(cm)
+    yy, xx = np.mgrid[0:N, 0:N].astype(np.float32)
+    o = cv2.remap(o.astype(np.float32), xx + (k * move / px).astype(np.float32), yy, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+    e = (1 - soft(1.0, 1.45, np.hypot((x + 3.05) / 1.75, (y - 2.75) / 1.0)))[..., None] * (x < 0)[..., None]
+    print("눈동자 %.2f → %.2fcm" % (at, to))
+    return np.clip(o * (1 - e) + o[:, ::-1] * e, 0, 1)
+
+
+# 이를 드러낸 입: 얼굴 점은 다문 입으로 찾으므로 입안이 늘어난다. 초상의 자리 → 얼굴 그림의 자리(점)를 손으로 짝지어 그대로 옮긴다
+MOUTH = {"longju": [(246, 290, 98, 180), (320, 288, 157, 180), (270, 282, 127.5, 167), (271, 292, 127.5, 174), (256, 290, 110, 175.5), (300, 283, 146, 172),
+                    (260, 310, 111, 190), (278, 309, 128, 191.5), (302, 308, 146, 190), (260, 317, 109, 195.5), (278, 315, 128, 197), (302, 313, 148, 195.5),
+                    (258, 327, 108, 204), (281, 326, 128, 205), (310, 326, 151, 204), (250, 345, 102, 224), (281, 347, 128, 226), (318, 345, 156, 224)]}
+
+
+def mouth(o, w):
+    """초상의 입을 뒤집지 않고 그대로 옮긴다: 얇은 판을 휘듯(thin plate spline) 짝지은 점들을 잇는다"""
+    im = cv2.imread(os.path.join(PORT, w + ".webp")).astype(np.float32) / 255; Q = np.float64(MOUTH[w]); S, T = Q[:, :2], Q[:, 2:]
+    U = lambda d2: d2 * np.log(d2 + 1e-9); n = len(Q); L = np.zeros((n + 3, n + 3)); one = np.hstack([np.ones((n, 1)), T])
+    L[:n, :n] = U(((T[:, None] - T[None]) ** 2).sum(-1)) + np.eye(n) * 4.0; L[:n, n:] = one; L[n:, :n] = one.T
+    k = np.linalg.solve(L, np.vstack([S, np.zeros((3, 2))])); yy, xx = np.mgrid[0:N, 0:N].astype(np.float64); X = np.stack([xx.ravel(), yy.ravel()], 1)
+    m = (U(((X[:, None] - T[None]) ** 2).sum(-1)) @ k[:n] + np.hstack([np.ones((len(X), 1)), X]) @ k[n:]).reshape(N, N, 2).astype(np.float32)
+    a = cv2.remap(im, m[..., 0], m[..., 1], cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+    c = T[:, 0].min(), T[:, 0].max(); h = np.zeros((N, N), np.float32)
+    cv2.fillPoly(h, [np.int32([(c[0] - 1, 179), (c[0] + 8, 169), (120, 165), (135, 165), (c[1] - 8, 168), (c[1] + 1, 179), (c[1] - 1, 200), (c[1] - 6, 226), (c[0] + 6, 226), (c[0] + 1, 200)])], 1.0)
+    h = cv2.GaussianBlur(h, (0, 0), 1.6)[..., None]; return np.clip(o * (1 - h) + a * h, 0, 1)
+
+
+def shut(off):
+    """입체의 두 입술 사이를 붙인다: 틈에 걸린 그림 한 줄이 이 전체로 늘어나지 않게. 입 둘레의 어긋남을 그대로 두고 안쪽은 이웃의 가운데값으로 편다"""
+    y0 = (C[13, 1] + C[14, 1]) / 2; hit = np.hypot(C[:, 0] / 3.7, (C[:, 1] - y0) / 2.3) < 1; off = off.astype(np.float64)
+    A = np.zeros((468, 468))
+    for t in TRI:
+        for i in range(3): A[t[i], t[(i + 1) % 3]] = A[t[(i + 1) % 3], t[i]] = 1
+    L = np.diag(A.sum(1)) - A; off[hit] = np.linalg.solve(L[np.ix_(hit, hit)], -L[np.ix_(hit, ~hit)] @ off[~hit]); return off
+
+
 def grow(o, ok, n=14):
     """얼굴 밖을 가장자리 빛으로 채운다(작게 줄여 볼 때 테두리가 번지지 않게)"""
     o = o.copy(); m = ok.astype(np.float32)
@@ -153,21 +203,27 @@ def main(who):
             wear = WEAR.get(w, ""); hc = re.search(r'"hair": ("#\w+"|\w+)', wear); hc = hc.group(1).strip('"') if hc else "BLACK"; hc = hc if hc[0] == "#" else TONE[hc]
             o = edge(o, ok, M, skin, [int(hc[i:i + 2], 16) / 255 for i in (5, 3, 1)], "jaw" not in wear)
             if w in BARE: o = brow(o, M)
+            if w in EYES: o = eyes(o, M, EYES[w])
+            if w in MOUTH: o = mouth(o, w)
             cv2.imwrite(os.path.join(DST, w + ".webp"), (grow(o, ok) * 255 + .5).astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 90])
             keep = 1 - soft(-1.0, 1.5, C[:, 1]) * (1 - soft(0.0, 2.6, RIMD))                               # 머리선 쪽 테두리는 모두 같은 자리
-            off = np.clip(np.round((sym - C) * keep[:, None] * OWN * CM * 10000), -32000, 32000).astype("<i2")          # 틀에서 벗어난 만큼(0.1mm)
+            off = (sym - C) * keep[:, None] * OWN * CM * 10000; off = shut(off) if w in MOUTH else off
+            off = np.clip(np.round(off), -32000, 32000).astype("<i2")          # 틀에서 벗어난 만큼(0.1mm)
             D["people"][w] = {"off": base64.b64encode(off.tobytes()).decode(), "skin": hexa(skin), "hair": hexa(hair)}
             print("%-13s 살빛 %s 머리 %s(%.0f)" % (w, hexa(skin), hexa(hair), far))
     json.dump(D, open(OUT, "w"), ensure_ascii=False, separators=(",", ":")); print("사람", len(D["people"]), os.path.getsize(OUT) // 1024, "KB")
 
 
-def brow_only(who):
+def redo(who, what):
     M = spread(np.hstack([np.zeros((468, 5)), C[:, :2]])); ok = ~np.isnan(M[..., 5]); M = np.nan_to_num(M, nan=-99.0)
     for w in who:
         f = os.path.join(DST, w + ".webp"); o = cv2.imread(f).astype(np.float32) / 255
-        cv2.imwrite(f, (grow(brow(o, M), ok) * 255 + .5).astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 92])
+        cv2.imwrite(f, (grow({"--brow": lambda: brow(o, M), "--eyes": lambda: eyes(o, M, EYES.get(w, 2.95)), "--mouth": lambda: mouth(o, w)}[what](), ok) * 255 + .5).astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 92])
+        if what != "--mouth": continue
+        D = json.load(open(OUT)); off = np.frombuffer(base64.b64decode(D["people"][w]["off"]), "<i2").reshape(-1, 3)
+        D["people"][w]["off"] = base64.b64encode(np.round(shut(off)).astype("<i2").tobytes()).decode(); json.dump(D, open(OUT, "w"), ensure_ascii=False, separators=(",", ":"))
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 2 and sys.argv[1] == "--brow": brow_only(sys.argv[2].split(",")); sys.exit()
+    if len(sys.argv) > 2 and sys.argv[1] in ("--brow", "--eyes", "--mouth"): redo(sys.argv[2].split(","), sys.argv[1]); sys.exit()
     main(sys.argv[1].split(",") if len(sys.argv) > 1 else sorted(WEAR))

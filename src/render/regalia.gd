@@ -83,7 +83,11 @@ func flesh() -> void:
 
 func head() -> void:
 	if not (l.get("wear", {}) as Dictionary).is_empty():
+		var beast := bool((l.get("wear", {}) as Dictionary).get("beast", false))
+		l["crowned"] = beast
 		Wardrobe.add_head(g.M, g.o, l)
+		if beast:
+			king_band()
 		return
 	match String(l["head"]):
 		"scarf":
@@ -182,10 +186,13 @@ func warrior() -> void:
 	under_neck()
 	lapels(l["collar"], false)
 	var cols := 27.0 if pat == Garb.P_SCALE else 25.0
-	var rows := 31.0 if pat == Garb.P_SCALE else 16.0
+	var ln := float((l.get("wear", {}) as Dictionary).get("long", 1.0))          # 긴 쇳조각(항우): 줄 수를 줄인 만큼 길다
+	var rows := 31.0 if pat == Garb.P_SCALE else 16.0 * ln
 	g.vest(0.800, pat, cols, rows, 0.052)
-	g.guards(0.385, pat, 13.0 if pat == Garb.P_SCALE else 9.5, 33.0 if pat == Garb.P_SCALE else 19.0, big * 0.6)
-	g.guards(0.262 + big, pat, 13.0 if pat == Garb.P_SCALE else 9.5, 33.0 if pat == Garb.P_SCALE else 19.0, 0.016 + big, 0.106)
+	g.guards(0.385, pat, 13.0 if pat == Garb.P_SCALE else 9.5, 33.0 if pat == Garb.P_SCALE else 19.0 * ln, big * 0.6)
+	g.guards(0.262 + big, pat, 13.0 if pat == Garb.P_SCALE else 9.5, 33.0 if pat == Garb.P_SCALE else 19.0 * ln, 0.016 + big, 0.106)
+	if (l.get("wear", {}) as Dictionary).get("beast", false):
+		beast_shoulders(0.262 + big, 0.016 + big)
 	vambraces(pat)
 	sash(l["sash"])
 	g.belt(Color(0.10, 0.075, 0.065), true, true, 0.010)
@@ -199,6 +206,55 @@ func warrior() -> void:
 		mantle(l["cape"], trim)
 	else:
 		g.scarf(l["collar"], 0.0, 1.1)
+
+
+const BRONZE := Color(0.46, 0.345, 0.185)
+const OLD_IRON := Color(0.40, 0.345, 0.255)
+
+
+## 짐승 얼굴의 테두리: 줄(0 정수리 … 1 턱)마다의 너비. 이마가 솟고 볼이 넓고 턱이 좁다
+static func beast_wide(t: float) -> float:
+	return 0.30 + 0.70 * pow(sin(PI * clampf(0.16 + 0.70 * t, 0.0, 1.0)), 0.8)
+
+
+## 어깨의 청동 짐승 얼굴(항우): 은 · 주나라 그릇의 짐승무늬를 입체로. 굴곡은 블렌더에서 새긴다(bake_body.py의 beast)
+func beast_shoulders(far_x: float, f: float) -> void:
+	for sx in [1.0, -1.0]:
+		var grid := []
+		for r in 11:
+			var t := float(r) / 10.0
+			var x := lerpf(0.128, far_x - 0.012, t)
+			var rad := lerpf(0.086, 0.099, smoothstep(0.0, 1.0, t)) + f
+			var row := PackedVector3Array()
+			for s in 15:
+				var u := float(s) / 14.0 * 2.0 - 1.0
+				var a := u * 0.86 * beast_wide(t)
+				var up := 0.009 * minf(1.0, 4.0 * minf(1.0 - absf(u), minf(t, 1.0 - t) * 1.6)) + 0.0005
+				row.append(Vector3(sx * x, Garb.AY + (rad + up) * cos(a), Garb.AZ + (rad + 0.005 + up) * sin(a)))
+			grid.append(row)
+		g.sheet(grid, {"col": BRONZE, "pat": Garb.P_GILT, "tag": "beast", "w": Garb.w_guard, "out": func(p: Vector3): return Vector3(0.0, p.y - Garb.AY, p.z - Garb.AZ)})
+
+
+## 항우의 쇠 머리띠(가운데 짐승 얼굴)와 못 박은 상투관: 초상의 모습
+func king_band() -> void:
+	var wf := func(_p, _a, _r): return Garb.HW
+	g.loft([Garb.hoop(1.7860, -0.0020, 0.0890, 0.1100, 0.1100, 0.6), Garb.hoop(1.7850, -0.0020, 0.0950, 0.1175, 0.1155), Garb.hoop(1.7650, -0.0015, 0.0962, 0.1212, 0.1190), Garb.hoop(1.7420, -0.0010, 0.0972, 0.1240, 0.1215), Garb.hoop(1.7410, -0.0010, 0.0900, 0.1165, 0.1160, 0.6)], 36,
+		{"col": OLD_IRON, "pat": Garb.P_GILT, "tag": "studs", "w": wf})
+	g.loft([Garb.hoop(1.9020, -0.030, 0.0360, 0.0350, 0.0350, 0.5), Garb.hoop(1.9080, -0.030, 0.0465, 0.0450, 0.0450), Garb.hoop(1.8720, -0.030, 0.0445, 0.0430, 0.0430), Garb.hoop(1.8380, -0.030, 0.0425, 0.0410, 0.0410), Garb.hoop(1.8370, -0.030, 0.0350, 0.0340, 0.0340, 0.5)], 24,
+		{"col": OLD_IRON, "pat": Garb.P_GILT, "tag": "studs", "w": wf})
+	var grid := []
+	for r in 11:
+		var t := float(r) / 10.0
+		var y := lerpf(1.8030, 1.7370, t)
+		var row := PackedVector3Array()
+		for s in 15:
+			var u := float(s) / 14.0 * 2.0 - 1.0
+			var a := u * 0.36 * beast_wide(t)
+			var up := 0.0060 * minf(1.0, 4.0 * minf(1.0 - absf(u), minf(t + 0.1, 1.0 - t) * 1.6)) + 0.0006
+			var k := (1.785 - y) / 0.043
+			row.append(Vector3(sin(a) * (0.0950 + 0.0022 * k + up), y, -0.0015 + cos(a) * (0.1175 + 0.0065 * k + up)))
+		grid.append(row)
+	g.sheet(grid, {"col": BRONZE, "pat": Garb.P_GILT, "tag": "beast", "w": wf, "out": func(p: Vector3): return Vector3(p.x, 0.0, p.z)})
 
 
 ## 가슴의 비단 매듭 둘: 장군 병마용의 갑옷에 달린 채색 띠 매듭(계급의 표시)

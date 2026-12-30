@@ -395,7 +395,8 @@ static func look(id: String) -> Dictionary:
 
 static func _look(id: String) -> Dictionary:
 	if id == "xiangyu":
-		return {"cloth": Color("#6e1512"), "armor": Color(0.125, 0.118, 0.122), "trim": Color("#c08a2a"), "cape": Color("#1d1a1b"), "cap": true, "weapon": "ji"}
+		return {"cloth": Color("#6e1512"), "armor": Color(0.125, 0.118, 0.122), "trim": Color("#c08a2a"), "cape": Color("#1d1a1b"), "cap": true, "weapon": "ji",
+			"hem": Color("#8a1f18")}          # hem: 쇳조각을 엮은 끈과 테두리 비단의 바탕(검은 갑옷에 붉은 끈)
 	if id == "liubang":
 		return {"cloth": Color("#7d1d18"), "armor": Color(0.150, 0.108, 0.092), "trim": Color("#c9962f"), "cape": Color("#9c1f1a"), "head": "bun",
 			"band": Color("#a3211b"), "beard": 1, "weapon": "sword"}
