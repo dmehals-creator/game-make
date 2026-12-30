@@ -121,7 +121,8 @@ void fragment() {
 		float dy = y1 - y0;
 		dy = abs(dy) < 0.02 ? 0.02 : dy;
 		float thick = far * 1.25 / dy * (exp(-y0 / 1.25) - exp(-y1 / 1.25));
-		float roll = 0.45 + 1.1 * vnoise(p * 0.052 + vec2(TIME * 0.055, TIME * 0.018));
+		// 안개는 고르게 깔리지 않고 옆으로 긴 띠로 뭉쳐 흐른다: 띠 사이로 대열이 드러난다
+		float roll = 0.30 + 0.7 * vnoise(p * 0.052 + vec2(TIME * 0.055, TIME * 0.018)) + 1.9 * smoothstep(0.50, 0.78, vnoise(p * vec2(0.018, 0.060) + vec2(TIME * 0.022, 5.0)));
 		float mist = (1.0 - exp(-thick * 0.030 * air.x * roll)) * smoothstep(14.0, 58.0, far);
 		outc = mix(outc, air_col, clamp(mist, 0.0, 0.78));
 		if (z > 600.0) {

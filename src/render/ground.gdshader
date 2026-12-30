@@ -102,15 +102,25 @@ void fragment() {
 	c = mix(c, vec3(0.40, 0.37, 0.31), low_k * smoothstep(0.62, 0.78, vnoise(p * 3.3)) * 0.45);
 	// 수묵의 땅(12/30): 모래빛 한 장이 아니라 먹이 번진 자리 · 마른 붓이 스친 결 · 풀빛이 겹겹이 앉는다
 	float wash = fbm(p * vec2(0.021, 0.034) + 51.0);
-	float damp = smoothstep(0.44, 0.66, wash + (n2 - 0.47) * 0.22) * (1.0 - dirt * 0.55);
-	float moss = smoothstep(0.42, 0.62, n + (n2 - 0.47) * 0.35) * (1.0 - dirt * 0.85) * (1.0 - bank);
+	float damp = smoothstep(0.44, 0.66, wash + (n2 - 0.47) * 0.22) * (1.0 - dirt * 0.25);
+	float moss = smoothstep(0.42, 0.62, n + (n2 - 0.47) * 0.35) * (1.0 - dirt * 0.55) * (1.0 - bank);
 	c = mix(c, c * vec3(0.66, 0.92, 0.50) + vec3(0.004, 0.014, 0.0), moss * 0.72);
 	c *= mix(vec3(1.30, 1.24, 1.14), vec3(0.56, 0.60, 0.66), damp * 0.72);
 	// 번진 먹의 가장자리는 먹이 고여 한 번 더 짙다
 	c *= 1.0 - 0.20 * smoothstep(0.02, 0.30, damp) * (1.0 - smoothstep(0.30, 0.75, damp));
 	// 마른 붓: 바람이 쓸고 간 쪽으로 길게 스친다
 	float sweep = fbm(vec2(dot(p, vec2(0.86, 0.5)) * 0.055, dot(p, vec2(-0.5, 0.86)) * 0.62));
-	c *= 0.86 + 0.30 * smoothstep(0.30, 0.62, sweep);
+	c *= 0.74 + 0.44 * smoothstep(0.30, 0.62, sweep);
+	// 가까이서 보이는 땅: 손바닥만 한 이끼와 젖은 흙이 얼룩져 모래판처럼 밋밋하지 않다
+	float turf = smoothstep(0.47, 0.60, fbm(p * vec2(0.42, 0.66) + 17.0) * 0.7 + rough * 0.3) * (1.0 - bank) * (1.0 - tread);
+	c = mix(c, c * vec3(0.52, 0.66, 0.40), turf * 0.75);
+	// 두 진을 잇는 오솔길: 구불구불하고, 수레바퀴 자국 두 줄 사이에 풀이 남았다
+	float along = clamp((han_camp.y - p.y) / max(han_camp.y - zhao_camp.y, 1.0), 0.0, 1.0);
+	float way = abs(p.x - mix(han_camp.x, zhao_camp.x, along * along) - 6.0 * sin(p.y * 0.075) - 2.0 * sin(p.y * 0.21) - (n2 - 0.47) * 3.0);
+	float path = (1.0 - smoothstep(1.3, 2.9, way + (rough - 0.47) * 1.6)) * smoothstep(-0.02, 0.05, along) * (1.0 - smoothstep(0.88, 1.0, along)) * (1.0 - bank);
+	float rut = (1.0 - smoothstep(0.10, 0.42, abs(way - 0.95))) * path;
+	c = mix(c, vec3(0.40, 0.335, 0.235) * (0.80 + 0.4 * rough), path * 0.62);
+	c *= 1.0 - rut * 0.34;
 	c *= 0.86 + 0.24 * n;
 	c *= 1.0 + high * ((fbm(p * 0.055 + 40.0) - 0.47) * 0.42 + (n2 - 0.47) * 0.16);          // 넓게 번진 먹빛
 	c = mix(c, grade.rgb * dot(c, vec3(0.333)) * 1.35, grade_mix);
@@ -120,6 +130,13 @@ void fragment() {
 	c *= 1.0 - wet * 0.34;
 	// 고인 물: 비스듬히 보면 흐린 하늘이 비치고, 하늘에서 내려다보면(지휘 화면) 젖은 흙빛이다
 	c = mix(c, mix(c * 0.80, vec3(0.42, 0.42, 0.41), smoothstep(0.06, 0.42, slant)), pool * 0.55);
+	// 마른 날에도 낮은 데에는 물이 조금 고여 있다: 테두리는 젖은 진흙, 안은 하늘빛
+	float low_wet = fbm(p * vec2(0.13, 0.24) + 77.0) + (rough - 0.47) * 0.10;
+	float dry_day = (1.0 - wet) * (1.0 - snow) * (1.0 - path * 0.8) * (1.0 - high) * (1.0 - smoothstep(0.15, 0.45, wpos.y));
+	c *= 1.0 - 0.48 * smoothstep(0.52, 0.65, low_wet) * dry_day;
+	float pond = smoothstep(0.655, 0.672, low_wet) * dry_day;
+	c = mix(c, mix(c * 0.7, vec3(0.27, 0.27, 0.25), smoothstep(0.30, 0.95, slant)), pond * 0.72);
+	pool = max(pool, pond);
 	// 눈: 밟힌 데와 도드라진 데는 흙이 비친다
 	float sn = snow * smoothstep(0.26, 0.50, fbm(p * 0.21 + 5.0) * 0.8 + fbm(p * 1.3) * 0.25 - dirt * 0.13);
 	c = mix(c, vec3(0.80, 0.82, 0.85) * (0.93 + 0.1 * n2), sn * 0.92);

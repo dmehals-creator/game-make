@@ -185,6 +185,7 @@ void vertex() {
 	// 옷은 병사마다 물이 조금씩 다르게 들었다
 	vec3 dye = tc * mix(0.62, 1.12, v_rnd.y) * mix(vec3(1.0), vec3(1.10, 0.98, 0.90), v_rnd.z * 0.6);
 	dye = mix(dye, vec3(dot(dye, vec3(0.3, 0.55, 0.15))) * vec3(1.15, 1.0, 0.86), 0.12 * v_rnd.x);          // 바랜 만큼도 저마다 다르다
+	dye *= mix(vec3(1.0), vec3(0.56, 0.72, 0.80), smoothstep(0.10, 0.35, tc.r - tc.g));          // 꼭두서니로 물들인 깊은 붉은빛(잿빛을 섞으면 분홍으로 뜬다)
 	v_col = mix(bp_srgb(COLOR.rgb), dye * (COLOR.r / 0.6), COLOR.a);
 	vec3 plate = team < 0.5 ? han_armor.rgb : zhao_armor.rgb;
 	if (v_pat > 22.5 && v_pat < 24.5) {

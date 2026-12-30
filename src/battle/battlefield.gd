@@ -622,12 +622,12 @@ func haze(k: float) -> void:
 
 func _build_mountains() -> void:
 	var sh: Shader = load("res://src/render/mountain.gdshader")
-	# [반지름, 높이, 씨앗, 산 높이(0~1), 옅기(0=짙음, HAZE의 앞 값), 한 바퀴 산줄기 수, 먹빛(멀수록 푸르다), 능선의 거칠기]
+	# [반지름, 높이, 씨앗, 산 높이(0~1), 옅기(0=짙음, HAZE의 앞 값), 한 바퀴 산줄기 수, 먹빛(멀수록 푸르다), 능선의 거칠기, 소나무, 바위 결]
 	# 앞의 두 겹은 낮다: 싸울 때의 카메라는 내려다보므로 하늘이 좁아, 높으면 능선이 화면 밖으로 나가고 회색 장막만 남는다
 	var rings := [
-		[330.0, 140.0, 1.3, 0.8, 0.48, 18.0, Color(0.215, 0.365, 0.490), 1.0],
-		[265.0, 72.0, 4.1, 0.72, 0.28, 22.0, Color(0.140, 0.245, 0.310), 1.1],
-		[205.0, 40.0, 7.7, 0.66, 0.10, 28.0, Color(0.120, 0.172, 0.165), 1.3],
+		[330.0, 140.0, 1.3, 0.8, 0.48, 18.0, Color(0.215, 0.365, 0.490), 1.0, 0.0, 1.0],
+		[265.0, 72.0, 4.1, 0.72, 0.28, 22.0, Color(0.140, 0.245, 0.310), 1.1, 0.75, 1.0],
+		[205.0, 40.0, 7.7, 0.66, 0.10, 28.0, Color(0.120, 0.172, 0.165), 1.3, 1.0, 0.8],
 	]
 	for R in rings:
 		var mi := MeshInstance3D.new()
@@ -640,6 +640,9 @@ func _build_mountains() -> void:
 		m.set_shader_parameter("freq", R[5])
 		m.set_shader_parameter("ink_col", R[6])
 		m.set_shader_parameter("rough", R[7])
+		m.set_shader_parameter("tall", R[1])
+		m.set_shader_parameter("pines", R[8])
+		m.set_shader_parameter("crag", R[9])
 		m.set_shader_parameter("aspect", float(R[1]) / (TAU * float(R[0])))
 		hills.append(m)
 		mi.material_override = m
@@ -1119,8 +1122,26 @@ func _build_grass() -> void:
 		p.y = ground_at(p.x, p.z)
 		pts.append(p)
 		tall.append(lush)
+	var sown := pts.size()
+	# 싸움터 가운데의 풀숲: 여남은 포기씩 모여 선다. 제 주사위를 써서 싸움의 우연을 건드리지 않는다
+	var own := RandomNumberGenerator.new()
+	own.seed = 9091
+	for g in 230:
+		var c := Vector3(own.randf_range(-70, 70), 0, own.randf_range(-105, 14))
+		for k in own.randi_range(9, 24):
+			var p := c + Vector3(own.randfn(0.0, 1.0), 0, own.randfn(0.0, 0.55))
+			if absf(p.z - RIVER_Z) < 8.2 or in_bed(Vector2(p.x, p.z), 0.97) or in_reeds(Vector2(p.x, p.z)) or on_road(p) or Vista.held(_holds, p) or Camp.held(way, p):
+				continue
+			if Vector2(p.x - ZHAO_CAMP.x, p.z - ZHAO_CAMP.z).length() < RING_R + 1.0 or layout == "siege" and p.z < WALL_Z + 14.0:
+				continue
+			p.y = ground_at(p.x, p.z)
+			pts.append(p)
 	mm.instance_count = pts.size()
-	for i in pts.size():
+	for i in range(sown, pts.size()):
+		var sc := own.randf_range(0.55, 1.05)
+		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, own.randf() * TAU).scaled(Vector3(sc, sc * own.randf_range(1.0, 1.5), sc)), pts[i]))
+		mm.set_instance_custom_data(i, Color(own.randf() * 0.6, own.randf(), 0, 0))
+	for i in sown:
 		var sc := randf_range(0.62, 1.12) * lerpf(0.72, 1.45, tall[i])
 		var b := Basis(Vector3.UP, randf() * TAU).scaled(Vector3(sc, sc * randf_range(0.8, 1.25), sc))
 		mm.set_instance_transform(i, Transform3D(b, pts[i]))
@@ -1174,9 +1195,9 @@ func _build_trees() -> void:
 	rr.seed = 5150
 	var spots := [[], [], []]
 	var way := _our_way()
-	for i in 74:
+	for i in 96:
 		var c := Vector3(rr.randf_range(-165, 165), 0, rr.randf_range(-190, 70))
-		var v: int = [0, 0, 1, 1, 2][rr.randi() % 5]
+		var v: int = [0, 0, 0, 1, 2][rr.randi() % 5]
 		for k in rr.randi_range(1, 3):
 			var p := c + Vector3(rr.randf_range(-6.5, 6.5), 0, rr.randf_range(-6.5, 6.5)) * float(mini(k, 1))
 			if absf(p.z - RIVER_Z) < 10.0 or on_road(p) or Vista.held(_holds, p) or Camp.held(way, p):
