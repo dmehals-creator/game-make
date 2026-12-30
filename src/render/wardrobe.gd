@@ -163,7 +163,7 @@ static func add_head(M, out: Dictionary, look: Dictionary) -> void:
 			[Vector3(0.026, 1.625, -0.202), 0.018, 0.012], [Vector3(0.030, 1.550, -0.198), 0.004, 0.004]], hair, P_HAIR, func(k): return _nape(clampf((k - 4) / 4.0, 0.0, 0.6)))
 	if top == "band" or w.has("band"):
 		var bc := Color(String(w.get("band", RED)))
-		M._tube(out, [[1.768, 0.0915, 0.1155, -0.002], [1.738, 0.0935, 0.1215, -0.001]], 20, bc, 0.0, 0.0, _head, true)
+		M._tube(out, [[1.768, 0.0950, 0.1185, -0.002], [1.738, 0.0985, 0.1245, -0.001]], 20, bc, 0.0, 0.0, _head, true)
 		_tails(M, out, bc, 1.748, 0.17)
 	if top == "diadem":
 		M._tube(out, [[1.782, 0.0915, 0.1130, -0.002], [1.776, 0.0935, 0.1170, -0.002], [1.750, 0.0945, 0.1215, -0.001], [1.744, 0.0930, 0.1200, -0.001]], 24, Color("#8a6a3a"), 0.0, 5.0, _head, true)
@@ -250,7 +250,7 @@ static func _ear(M, out: Dictionary, sx: float, skin: Color, big := 1.0, root :=
 			var drop := 1.0 - 0.28 * maxf(0.0, -cos(a))          # 귓불은 좁게
 			var y := cos(a) * 0.031 * float(rings[r][1]) * big
 			var z := sin(a) * 0.0185 * float(rings[r][1]) * drop * big
-			var p := Vector3(sx * (float(rings[r][0]) + (0.004 if z < 0.0 else 0.0) * float(rings[r][1])), c.y + y - z * 0.16, c.z + z - y * 0.20)
+			var p := Vector3(sx * (float(rings[r][0]) + (0.004 if z < -0.00001 else 0.0) * float(rings[r][1])), c.y + y - z * 0.16, c.z + z - y * 0.20)
 			var n := Vector3(sx * (0.35 if r == 1 else 1.0), cos(a) * (1.0 if r <= 1 else -0.3), sin(a) * (1.0 if r <= 1 else -0.3))
 			M._vert(out, p, n, skin.darkened(float(rings[r][2])), 0.0, P_BARE, HW)
 	for r in rings.size() - 1:
@@ -326,8 +326,9 @@ static func _loose(M, out: Dictionary, hair: Color, wild: bool) -> void:
 static func _beard(M, out: Dictionary, hair: Color, ln: float, wd: float, jaw: float, chin: Vector3) -> void:
 	if jaw > 0.0:
 		for sx in [-1.0, 1.0]:
-			rope(M, out, [[Vector3(sx * 0.0800, 1.672, 0.026), 0.004, 0.006], [Vector3(sx * 0.0805, 1.640, 0.028), jaw * 0.55, jaw * 0.9], [Vector3(sx * 0.0735, 1.606, 0.040), jaw * 0.8, jaw],
-				[Vector3(sx * 0.0560, 1.576, 0.064) + chin * 0.4, jaw, jaw], [Vector3(sx * 0.0330, 1.557, 0.088) + chin * 0.8, jaw, jaw], [Vector3(0.0, 1.548, 0.098) + chin, jaw, jaw]], hair, P_HAIR, _head, 7, Vector3(1, 0, 0.3))
+			# 턱의 수염 두께만. 귀 앞에서 턱까지의 올은 face3d.gdshader가 살 위에 그린다
+			rope(M, out, [[Vector3(sx * 0.0700, 1.606, 0.034), 0.001, 0.002], [Vector3(sx * 0.0560, 1.578, 0.060) + chin * 0.4, jaw * 0.55, jaw * 0.6],
+				[Vector3(sx * 0.0330, 1.559, 0.084) + chin * 0.8, jaw * 0.85, jaw * 0.85], [Vector3(0.0, 1.550, 0.095) + chin, jaw, jaw]], hair, P_HAIR, _head, 7, Vector3(1, 0, 0.3))
 	if ln <= 0.0:
 		return
 	var pts := [[Vector3(0, 1.572, 0.101) + chin, wd * 0.55, 0.010]]

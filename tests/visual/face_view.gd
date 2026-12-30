@@ -1,6 +1,6 @@
 extends SceneTree
 ## 영웅의 입체 얼굴을 여러 쪽에서 찍는다(그래픽 확인용).
-## 실행: xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --resolution 1280x720 --script tests/visual/face_view.gd -- --out 폴더 [--who id,id,…] [--old] [--views front,half,side,back,far]
+## 실행: xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --resolution 1280x720 --script tests/visual/face_view.gd -- --out 폴더 [--who id,id,…] [--old] [--views front,half,side,back,far,headf,headh,heads]
 const Doll = preload("res://src/hero/doll.gd")
 const Heroes = preload("res://src/hero/heroes.gd")
 
@@ -77,7 +77,7 @@ func _process(_d: float) -> bool:
 	if k >= views.size():
 		return true
 	var v: String = views[k]
-	var turn: float = {"front": 0.0, "half": -0.75, "half2": 0.75, "side": -1.45, "back": 2.6, "body": -0.25, "bodyback": 2.7, "far": -0.4, "low": 0.0}.get(v, 0.0)
+	var turn: float = {"front": 0.0, "half": -0.75, "half2": 0.75, "side": -1.45, "back": 2.6, "body": -0.25, "bodyback": 2.7, "far": -0.4, "low": 0.0, "headf": 0.0, "headh": -0.7, "heads": -1.35}.get(v, 0.0)
 	for d in dolls:
 		d.rotation.y = turn
 	var w: float = who.size() * 0.62
@@ -86,6 +86,11 @@ func _process(_d: float) -> bool:
 	if v in ["body", "bodyback"]:
 		dist = maxf(1.9, w * 1.25)
 		y = 1.22
+	if v.begins_with("head"):
+		# 머리만 크게: 얼굴과 머리 · 귀 · 목이 만나는 자리
+		dist = 1.35
+		cam.fov = 24.0 * who.size() * 0.52
+		y = 1.70
 	if v == "far":
 		dist = 7.0
 		y = 1.15

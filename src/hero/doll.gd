@@ -173,7 +173,8 @@ func _make_body(cloth: Color, armor: Color, trim: Color, look: Dictionary, cape_
 	mi.material_override = body_mat
 	var grest: Array = Mannequin.data()["grest"]
 	if Face3D.has(face_id) and not look.has("mesh"):
-		face_mat = Face3D.attach(skel, face_id, grest[Mannequin.bone("DEF-head")])
+		face_mat = Face3D.attach(skel, face_id, grest[Mannequin.bone("DEF-head")],
+			look.get("hair", Color(0.10, 0.095, 0.09)), float((look.get("wear", {}) as Dictionary).get("jaw", 0.0)) > 0.0)
 	for i in skel.get_bone_count():
 		_b[skel.get_bone_name(i)] = i
 	for bn in _b:
