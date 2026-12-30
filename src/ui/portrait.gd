@@ -9,6 +9,7 @@ const PIC := Vector2(640, 832)
 enum { FACE, BUST, EYES }          # 얼굴 · 가슴까지 · 눈매만(가로로 긴 칸)
 
 static var _info: Dictionary = {}
+static var _same: Dictionary = {}   # 기연에서 이미 만난 사람(허부 · 임씨 · 상산의 네 노인): 그때의 얼굴을 함께 쓴다(guests.json의 "portrait")
 static var _loaded := false
 
 var cid := ""
@@ -49,6 +50,16 @@ static func _ensure() -> void:
 		var d = JSON.parse_string(f.get_as_text())
 		if d is Dictionary:
 			_info = d
+	var ppl: Dictionary = Guests.data().get("people", {})
+	for id in ppl:
+		if ppl[id].has("portrait"):
+			_same[id] = String(ppl[id].portrait)
+
+
+## 이 사람의 그림이 적힌 이름
+static func pic(id: String) -> String:
+	_ensure()
+	return String(_same.get(id, id))
 
 
 ## 초상표(data/portraits.json): 사람 → 얼굴 자리
@@ -58,7 +69,7 @@ static func table() -> Dictionary:
 
 
 static func has_pic(id: String) -> bool:
-	return id != "" and ResourceLoader.exists(DIR + id + ".webp")
+	return id != "" and ResourceLoader.exists(DIR + pic(id) + ".webp")
 
 
 ## 곧 나올 사람만 뒤에서 미리 읽는다(싸움에 나올 사람 · 우리 사람). 157명을 다 읽으면 그림 기억을 600MB쯤 먹는다 → 명부는 lazy로
@@ -66,9 +77,9 @@ static func warm(ids: Array) -> void:
 	_ensure()
 	for id in ids:
 		if has_pic(String(id)):
-			ResourceLoader.load_threaded_request(DIR + String(id) + ".webp")
-			if _info.get(String(id), {}).has("alt"):
-				ResourceLoader.load_threaded_request(DIR + String(id) + "_t.webp")
+			ResourceLoader.load_threaded_request(DIR + pic(String(id)) + ".webp")
+			if _info.get(pic(String(id)), {}).has("alt"):
+				ResourceLoader.load_threaded_request(DIR + pic(String(id)) + "_t.webp")
 
 
 ## 얼굴 한 장(정사각형 칸이면 얼굴이 가득). bust = 가슴까지
@@ -125,16 +136,16 @@ func _apply() -> void:
 	_rect.flip_h = flip
 	for kv in [["edge", edge], ["shade", shade], ["gray", gray], ["see", see]]:
 		_mat.set_shader_parameter(kv[0], kv[1])
-	if ok and lazy and not ResourceLoader.has_cached(DIR + cid + ".webp"):
-		ResourceLoader.load_threaded_request(DIR + cid + ".webp")
+	if ok and lazy and not ResourceLoader.has_cached(DIR + pic(cid) + ".webp"):
+		ResourceLoader.load_threaded_request(DIR + pic(cid) + ".webp")
 		_wait = true
 	elif ok:
-		_rect.texture = load(DIR + cid + ".webp")
-		var inf: Dictionary = _info.get(cid, {})
-		var has_alt := inf.has("alt") and ResourceLoader.exists(DIR + cid + "_t.webp")
+		_rect.texture = load(DIR + pic(cid) + ".webp")
+		var inf: Dictionary = _info.get(pic(cid), {})
+		var has_alt := inf.has("alt") and ResourceLoader.exists(DIR + pic(cid) + "_t.webp")
 		_mat.set_shader_parameter("has_alt", 1.0 if has_alt else 0.0)
 		if has_alt:
-			_mat.set_shader_parameter("alt", load(DIR + cid + "_t.webp"))
+			_mat.set_shader_parameter("alt", load(DIR + pic(cid) + "_t.webp"))
 			_mat.set_shader_parameter("alt_rect", _v4(inf.alt))
 			var lp: Array = inf.get("lips", [float(inf.mouth[0]), float(inf.mouth[1]) - 0.012, float(inf.mouth[1]) + 0.012, 0.04, float(inf.mouth[1])])
 			_narrow = float(inf.get("round", 1.0))
@@ -153,7 +164,7 @@ static func _chin(inf: Dictionary) -> float:
 ## 높이 h인 가로로 긴 칸에 관부터 입까지 다 담기는 너비(적장이 나타나는 띠)
 static func talk_width(id: String, h: float) -> float:
 	_ensure()
-	var inf: Dictionary = _info.get(id, {})
+	var inf: Dictionary = _info.get(pic(id), {})
 	if not inf.has("mouth"):
 		return h * 1.7
 	var need := _chin(inf) - maxf(0.0, float(inf.get("top", 0.04)) - 0.012)
@@ -170,7 +181,7 @@ func _layout() -> void:
 		return
 	var asp := size.x / size.y
 	_mat.set_shader_parameter("aspect", asp)
-	var inf: Dictionary = _info.get(cid, {})
+	var inf: Dictionary = _info.get(pic(cid), {})
 	var fc: Array = inf.get("face", [0.42, 0.33, 0.36])   # 얼굴 가운데 x, y(0~1), 얼굴 너비(그림 너비의 비율)
 	var r := Rect2()
 	if mode == FACE:
@@ -207,11 +218,11 @@ func _layout() -> void:
 
 func _process(delta: float) -> void:
 	if _wait:
-		var st := ResourceLoader.load_threaded_get_status(DIR + cid + ".webp")
+		var st := ResourceLoader.load_threaded_get_status(DIR + pic(cid) + ".webp")
 		if st != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 			_wait = false
 			if st == ResourceLoader.THREAD_LOAD_LOADED:
-				_rect.texture = ResourceLoader.load_threaded_get(DIR + cid + ".webp")
+				_rect.texture = ResourceLoader.load_threaded_get(DIR + pic(cid) + ".webp")
 	if not live or _mat == null:
 		return
 	_blink_t -= delta
@@ -226,7 +237,7 @@ func _process(delta: float) -> void:
 	var want := Game.voice_mouth() if speaking else Vector2.ZERO
 	if test_mouth != Vector2.INF:
 		want = test_mouth
-	elif speaking and bool(_info.get(cid, {}).get("grin", false)):
+	elif speaking and bool(_info.get(pic(cid), {}).get("grin", false)):
 		want.x = maxf(want.x, 0.22)      # 이를 드러내고 웃는 얼굴은 말하는 동안 그 웃음으로 돌아가지 않는다
 	_open = lerpf(_open, want.x, 1.0 - exp(-delta * (34.0 if want.x > _open else 26.0)))
 	_round = lerpf(_round, want.y, 1.0 - exp(-delta * 20.0))

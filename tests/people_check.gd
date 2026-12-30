@@ -69,9 +69,11 @@ func _init() -> void:
 				_no("눈·입 조각 없음 %s" % id)
 	print("초상 %d장 · 눈과 입이 움직이는 얼굴 %d" % [faces.size(), alt])
 	var bare := []
-	for id in JSON.parse_string(FileAccess.get_file_as_string("res://data/guests.json")).people:
-		if not faces.has(id):
+	var guests: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/guests.json")).people
+	for id in guests:
+		if not faces.has(guests[id].get("portrait", id)):      # 기연에서 이미 만난 셋은 그때의 얼굴을 함께 쓴다
 			bare.append(id)
+			_no("새 사람의 얼굴이 없음 %s" % id)
 	print("새 사람 가운데 얼굴이 없어 그림자로 나오는 사람 %d: %s" % [bare.size(), ", ".join(PackedStringArray(bare))])
 	# 시나리오에 나오는 사람은 모두 얼굴과 목소리가 있어야 한다(시대마다)
 	var ids := []
