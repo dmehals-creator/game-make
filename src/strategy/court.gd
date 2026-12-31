@@ -189,7 +189,7 @@ static func sync(w: World) -> void:
 			w.posts.erase(seat)
 			if w.chars.has(cid):
 				_untitle(w, cid)
-				w.say("%s 자리가 비었다 — %s 곁에 없다." % [SEATS[seat].name, World.i_ga(w.cname(cid))], "warn")
+				w.say("%s 자리가 비었다 — %s 곁에 없다." % [SEATS[seat].name, World.i_ga(w.cname(cid))], "omen")
 	# 단에 오른 한신은 대장군이다
 	if w.flags.has("general_named") and not w.flags.has("court_general"):
 		w.flags["court_general"] = w.now()

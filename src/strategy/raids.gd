@@ -166,7 +166,7 @@ static func settle(w: World, seen: Array) -> void:
 			continue
 		o.erase("v")
 		w.omens.append(o)
-		w.say(say(w, o), "warn")
+		w.say(say(w, o), "omen")
 
 
 ## 때가 된 노림: 다시 재어 치거나 돌아선다. 쳐들어오면 그 공격을, 아니면 빈 것을 돌려준다
@@ -185,13 +185,13 @@ static func ripen(w: World, by: String) -> Dictionary:
 				if w.owner(q) == by and able(w, by, q, o.to) and (from == "" or int(w.provs[q].troops) > int(w.provs[from].troops)):
 					from = q
 		if from == "":
-			w.say("%s 노리던 %s군이 움직이지 못했다." % [World.eul(w.pname(o.to)), w.fname(by)], "good")
+			w.say("%s 노리던 %s군이 움직이지 못했다." % [World.eul(w.pname(o.to)), w.fname(by)], "luck")
 			w.flags["_struck"] = w.now() - 1
 			continue
 		var with: Array = o.with if not o.with.is_empty() and o.with[1] != from and able(w, o.with[0], o.with[1], o.to, FAR_MIN) else []
 		var a := force(w, by, from, o.to, with)
 		if ratio(w, a) <= float(o.need):
-			w.say("%s 노리던 %s군이 우리 군사를 보고 돌아섰다." % [World.eul(w.pname(o.to)), w.fname(by)], "good")
+			w.say("%s 노리던 %s군이 우리 군사를 보고 돌아섰다." % [World.eul(w.pname(o.to)), w.fname(by)], "luck")
 			w.stats["warded"] = int(w.stats.get("warded", 0)) + 1
 			w.flags["_struck"] = w.now() - 1
 			continue
@@ -317,10 +317,10 @@ static func raid(w: World, pid: String, by: String) -> void:
 		p.train = minf(Rules.TRAIN_CAP, float(p.train) + 1.0)
 		if g != "":
 			w.chars[g].merit = int(w.chars[g].merit) + 1
-		w.say("%s %s 들판에 내려왔으나 %s 쫓아냈다. (훈련 +1%s)" % [World.i_ga(band), w.pname(pid), World.i_ga(w.cname(g)) if g != "" else "지키던 군사가", " · 공 +1" if g != "" else ""], "good")
+		w.say("%s %s 들판에 내려왔으나 %s 쫓아냈다. (훈련 +1%s)" % [World.i_ga(band), w.pname(pid), World.i_ga(w.cname(g)) if g != "" else "지키던 군사가", " · 공 +1" if g != "" else ""], "luck")
 		return
 	var lost := mini(3000, int(w.grain() * 0.07) + 300)
 	lost = mini(lost, w.grain())
 	w.factions[w.player].grain = w.grain() - lost
 	p.support = maxf(0.0, float(p.support) - 3.0)
-	w.say("%s %s 들판을 털어 갔다. (곡식 −%s · 민심 −3)%s" % [World.i_ga(band), w.pname(pid), Rules.fmt(lost), "" if g != "" else " 막을 태수가 없었다."], "warn")
+	w.say("%s %s 들판을 털어 갔다. (곡식 −%s · 민심 −3)%s" % [World.i_ga(band), w.pname(pid), Rules.fmt(lost), "" if g != "" else " 막을 태수가 없었다."], "omen")

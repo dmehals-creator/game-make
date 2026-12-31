@@ -411,16 +411,16 @@ static func _arrive(w: World, pl: Dictionary) -> void:
 			speak(w, w.lord(CHU), "xy_fooled")
 			if x.kind == "raid":
 				h["stay_why"] = "양 땅을 되찾는다"
-				w.say("%s 군사를 돌려 %s에 닿았다. 팽월은 벌써 물가로 사라지고 없다." % [World.i_ga(lord_name(w)), w.pname(at)], "good")
+				w.say("%s 군사를 돌려 %s에 닿았다. 팽월은 벌써 물가로 사라지고 없다." % [World.i_ga(lord_name(w)), w.pname(at)], "luck")
 			else:
 				h["stay_why"] = "헛걸음을 했다"
-				w.say("%s %s까지 달려왔으나 아무도 없다. 거짓 봉화였다." % [World.i_ga(lord_name(w)), w.pname(at)], "good")
+				w.say("%s %s까지 달려왔으나 아무도 없다. 거짓 봉화였다." % [World.i_ga(lord_name(w)), w.pname(at)], "luck")
 			return
 	if at == home(w):
 		speak(w, w.lord(CHU), "xy_home")
-		w.say("%s %s 돌아가 군사를 쉬게 한다." % [World.i_ga(lord_name(w)), World.ro(w.pname(at))], "good")
+		w.say("%s %s 돌아가 군사를 쉬게 한다." % [World.i_ga(lord_name(w)), World.ro(w.pname(at))], "luck")
 	else:
-		w.say("%s의 군대 %s명이 %s에 이르렀다." % [lord_name(w), Rules.fmt(int(h.troops)), w.pname(at)], "warn")
+		w.say("%s의 군대 %s명이 %s에 이르렀다." % [lord_name(w), Rules.fmt(int(h.troops)), w.pname(at)], "omen")
 
 
 ## 싸움이 끝난 뒤(치러 왔든, 있던 땅을 우리가 쳤든). won = 항우 쪽이 이겼는가
@@ -491,7 +491,7 @@ static func month(w: World) -> void:
 	var t := float(h.tired)
 	if cut:
 		t += wear(TIRED_CUT)
-		w.say("초군의 양식 길이 끊겼다. %s의 군사가 굶주린다. (지침 +%d)" % [lord_name(w), roundi(wear(TIRED_CUT))], "good")
+		w.say("초군의 양식 길이 끊겼다. %s의 군사가 굶주린다. (지침 +%d)" % [lord_name(w), roundi(wear(TIRED_CUT))], "luck")
 	elif h.did == "rest":
 		t -= REST_HOME
 	elif h.did == "hold":
@@ -507,7 +507,7 @@ static func month(w: World) -> void:
 		if float(h.tired) >= float(d[0]):
 			var n := int(int(h.troops) * float(d[1]))
 			h.troops = int(h.troops) - n
-			w.say("지친 초나라 병사 %s명이 밤새 고향으로 달아났다." % Rules.fmt(n), "good")
+			w.say("지친 초나라 병사 %s명이 밤새 고향으로 달아났다." % Rules.fmt(n), "luck")
 			break
 	h.stay = maxi(0, int(h.stay) - 1) if h.did == "hold" else int(h.stay)
 	for x in h.pulls.duplicate():
@@ -565,7 +565,7 @@ static func raid(w: World, pid: String) -> Dictionary:
 	f.grain = maxi(0, int(f.grain) - RAID_GRAIN * 3)
 	w.factions[w.player].grain = w.grain() + RAID_GRAIN
 	w.stats["raids"] = int(w.stats.get("raids", 0)) + 1
-	w.say("팽월이 %s의 초군을 치고 양식 창고를 태웠다. (적병 −%s · 우리 곡식 +%s)" % [w.pname(pid), Rules.fmt(gone), Rules.fmt(RAID_GRAIN)], "good")
+	w.say("팽월이 %s의 초군을 치고 양식 창고를 태웠다. (적병 −%s · 우리 곡식 +%s)" % [w.pname(pid), Rules.fmt(gone), Rules.fmt(RAID_GRAIN)], "luck")
 	return {"ok": true, "msg": "팽월이 %s 쳤다" % World.eul(w.pname(pid)), "gone": gone}
 
 

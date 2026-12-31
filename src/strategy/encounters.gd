@@ -119,7 +119,7 @@ static func month(w: World) -> void:
 		if int(l.t) > w.now():
 			continue
 		w.later.erase(l)
-		w.say(l.text, "good")
+		w.say(l.text, "luck")
 		apply(w, l.get("at", ""), l.get("cid", ""), l.effects)
 	# 떠난 사람들(땅을 잃었거나 때가 지남)
 	for m in w.meets.duplicate():

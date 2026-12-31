@@ -231,7 +231,7 @@ static func _chu(w: World) -> void:
 		if t != null:
 			var d := w.rand_i(3, 8)
 			w.chars[t].loyalty = maxi(0, int(w.chars[t].loyalty) - d)
-			w.say("초의 첩자가 %s 곁을 맴돈다는 소문이 돈다." % w.cname(t), "warn")
+			w.say("초의 첩자가 %s 곁을 맴돈다는 소문이 돈다." % w.cname(t), "omen")
 	if w.chu_army.is_empty() or Hegemon.on(w):
 		return
 	var army: Dictionary = w.chu_army
@@ -259,7 +259,7 @@ static func _chu(w: World) -> void:
 		army.at = step
 		for cid in cs:
 			w.chars[cid].at = step
-		w.say("항우의 군대가 %s에 이르렀다." % w.pname(step), "warn")
+		w.say("항우의 군대가 %s에 이르렀다." % w.pname(step), "omen")
 
 
 ## 초군이 다음에 갈 땅: 가장 가까운 우리 땅으로 가는 길의 첫걸음

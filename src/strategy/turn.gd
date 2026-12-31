@@ -106,7 +106,7 @@ static func _returns(w: World) -> void:
 		c.status = "active"
 		c.at = home
 		if c.faction == w.player:
-			w.say("%s 돌아왔다." % World.i_ga(c.name), "good")
+			w.say("%s 돌아왔다." % World.i_ga(c.name), "luck")
 
 
 ## 봇·시험용: 적의 차례부터 다음 달 사건까지 한 번에(쳐들어온 싸움은 모두 맡김)

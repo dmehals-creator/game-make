@@ -5,6 +5,7 @@
 ## 고친 창만 보기: --only guest,rumors,build
 ## 멈추는 창을 찾을 때는 --loud
 ## 형양(205년): --scenario xingyang 을 함께 주면 그 시대의 창과 사건을 본다
+## 임금마다: --lord all(또는 yong,wei)이면 그 해의 임금마다 큰 창 몇과 제 사건을 모두 열어 본다
 extends Node
 
 const BIG := ["--map-people", "36", "--map-nums", "112858,1170454,264000", "--posts", "fill"]      # 책사의 귀띔까지 든 창
@@ -37,6 +38,9 @@ const KINDS_XY := [
 	["sight", "--sight", "jingxing"], ["sight", "--sight", "handan"], ["sight", "--sight", "lixia"], ["sight", "--sight", "linzi"], ["sight", "--sight", "waihuang"],
 	["sight", "--sight", "dingtao"], ["sight", "--sight", "suiyang"], ["sight", "--sight", "chen"], ["sight", "--sight", "pengcheng"], ["sight", "--sight", "xiapi"],
 ]
+
+## 임금마다 볼 창(출병 · 명부 · 끝은 큰 나라로도). 쪽지(note)는 창이 아니라 지도 위에 뜬다
+const KINDS_LORD := [["scheme", "--kind", "envoy"], ["court"], ["defend"], ["attack"], ["recruit"], ["note"], ["none"], ["roster"], ["end"], ["end", "--how", "defeat"], ["end", "--how", "timeout"]]
 
 var main: Node
 var scen := "hanzhong"
@@ -72,6 +76,12 @@ func run() -> void:
 	if scen == "hanzhong":          # 태수의 사연은 두 해가 같다
 		for t in Guests.data().tales:
 			cases.append(["tale", "--tale", t.id])
+	var kings := Game.arg_value("--lord", "")
+	if kings != "":
+		var li := base.find("--lord")
+		base.remove_at(li + 1)
+		base.remove_at(li)
+		cases = _lord_cases(kings)
 	var part := Game.arg_value("--part", "1/1").split("/")
 	var k := int(part[0]) - 1
 	var parts := maxi(1, int(part[1]))
@@ -81,7 +91,10 @@ func run() -> void:
 		cases = cases.filter(func(c): return String(c[0]) in only)
 	for big in [false, true]:
 		for c in cases:
-			Game.args = base + PackedStringArray(["--seed", "3", "--map-sel", seat, "--map-dlg"] + c + (BIG if big else []))
+			var king := String(c[c.size() - 1]) if c.size() > 2 and c[c.size() - 2] == "--lord" else ""
+			if big and king != "" and not c[0] in ["none", "attack", "roster", "end"]:
+				continue
+			Game.args = base + PackedStringArray(["--seed", "3", "--map-sel", _capital(king) if king != "" else seat, "--map-dlg"] + c + (BIG if big else []))
 			if Game.has_arg("--loud"):          # 어느 창에서 멈췄는지 찾을 때
 				print("[창] 여는 중: %s%s" % [" ".join(PackedStringArray(c)), " (큰 나라)" if big else ""])
 			main.start_campaign(false)
@@ -101,7 +114,7 @@ func run() -> void:
 				# 팽월의 유격은 창이 아니라 지도에서 땅을 고르는 것: 고를 땅이 떠 있으면 열린 것으로 친다
 				if c[0] == "raid" and not m.view.targets.is_empty():
 					continue
-				if c[0] != "none" and not big:
+				if not c[0] in ["none", "note"] and not big:
 					empty.append(tag)
 				continue
 			var pc: Control = m._dlg.find_children("*", "PanelContainer", true, false)[0]
@@ -110,7 +123,7 @@ func run() -> void:
 			if pc.size.x > scr.x - 16.0 or pc.size.y > scr.y - 16.0:
 				bad += 1
 				print("[창] 화면을 넘침: %s — %d×%d(화면 %d×%d)" % [tag, pc.size.x, pc.size.y, scr.x, scr.y])
-	if k == 0:
+	if k == 0 and kings == "":
 		bad += await _roster_scroll(base)
 		bad += await _album()
 		bad += await _results()
@@ -120,6 +133,27 @@ func run() -> void:
 		print("[창] 화면 크기가 1920×1080이 아님: %s" % str(vs))
 	print("[창] %d개를 열어 봄 · 넘침 %d · 가장 큰 창 %s %d · 열리지 않은 것 %s" % [n, bad, tallest[0], tallest[1], str(empty)])
 	Game.quit(0 if bad == 0 else 1)
+
+
+var _caps := {}
+func _capital(f: String) -> String:
+	if not _caps.has(f):
+		_caps[f] = Events.capital(World.new_game(scen, 1, f), f)
+	return _caps[f]
+
+
+func _lord_cases(kings: String) -> Array:
+	var out := []
+	var told := {}                  # 여러 임금이 함께 겪는 일은 한 번만
+	for f in (Lords.list(scen).filter(func(x): return x != "han") if kings == "all" else Array(kings.split(","))):
+		for c in KINDS_LORD:
+			out.append(c + ["--lord", f])
+		var own: Array = Lords.info(scen, f).get("events", []).map(func(e): return e.id) + ["intro", "step1", "step2", "victory"]
+		for e in World.read_scenario(scen, false, f).get("events", []):
+			if e.id in own or not told.has(e.id):
+				out.append(["event:" + String(e.id), "--lord", f])
+			told[e.id] = true
+	return out
 
 
 ## 채우지 않은 빈칸({who} 같은 것)이나 서식 글자(%s)가 그대로 남은 글

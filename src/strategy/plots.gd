@@ -222,7 +222,7 @@ static func tick(w: World, s: Dictionary) -> void:
 		var n := int(int(p.troops) * SUPPLY_LOSS)
 		p.troops = int(p.troops) - n
 		p.train = maxf(0.0, float(p.train) - 5.0)
-		w.say("%s의 군량이 끊겨 적병 %s명이 흩어졌다." % [w.pname(s.target), Rules.fmt(n)], "good")
+		w.say("%s의 군량이 끊겨 적병 %s명이 흩어졌다." % [w.pname(s.target), Rules.fmt(n)], "luck")
 
 
 ## 매복한 땅에서 싸움이 났다(이겼든 졌든 숨긴 군사는 드러났다)
@@ -276,7 +276,7 @@ static func month(w: World) -> void:
 			eye = _sharpest(w)
 		w.spy = {"from": fid, "at": pid, "by": eye}
 		if not w.old and w.now() < int(w.flags.get("_spy_asked", NEVER)) + SPY_GAP:
-			w.say("%s 성벽을 넘던 %s의 첩자를 %s 잡아 베었다. (꾀 하나를 막았다)" % [w.pname(pid), w.fname(fid), World.i_ga(w.cname(eye) if eye != "" else "파수꾼")], "good")
+			w.say("%s 성벽을 넘던 %s의 첩자를 %s 잡아 베었다. (꾀 하나를 막았다)" % [w.pname(pid), w.fname(fid), World.i_ga(w.cname(eye) if eye != "" else "파수꾼")], "luck")
 			w.spy = {}
 			return
 		w.flags["_spy_asked"] = w.now()
@@ -289,7 +289,7 @@ static func _enemy_works(w: World, fid: String, pid: String) -> void:
 	var p: Dictionary = w.provs[pid]
 	if not w.old and (Rules.gov_way(w, pid) == "곧음" or Rules.skill_at(w, pid, "chivalry")):
 		var g := Rules.valid_governor(w, pid)
-		w.say("%s의 첩자가 %s에 들었으나 %s 두려워 그냥 돌아갔다." % [w.fname(fid), w.pname(pid), World.eul(w.cname(g)) if Rules.gov_way(w, pid) == "곧음" else "의협을"], "good")
+		w.say("%s의 첩자가 %s에 들었으나 %s 두려워 그냥 돌아갔다." % [w.fname(fid), w.pname(pid), World.eul(w.cname(g)) if Rules.gov_way(w, pid) == "곧음" else "의협을"], "luck")
 		return
 	var weak := ""
 	for cid in (w.chars_of(w.player) if fid == "chu" else w.chars_at(pid, w.player)):
@@ -303,15 +303,15 @@ static func _enemy_works(w: World, fid: String, pid: String) -> void:
 		"rumor":
 			var d := w.rand_i(6, 12)
 			p.support = maxf(0.0, float(p.support) - d)
-			w.say("%s의 첩자가 %s에 헛소문을 퍼뜨렸다. (민심 −%d)" % [w.fname(fid), w.pname(pid), d], "warn")
+			w.say("%s의 첩자가 %s에 헛소문을 퍼뜨렸다. (민심 −%d)" % [w.fname(fid), w.pname(pid), d], "omen")
 		"arson":
 			var n := mini(w.grain(), w.rand_i(8, 20) * 100)
 			w.factions[w.player].grain = w.grain() - n
-			w.say("%s의 첩자가 %s 곳집에 불을 놓았다. (곡식 −%s)" % [w.fname(fid), w.pname(pid), Rules.fmt(n)], "warn")
+			w.say("%s의 첩자가 %s 곳집에 불을 놓았다. (곡식 −%s)" % [w.fname(fid), w.pname(pid), Rules.fmt(n)], "omen")
 		"discord":
 			var d := w.rand_i(6, 12)
 			w.chars[weak].loyalty = maxi(0, int(w.chars[weak].loyalty) - d)
-			w.say("%s의 첩자가 %s 흔들었다. (충성 −%d → %d)" % [w.fname(fid), World.eul(w.cname(weak)), d, int(w.chars[weak].loyalty)], "warn")
+			w.say("%s의 첩자가 %s 흔들었다. (충성 −%d → %d)" % [w.fname(fid), World.eul(w.cname(weak)), d, int(w.chars[weak].loyalty)], "omen")
 
 
 static func _border(w: World, fid: String) -> Array:

@@ -38,6 +38,11 @@ func live() -> bool:
 	return _stage != null and is_instance_valid(_stage) and _stage.step == "talk"
 
 
+## 겨룬 뒤 저절로 닫힐 때를 기다리는 중인가(꼭 누르지 않아도 되는 창 — 시험이 누르는 수를 잴 때 본다)
+func closing() -> bool:
+	return _stage != null and is_instance_valid(_stage) and _stage.step == "end"
+
+
 ## 사진과 시험: 그 방향으로 겨루어 곧바로 끝까지
 func demo(way: String) -> void:
 	_start(way)

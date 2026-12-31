@@ -429,7 +429,10 @@ func hush() -> void:
 	if not plan.is_empty():
 		plan["win"] = wd.roll(plan.p)
 		line = Contest.word(x.cid, plan.kind, plan.win)
+	var n := wd.chronicle.size()
 	var joined: bool = Guests.welcome(wd, x.cid, -1, plan).get("joined", false)
+	for k in range(n, wd.chronicle.size()):
+		m._known[k] = true                  # 쪽지로 알리니 이 줄 때문에 소식 창을 또 띄우지 않는다
 	_hushed.append([x.cid, x.at, line, joined, plan])
 	m.refresh()
 
@@ -502,7 +505,9 @@ func _folded(parent: Control, wide: float, shut := Callable(), tall := 290.0) ->
 	if shut.is_valid():
 		for x in _new_meets():
 			_meet_line(parent, x, shut)
-	var lines: Array = m._news_lines().filter(func(e): return e.get("kind", "") in ["lose", "warn", "world", "good", "win"])
+	var all: Array = m._news_lines()
+	var lines: Array = all.filter(func(e): return e.get("kind", "") in ["lose", "warn", "world", "good", "win"]) + all.filter(func(e): return e.get("kind", "") == "omen") \
+		+ all.filter(func(e): return e.get("kind", "") == "luck")
 	folded = true
 	m._news_month = false
 	m._chron_mark = w().chronicle.size()

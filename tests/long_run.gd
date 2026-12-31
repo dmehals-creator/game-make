@@ -245,8 +245,8 @@ func _to_east(mu, w) -> bool:
 
 
 func _choose(mu) -> void:
-	if mu.gv.con.live() and (calm or rng.randf() < 0.9):
-		return                      # 겨루는 장면이 흐르는 동안은 본다(여덟 초쯤 뒤에 저절로 끝난다)
+	if (mu.gv.con.live() or (calm and mu.gv.con.closing())) and (calm or rng.randf() < 0.9):
+		return                      # 겨루는 장면이 흐르는 동안은 본다(여덟 초쯤 뒤에 저절로 끝나고, 끝난 창도 스스로 닫힌다)
 	if mu._dlg != null and is_instance_valid(mu._dlg):
 		_click(_pick(mu._dlg, clicks > 14 or calm))
 		return
@@ -282,6 +282,8 @@ func _pick(where: Node, out: bool) -> Button:
 		var s := _name(b)
 		if NEVER.any(func(x: String) -> bool: return s.contains(x)):
 			continue
+		if calm and s.contains("만나러"):
+			continue                    # 꼭 가지 않아도 되는 자리
 		all.append(b)
 		if OUT.any(func(x: String) -> bool: return s.contains(x)):
 			good.append(b)

@@ -25,7 +25,10 @@ const SIDE_W := 520.0
 const CHRON_H := 150.0
 ## 세력 기록 줄 색
 const KIND_COL := {"good": "#2F6F62", "win": "#B3261E", "lose": "#8E1B14", "betray": "#8E1B14", "warn": "#9A6B12",
-	"event": "#1E1C1A", "choice": "#3A3632", "end": "#B3261E", "world": "#6B645B", "econ": "#6B645B", "build": "#2F6F62", "meet": "#7A3B6B", "act": "#B3261E"}
+	"event": "#1E1C1A", "choice": "#3A3632", "end": "#B3261E", "world": "#6B645B", "econ": "#6B645B", "build": "#2F6F62", "meet": "#7A3B6B", "act": "#B3261E",
+	"omen": "#9A6B12", "luck": "#2F6F62"}
+## 소식 창을 여는 줄의 종류. 작은 소식(omen · luck)은 쪽지로만 알린다(누르는 수를 늘리지 않게)
+const BIG_NEWS := ["warn", "betray", "lose", "world", "good", "win", "end", "meet"]
 ## 계략 창의 묶음: 누구에게(어디에) 거는 꾀인가
 const SCHEME_GROUPS := [["적 장수", ["counter", "discord", "lure"]], ["적 땅", ["rumor", "song", "supply", "flood"]], ["우리 땅", ["bait", "bluff"]], ["천하", ["envoy", "plank", "north", "beacon"]]]
 ## 기연의 색(지도의 '奇' 표시와 창)
@@ -59,6 +62,9 @@ var _chron_full := false
 var quiet := false
 ## 이번 달 소식에 모을 연대기의 첫 자리(달을 넘길 때 잡는다)
 var _chron_mark := 0
+var _known := {}                # 결과 창이나 쪽지로 이미 본 연대기 줄의 번호: 이 줄 때문에 소식 창을 또 띄우지 않는다
+var _small_mark := 0            # 쪽지로 알린 데까지
+var _why := Game.has_arg("--why")
 ## 새 달이 막 시작됨: 지난달 일을 '이번 달 소식' 한 장에 보여 줄 차례
 var _news_month := false
 ## 형양의 패왕·제후·해하 화면(시나리오에 "hegemon"이 있을 때만 쓴다)
@@ -173,6 +179,8 @@ func _ready() -> void:
 ## 처음 들어올 때(새 게임·이어 하기): 이번 달 사건부터
 func begin() -> void:
 	_chron_mark = w.chronicle.size()
+	_small_mark = _chron_mark
+	_known.clear()
 	_news_month = false
 	if not acts.card() and not realm.card():
 		_show_banner()
@@ -707,11 +715,28 @@ func _chip_area(parent: Control, h: float, key: String) -> HFlowContainer:
 	f.add_theme_constant_override("h_separation", 8)
 	f.add_theme_constant_override("v_separation", 8)
 	sc.add_child(f)
+	sc.set_meta("most", h)
 	var fit := func() -> void:
-		sc.custom_minimum_size.y = minf(h, f.get_combined_minimum_size().y + 2.0)
+		sc.custom_minimum_size.y = minf(float(sc.get_meta("most")), f.get_combined_minimum_size().y + 2.0)
 	f.minimum_size_changed.connect(fit)
 	_keep_chips_at(sc, key)
 	return f
+
+
+## 알릴 말이 많아 창이 화면을 넘치면, 넘친 만큼 사람 칸들을 낮춘다(칸은 굴려서 본다)
+func _squeeze(areas: Array) -> void:
+	for _i in 3:
+		await get_tree().process_frame
+		if _dlg == null or not areas.all(func(f): return is_instance_valid(f)):
+			return
+		var pc: Control = _dlg.find_children("*", "PanelContainer", true, false)[0]
+		var over := pc.size.y - (get_viewport_rect().size.y - 20.0)
+		if over <= 0.0:
+			return
+		for f in areas:
+			var sc: ScrollContainer = f.get_parent()
+			sc.set_meta("most", maxf(72.0, sc.custom_minimum_size.y - ceilf(over / areas.size())))
+			sc.custom_minimum_size.y = sc.get_meta("most")
 
 
 func _keep_chips_at(sc: ScrollContainer, key: String) -> void:
@@ -1936,6 +1961,71 @@ func _toast(text: String, bad: bool = false) -> void:
 	tw.tween_callback(l.queue_free)
 
 
+## 창을 띄우지 않는 작은 소식(노리는 적 · 약탈 · 첩자 · 패왕의 걸음 …): 왼쪽 위에 잠깐 떴다 사라진다. 소식 창에 이미 실렸으면 띄우지 않는다
+var _note_node: Control = null
+func _small_news() -> void:
+	var from := maxi(_chron_mark, _small_mark)
+	_small_mark = w.chronicle.size()
+	if quiet or _dlg != null or w.ended != "":
+		return
+	var ls := []
+	for i in range(clampi(from, 0, w.chronicle.size()), w.chronicle.size()):
+		if w.chronicle[i].get("kind", "") in ["omen", "luck"]:
+			ls.append(w.chronicle[i])
+	if ls.is_empty():
+		return
+	ls.sort_custom(func(a, b): return a.kind == "omen" and b.kind != "omen")          # 조심할 것부터
+	if is_instance_valid(_note_node):
+		_note_node.queue_free()
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", _flat(Color(Game.PAPER, 0.96), Game.INK, 2, 16, 10))
+	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 2)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pc.add_child(v)
+	for e in ls.slice(0, 3):
+		v.add_child(_lbl("· " + String(e.text), 23, Color(KIND_COL[e.kind]), Game.font_bold, 0.0 if String(e.text).length() < 44 else 900.0))
+	if ls.size() > 3:
+		v.add_child(_lbl("그 밖에 %d가지는 연대기에" % (ls.size() - 3), 19, Game.INK3))
+	add_child(pc)
+	move_child(pc, dlg_layer.get_index())
+	pc.position = Vector2(24, TOP_H + 18)
+	_note_node = pc
+	pc.modulate.a = 0.0
+	var tw := pc.create_tween()
+	tw.tween_property(pc, "modulate:a", 1.0, 0.2)
+	tw.tween_interval(3.6 + 1.4 * mini(3, ls.size()))
+	tw.tween_property(pc, "modulate:a", 0.0, 0.7)
+	tw.tween_callback(pc.queue_free)
+
+
+## 맡겨서 지켜 낸 싸움: 잡은 사람도 전공도 없으면 창 대신 쪽지로(장수의 얼굴과 남은 군사). 쪽지로 알렸으면 true
+func _held(r: Dictionary) -> bool:
+	if quiet or r.get("win", true) or r.get("att_faction", "") == w.player or not r.get("captured", []).is_empty() or not r.get("killed", []).is_empty() \
+			or String(r.get("feat_text", "")) != "" or String(r.get("bout", "")) != "" or r.get("att_leader", "") == "xiangyu":
+		return false
+	var by := String(r.get("def_leader", ""))
+	if by == "" or not w.chars.has(by) or not w.active(by):
+		by = w.lord(w.player)
+	Game.sfx("drum_1", -8.0)
+	gv._tell(by, "%s 지켜 냈다." % World.eul(w.pname(r.to)), "우리 %s → %s · %s군 %s → %s" % [Rules.fmt(int(r.def_start)), Rules.fmt(int(r.def_left)), w.fname(r.att_faction),
+		Rules.fmt(int(r.att_start)), Rules.fmt(int(r.att_left))], 5.0)
+	return true
+
+
+## 그 싸움에서 적힌 줄은 창이나 쪽지로 이미 보았다
+func _defend(i: int, result := {}) -> Dictionary:
+	var a: Dictionary = w.incoming[i]
+	var n := w.chronicle.size()
+	var r := Turn.defend(w, i, result)
+	for k in range(maxi(0, n - 40), w.chronicle.size()):
+		var e: Dictionary = w.chronicle[k]
+		if k >= n or (int(e.t) == w.now() and e.kind == "warn" and String(e.text).ends_with("!") and String(e.text).contains(w.pname(a.to))):
+			_known[k] = true
+	return r
+
+
 func _show_banner() -> void:
 	banner.text = w.date_text()
 	# 다 지은 도시를 들르는 중이면 도시를 가리지 않게 위쪽에
@@ -2006,11 +2096,13 @@ func _pump() -> void:
 	elif _reward_after and _dlg == null:
 		_reward_after = false
 		_dlg_reward()
-	elif _tale_told != w.now() and not w.tale.is_empty():
-		_tale_told = w.now()
-		gv.tale_hint()
 	else:
-		_camp_talk()
+		_small_news()
+		if _tale_told != w.now() and not w.tale.is_empty():
+			_tale_told = w.now()
+			gv.tale_hint()
+		else:
+			_camp_talk()
 
 
 ## 직접 싸울 사람이 닿지 못하는 땅은 고를 것이 「맡긴다」뿐이다: 창을 띄우지 않고 태수가 맡아 싸운다.
@@ -2024,8 +2116,10 @@ func _govern_defend() -> bool:
 	# 맡기면 위태로운 싸움은, 그 성에 싸울 줄 아는 장수가 있으면 묻는다
 	if o < ASK_HOLD and not _defenders(a).is_empty():
 		return false
-	var r := Turn.defend(w, 0)
+	var r := _defend(0)
 	if r.is_empty() or not r.get("win", false):
+		if not r.is_empty():
+			_held(r)
 		_pump()
 		return true
 	view.targets = []
@@ -2093,8 +2187,11 @@ func _news_due() -> bool:
 			return true
 	if not _news_month:
 		return false
-	for e in _news_lines():
-		if e.get("kind", "") in ["warn", "betray", "lose", "world", "good", "win", "end", "meet"]:
+	for i in range(clampi(_chron_mark, 0, w.chronicle.size()), w.chronicle.size()):
+		var e: Dictionary = w.chronicle[i]
+		if not _known.has(i) and e.get("kind", "") in BIG_NEWS:
+			if _why:
+				print("[소식 까닭] %s · %s · %s" % [w.date_text(), e.kind, e.text])          # --why: 무엇이 소식 창을 여는가
 			return true
 	_news_month = false
 	return false
@@ -3561,7 +3658,7 @@ func _attack_build(from: String, to: String, st: Dictionary, maxt: int) -> void:
 	var prize := Rules.sight(w, to)
 	v.add_child(_rich("[b]%s[/b] → [b][color=#B3261E]%s[/color][/b] (%s, %s)%s" % [w.pname(from), to_p.name, who,
 		r.get("name", "") if r.get("name", "") != "" else ROAD_NAMES.get(rk, rk),
-		"" if prize.is_empty() else "    [font_size=23][color=#7A5A12]얻으면 명물 「%s」 — %s[/color][/font_size]" % [prize.name, Rules.sight_line(w, to)]], 28))
+		"" if prize.is_empty() else "    [font_size=22][color=#7A5A12]명물 「%s」 — %s[/color][/font_size]" % [prize.name, Rules.sight_line(w, to)]], 28))
 	# 이름난 싸움이면 알릴 말이 많으니 사람 칸을 조금 낮춘다
 	var chip_h := 190.0 if Advice.who(w) == "" else 144.0
 	for hid in _heroes_all():
@@ -3699,6 +3796,7 @@ func _attack_build(from: String, to: String, st: Dictionary, maxt: int) -> void:
 			direct_battle.emit(_scene_setup(res.attack, false, hh), {"kind": "attack", "attack": res.attack}), 300, "" if can else "대장을 정해야 한다"))
 	h.add_child(_btn("그만둔다", _close_dialog, 200))
 	_focus_first(h)
+	_squeeze([lf, pf])
 
 
 ## 직접 싸우면 성벽을 두고 싸우나(siege.gd의 fits와 같은 셈): 성벽 50부터. 기습 · 함정과 들에서 벌이는 이름난 싸움은 아니다
@@ -3882,9 +3980,9 @@ func _dlg_defend(i: int) -> void:
 	var h := _hbox(v, 14)
 	var go_auto := func() -> void:
 		view.targets = []
-		var r := Turn.defend(w, i)
+		var r := _defend(i)
 		_close_dialog()
-		if r.is_empty():
+		if r.is_empty() or _held(r):
 			_pump()
 		else:
 			_dlg_battle_report(r)
@@ -3928,7 +4026,7 @@ func resume_battle(ctx: Dictionary, result: Dictionary) -> void:
 			r = res.get("battle", {})
 	elif ctx.get("kind", "") == "defend":
 		phase = "defend"
-		r = Turn.defend(w, int(ctx.get("i", 0)), result)
+		r = _defend(int(ctx.get("i", 0)), result)
 	elif ctx.get("kind", "") == "march":
 		acts.back(result)
 		return
@@ -4388,6 +4486,18 @@ func demo(kind: String, pid: String) -> void:
 				heg._ask_promise(Game.arg_value("--join", "pengyue"))
 			else:
 				heg.dlg_finale()
+		"note":
+			# 창을 띄우지 않는 소식들의 본보기: 왼쪽 위의 쪽지(노림 · 약탈 · 패왕의 걸음)와 왼쪽 아래의 맡겨서 지켜 낸 싸움
+			var nb: String = w.owner(foe.from)
+			w.say(Raids.say(w, {"by": nb, "from": foe.from, "to": at, "with": [], "need": 1.0, "made": w.now()}), "omen")
+			Raids.raid(w, at, nb)
+			w.say("%s의 첩자가 %s 곳집에 불을 놓았다. (곡식 −800)" % [w.fname(nb), w.pname(at)], "omen")
+			w.say("성벽을 넘던 첩자 하나를 더 잡았다.", "luck")
+			_chron_mark = w.chronicle.size() - 4
+			_small_mark = _chron_mark
+			quiet = false
+			_small_news()
+			_held({"win": false, "att_faction": nb, "to": at, "def_leader": w.provs[at].governor, "att_leader": foe.leader, "def_start": 12400, "def_left": 10900, "att_start": 9800, "att_left": 4100})
 		"raid":
 			w.flags["pengyue_ally"] = true
 			refresh()

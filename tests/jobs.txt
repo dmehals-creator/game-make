@@ -10,6 +10,12 @@ dlg_hz_1;420;창\];넘침 0;--fixed-fps 60 -- --autotest --dialogs --part 1/4
 dlg_hz_2;420;창\];넘침 0;--fixed-fps 60 -- --autotest --dialogs --part 2/4
 dlg_hz_3;420;창\];넘침 0;--fixed-fps 60 -- --autotest --dialogs --part 3/4
 dlg_hz_4;420;창\];넘침 0;--fixed-fps 60 -- --autotest --dialogs --part 4/4
+# 임금마다의 큰 창과 제 사건
+dlg_lord_xy_1;420;창\];넘침 0;--fixed-fps 60 -- --autotest --dialogs --lord all --scenario xingyang --part 1/2
+dlg_lord_xy_2;420;창\];넘침 0;--fixed-fps 60 -- --autotest --dialogs --lord all --scenario xingyang --part 2/2
+dlg_lord_hz_1;420;창\];넘침 0;--fixed-fps 60 -- --autotest --dialogs --lord all --part 1/3
+dlg_lord_hz_2;420;창\];넘침 0;--fixed-fps 60 -- --autotest --dialogs --lord all --part 2/3
+dlg_lord_hz_3;420;창\];넘침 0;--fixed-fps 60 -- --autotest --dialogs --lord all --part 3/3
 
 # --- 지도 ↔ 싸움을 오가기: 보통 싸움 · 이름난 싸움(정형) · 해하(두 영웅) · 동벌초(팽성)에서 형양으로
 trip;600;왕복;[왕복] 통과;--fixed-fps 60 -- --autotest --trip --seed 1
@@ -17,6 +23,7 @@ trip_jingxing;600;왕복;[왕복] 통과;--fixed-fps 60 -- --autotest --trip --s
 trip_finale;600;왕복;[왕복] 통과;--fixed-fps 60 -- --autotest --trip --finale --scenario xingyang --hero hanxin --bot plan --fast --seed 1
 trip_trial;300;왕복;[왕복] 통과;--fixed-fps 60 -- --autotest --trip --trial jinxi --fast --seed 2
 trip_trial_lost;300;왕복;[왕복] 통과;--fixed-fps 60 -- --autotest --trip --trial jixinx --lord yong --fast --seed 5
+trip_lord;600;왕복;[왕복] 통과;--fixed-fps 60 -- --autotest --trip --lord yong --bot plan --fast --duel never --seed 2
 trip_march;600;왕복;[왕복] 통과;--fixed-fps 60 -- --autotest --trip --march --bot plan --fast --seed 1
 
 # --- 싸움: 이긴 뒤 다시 하기까지
@@ -74,6 +81,9 @@ sim_xy_smart_1;300;====;규칙 위반 0;--script tests/strategy_sim.gd -- --bot 
 sim_xy_smart_2;300;====;규칙 위반 0;--script tests/strategy_sim.gd -- --bot smart --seeds 8-14 --scenario xingyang
 sim_hz_random;300;====;규칙 위반 0;--script tests/strategy_sim.gd -- --bot random --seeds 1-3
 sim_xy_random;300;====;규칙 위반 0;--script tests/strategy_sim.gd -- --bot random --seeds 1-3 --scenario xingyang
+# 다른 임금 스물한 명으로 서른 달씩
+sim_lord_hz;300;====;규칙 위반 0;--script tests/strategy_sim.gd -- --bot smart --lord all --months 30 --seeds 1
+sim_lord_xy;300;====;규칙 위반 0;--script tests/strategy_sim.gd -- --bot smart --lord all --months 30 --seeds 1 --scenario xingyang
 # 지난 시험판에서 저장한 판을 이어 할 수 있는지 · 쓰다가 멈춘 저장(정전 · 꺼짐)이 있어도 하던 판이 남는지
 sim_saves;300;====;규칙 위반 0;--script tests/strategy_sim.gd -- --bot smart --saves res://tests/saves/
 guests;120;손님 시험;잘못 0;--script tests/guests_test.gd
@@ -109,6 +119,7 @@ duel_home;120;일기토 끝;일기토 끝;--fixed-fps 60 -- --autotest --campaig
 rules;60;규칙\];문제 0;--script tests/rules_check.gd
 contest;90;겨루기\];문제 0;--script tests/contest_check.gd
 gifts;90;보물\];문제 0;--script tests/gifts_check.gd
+lords;120;임금\];문제 0;--script tests/lords_check.gd
 walk;60;성 걷기\];막힘 0;--script tests/walk_check.gd
 siege_spot;120;공성 안내\];어긋남 0;--fixed-fps 60 --script tests/siege_spot.gd -- --jump battle --campaign siege --wall 60 --way wall --sky snow --phase hold --reeds --seed 3
 shadow;90;그림자\];문제 0;res://tests/shadow_check.tscn
