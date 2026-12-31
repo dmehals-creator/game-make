@@ -44,13 +44,13 @@
   },
 
   "factions": {
-    "han":   {"name": "한", "seal": "漢", "lord": "liubang", "color": "#b0281f", "gold": 1200, "grain": 45000, "ai": "player"},
+    "han":   {"name": "한", "seal": "漢", "lord": "liubang", "color": "#c0281c", "gold": 1200, "grain": 45000, "ai": "player"},
     "yong":  {"name": "옹", "seal": "雍", "lord": "zhanghan", "color": "#2b2927", "gold": 900, "grain": 40000, "ai": "defensive", "war": ["han"]},
-    "sai":   {"name": "새", "seal": "塞", "lord": "simaxin", "color": "#56606b", "gold": 700, "grain": 26000, "ai": "defensive", "war": ["han"]},
-    "di":    {"name": "적", "seal": "翟", "lord": "dongyi", "color": "#6d5c49", "gold": 500, "grain": 18000, "ai": "defensive", "war": ["han"]},
-    "henan": {"name": "하남", "seal": "河", "lord": "shenyang", "color": "#9a7630", "gold": 900, "grain": 30000, "ai": "neutral"},
-    "wei":   {"name": "서위", "seal": "魏", "lord": "weibao", "color": "#3f4f78", "gold": 800, "grain": 32000, "ai": "neutral"},
-    "chu":   {"name": "서초", "seal": "楚", "lord": "xiangyu", "color": "#2c7a70", "gold": 5000, "grain": 200000, "ai": "chu"}
+    "sai":   {"name": "새", "seal": "塞", "lord": "simaxin", "color": "#b7bfd8", "gold": 700, "grain": 26000, "ai": "defensive", "war": ["han"]},
+    "di":    {"name": "적", "seal": "翟", "lord": "dongyi", "color": "#888b6a", "gold": 500, "grain": 18000, "ai": "defensive", "war": ["han"]},
+    "henan": {"name": "하남", "seal": "河", "lord": "shenyang", "color": "#d27d1b", "gold": 900, "grain": 30000, "ai": "neutral"},
+    "wei":   {"name": "서위", "seal": "魏", "lord": "weibao", "color": "#1b2f66", "gold": 800, "grain": 32000, "ai": "neutral"},
+    "chu":   {"name": "서초", "seal": "楚", "lord": "xiangyu", "color": "#0e7d72", "gold": 5000, "grain": 200000, "ai": "chu"}
   },
 
   "provinces": {

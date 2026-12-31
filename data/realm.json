@@ -1709,7 +1709,7 @@
   "han": {
    "name": "한",
    "seal": "漢",
-   "color": "#b0281f"
+   "color": "#c0281c"
   },
   "yong": {
    "name": "옹",
@@ -1719,62 +1719,62 @@
   "sai": {
    "name": "새",
    "seal": "塞",
-   "color": "#56606b"
+   "color": "#b7bfd8"
   },
   "di": {
    "name": "적",
    "seal": "翟",
-   "color": "#6d5c49"
+   "color": "#888b6a"
   },
   "henan": {
    "name": "하남",
    "seal": "河",
-   "color": "#9a7630"
+   "color": "#d27d1b"
   },
   "wei": {
    "name": "서위",
    "seal": "魏",
-   "color": "#3f4f78"
+   "color": "#1b2f66"
   },
   "yin": {
    "name": "은",
    "seal": "殷",
-   "color": "#76618a"
+   "color": "#ebb0a5"
   },
   "nanyang": {
    "name": "남양",
    "seal": "宛",
-   "color": "#5f7a3a"
+   "color": "#8fc66c"
   },
   "zhao": {
    "name": "조",
    "seal": "趙",
-   "color": "#7a4f63"
+   "color": "#4d64c8"
   },
   "yan": {
    "name": "연",
    "seal": "燕",
-   "color": "#5f8799"
+   "color": "#24a6c4"
   },
   "qi": {
    "name": "제",
    "seal": "齊",
-   "color": "#8a6a2c"
+   "color": "#ecc21a"
   },
   "jiujiang": {
    "name": "구강",
    "seal": "九",
-   "color": "#7d3c66"
+   "color": "#8a3e8c"
   },
   "linjiang": {
    "name": "임강",
    "seal": "臨",
-   "color": "#5b5a86"
+   "color": "#ad86a4"
   },
   "chu": {
    "name": "서초",
    "seal": "楚",
-   "color": "#2c7a70"
+   "color": "#0e7d72"
   }
  },
  "provinces": {

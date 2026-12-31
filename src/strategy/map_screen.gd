@@ -824,7 +824,7 @@ func _top_bar() -> void:
 		c.queue_free()
 	top.add_theme_constant_override("separation", 20)
 	var f: Dictionary = w.factions[w.player]
-	var seal := _lbl(f.seal, 42, Game.PAPER, Game.font_title)
+	var seal := _lbl(f.seal, 42, Game.over(Color(f.color)), Game.font_title)
 	seal.add_theme_stylebox_override("normal", _flat(Color(f.color), Color(f.color), 0, 10, 0))
 	top.add_child(seal)
 	var left := acts.left()
@@ -1184,16 +1184,39 @@ func _monthly_line(pid: String) -> String:
 	return t
 
 
+## 고른 땅의 나라: 그 나라의 색 띠에 도장 · 이름 · 임금 · 우리와의 사이
+func _nation_band(fid: String) -> void:
+	var f: Dictionary = w.factions[fid]
+	var c := Color(f.color)
+	var ink := Game.over(c)
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", _flat(c, Game.INK, 0, 12, 3))
+	side.add_child(pc)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 12)
+	pc.add_child(h)
+	h.add_child(_lbl(f.seal, 32, ink, Game.font_title))
+	var who := w.lord_text(fid)
+	var nm := _lbl("%s%s" % [f.name, " — %s의 땅" % who if fid != w.player and who != "" else " — 우리 땅" if fid == w.player else ""], 26, ink, Game.font_bold)
+	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nm.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(nm)
+	var tie := "" if fid == w.player else "싸우는 중" if w.at_war(fid, w.player) else "화친 %d달" % (int(w.flags["truce_" + fid]) - w.now()) if Lords.truce(w, fid) else ""
+	if tie != "":
+		var t := _lbl(tie, 21, Game.PAPER if tie == "싸우는 중" else Game.INK, Game.font_bold)
+		t.add_theme_stylebox_override("normal", _flat(Game.HAN if tie == "싸우는 중" else Game.PAPER, Game.PAPER, 2 if tie == "싸우는 중" else 0, 8, 0))
+		t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(t)
+
+
 func _side_province(pid: String) -> void:
 	var p: Dictionary = w.provs[pid]
 	var mine := w.is_mine(pid)
 	var f: Dictionary = w.factions[p.owner]
+	_nation_band(p.owner)
 	var head := _hbox(side, 14)
-	var seal := _lbl(f.seal, 40, Game.PAPER, Game.font_title)
-	seal.add_theme_stylebox_override("normal", _flat(Color(f.color), Color(f.color), 0, 8, 0))
-	head.add_child(seal)
 	head.add_child(_lbl(p.name, 58, Game.INK, Game.font_brush))
-	var sub := [f.name, TERRAIN_NAMES.get(p.terrain, p.terrain)]
+	var sub := [TERRAIN_NAMES.get(p.terrain, p.terrain)]
 	if p.capital:
 		sub.append("도읍")
 	if p.riverside and p.terrain != "river":

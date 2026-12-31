@@ -280,6 +280,11 @@ static func from_dict(d: Dictionary) -> World:
 		w.set(k, d[k])
 	for k in ["factions", "provs", "roads", "chars", "flags", "fired", "queue", "incoming", "chu_army", "schemes", "chronicle", "stats", "report", "joined"]:
 		w.set(k, d[k].duplicate(true))
+	# 나라의 색과 도장은 저장된 것이 아니라 지금의 것으로(M4-9에서 열네 나라의 색을 새로 골랐다)
+	for f in w.factions:
+		if sd.factions.has(f):
+			for k in ["color", "seal"]:
+				w.factions[f][k] = sd.factions[f].get(k, w.factions[f].get(k, ""))
 	# 12/23에 생긴 것(그 전 저장에는 없다)
 	w.trade = d.get("trade", {"t": 0, "n": 0}).duplicate()
 	for k in ["meets", "met", "later", "spy", "agents", "fresh", "guests", "tale", "told", "omens", "vault"]:
@@ -443,6 +448,11 @@ func us() -> String:
 
 func fname(fid: String) -> String:
 	return factions[fid].name if factions.has(fid) else fid
+
+
+## 지도에 적는 짧은 이름(서초 → 초)
+func nick(fid: String) -> String:
+	return "초" if fid == "chu" else fname(fid)
 
 
 func owner(pid: String) -> String:

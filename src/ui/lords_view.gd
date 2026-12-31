@@ -175,7 +175,7 @@ func _seal(t: String, col: Color, size: int) -> PanelContainer:
 	s.content_margin_bottom = 1
 	p.add_theme_stylebox_override("panel", s)
 	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	p.add_child(ui._label(t, size, Game.PAPER, Game.font_title))
+	p.add_child(ui._label(t, size, Game.over(col), Game.font_title))
 	return p
 
 

@@ -153,6 +153,11 @@ func _weight(base: FontFile, w: int, extra := true) -> FontVariation:
 
 
 # ---------- 시험 옵션 ----------
+## 이 색 위에 쓰는 글자의 색: 밝은 바탕에는 먹, 어두운 바탕에는 종이
+static func over(c: Color) -> Color:
+	return INK if c.srgb_to_linear().get_luminance() > 0.33 else PAPER
+
+
 func has_arg(a: String) -> bool:
 	return a in args
 

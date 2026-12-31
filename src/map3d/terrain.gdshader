@@ -1,5 +1,6 @@
 // 천하 지도의 땅: 종이빛 바탕에 옅은 채색, 산은 비탈을 따라 내려 그은 먹 붓질(준), 골짜기는 안개로 비운다.
-// COLOR.r 산 정도, COLOR.g 강가, COLOR.b 등성이, COLOR.a 땅의 결(0 서북의 누런 흙 · 0.5 보통 · 1 물 많은 남쪽). territory: 세력 색 그림(rgb 색, a 진하기), border: 경계 먹줄은 a가 진하다.
+// COLOR.r 산 정도, COLOR.g 강가, COLOR.b 등성이, COLOR.a 땅의 결(0 서북의 누런 흙 · 0.5 보통 · 1 물 많은 남쪽).
+// territory: 나라의 색(rgb)과 다스림이 미치는 정도(a), rim: 나라의 경계까지의 거리(0 경계 · 1 여덟 칸 안쪽). 땅은 옅게 물들이고 경계 안쪽에 짙은 띠와 먹선을 두른다.
 shader_type spatial;
 render_mode diffuse_lambert, specular_disabled;
 
@@ -7,8 +8,10 @@ global uniform float map_month;
 global uniform float map_snow;
 global uniform vec2 map_south;      // 이 줄(z)의 남쪽으로는 눈이 드물다
 uniform vec2 board = vec2(160.0, 116.0);
-uniform sampler2D territory : source_color, filter_linear, repeat_disable;
+uniform sampler2D territory : filter_linear, repeat_disable;      // 이 셰이더는 색을 화면의 색으로 셈하므로 풀지 않고 읽는다
+uniform sampler2D rim : filter_linear, repeat_disable, hint_default_white;
 uniform float terr_mix = 0.75;
+uniform float terr_line = 0.8;
 uniform vec4 paper : source_color = vec4(0.925, 0.882, 0.785, 1.0);
 uniform vec4 back = vec4(0.925, 0.882, 0.785, 1.0);   // 배경 종이(가장자리가 녹아드는 색)
 
@@ -97,14 +100,17 @@ void fragment() {
 	// 강가: 젖은 땅
 	col = mix(col, vec3(0.58, 0.55, 0.46), smoothstep(0.45, 1.0, bank) * 0.55);
 
-	// 세력 색
-	vec4 t = texture(territory, UV);
-	float tk = t.a * terr_mix * (1.0 - 0.35 * rock);
-	col = mix(col, col * mix(vec3(1.0), t.rgb * 1.55, 0.75) + t.rgb * 0.08, clamp(tk, 0.0, 1.0));
-
 	// 눈
 	float s = map_snow * (1.0 - 0.92 * smoothstep(map_south.x, map_south.y, wp.z)) * smoothstep(0.42, 0.80, n.y) * smoothstep(0.22, 0.58, mid + 0.25 * mnt + 0.35 * map_snow - 0.12);
 	col = mix(col, vec3(0.95, 0.955, 0.97), s * 0.88);
+
+	// 나라의 색(눈 위에도): 안쪽은 옅게, 경계 안쪽은 짙은 띠, 경계는 붓이 떨린 먹선
+	vec4 t = texture(territory, UV);
+	float q = texture(rim, UV).r * 8.0 + (vnoise(p * 0.7) - 0.5) * 0.8 + (fine - 0.5) * 0.25;
+	float band = 1.0 - smoothstep(0.9, 5.0, q);
+	vec3 wash = t.rgb * (0.40 + 0.82 * dot(col, vec3(0.30, 0.59, 0.11)));
+	col = mix(col, wash, clamp(t.a * terr_mix * mix(0.50, 0.95, band) * (1.0 - 0.28 * rock), 0.0, 1.0));
+	col = mix(col, vec3(0.13, 0.11, 0.10), (1.0 - smoothstep(0.20, 0.60, q)) * t.a * terr_line);
 
 	// 지도 가장자리는 그리다 만 그림처럼 종이로 사라진다(빛을 받지 않는 종이색으로)
 	vec2 e = min(UV, 1.0 - UV) * board / 116.0;

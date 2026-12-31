@@ -79,6 +79,13 @@ var _snow := 0.0
 var _terr_key := ""
 var _terr_img: Image
 var _terr_tex: ImageTexture
+var _rim_tex: ImageTexture        # 나라의 경계까지의 거리
+var _own := PackedByteArray()     # 땅 위의 점마다의 임자(번호는 _own_ids)
+var _own_ids: Array = []
+var _names: Array = []            # 땅 위에 크게 쓰는 나라 이름: [{f, text, at, sz}]
+var _name_rects: Array[Rect2] = []
+var _legend: Array = []           # 나라 목록의 줄: [나라, 자리]
+var hover_nation := ""
 var _road_state := {}
 var _tw := 220
 var _th := 160
@@ -174,7 +181,6 @@ func _build() -> void:
 	RenderingServer.global_shader_parameter_set("map_south", Vector2(12.0, 46.0) if MapTerrain.big() else Vector2(100000.0, 200000.0))
 	_terr_prepare()
 	_mini_prepare()
-	_write_regions(root)
 	for pid in w.provs:
 		var c := CityModel.new()
 		var p := MapTerrain.pos3(MapTerrain.prov_pos(w, pid))
@@ -315,10 +321,9 @@ func _place_cam() -> void:
 	_post.set_shader_parameter("line_px", lerpf(1.5, 1.25, k))
 	_post.set_shader_parameter("line_k", lerpf(0.80, 0.62, k) - 0.14 * wide)
 	_post.set_shader_parameter("tree_k", lerpf(0.45, 0.92, k) + 0.06 * wide)
-	terrain.mat.set_shader_parameter("terr_mix", lerpf(0.30, 0.78, k) + 0.12 * wide)
+	terrain.mat.set_shader_parameter("terr_mix", lerpf(0.34, 0.86, k) + 0.08 * wide)
+	terrain.mat.set_shader_parameter("terr_line", lerpf(0.30, 0.80, k))
 	sun.directional_shadow_max_distance = cam_d + 90.0 + 40.0 * wide
-	for l in _region_words:
-		l.modulate = Color(0.16, 0.12, 0.10, lerpf(0.0, 0.26, smoothstep(0.35, 0.9, far_k())))
 	for pid in cities:
 		cities[pid].set_near(cam_d < 120.0 and cities[pid].position.distance_to(cam_t) < 40.0)
 
@@ -560,6 +565,11 @@ func _season_to(m: int) -> void:
 
 
 ## 세력 땅: 점마다 가장 가까운 두 도시를 한 번만 셈해 두고, 주인이 바뀌면 색만 다시 칠한다
+## 땅 위의 점마다 가까운 도시 다섯과 그 거리를 한 번 재어 둔다(임자가 바뀌어도 그대로)
+const NEAR_N := 5
+const RIM := 8.0                  # 경계의 띠를 셈하는 너비
+
+
 func _terr_prepare() -> void:
 	_tw = 330 if MapTerrain.big() else 220
 	_th = 238 if MapTerrain.big() else 160
@@ -573,38 +583,43 @@ func _terr_prepare() -> void:
 	var pts := []
 	for pid in ids:
 		pts.append(MapTerrain._xz(MapTerrain.prov_pos(w, pid)))
-	var a := PackedByteArray()
-	var b := PackedByteArray()
-	var e := PackedFloat32Array()
-	var d := PackedFloat32Array()
-	a.resize(_tw * _th)
-	b.resize(_tw * _th)
-	e.resize(_tw * _th)
-	d.resize(_tw * _th)
-	for y in _th:
-		for x in _tw:
-			var p := Vector2((x / (_tw - 1.0) - 0.5) * MapTerrain.W, (y / (_th - 1.0) - 0.5) * MapTerrain.H)
-			p += Vector2(n.get_noise_2d(p.x, p.y), n.get_noise_2d(p.x + 90.0, p.y)) * 7.0
-			var d1 := 1e9
-			var d2 := 1e9
-			var i1 := 0
-			var i2 := 0
+	var near := PackedByteArray()
+	var dist := PackedFloat32Array()
+	near.resize(_tw * _th * NEAR_N)
+	near.fill(255)
+	dist.resize(_tw * _th * NEAR_N)
+	dist.fill(1e6)
+	const B := 12                     # 토막마다 가까울 수 있는 도시만 추려 두고 점마다 고른다
+	var half := Vector2(B / (_tw - 1.0) * MapTerrain.W, B / (_th - 1.0) * MapTerrain.H) * 0.5
+	var spread := 2.0 * (half.length() + 10.0) + RIM * 2.0
+	for by in range(0, _th, B):
+		for bx in range(0, _tw, B):
+			var c := Vector2((bx / (_tw - 1.0) - 0.5) * MapTerrain.W, (by / (_th - 1.0) - 0.5) * MapTerrain.H) + half
+			var least := 1e9
+			for q in pts:
+				least = minf(least, c.distance_to(q))
+			var cand := []
 			for i in pts.size():
-				var q: float = p.distance_squared_to(pts[i])
-				if q < d1:
-					d2 = d1
-					i2 = i1
-					d1 = q
-					i1 = i
-				elif q < d2:
-					d2 = q
-					i2 = i
-			var k := y * _tw + x
-			a[k] = i1
-			b[k] = i2
-			d[k] = sqrt(d1)
-			e[k] = sqrt(d2) - sqrt(d1)
-	_terr_cache = {"key": key, "ids": ids, "a": a, "b": b, "d": d, "e": e}
+				if c.distance_to(pts[i]) < least + spread:
+					cand.append(i)
+			for y in range(by, mini(by + B, _th)):
+				for x in range(bx, mini(bx + B, _tw)):
+					var p := Vector2((x / (_tw - 1.0) - 0.5) * MapTerrain.W, (y / (_th - 1.0) - 0.5) * MapTerrain.H)
+					p += Vector2(n.get_noise_2d(p.x, p.y), n.get_noise_2d(p.x + 90.0, p.y)) * 5.0
+					var at := (y * _tw + x) * NEAR_N
+					var last := at + NEAR_N - 1
+					for i in cand:
+						var q: float = p.distance_to(pts[i])
+						if q >= dist[last]:
+							continue
+						var j := last
+						while j > at and dist[j - 1] > q:
+							dist[j] = dist[j - 1]
+							near[j] = near[j - 1]
+							j -= 1
+						dist[j] = q
+						near[j] = i
+	_terr_cache = {"key": key, "ids": ids, "near": near, "dist": dist}
 
 
 func _territory() -> void:
@@ -615,37 +630,148 @@ func _territory() -> void:
 		return
 	_terr_key = key
 	var ids: Array = _terr_cache.ids
-	var cols := []
-	var own := []
+	_own_ids = w.factions.keys()
+	var own := PackedByteArray()
+	var cols := PackedByteArray()
 	for pid in ids:
 		var o: String = w.provs[pid].owner
-		own.append(o)
-		cols.append(Color(w.factions[o].color))
-	var a: PackedByteArray = _terr_cache.a
-	var b: PackedByteArray = _terr_cache.b
-	var d: PackedFloat32Array = _terr_cache.d
-	var e: PackedFloat32Array = _terr_cache.e
+		own.append(_own_ids.find(o))
+		var c := Color(w.factions[o].color)
+		cols.append_array([c.r8, c.g8, c.b8])
+	var near: PackedByteArray = _terr_cache.near
+	var dist: PackedFloat32Array = _terr_cache.dist
+	var N := _tw * _th
 	var buf := PackedByteArray()
-	buf.resize(_tw * _th * 4)
-	for k in _tw * _th:
-		var c: Color = cols[a[k]]
-		var far := clampf(1.0 - (d[k] - 14.0) / 16.0, 0.0, 1.0)
-		var al := 0.52 * far
-		if own[a[k]] != own[b[k]] and e[k] < 2.2:
-			var g := 1.0 - e[k] / 2.2
-			al = lerpf(al, 0.95 * far, g)
-			c = c.darkened(0.25 * g)
+	var rim := PackedByteArray()
+	buf.resize(N * 4)
+	rim.resize(N)
+	_own.resize(N)
+	for k in N:
+		var j := k * NEAR_N
+		var i := near[j]
+		var o := own[i]
+		var d := dist[j]
+		var e := RIM
+		for m in range(j + 1, j + NEAR_N):          # 임자가 다른 가장 가까운 도시
+			if near[m] == 255:
+				break
+			if own[near[m]] != o:
+				e = minf(RIM, (dist[m] - d) * 0.5)
+				break
 		var q := k * 4
-		buf[q] = int(c.r * 255.0)
-		buf[q + 1] = int(c.g * 255.0)
-		buf[q + 2] = int(c.b * 255.0)
-		buf[q + 3] = int(al * 255.0)
+		buf[q] = cols[i * 3]
+		buf[q + 1] = cols[i * 3 + 1]
+		buf[q + 2] = cols[i * 3 + 2]
+		buf[q + 3] = int(clampf(1.0 - (d - 16.0) / 17.0, 0.0, 1.0) * 255.0)
+		rim[k] = int(e / RIM * 255.0)
+		_own[k] = o if d < 27.0 else 255
 	_terr_img = Image.create_from_data(_tw, _th, false, Image.FORMAT_RGBA8, buf)
+	var ri := Image.create_from_data(_tw, _th, false, Image.FORMAT_L8, rim)
 	if _terr_tex == null:
 		_terr_tex = ImageTexture.create_from_image(_terr_img)
+		_rim_tex = ImageTexture.create_from_image(ri)
 	else:
 		_terr_tex.update(_terr_img)
+		_rim_tex.update(ri)
 	terrain.mat.set_shader_parameter("territory", _terr_tex)
+	terrain.mat.set_shader_parameter("rim", _rim_tex)
+	_name_lands()
+
+
+## 나라마다 그 땅 위에 이름을 크게 쓸 자리: 이어진 땅의 가운데 가까이, 도시와 이름표를 비키고 남의 땅으로 넘치지 않는 곳
+func _name_lands() -> void:
+	_names.clear()
+	if not MapTerrain.big():
+		return
+	var u := size.y / maxf(1.0, _board_d() * tan(deg_to_rad(FOV * 0.5)) * 2.0) if size.y > 8.0 else 4.6          # 온 천하를 볼 때의 화면 점 ÷ 땅의 칸
+	var lie := sin(deg_to_rad(PITCH_FAR))
+	var busy: Array[Rect2] = []          # 도시와 그 이름표가 차지한 자리(땅의 칸으로)
+	for pid in cities:
+		var p := _spot(pid)
+		busy.append(Rect2(p.x - 6.5, p.z - 5.0, 13.0, 11.0))
+		var lw := _block_w(w.owner(pid), 17) + 24.0 + Game.font_bold.get_string_size(w.pname(pid), HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
+		busy.append(Rect2(p.x - lw * 0.5 / u, p.z - 6.0 - 36.0 / u / lie, lw / u, 36.0 / u / lie))
+	var lh := LEG_H * w.factions.keys().filter(func(f): return not w.provs_of(f).is_empty()).size() + 30.0          # 왼쪽 위의 나라 목록
+	busy.append(Rect2(WIDE_T.x - size.x * 0.5 / u, WIDE_T.z - size.y * 0.5 / u / lie, (LEG_W + 26.0) / u, lh / u / lie))
+	for l in terrain._roads_px:          # 길 이름(잔도 · 옛길 · 관문)이 적히는 자리
+		var r: Dictionary = w.roads[l.i]
+		if not r.kind in ["plank", "old", "pass"]:
+			continue
+		var q: Vector2 = l.pts[int(l.pts.size() * (float(l.get("gate", 0.52)) if r.kind == "pass" else 0.5))]
+		var o := Vector2(-54, 18) if r.kind == "pass" else Vector2(-56, -16) if r.kind == "old" else Vector2(-14, -16)
+		busy.append(Rect2(q + o / Vector2(u, u * lie), Vector2(112 if r.kind != "plank" else 134, 32) / Vector2(u, u * lie)))
+	for f in w.factions:
+		var left: Array = w.provs_of(f)
+		var most := []
+		while not left.is_empty():          # 이어진 땅끼리 묶어 가장 큰 덩이
+			var part := [left.pop_back()]
+			var i := 0
+			while i < part.size():
+				for nb in w.neighbors(part[i]):
+					if nb in left:
+						left.erase(nb)
+						part.append(nb)
+				i += 1
+			if part.size() > most.size():
+				most = part
+		if most.is_empty():
+			continue
+		var mid := Vector2.ZERO
+		var box := Rect2(_flat_spot(most[0]), Vector2.ZERO)
+		for pid in most:
+			mid += _flat_spot(pid) / float(most.size())
+			box = box.expand(_flat_spot(pid))
+		box = box.grow(20.0)
+		var text := w.nick(f)
+		var n: int = w.provs_of(f).size()
+		var sz := 40 if n <= 1 else 50 if n <= 3 else 66 if n <= 6 else 86
+		var me := _own_ids.find(f)
+		var ext := Vector2(sz * 1.02 * text.length() / u, sz * 0.98 / u / lie)
+		var best := INF
+		var at := mid
+		for shrink in 2:          # 자리가 비좁으면 한 번 줄여서 다시
+			if shrink == 1:
+				if best < 0.9:
+					break
+				sz = int(sz * 0.76)
+				ext *= 0.76
+				best = INF
+			var x := box.position.x
+			while x < box.end.x:
+				var z := box.position.y
+				while z < box.end.y:
+					var c := Vector2(x, z)
+					if _own_at(c) == me:
+						var r := Rect2(c - ext * 0.5, ext)
+						var cost := c.distance_to(mid) / 70.0
+						for b in busy:
+							if b.intersects(r):
+								cost += b.intersection(r).get_area() / ext.x / ext.y * 3.0
+						for e in [Vector2(-0.5, -0.5), Vector2(0.5, -0.5), Vector2(-0.5, 0.5), Vector2(0.5, 0.5), Vector2(-0.5, 0), Vector2(0.5, 0), Vector2(0, -0.5), Vector2(0, 0.5)]:
+							var g: Vector2 = c + e * ext
+							if _own_at(g) != me:
+								cost += 0.22
+							if terrain.shore(g.x, g.y) < 1.0:
+								cost += 0.3
+						if cost < best:
+							best = cost
+							at = c
+					z += 3.0
+				x += 3.0
+		busy.append(Rect2(at - ext * 0.5, ext))
+		_names.append({"f": f, "text": text, "at": Vector3(at.x, 0.0, at.y), "sz": sz})
+
+
+func _flat_spot(pid: String) -> Vector2:
+	var p := _spot(pid)
+	return Vector2(p.x, p.z)
+
+
+## 땅 위 그 점의 임자(_own_ids의 번호, 255 = 다스림이 미치지 않는 곳)
+func _own_at(p: Vector2) -> int:
+	var x := int((p.x / MapTerrain.W + 0.5) * (_tw - 1))
+	var y := int((p.y / MapTerrain.H + 0.5) * (_th - 1))
+	return _own[y * _tw + x] if x >= 0 and y >= 0 and x < _tw and y < _th else 255
 
 
 # ------------------------------------------------------------------ 매 화면
@@ -770,6 +896,14 @@ func px(p: Vector3) -> Vector2:
 	return v * size / Vector2(vp.size)
 
 
+## 화면의 점이 가리키는 땅
+func _ground(p: Vector2) -> Vector3:
+	var sp := p / size * Vector2(vp.size)
+	var o := cam.project_ray_origin(sp)
+	var d := cam.project_ray_normal(sp)
+	return o + d * (o.y / maxf(0.001, -d.y))
+
+
 func prov_px(pid: String) -> Vector2:
 	if _built and cities.has(pid):
 		return px(cities[pid].position)
@@ -808,7 +942,11 @@ func _gui_input(event: InputEvent) -> void:
 		var st := _pick_sight(event.position)
 		if st:
 			l = -1
-		if h != hover or l != hover_lot or mt != hover_meet or st != hover_sight:
+		var na := _pick_nation(event.position)
+		if na != "":
+			h = ""
+		if h != hover or l != hover_lot or mt != hover_meet or st != hover_sight or na != hover_nation:
+			hover_nation = na
 			hover = h
 			hover_lot = l
 			hover_meet = mt
@@ -977,10 +1115,13 @@ func _draw() -> void:
 		return
 	_layout_labels()          # 도시 이름표의 자리부터: 강과 산의 이름이 그 자리를 피해 앉는다
 	var fk := far_k()
+	_lay_names()
 	if fk > 0.35:
 		_draw_regions((fk - 0.35) / 0.65)
 	if fk > 0.15:
 		_draw_waters(clampf((fk - 0.15) / 0.2, 0.0, 1.0))
+	if fk > 0.35:
+		_draw_names(clampf((fk - 0.35) / 0.35, 0.0, 1.0))
 	_draw_road_names(clampf(fk * 2.0, 0.0, 1.0))
 	for pid in w.provs:
 		_draw_ring(pid)
@@ -1000,33 +1141,12 @@ func _draw() -> void:
 	_draw_stamps()
 	_draw_notes()
 	_draw_mini()
+	_legend.clear()
+	if wide_k() > 0.5 and targets.is_empty():
+		_draw_legend(clampf((wide_k() - 0.5) / 0.4, 0.0, 1.0))
 
 
-## 고장의 이름은 땅바닥에 옅은 먹으로 써 둔다(집과 산은 그 글씨 위에 선다)
-var _region_words: Array = []
-
-
-func _write_regions(root: Node3D) -> void:
-	_region_words.clear()
-	if not MapTerrain.big():
-		return
-	for r in w.scen.get("map", {}).get("regions", []):
-		var l := Label3D.new()
-		l.text = r[0]
-		l.font = Game.font_title
-		l.font_size = 160
-		l.outline_size = 0
-		l.pixel_size = 13.5 / 160.0
-		l.rotation_degrees.x = -90.0
-		l.shaded = false
-		l.render_priority = 10
-		l.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-		var q := MapTerrain.pos3([r[1], r[2]])
-		l.position = Vector3(q.x, 0.75, q.z)
-		root.add_child(l)
-		_region_words.append(l)
-
-
+## 고장의 이름(옛 지도에서만. 온 천하의 지도에는 나라 이름을 쓴다)
 func _draw_regions(a: float) -> void:
 	var f: Font = Game.font_title
 	if MapTerrain.big():
@@ -1100,6 +1220,9 @@ func _draw_waters(a: float) -> void:
 func _taken(r: Rect2) -> bool:
 	for pid in _lab:
 		if r.intersects(_lab[pid]):
+			return true
+	for x in _name_rects:
+		if r.intersects(x):
 			return true
 	return not _mini_hidden() and _mini != null and r.intersects(_mini_rect().grow_side(SIDE_TOP, 40.0))
 
@@ -1220,7 +1343,7 @@ func _draw_mini_map() -> void:
 	draw_style_box(_plate, r.grow(4.0))
 	draw_texture_rect(_mini, r, false)
 	if _terr_tex != null:
-		draw_texture_rect(_terr_tex, r, false, Color(1, 1, 1, 0.95))
+		draw_texture_rect(_terr_tex, r, false, Color(1, 1, 1, 0.72))
 	for pid in w.provs:
 		var q: Array = MapTerrain.prov_pos(w, pid)
 		var c := r.position + Vector2(float(q[0]), float(q[1])) * r.size
@@ -1261,6 +1384,98 @@ func _ctext(p: Vector2, s: String, sz: int, col: Color, f: Font = null) -> void:
 		f = Game.font_bold
 	var ts := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz)
 	_text(p - Vector2(ts.x / 2, 0), s, sz, col, f)
+
+
+func _name_k() -> float:
+	return clampf(_ppu() / 5.0, 1.0, 1.3)
+
+
+## 큰 나라 이름과 나라 목록이 화면에서 차지하는 자리(강과 산의 이름이 비켜 앉는다)
+func _lay_names() -> void:
+	_name_rects.clear()
+	var mini := _mini_rect().grow_side(SIDE_TOP, 40.0).grow(6.0) if _mini != null and not _mini_hidden() else Rect2()
+	for x in _names:
+		var sz: float = x.sz * _name_k()
+		var r := Rect2(px(x.at) - Vector2(sz * 0.5 * x.text.length(), sz * 0.56), Vector2(sz * x.text.length(), sz * 1.12))
+		x["off"] = false
+		if mini.has_area() and r.intersects(mini):          # 작은 지도에 걸리면 그 나라 땅 안에서 옆이나 위로 비킨다
+			x["off"] = true
+			for q in [Vector2(mini.position.x - r.size.x, r.position.y), Vector2(r.position.x, mini.position.y - r.size.y)]:
+				var g := _ground(q + r.size * 0.5)
+				var o := _own_at(Vector2(g.x, g.z))
+				if o != 255 and _own_ids[o] == x.f:
+					r.position = q
+					x["off"] = false
+					break
+		x["r"] = r
+		if not x.off:
+			_name_rects.append(r)
+	if wide_k() > 0.5:
+		_name_rects.append(Rect2(12, 12, LEG_W, LEG_H * w.factions.keys().filter(func(f): return not w.provs_of(f).is_empty()).size() + 14.0))
+
+
+## 땅 위에 크게 쓴 나라 이름: 그 나라의 색(밝은 색은 짙게)에 종이빛 테두리
+func _draw_names(a: float) -> void:
+	var f: Font = Game.font_title
+	for x in _names:
+		if x.off:
+			continue
+		var sz := int(x.sz * _name_k())
+		var c := Color(w.factions[x.f].color)
+		var lum := c.srgb_to_linear().get_luminance()
+		if lum > 0.16:
+			c = c.darkened(clampf((lum - 0.16) * 1.3 + 0.12, 0.0, 0.58))
+		var ts := f.get_string_size(x.text, HORIZONTAL_ALIGNMENT_LEFT, -1, sz)
+		var q: Vector2 = x.r.get_center() + Vector2(-ts.x * 0.5, sz * 0.36)
+		draw_string_outline(f, q, x.text, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, int(sz * 0.2), Color(Game.PAPER, 0.80 * a))
+		draw_string(f, q, x.text, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, Color(c, a))
+
+
+## 온 천하를 볼 때 왼쪽 위의 나라 목록: 색 · 이름 · 임금 · 땅의 수 · 우리와의 사이. 줄에 올리면 그 나라의 도시에 고리가 선다
+const LEG_W := 244.0
+const LEG_H := 27.0
+
+
+func _draw_legend(a: float) -> void:
+	_legend.clear()
+	var fs := w.factions.keys().filter(func(f): return w.alive(f) and not w.provs_of(f).is_empty())
+	fs.sort_custom(func(x, y): return x == w.player if (x == w.player) != (y == w.player) else w.provs_of(x).size() > w.provs_of(y).size())
+	var r := Rect2(12, 12, LEG_W, LEG_H * fs.size() + 14.0)
+	_plate.bg_color = Color(Game.PAPER, 0.93 * a)
+	_plate.border_color = Color(Game.INK, a)
+	_plate.set_border_width_all(2)
+	_plate.set_corner_radius_all(3)
+	_plate.shadow_color = Color(0, 0, 0, 0.2 * a)
+	_plate.shadow_size = 4
+	draw_style_box(_plate, r)
+	var y := r.position.y + 7.0
+	for f in fs:
+		var row := Rect2(r.position.x + 4.0, y, LEG_W - 8.0, LEG_H)
+		if a > 0.9:
+			_legend.append([f, row])
+		if f == hover_nation:
+			draw_rect(row, Color(Game.GOLD, 0.28))
+		var c := Color(w.factions[f].color)
+		var sw := Rect2(row.position + Vector2(5, 4), Vector2(46, 19))
+		draw_rect(sw, Color(c, a))
+		draw_rect(sw, Color(Game.INK, 0.6 * a), false, 1.0)
+		var nm := w.nick(f)
+		var ns := Game.font_bold.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
+		draw_string(Game.font_bold, sw.position + Vector2((46.0 - ns) * 0.5, 15.5), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(Game.over(c), a))
+		draw_string(Game.font_bold, row.position + Vector2(60, 20), w.lord_text(f), HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(Game.INK, a))
+		var tag := "우리" if f == w.player else "싸움" if w.at_war(f, w.player) else ""
+		if tag != "":
+			draw_string(Game.font_bold, row.position + Vector2(138, 20), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(Game.HAN if tag == "싸움" else Color("#2F6F62"), a))
+		var cnt := "%d곳" % w.provs_of(f).size()
+		draw_string(Game.font_bold, row.position + Vector2(LEG_W - 16.0 - Game.font_bold.get_string_size(cnt, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x, 20), cnt, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(Game.INK2, a))
+		y += LEG_H
+
+
+func _pick_nation(pos: Vector2) -> String:
+	for x in _legend:
+		if x[1].has_point(pos):
+			return x[0]
+	return ""
 
 
 func _road_mid(r: Dictionary, t: float = 0.5) -> Vector2:
@@ -1310,6 +1525,9 @@ func _draw_ring(pid: String) -> void:
 		wd = 4.5
 	elif pid == hover:
 		col = Color(Game.INK, 0.55)
+	elif hover_nation != "" and w.owner(pid) == hover_nation:
+		col = Color(Game.GOLD, 0.95)
+		wd = 5.0
 	if col.a <= 0.01:
 		return
 	var c: Vector3 = cities[pid].position
@@ -1340,12 +1558,12 @@ func _layout_labels() -> void:
 		var wd := 0.0
 		var ht := 40.0
 		if small:
-			wd = 31.0 + f.get_string_size(p.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x + 7.0
+			wd = _block_w(p.owner, 17) + 14.0 + f.get_string_size(p.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x + 7.0
 			ht = 31.0
 		else:
 			var ns := f.get_string_size(p.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
 			var ts := f.get_string_size(_troop_text(p), HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x
-			wd = 38.0 + ns + 9.0 + ts + 10.0
+			wd = _block_w(p.owner, 21) + 14.0 + ns + 9.0 + ts + 10.0
 		var c: Vector3 = cities[pid].position
 		var a := px(c + Vector3(0, 0.6, -4.4)) - Vector2(0, 8.0 if not small else 3.0)
 		_lab[pid] = Rect2(Vector2(a.x - wd * 0.5, a.y - ht), Vector2(wd, ht))
@@ -1406,7 +1624,21 @@ func _label_rect(pid: String) -> Rect2:
 	return _lab.get(pid, Rect2())
 
 
-## 이름표: 세력 인장 · 이름 · 병사 · 칸 점(지은 것 ●, 짓는 중 ◐, 빈 터 ○)
+## 이름표 앞머리의 나라 칸 너비
+func _block_w(fid: String, sz: int) -> float:
+	return Game.font_bold.get_string_size(w.nick(fid), HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x + sz * 0.62
+
+
+## 나라 칸: 그 나라의 색 바탕에 이름. 우리 이름표는 바탕이 모두 우리 색이라 칸을 뒤집는다
+func _draw_block(r: Rect2, fid: String, sz: int, mine: bool) -> void:
+	var c := Color(w.factions[fid].color)
+	draw_rect(r, Game.PAPER if mine else c)
+	var ts := Game.font_bold.get_string_size(w.nick(fid), HORIZONTAL_ALIGNMENT_LEFT, -1, sz)
+	var ink := c.darkened(0.5) if mine and Game.over(c) == Game.INK else c if mine else Game.over(c)
+	draw_string(Game.font_bold, Vector2(r.position.x + (r.size.x - ts.x) * 0.5, r.get_center().y + sz * 0.36), w.nick(fid), HORIZONTAL_ALIGNMENT_LEFT, -1, sz, ink)
+
+
+## 이름표: 나라 · 이름 · 병사 · 칸 점(지은 것 ●, 짓는 중 ◐, 빈 터 ○). 우리 땅은 이름표 전체가 우리 색이다
 func _draw_label(pid: String) -> void:
 	var p: Dictionary = w.provs[pid]
 	var mine: bool = p.owner == w.player
@@ -1420,22 +1652,18 @@ func _draw_label(pid: String) -> void:
 	if _compact():
 		_draw_label_small(pid, r, fc, mine)
 		return
-	_plate.bg_color = Color(Game.PAPER, 0.93)
-	_plate.border_color = Game.HAN if pid == selected or mine else Game.INK
-	_plate.set_border_width_all(2)
+	_plate.bg_color = Color(fc, 0.97) if mine else Color(Game.PAPER, 0.95)
+	_plate.border_color = Game.GOLD if pid == selected else (Game.INK if mine else fc.darkened(0.22))
+	_plate.set_border_width_all(4 if pid == selected else (2 if mine else 3))
 	_plate.set_corner_radius_all(4)
 	_plate.shadow_color = Color(0, 0, 0, 0.16)
 	_plate.shadow_size = 4
 	draw_style_box(_plate, r)
-	# 인장
-	var sr := Rect2(r.position + Vector2(5, 6), Vector2(28, 28))
-	draw_rect(sr, fc)
-	var seal: String = w.factions[p.owner].seal
-	var tf: Font = Game.font_title
-	var ss := tf.get_string_size(seal, HORIZONTAL_ALIGNMENT_LEFT, -1, 21)
-	draw_string(tf, sr.position + Vector2(14.0 - ss.x / 2.0, 21.5), seal, HORIZONTAL_ALIGNMENT_LEFT, -1, 21, Game.PAPER)
-	draw_string(f, r.position + Vector2(38, 31), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Game.INK)
-	draw_string(f, r.position + Vector2(38 + ns.x + 8, 30), _troop_text(p), HORIZONTAL_ALIGNMENT_LEFT, -1, 21, Game.HAN if mine else Game.INK2)
+	var bw := _block_w(p.owner, 21)
+	_draw_block(Rect2(r.position + Vector2(5, 5), Vector2(bw, 30)), p.owner, 21, mine)
+	var ink := Game.over(fc) if mine else Game.INK
+	draw_string(f, r.position + Vector2(bw + 13, 31), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, ink)
+	draw_string(f, r.position + Vector2(bw + 13 + ns.x + 8, 30), _troop_text(p), HORIZONTAL_ALIGNMENT_LEFT, -1, 21, ink if mine else Game.INK2)
 	var ax := r.get_center().x
 	if p.offmap:
 		_ctext(Vector2(ax, r.end.y + 22), "멀리 동쪽", 19, Game.INK3)
@@ -1459,19 +1687,17 @@ func _draw_label(pid: String) -> void:
 
 func _draw_label_small(pid: String, r: Rect2, fc: Color, mine: bool) -> void:
 	var f: Font = Game.font_bold
-	_plate.bg_color = Color(Game.PAPER, 0.93)
-	_plate.border_color = Game.HAN if pid == selected or mine else Game.INK2
-	_plate.set_border_width_all(2)
+	_plate.bg_color = Color(fc, 0.97) if mine else Color(Game.PAPER, 0.95)
+	_plate.border_color = Game.GOLD if pid == selected else (Game.INK if mine else fc.darkened(0.22))
+	_plate.set_border_width_all(3 if pid == selected or not mine else 2)
 	_plate.set_corner_radius_all(3)
 	_plate.shadow_color = Color(0, 0, 0, 0.14)
 	_plate.shadow_size = 3
 	draw_style_box(_plate, r)
-	var sr := Rect2(r.position + Vector2(4, 4), Vector2(23, 23))
-	draw_rect(sr, fc)
-	var seal: String = w.factions[w.provs[pid].owner].seal
-	var ss := Game.font_title.get_string_size(seal, HORIZONTAL_ALIGNMENT_LEFT, -1, 17)
-	draw_string(Game.font_title, sr.position + Vector2(11.5 - ss.x / 2.0, 17.5), seal, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Game.PAPER)
-	draw_string(f, r.position + Vector2(31, 23.5), w.provs[pid].name, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Game.HAN if mine else Game.INK)
+	var o: String = w.provs[pid].owner
+	var bw := _block_w(o, 17)
+	_draw_block(Rect2(r.position + Vector2(4, 4), Vector2(bw, 23)), o, 17, mine)
+	draw_string(f, r.position + Vector2(bw + 9, 23.5), w.provs[pid].name, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Game.over(fc) if mine else Game.INK)
 
 
 ## 시설 하나가 한 달에 내는 것(이름 옆 작은 글씨): [글, 색]
@@ -1582,7 +1808,7 @@ func _draw_city_title(pid: String) -> void:
 	_plate.set_corner_radius_all(3)
 	_plate.shadow_size = 0
 	draw_style_box(_plate, r)
-	draw_string(f, r.position + Vector2(12, 27.5), g, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Game.PAPER)
+	draw_string(f, r.position + Vector2(12, 27.5), g, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Game.over(_plate.bg_color))
 	_text(Vector2(32, size.y - 22), "휠: 당기기·밀기   끌기: 옮기기   오른쪽 단추·Esc: 물러나기", 20, Game.INK2, Game.font_body)
 
 
