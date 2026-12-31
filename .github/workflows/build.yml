@@ -25,7 +25,7 @@ concurrency:
 env:
   GODOT_VERSION: "4.7.2"
   # 시험판 이름: 묶음 파일 이름·Releases 태그·제목에 쓴다
-  STAGE: "M4-8"
+  STAGE: "M4-9"
   STAGE_TITLE: "천하의 임금들"
 
 jobs:

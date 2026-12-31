@@ -11,6 +11,12 @@
 ## 초상 얼굴(12/25)
 `tools/ai/face3d.py`(초상 → `assets/faces/<인물>.webp`·`data/faces3d.json`) → `src/render/face3d.gd`(머리뼈에 붙임, 살빛 `TONE`)·`wardrobe.gd`(사람마다 머리 모양·관·수염·옷깃·긴 옷). `Doll.build`의 모습에 `"face": 인물id`를 주면 됨. 병사는 쓰지 않음. 확인 `tests/visual/face_view.gd`. `doll.gd`에서는 자동 적재 `Game`의 **변수**(font·ours 같은)를 부르지 말 것 — 그림 시험(`--script`)이 깨짐(상수는 됨).
 
+### 157명 모두 제 얼굴로(12/31, M4-9)
+- 초상이 있는데 싸움터에서 남의 얼굴로 서던 109명도 `assets/faces/<이름>.webp` · `data/faces3d.json`(모두 159명 — 157명에 왕리와 우희)과 `wardrobe.gd`의 한 줄을 가짐. 사람을 더하면 셋을 함께: 초상 → `tools/ai/face3d.py` → 옷장의 줄(머리쓰개 · 수염 · 옷깃 · 옷의 빛).
+- 싸움터의 차림은 `Wardrobe.suit(모습, 누구, 문사인가, 제 편의 빛)` 한 곳에서: 문사는 갑옷 없이 초상의 긴 옷, 무장은 초상의 투구나 관. 투구의 글자는 `CREST`. 머리쓰개의 종류는 `regalia.gd`(북 모양 관 `drum` · 왕관 `kingcap` · 털모자 `furhat` · 삿갓 `straw` · 짧은 머리 `crop` …).
+- 겪은 함정: 무늬 번호가 겹치면 남의 무늬로 칠해짐 — 고운 천 40번과 머리채 40번이 겹쳐 책사들의 웃옷과 우희의 저고리가 까맣거나 비쳐 보였음(M4-6부터 12/31까지). 머리채를 41번으로. 새 무늬를 더하면 `garb.gd`의 `P_…`와 `garb_pattern.gdshaderinc`의 번호를 함께 살필 것.
+- 여럿을 한 장에 늘어놓고 초상과 견주기: `tests/visual/heads_view.gd -- --out 그림.png --who id,… [--turn -0.5] [--body]`. 남은 흠: 상산의 네 노인의 먼 쪽 눈.
+
 ### 얼굴의 이음새(12/30)
 - 운영자: "영웅 얼굴은 너무 짤라붙힌 티가 많이 나". 까닭 셋: ① 얼굴 면의 도는 방향이 뒤집혀 있어(고도는 시계 방향이 앞) `cull_disabled` 셰이더가 면의 방향을 거꾸로 돌림 → 얼굴만 해를 등진 빛을 받아 탁했음(`_outward`가 바로잡음). ② 둘레를 머리 속으로 접어 넣어 턱이 짐 → `_melted`가 테두리에서 머리뼈 겉면(`_land`)까지 여덟 줄로 잇고 법선도 이어 줌. ③ 얼굴과 머리의 살 · 머리카락 셈이 달랐음 → `hero_head.gdshaderinc` 하나를 `body.gdshader`(무늬 3.8)와 `face3d.gdshader`가 함께 씀.
 - 두건 · 투구 · 머리띠를 쓴 사람(`hat`)은 이은 띠를 타원 안으로 눌러 뚫고 나오지 않게 함. 우희(`BARE`)는 옛 길로 짓되 면의 방향만 바로잡음. 볼수염(`jaw`)은 살 위에 셰이더로 그림.
@@ -35,6 +41,11 @@
 - 번쩍임(맞을 때 · 피할 때 · 벼를 때)은 `garb_pattern.gdshaderinc`의 `gp_flash`·`gp_glow` 한 곳: 하얗게 지우지 말고 제 빛깔을 밝힐 것(무늬가 남게).
 - 가까운/먼 모델을 가르는 거리는 그림 품질을 따름(`Game.QUALITY[..].near` 26 · 21 · 16m → `crowd.near_dist`). 정점 색은 셰이더에서 `pow(c, 2.2)`를 거쳐야 함.
 - 보기: `xvfb-run … godot --path . --resolution 1280x720 --script tests/visual/look_view.gd -- --out 폴더 --views close,foe,hero,heroback,ride --kinds 0,1,2,3,4 --heroes hanxin,yuji,foe_crest,kid --pose guard|run --warm 30`(싸움터와 같은 빛 · 먹선. `--warm`은 망토와 띠가 가라앉을 때까지, `--flash 0,0.3,1`은 영웅마다 맞았을 때의 번쩍임). 망토는 `--fixed-fps 60`으로 보아야 제 모습.
+
+## 장수의 무기(12/31, M4-9) `data/arms.json` · `arms.gd` · `gear.gd`
+- 표는 `data/arms.json`(kinds 이름과 풀이 · people 누가 무엇을 · own 그 사람 무기의 이름), 모양은 `Arms.forge`(긴 것 일곱은 `gear.gd`가 지음), 몸에 쥐이는 것은 `doll.gd`의 `rearm`. 보물 무기(밤에 우는 검 · 부차의 창 · 철퇴 · 널방패)는 그림과 같은 짜임이고 `Arms.held`가 먼저 고름. 새 무기를 더하면 `mounted.gd`의 `WAY`와 `LONG`에도.
+- **날이 한쪽인 무기는 −Y가 날**(과 · 도끼 · 고리칼): 거꾸로 지으면 등으로 벤다. 말 위에서는 `doll.gd`의 `_lead_edge`가 휘두르는 쪽으로 날을 돌려 줌.
+- 보기: `tests/visual/arms_view.gd -- --out 그림.png --hold`(쥔 모습 열다섯) · `--ride spear,ji,axe`(말 위의 몸짓, 붉은 토막이 상대의 가슴 — 날이 거기 닿는지) · `--near 2.0`.
 
 ## 블렌더로 빚은 몸(12/30, M4-6) `tools/blender/` → `assets/bodies/`
 — 지금은 한신 · 항우 · 유방. `assets/bodies/<얼굴 이름>.res`가 있고 `main`(주인공)이면 `doll.gd`의 `carved_body`가 그 몸을 씀. `-- --old-body`를 주면 앞의 몸(견주기).
@@ -72,7 +83,7 @@
 - **일기토의 말**(12/30, `mannequin.gd`의 `steed_*`): 기병의 메시에서 탄 사람을 뺀 것. 말의 뼈만 따로 굽고(`steed_anim`, 14ms — 기병 굽기에 얹으면 1.8초가 듦) 동작은 서기 0 · 달리기 1 · 앞발 들기 2(원본에 없어 `_rear_pose`로 지음) · 걷기 7. 탄 사람은 `seat(동작, 진행)`이 주는 안장의 자리와 기울기를 따라감.
 
 ## 수묵 후처리와 땅의 셰이더 `src/render/*.gdshader`
-`src/render/*.gdshader` 수묵 후처리(`ink_post`), 땅(`ground` 질감 섞기·바둑판 무늬 숨기기)·풀(`grass` 바람)·강·산·깃발·병사·몸(`body`). 화면 전체 후처리는 불투명 물체 뒤에 그려지므로 반투명 효과는 render_priority 10. 계단 현상은 SMAA로 없앰(MSAA를 켜면 후처리가 읽는 깊이·법선이 비어 먹선이 사라짐). 글자 굵기는 `FontVariation.variation_opentype`에 `name_to_tag("wght")`로 넣어야 먹음.
+`src/render/*.gdshader` 수묵 후처리(`ink_post`), 땅(`ground` 질감 섞기·바둑판 무늬 숨기기)·풀(`grass` 바람)·강·산·깃발·병사·몸(`body`). 일기토의 먹 그림자와 붉은 해는 `ink_post`의 `sil · sil_far · sil_sun`, 달릴 때 가장자리의 붓 줄은 `rush`, 부딪는 순간의 번쩍임은 `hot`(`duel.gd`의 `_ink`가 넣고 끝나면 0으로 — 0이 아니면 싸움 화면이 그대로 물듦). 화면 전체 후처리는 불투명 물체 뒤에 그려지므로 반투명 효과는 render_priority 10. 계단 현상은 SMAA로 없앰(MSAA를 켜면 후처리가 읽는 깊이·법선이 비어 먹선이 사라짐). 글자 굵기는 `FontVariation.variation_opentype`에 `name_to_tag("wght")`로 넣어야 먹음.
 
 ## 전장의 그림과 그리는 양(12/30, M4-6)
 - 땅(`ground.gdshader`): 번진 먹(`damp`, 가장자리가 한 번 더 짙음) · 풀빛(`moss`) · 마른 붓 결(`sweep`). 병사(`soldier.gdshader`): 아래로 갈수록 짙은 먹, 치마의 주름(무늬 21). 흙먼지나 바랜 빛을 세게 섞으면 붉은 옷이 분홍으로 뜨니 조심.

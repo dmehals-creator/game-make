@@ -360,7 +360,10 @@ func _ways(p: Control) -> void:
 
 ## 갈림길이 많은 시대: 한 줄짜리 칸에 길마다 동그라미 하나, 풀이는 손을 대면
 func _ways_small(p: Control, evs: Array) -> void:
+	var many := evs.size() >= 25          # 205년: 기연까지 넉 줄이라(M4-9) 갈림길 열 줄을 조금 더 붙인다
 	var fl := _flow(p, 6)
+	if many:
+		fl.add_theme_constant_override("v_separation", 4)
 	for e in evs:
 		var known := false
 		var marks := ""
@@ -370,7 +373,7 @@ func _ways_small(p: Control, evs: Array) -> void:
 			known = known or on
 			marks += "●" if on else "○"
 			tip += ("  ·  " if tip != "" else "") + ("[color=#B3261E]●[/color] [b]%s[/b] %s" if on else "○ [b]%s[/b] %s") % [e.choices[i].label, String(e.choices[i].get("hint", "")).replace("{spy_from}", "보낸")]
-		_chip(fl, "%s %s" % [marks, e.title] if known else "%s ？" % "○".repeat(e.choices.size()), 275, known, tip if known else "아직 이르지 못한 갈림길. 이야기가 흘러가면 만난다.", 17, 36.0 if evs.size() < 25 else 33.0)
+		_chip(fl, "%s %s" % [marks, e.title] if known else "%s ？" % "○".repeat(e.choices.size()), 275, known, tip if known else "아직 이르지 못한 갈림길. 이야기가 흘러가면 만난다.", 17, 32.0 if many else 36.0)
 
 
 func _meets(p: Control) -> void:

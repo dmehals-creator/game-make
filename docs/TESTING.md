@@ -6,7 +6,7 @@
 https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip → 처음 한 번 `godot --headless --path . --editor --quit`(자원 가져오기).
 
 ## 시험 목록 한꺼번에(12/29)
-`tools/run_jobs.sh <godot> [tests/jobs.txt] [동시에=4] [이름 고르기]` — 자동 빌드(CI)와 같은 목록(창 · 단추 · 그림자극 · 지도 모의 · 왕복 · 공성 · 일기토 · 임금마다의 판 100가지, 넷씩 약 18분). 하나만 보려면 `… tests/jobs.txt 4 '^press_'`. 기록은 `build/tests/<이름>.log`. 새 시험을 만들면 `tests/jobs.txt`에 한 줄.
+`tools/run_jobs.sh <godot> [tests/jobs.txt] [동시에=4] [이름 고르기]` — 자동 빌드(CI)와 같은 목록(창 · 단추 · 그림자극 · 지도 모의 · 왕복 · 공성 · 일기토 · 임금마다의 판 100가지, 넷씩 약 20분). 하나만 보려면 `… tests/jobs.txt 4 '^press_'`. 기록은 `build/tests/<이름>.log`. 새 시험을 만들면 `tests/jobs.txt`에 한 줄.
 
 ## 봇 한 판
 `godot --headless --path . --fixed-fps 60 -- --autotest --seed 1`(약 40초, 이기면 종료 코드 0). 30판: `tools/bot_runs.sh <godot> 30 4`(약 10분).
@@ -55,7 +55,7 @@ https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2
 
 ## 공성전 · 일기토(12/29, M4-4)
 - 공성: `--jump battle --campaign siege --wall 60 [--way gate|wall|call|ruse] [--inside]`, 지키기 `--campaign defend`. 봇은 `-- --autotest --fast --campaign siege --ratio 1 --way gate --seed 1`(고른 길로), 명령 없이 혼자 싸우는 봇은 `--bot solo`. `성:` 줄에 문 · 사다리 · 충차가 찍힘. 볼거리 사진은 `--siege-shots --shots-of 이름,…`.
-- 일기토: `--duel ask|yes|never`(봇 시험에서 `--duel`을 주지 않으면 일기토가 열리지 않음 — 옛 판의 난이도와 견주려고), `--leader 이름`(적장), `--duel-bot read|mash|ally|refuse`(read 숨을 보고 바꾸고 꾀를 씀 · mash 아무것도 안 누름), `--duel-only`(일기토만), `--duel-log`. 같은 `--seed`면 언제 돌려도 같은 판(셈의 주사위와 봇의 마음을 씨에 묶고 봇은 한 합에 한 번만 정함 — 12/30, 80 대 84의 승패를 못 박은 시험이 컴퓨터가 바쁜 정도에 따라 어긋났음). 이길 몫의 셈은 `tests/duel_check.gd`(목록의 `duel_math`)가 1,200판씩 재고, 봇의 판(`duel_read` · `duel_mash` · `duel_ally` · `duel_home`)은 끝까지 가는지와 칼이 닿은 거리를 봄.
+- 일기토(보는 법과 사진 이름은 docs/code/battle.md 「일기토」): `--duel ask|yes|never`(봇 시험에서 `--duel`을 주지 않으면 일기토가 열리지 않음 — 옛 판의 난이도와 견주려고), `--leader 이름`(적장), `--duel-bot read|mash|ally|refuse`(read 숨을 보고 바꾸고 꾀를 씀 · mash 아무것도 안 누름), `--duel-only`(일기토만), 고리를 맞추는 솜씨 `--duel-sync perfect|none` · `--duel-skill 0.8`, `--duel-log`(마당마다의 때 — 그림 없이 한 판의 길이를 잴 때). 같은 `--seed`면 언제 돌려도 같은 판(셈의 주사위와 봇의 마음을 씨에 묶고 봇은 한 합에 한 번만 정함 — 12/30, 80 대 84의 승패를 못 박은 시험이 컴퓨터가 바쁜 정도에 따라 어긋났음). 이길 몫의 셈은 `tests/duel_check.gd`(목록의 `duel_math`)가 1,200판씩 재고, 봇의 판(`duel_read` · `duel_mash` · `duel_ally` · `duel_home`)은 끝까지 가는지와 칼이 닿은 거리를 봄.
 - 병사들이 제 할 일을 하는지(12/30): `tests/storm_check.gd`(목록의 `storm_*` 넷 — 병기를 미는 사람 · 문이 열린 뒤 들어가기 · 적장 에워싸기). 끝나면 「[할 일] 통과」.
 - 끝까지 가는지: 목록의 `siege_*` 여섯(여는 길 넷 · 지키기 · 문이 깨진 뒤에도 끝나는지)과 `trip_siege`(성을 연 길이 지도의 성벽 값으로 돌아오는지). 봇의 싸움은 같은 씨앗이어도 판마다 조금 달라 0.65에서도 스무 판에 한 판쯤은 지니, 한 판의 승패는 따지지 않고(`--either`: 고른 길로 열리고 끝까지 가면 맞음) `run_jobs.sh`가 여섯을 합쳐 절반 이상 이겼는지(`siege_wins`)를 봄. 어려움을 잴 때는 `--ratio 1`·`1.5`·`2.2`로 따로.
 - 단추: `tests/press.gd`의 `key_duel`·`pad_duel`·`key_siege`·`key_home`·`pad_home`(부름 받기 · 방어와 공격과 꾀 · 넘기기, 여는 길 바꾸기, 기병 나가라 · 불화살 · 지휘 화면).
@@ -63,7 +63,7 @@ https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2
 
 ## 벼슬과 책사(12/29, M4-4)
 `tests/rules_check.gd`(벼슬 · 귀띔 · 구휼 · 여는 길의 규칙), 지도 모의의 봇 `--bot counsel`(책사의 귀띔대로만), 창 시험 `dlg_*`(책사가 있으면 창마다 한 줄이 더 듦 → 넘침을 여기서 잡음). 보기 `--jump map --posts fill --map-dlg court`.
-형양 역사대로 봇 `sim_xy_history_1`의 기대는 `"victory": 6, "defeat": 1`: 씨앗 3에서 항우가 임금이 있는 낙양을 직접 빼앗음. 벼슬이 생겨 주사위의 차례가 바뀐 탓이고, 다른 씨앗 25개는 새 코드 25승 · 옛 코드 24승 1패로 지는 몫이 늘지 않았음(12/29).
+역사대로 봇(`sim_hz_history_*` · `sim_xy_history_*`)은 규칙 위반 0에 더해 **일곱 판에 여섯, 여섯 판에 다섯 넘게 이기는지**만 봄(`--need`, 12/31). 규칙을 하나 더할 때마다 주사위의 차례가 바뀌어 한 판쯤은 뒤집히므로, 어느 씨앗이 지는지를 못 박지 않음. 한 판 더 지면 씨앗 스무 개를 앞의 코드와 견주어 지는 몫이 정말 늘었는지 볼 것.
 
 ## 열전
 `-- --autotest --bot plan|solo --story julu|pengcheng|gaixia|weishui|hanxia --seed N --fast`(한 판 1~2분), 사진 `-- --jump battle --story gaixia --phase hold [--story-at hush|hold|초] --shot 경로 --shot-frames 20,60,90`(쉼표로 여러 장, 찍기 직전까지는 입체 그림을 꺼 빨리 감), 결과 화면 `--jump results --story julu [--lose]`, 우리 힘 `--us-vigor N`. 싸움 한창때 사진: `--autotest --campaign field --no3d --shots 폴더 --shots-want 21_later --shots-after 초`.
@@ -72,8 +72,9 @@ https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2
 재질에 `billboard_keep_scale = true`를 꼭 켜고(끄면 태어나지 않은 알갱이가 새까만 조각으로 보임) `xvfb-run … --fixed-fps 30 --script tests/visual/puff_view.gd -- --out 폴더`(약 30초, 새까만 점이 있으면 종료 코드 1).
 
 ## 다른 임금 · 겨루기 · 보물 · 침입(12/31, M4-8)
-- 규칙: `--script tests/lords_check.gd`(임금마다의 자리 · 고르는 글과 하는 일의 숫자 · 물결 · 화친 · 기욺 · 낌새 · 약탈, 13초) · `contest_check.gd` · `gifts_check.gd`. 모의: `strategy_sim.gd -- --bot smart --lord all|yong,wei --months 30 [--scenario xingyang]`. 창: `--dialogs --lord all`.
-- 보기: `--jump map --lord 세력`(임금 고르는 화면은 `--jump eras --lords --era hanzhong --lord yong`), 노리는 적 `--omen 땅[,땅]`, 쪽지 `--map-dlg note`, 손님 창 `--map-dlg guest --join 사람 [--how free] [--by 나설 사람] [--advisor 책사] [--tries N] [--way 理|利|志|duel] [--ended]`, 보물 창 `--map-dlg gifts --vault 보물,… --sel 보물 --who 사람`, 두 길로 온 싸움 `--campaign defend --with "초의 수양 군사:6000"`, 말을 몰고 나가는 일기토 `--jump trial --join 사람 [--hero 나설 사람]`(왕복은 `--autotest --trip --trial 사람`).
+- 규칙: `--script tests/lords_check.gd -- --part seat|raid`(seat 임금마다의 자리 · 고르는 글과 하는 일의 숫자 · 물결 · 화친 · 기욺 · 성마다 지키는 사람, raid 낌새 · 길 틀기 · 약탈 · 가만히 두어도 한 해에 세 번 넘게 오는지) · `contest_check.gd` · `gifts_check.gd`. 모의: `strategy_sim.gd -- --bot smart --lord all|yong,wei --months 30 [--scenario xingyang]`. 창: `--dialogs --lord all`.
+- 보기: `--jump map --lord 세력`(임금 고르는 화면은 `--jump eras --lords --era hanzhong --lord yong`), 노리는 적 `--omen 땅[,땅]`, 쪽지 `--map-dlg note`, 손님 창 `--map-dlg guest --join 사람 [--how free] [--by 나설 사람] [--advisor 책사] [--tries N] [--way talk|auto] [--say 理|利|志|tool:보물] [--ended]`(talk 직접 하는 설전, auto 맡긴 겨루기 — 설전의 사진은 `--shot-frames 240`쯤), 보물 창 `--map-dlg gifts --vault 보물,… --sel 보물 --who 사람`, 저장 목록 `--map-dlg save|load` · `--jump saves`, 나라 목록만 보는 지도 `--map-dlg none`, 두 길로 온 싸움 `--campaign defend --with "초의 수양 군사:6000"`, 말을 몰고 나가는 일기토 `--jump trial --join 사람 [--hero 나설 사람]`(왕복은 `--autotest --trip --trial 사람`).
+- 싸움터를 마음대로: `--at 땅 --us 나라 --foe 나라 --hero 사람 --allies a,b --leader 이름 --relics 사람:보물,…`(나라의 이름과 색은 그 나라의 것). 싸움에서 나온 말을 모두 적기 `--log-voice`(「[말]」 줄 — 없는 사람이나 다른 나라를 부르는 말이 없는지 볼 때).
 - 누르는 수: `--fixed-fps 30 --script tests/long_run.gd -- --jump map --no3d --seed 2 --calm --each --stop 24`(꼭 눌러야 하는 것만 누르는 사람. `--each`는 누른 것마다 한 줄, `--stop`은 몇 달에서 멈출지). 소식 창이 열린 까닭은 `--why`.
 - **한 판을 화면으로 따라가기**(12/31, 글자 시험이 못 본 흠 여덟을 여기서 찾음 — 판을 올리기 앞에 한 번): `xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --resolution 1920x1080 --fixed-fps 30 --script tests/long_run.gd -- --jump map --lord jiujiang --seed 9 --no3d --stop 8 --each --walk 폴더`(여덟 달에 5분, 사진 70장). `python3 tools/sheet.py 폴더 1 20 모음.jpg 4 620`으로 스무 장씩 모아 봄(PIL).
 - 임금마다 이기는 수는 씨앗에 따라 크게 흔들림(세 판이면 0~3) — 힘을 고칠 때는 열두 판쯤으로 견줄 것(12/31, 장이가 3/3 → 3/12).
@@ -97,7 +98,7 @@ https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2
 main에 푸시하면 Actions(`빌드와 시험`)가 봇 시험과 내보내기를 하고, 커밋 메시지에 `[release]`가 있으면 Releases에 올림. 문서만 바꾼 푸시는 빌드하지 않음 — `[release]`를 붙였어도 건너뜀(12/25에 있었던 일. 12/30에는 코드를 `[skip ci]`로 먼저 올리고 기록만 `[release]`로 올려 또 겪음 → 판 이름을 바꾼 것과 `[release]`는 한 푸시에, 올린 뒤 실행 목록에 새 번호가 생겼는지 볼 것). 그럴 때는 직접 돌림: `gh api -X POST 'repos/{owner}/{repo}/actions/workflows/build.yml/dispatches' -f ref=main -F 'inputs[release]=true'`(저장소 폴더 안에서). 만드는 중이라 시험이 아직 통과하지 못하는 것을 올릴 때는 맨 위 커밋 메시지에 `[skip ci]`. 시험판 이름은 워크플로의 `STAGE`·`STAGE_TITLE`(묶음 파일 이름·태그·제목), 안내 글은 `.github/release_notes.md`·`.github/README_PLAYTEST.txt`.
 
 ## 봇과 도구 `tests/` · `tools/`
-`tests/autotest.gd` 봇. `tests/visual/`(`crowd_view.gd` 병종·동작별 사진과 삼각형 수, `doll_view.gd` 한신 몸, `look_view.gd` 병사 · 장수 · 말의 새 모습, `fx_view.gd` 싸움 효과) — `godot --path . --script tests/visual/crowd_view.gd -- --out 폴더`. `tools/bot_runs.sh`(여러 판 + 요약), `tools/fetch_templates.py`(내보내기 틀 Windows·Linux만), `tools/gen_audio.py`(효과음 합성, `more`를 주면 12/23에 더한 말발굽·동전만, `air`를 주면 비·바람만, `storm`을 주면 큰 바람·나무 꺾임·술독·뿔나팔만, `grand`를 주면 강물·불길 소리만), `tools/music/`(음악 — 지도 「천하」·형양의 지도 「대치」·싸움 「출진」·결전 「해하」·「개선」·초의 노래: `pieces.py` 악보 → `render.py`가 MuseScore General 음원으로 연주 → `assets/audio/music/*.ogg`·`loops.json`. 필요: `apt-get install -y fluidsynth musescore-general-soundfont ffmpeg`).
+`tests/autotest.gd` 봇. `tests/visual/`(`crowd_view.gd` 병종·동작별 사진과 삼각형 수, `doll_view.gd` 한신 몸, `look_view.gd` 병사 · 장수 · 말의 새 모습, `fx_view.gd` 싸움 효과, `heads_view.gd` 초상이 있는 사람들의 머리를 한 장에, `arms_view.gd` 무기를 쥔 모습과 말 위의 몸짓) — `godot --path . --script tests/visual/crowd_view.gd -- --out 폴더`. `tools/bot_runs.sh`(여러 판 + 요약), `tools/fetch_templates.py`(내보내기 틀 Windows·Linux만), `tools/gen_audio.py`(효과음 합성, `more`를 주면 12/23에 더한 말발굽·동전만, `air`를 주면 비·바람만, `storm`을 주면 큰 바람·나무 꺾임·술독·뿔나팔만, `grand`를 주면 강물·불길 소리만), `tools/music/`(음악 — 지도 「천하」·형양의 지도 「대치」·싸움 「출진」·결전 「해하」·「개선」·초의 노래: `pieces.py` 악보 → `render.py`가 MuseScore General 음원으로 연주 → `assets/audio/music/*.ogg`·`loops.json`. 필요: `apt-get install -y fluidsynth musescore-general-soundfont ffmpeg`).
 
 ## 클라우드 환경 메모
 - 클라우드 환경(운영자의 개인 환경)에 12/16 에셋 사이트를 허용 목록에 넣음: quaternius.com, api.polyhaven.com, dl.polyhaven.org, ambientcg.com, opengameart.org, kenney.nl. 단 kenney.nl은 사이트 쪽이 자동 접속에 403을 줌.

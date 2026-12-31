@@ -391,7 +391,7 @@ func say(who: String, key: String, rank: int = 1, wait: float = 0.0) -> void:
 		return
 	_said[who + key] = time
 	# 이름을 부르는 말은 그 사람이 앞장설 때만(calls.gd)
-	var c := Calls.fit(who, key, [hero_id])
+	var c := Calls.fit(who, key, [hero_id] + Calls.nations(our_name, enemy_name))
 	who = c.who
 	key = c.key
 	var t: String = c.text if c.text != "" else Game.voice(who, key, rank)
@@ -1319,7 +1319,7 @@ func _officer_enter(name: String, side: String, tip: String) -> void:
 		key = enter_word
 	enter_word = ""
 	hud.foe_face.set_who(foe_id if Portrait.has_pic(foe_id) else "")
-	var c := Calls.fit(who, key, [hero_id])
+	var c := Calls.fit(who, key, [hero_id] + Calls.nations(our_name, enemy_name))
 	var line: String = c.text if c.text != "" else Game.voice(c.who, c.key, 5)
 	var sec := maxf(2.6, Game.voice_len() + 0.5 if Game.voice_who == who else 0.0)
 	# 싸움 한가운데에서는 띠가 눈앞을 오래 가리지 않게 짧게, 그동안 싸움은 거의 멈춘다(말은 이어서 들린다)

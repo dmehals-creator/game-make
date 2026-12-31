@@ -50,6 +50,7 @@ var done := false                  # 한 싸움에 한 번
 var ask := {}                      # 나설 사람을 고르는 중 {t, ours 우리가 불렀나}
 var _call_t := 0.0                 # 부를 수 있게 된 지(처음 얼마 동안 크게 알린다)
 var can_call := false              # 화면에 「이름을 부른다」를 띄운다
+var panel := Rect2()                # 부르는 칸이 놓인 자리(hud.gd가 이름표를 비켜 쓴다)
 var calls := 0
 var step := ""                     # ring · fight · last
 var t := 0.0
@@ -1679,6 +1680,7 @@ func advice() -> Array:
 
 ## 싸움터 위의 안내: 적장이 부른다 / 이름을 부를 수 있다. 나설 사람마다 형세를 말로 보인다(숫자는 보이지 않는다)
 func draw_ask(hud, S: Vector2) -> void:
+	panel = Rect2()
 	if ask.is_empty() and not can_call:
 		return
 	var key := Game.button_name("lock")
@@ -1698,8 +1700,9 @@ func draw_ask(hud, S: Vector2) -> void:
 	var y := S.y * 0.5 - hgt * 0.5 + 60.0
 	if ask.is_empty():
 		x += (1.0 - minf(1.0, _call_t / 0.25)) * 60.0
-	hud._panel(Rect2(x, y, w, hgt))
-	hud._panel(Rect2(x, y, w, hgt))          # 뒤의 이름표가 비치지 않게 한 겹 더
+	panel = Rect2(x, y, w, hgt)
+	hud._panel(panel)
+	hud._panel(panel)          # 뒤의 이름표가 비치지 않게 한 겹 더
 	var yy := y + 8.0
 	if ask.is_empty():
 		# 뜬 뒤 다섯 숨 동안 붉은 테두리가 뛴다

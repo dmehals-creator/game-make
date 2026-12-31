@@ -30,7 +30,16 @@ const TO := {
 	"liyiji/duo_liubang": ["liubang", "혀는, 내가 놀렸네! 칼은, 자네가 놀리게!"],
 	"zhonglimei/duo_liubang": ["liubang", "등 뒤는… 내 활이 맡겠소."],
 	"hanxin/duo": ["liubang", "길은 내가 열겠소. 마음껏 치시오!"],
+	# 나라를 부르는 말: 「@한」 = 듣는 쪽이 한나라일 때, 「#진」 = 맞선 쪽이 진의 옛 땅과 군사일 때만(nations가 붙인다)
+	"foe_b/enter": ["@한", "foe_a/enter"],
+	"xiangyu/b_start": ["#진", "xiangyu/b_charge"],
 }
+const QIN := ["진", "옹", "새", "적"]          # 진이 망한 뒤 그 땅과 군사를 나누어 맡은 세 나라까지
+
+
+## 우리 나라와 적의 나라를 fit의 here에 넣을 꼴로
+static func nations(ours: String, theirs: String) -> Array:
+	return ["@" + ours, "#" + ("진" if theirs in QIN else theirs)]
 
 
 ## 할 말을 고른다. here = 그 자리에 있는(말이 향하는 쪽의) 사람들. 돌려줌 {who, key, text} — text가 있으면 녹음 없이 그 글로

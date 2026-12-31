@@ -27,6 +27,9 @@
 - **음악** (`assets/audio/music/`): 「천하」(지도·제목), 「대치」(형양의 지도), 「출진」(전투), 「해하」(해하 결전), 「큰 바람」(형양의 끝맺음), 「개선」(승리), 「초의 노래」. 악보를 코드로 썼고(`tools/music/pieces.py`, Claude 작성), 위 음원으로 연주해 녹음했습니다(`tools/music/render.py`). 12/16 운영자가 듣기 페이지에서 공개 곡 8개와 함께 듣고 이 세 곡을 골랐습니다(「천하」·「출진」·「개선」). 소리를 바로 만들어 내는 음악 AI는 쓰지 않았습니다.
 - **그림·모델·화풍**: 사람의 뼈대 · 머리 · 손발과 말의 몸은 위 모델(CC0)이고, 그 위의 옷·갑옷·투구·관·망토·치마·무기·방패·마구, 싸움터의 막사·성벽·문루·성을 치는 병기·마을, 백성의 옷과 짐, 풀·바위·나무·깃발·산은 코드로 만든 도형과 셰이더(`src/render/`, `src/battle/battlefield.gd`)입니다. 도시·지도·전장·병사 그림에는 그림을 만들어 내는 AI를 쓰지 않았습니다(천하 지도의 땅과 도시도 `src/map3d/`의 코드가 만든 도형입니다).
 
+- **보물 그림** (`assets/relics/`, 12/31): 열여덟 가지를 코드로 빚어(`tools/blender/relics.py` · `relic_shapes.py`, Claude 작성) 블렌더로 빛을 비추고 먹선을 얹은 것. 외부 모델 · 사진 · AI 그림 없음. 새긴 글자는 위의 Noto Serif KR.
+- **장수의 무기** (`src/render/gear.gd` · `arms.gd`, 12/31): 열한 가지 모두 코드로 지은 도형.
+
 ## 생성형 AI로 만든 것 (운영자 승인 12/22, 자세한 기록은 docs/AI_DISCLOSURE.md)
 
 - **인물 얼굴 그림** (`assets/portraits/`): FLUX.2 [klein] 4B — Black Forest Labs, Apache License 2.0, https://huggingface.co/black-forest-labs/FLUX.2-klein-4B . 글은 `tools/ai/portraits.py`와 `tools/ai/guest_faces.json`, 마무리는 `tools/ai/finish_portraits.py`(모두 이 저장소에서 직접 씀). 모델 파일은 게임에 넣지 않음.
@@ -35,7 +38,7 @@
 ## 쓰는 도구
 
 - Godot Engine 4.7.2(게임을 돌리는 엔진, 실행 파일 안에 들어 있음) — MIT License, https://godotengine.org/license . 엔진과 그 안에 든 부품의 사용 허락 글은 시험판 묶음의 `licenses/LICENSE-GodotEngine.txt`(묶을 때 `tools/licenses.gd`가 엔진이 지닌 글을 그대로 씀)
-- Blender 5.3.1의 파이썬 묶음 `bpy`(옷 주름 셈과 굴곡 · 그늘 굽기, 게임에 넣지 않음. 스크립트는 `tools/blender/`) — GPL, https://www.blender.org/about/license/
+- Blender 5.3.1의 파이썬 묶음 `bpy`(옷 주름 셈과 굴곡 · 그늘 굽기, 보물 그림 빚기, 게임에 넣지 않음. 스크립트는 `tools/blender/`) — GPL, https://www.blender.org/about/license/
 - MediaPipe 0.10.21(초상에서 얼굴 점 찾기, 게임에 넣지 않음) — Apache License 2.0, https://github.com/google-ai-edge/mediapipe
 - FluidSynth(악보 연주, 게임에 넣지 않음) — LGPL 2.1, https://www.fluidsynth.org/
 - FFmpeg(소리 변환, 게임에 넣지 않음) — LGPL/GPL, https://ffmpeg.org/legal.html

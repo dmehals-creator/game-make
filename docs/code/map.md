@@ -6,7 +6,12 @@
 `src/strategy/` 천하 지도. 상태는 `world.gd`(World: 땅·길·세력·장수·사건 대기·연대기·저장 `save`/`load_slot`, 한국어 조사 `i_ga`·`eul`·`eun`·`wa`·`ro`), 지도의 곡은 `main.gd`의 `TUNES`, 규칙은 정적 함수: `rules.gd`(시설 짓기·수입·가을걷이·징병·객사 손님, 수치 상수 — 12/19 방침을 없앰, 저장 형식 3) · `battle_calc.gd`(맡기기 싸움 셈·운·승산 `odds`·직접 싸움 설정 `prepare_direct`/결과 `apply_direct`·공과 성장 `_merit`·한신 성장 표 `HERO_PERKS`) · `orders.gd`(명령과 안 되는 까닭, 벗이 가면 등용이 잘 되는 `BONDS`) · `events.gd`(역사 사건·갈림길) · `ai.gd`(적 세력) · `turn.gd`(한 달: `end_month` → 쳐들어옴 `defend` → `finish_month`, 충성·배신, 미리 알리는 다음 달 `ahead` — 여기 적은 일은 꼭 일어나야 함, 모의 시험이 확인). 그림 `map_view.gd`(3D 지도를 SubViewport에 그리고 그 위에 이름표·시설 칸·쪽지를 얹음, 도시로 다가가기 `focus`·물러나기 `overview`, 달 넘김 때 도시 들르기 `tour`, 쪽지 `note`·완공 도장 `stamp`), 화면 `map_screen.gd`(흐름 `_pump`: 쪽지를 보여 주는 `_after_fx` → 이번 달 소식 `_dlg_news` → 새 동료 `_dlg_join` → 사건. 짓기 `_dlg_build`, 인재 명부 `_dlg_roster`, 찾은 장면 `_dlg_found`, 등용 설득 `_dlg_persuade`, 창에서 차례로 말하기 `_say_all`(창을 닫으면 그침), 대화창·고르기 모드·키보드/패드 땅 고르기 `_cycle`(입력 `map_prev`·`map_next`·`map_end`, 온 천하 ↔ 앞줄 `map_wide` = M · 오른쪽 막대 누르기, 지도 밀기 `pan_*` = WASD · 오른쪽 막대 — 화면이 `view.can_pan`으로 켜고 끔. 작은 지도 자리 위에는 아무것도 겹쳐 놓지 말 것: 말풍선이 덮어 눌리지 않던 적이 있음)·`resume_battle`·시험용 `demo`/`trip_direct`). 시나리오 `data/scenarios/hanzhong.json`. `Game.world`·`Game.battle_setup`(지도 → 전투 설정).
 
 ## 계략과 기연 `plots.gd` · `encounters.gd`
-`src/strategy/plots.gd` 12/23에 더한 계략(반간·군량 끊기·고향 노래·유인·북쪽을 가리킨다, 적이 우리에게 쓰는 것도) · `encounters.gd` 기연과 보물(자료 `data/encounters.json` — `treasures`·`meets`, 지도에 奇 표시, 싸움에 주는 힘은 `battle.gd`의 `relic_perk`·`any_perk`), 보물 그림 `src/ui/relic_art.gd`(코드로 그림). **달 번호는 음수**(`World.key` = 해×12+달, 기원전): 없는 값을 0으로 두고 `w.now()`와 견주지 말 것(`Plots.NEVER`를 씀).
+`src/strategy/plots.gd` 12/23에 더한 계략(반간·군량 끊기·고향 노래·유인·북쪽을 가리킨다, 적이 우리에게 쓰는 것도) · `encounters.gd` 기연과 보물(자료 `data/encounters.json` — `treasures`·`meets`, 지도에 奇 표시, 싸움에 주는 힘은 `battle.gd`의 `relic_perk`·`any_perk`), 보물 그림 `src/ui/relic_art.gd`(`assets/relics/*.webp`, 빚는 도구는 screen.md). **달 번호는 음수**(`World.key` = 해×12+달, 기원전): 없는 값을 0으로 두고 `w.now()`와 견주지 말 것(`Plots.NEVER`를 씀).
+
+## 나라를 한눈에(12/31, M4-9) `terrain.gdshader` · `map_view.gd`
+- 나라의 색은 세 자료(`data/realm.json` · `data/scenarios/old/hanzhong.json` · `xingyang.json`)에 **같은 값**으로. 색을 바꾸거나 나라를 더하면 모든 짝의 ΔE2000이 20 위, 색약인 눈으로도 11 위인지 잴 것(12/31까지 하남과 제가 5.2로 거의 같은 색이었음). 옛 저장의 색은 `World.from_dict`가 지금 자료로 덮음.
+- 땅 물들이기 `_terr_prepare`(칸마다 가까운 땅) → `_territory`(그림 한 장) → 셰이더의 `territory · rim`(두 나라의 색을 맞댄 경계 띠). 큰 나라 이름은 `_name_lands`가 도시와 이름표를 비켜 자리를 잡고, 강과 산의 이름이 거기를 비킴(`_lay_names`). 왼쪽 목록 `_draw_legend`, 누르면 그 나라만 밝게(`_pick_nation`). 오른쪽 칸의 색 띠는 `map_screen.gd`의 `_nation_band`.
+- **나라의 색으로 글씨를 쓸 때는 `Game.on_paper(색)`**(밝은 제 · 은의 색을 종이 위에서 읽히게 진하게), 그 색 바탕 위의 글씨는 `Game.over(색)`. 짧은 나라 이름은 `w.nick(id)`.
 
 ## 온 천하 한 장(12/27)
 땅 서른 · 길 48 · 사람 48 · 세력 14 · 명물은 `data/realm.json` 한 곳에만 있고, 시나리오 `data/scenarios/hanzhong.json`(206, 1 · 2막)·`xingyang.json`(205, 3 · 4막)에는 시작할 때 누가 어디를 쥐는지와 사건만 있음(`World`가 합쳐 읽음). 모두 손으로 다듬은 것이라 `tools/map/`의 만드는 도구를 다시 돌리지 말고 자료를 바로 고칠 것(`json.dump(ensure_ascii=False, indent=1)`). `data/encounters.json`은 글자만 바꿀 것. 고르는 화면 `src/ui/eras.gd`(`LIST`, `--jump eras [--era xingyang]`), 저장 자리와 기록첩은 시대마다(`World.auto_slot`·`hand_slot`, `album.gd`의 `scen`). 옛 시험판(형식 2)의 저장은 옛 지도 `data/scenarios/old/`로 끝까지 이어 함(`World.old`).
@@ -40,14 +45,22 @@
 - 직접 싸울 사람: `_fronts`(치러 갈 때) · `_defenders`(지킬 때) — 이름난 영웅이 없으면 무력 60부터의 대장(`Heroes.can_front`).
 
 ## 겨루어 얻는 사람(12/31, M4-8) `contest.gd` · `contest_view.gd`
-- 규칙 `contest.gd`(자료 `data/contest.json` — 사람마다 잘 듣는 말과 싫어하는 말, 주고받는 말): `kind`(일기토 · 설전 · 겨루지 않음), `plan`(누가 어느 방향으로, 이길 몫), `Match`(합마다 저울). 이길 몫은 `BattleCalc.duel_odds` 하나로 셈하고, 창의 숫자와 실제가 같은지는 `contest_check`가 봄. 사람을 더하면 말과 방향도 함께 적을 것(없으면 시험이 걸림).
+- 규칙 `contest.gd`(자료 `data/contest.json` — 사람마다 잘 듣는 말과 싫어하는 말, 주고받는 말): `kind`(일기토 · 설전 · 겨루지 않음), `plan`(누가 어느 방향으로, 이길 몫), `Match`(합마다 저울). 이길 몫은 `BattleCalc.duel_odds` 하나로 셈하고, 창의 말과 실제가 같은지는 `contest_check`가 봄. 사람을 더하면 말과 방향도 함께 적을 것(없으면 시험이 걸림). 세 번 겨루어 못 얻으면(`LAST`) `depart`가 다른 나라로 보냄.
+- **직접 하는 설전은 `Contest.Talk`**(12/31 M4-9, 여섯 마디): 상대의 말 하나에 답 셋(`ANSWER`: 理→志 · 利→理 · 志→利). 겉말 `now.word`와 속뜻 `now.real`이 다를 수 있고, 나선 사람이나 책사의 지략이 높으면 낯빛(`now.face`)으로 속이 보임. 마음 `heart`가 1에 닿으면 이김, 여섯 마디가 끝나면 짐. 이기는 몫을 고치는 곳은 `START · HIT · MISS · TOOL`, 고친 뒤에는 `contest_check`의 「직접 하는 설전」 줄에서 잘 읽음 .60~.95 · 가끔 잘못 읽음 .35~.80 · 아무렇게나 .2 아래인지 볼 것. 맡기는 설전만 예전의 `Match`.
+- 설전의 말은 `tools/debate_data.py`에서 고치고 돌려 `data/debate.json`을 만듦(json을 바로 고치지 말 것). 근거는 history.md 34절.
+- **이길 몫을 숫자로 보이지 말 것**: `weigh`(화면의 말) · `weigh_said`(책사의 말). 운영자가 「확률 표시가 있으니 쉬운 것 같다」고 함.
 - 화면 `contest_view.gd`: 손님 창 · 등용 창 아래에 `offer`로 붙음. 겨루는 동안 `live()`, 끝나고 저절로 닫힐 때까지(`STAY`) `closing()`. 말을 몰고 나가는 일기토는 `cfg.trial` → `battle.gd`의 `end_trial` → `back`.
 - 이름나지 않은 손님은 `guests_view.hush`가 창 없이 겨루게 하고 쪽지로 알림.
 
 ## 보물(12/31, M4-8) `gifts.gd` · `gifts_view.gd`
-곳간 `w.vault`(저장하는 칸), 건네기 `give`, 돌려받기 `take`, 떠난 사람의 보물 거두기 `keepsake`(사람이 죽거나 떠나는 곳을 새로 만들면 여기도 부를 것 — `battle_calc · orders · events`에서 부름). 붙은 능력은 `c.gifts[보물]`에 적어 두었다가 돌려받을 때 그만큼 뺌. 말은 `line`(인연 있는 말 → 임금의 말 → 어울리는 말 → 보통 말). 자료는 `data/encounters.json`의 `treasures`(`fit · glad · own`)와 `gifts`.
+곳간 `w.vault`(저장하는 칸), 건네기 `give`, 돌려받기 `take`, 떠난 사람의 보물 거두기 `keepsake`(사람이 죽거나 떠나는 곳을 새로 만들면 여기도 부를 것 — `battle_calc · orders · events`에서 부름). 붙은 능력은 `c.gifts[보물]`에 적어 두었다가 돌려받을 때 그만큼 뺌. 말은 `line`(인연 있는 말 → 임금의 말 → 어울리는 말 → 보통 말). 자료는 `data/encounters.json`의 `treasures`(`fit · glad · own`)와 `gifts`. 일기토와 설전에서 하는 일은 보물 창에 한 줄로 나옴(`gifts_view.uses` — `bout.gd`의 `GEAR`와 `data/debate.json`의 `tools`에서 읽음). 기연의 `key`는 녹음 이름, `not`은 그 기연이 열리지 않는 임금(홍문의 옥결은 항우에게 열리지 않음).
+
+## 적의 장수를 성마다(12/31, M4-9) `garrison.gd`
+- `open`(판을 열 때)과 `month`(달마다 몇 사람씩)가 앞줄에 많이 · 도읍에 그다음 · 뒤의 성에 하나씩 나누어 세움(`wants`). 한 성에 많아야 일곱. 임금과 지략 85부터의 책사는 도읍을 떠나지 않고, 우리 사람 · 패왕의 본군 · 묶인 사람은 건드리지 않음. 주사위 없음.
+- 사람이 성보다 적은 나라의 남는 성은 `warden`(「○○ 수비대장」), 밖에서 치러 오는 이름 없는 군사는 `vanguard`(「○○군 선봉장」). 사람을 새 나라에 넣거나 땅의 임자를 바꾸는 규칙을 만들면 `lords_check --part seat`를 돌려 볼 것(장수 없는 성 · 몰린 성을 셈).
 
 ## 잦은 침입과 낌새(12/31, M4-8) `raids.gd`
+- **임금들의 판에서 적이 정말 오게 하는 것**(M4-9): ① 싸우는 나라가 하나도 없이 석 달이 조용하면 이웃이 싸움을 걸어옴(`Lords._pick_fight`, 206년의 항우가 아홉 달을 그렇게 지냈음) ② 앞줄 한 성으로 모자라면 제 땅만 밟고 두 걸음 안의 성에서 군사와 가장 나은 장수를 모음(`gather · STEPS`) ③ 우리가 훨씬 크면 문턱을 낮춰 얇은 데를 찌름(`BIG · DARE`) ④ 노린 땅이 차 있으면 옆의 얇은 땅으로 길을 틂(`swerve`) — 어디로 틀지도 미리 보임(`turning`) ⑤ 우리보다 작은 나라는 쌓인 금으로 달마다 군사를 모음(`AI._levy`). 가만히 두어도 한 해에 세 번 넘게 오는지는 `lords_check --part raid`(시험 이름 `lords_raid`).
 - 낌새 `w.omens` = `{by, from, to, with, need, made, rushed?, ask}`. 달 끝에 `ripen`이 다시 재어 모자라면 `w.incoming`에 넣고, `enough(w, 낌새)`만큼 찼으면 돌아섬. **화면이 말하는 「군사 얼마면 오지 못한다」가 참말이어야 함** — `lords_check`가 두 갈래로 돌려 봄(500명 위로 맞춘 수). `ask`는 알려 준 수: 달이 열릴 때 `pledge`가 새로 세고, 그 뒤로는 줄기만 함(12/31에 봇이 6,000을 채운 뒤 곁의 땅을 빼앗자 적이 불어나 그대로 쳐들어와 진 것을 보고 고침). 「노린다」는 **낌새에만** 쓰는 말이고, 책사의 말(`Advice.on_land · on_move · on_attack · must_keep · helper`)도 `enough`와 같은 셈을 씀. 둘째 길은 `Raids.other`로만 물을 것(그 성을 빼앗았으면 빈 것).
 - 약탈 `raid`는 땅과 군사를 바꾸지 않음. 두 길로 온 싸움의 둘째 군사는 `a.with` → `_scene_setup`의 `cfg.with` → `war.gd`의 마지막 물결.
 - 패왕의 본군과 이야기가 부르는 싸움(`Events.strike`)은 이 규칙을 거치지 않음.
@@ -70,6 +83,9 @@
 
 ## 패왕의 군대(12/26)
 `src/strategy/hegemon.gd`(정적 규칙: 끌림 `pulls`·걸음·지침·밑지침·팽월의 유격 `raid`·거짓 봉화·제후의 약속 `promise`·해하 `finale`) + `hegemon_view.gd`(지도 화면의 눈금·창). 상태는 `World.chu_army`(저절로 저장됨). **주사위가 없음**: 화면이 "다음 달 패왕은 …"이라 한 것은 꼭 그대로 일어나야 하고 모의 시험이 확인함. 지침은 늘 밑지침 이상(`Hegemon.settle`). 패왕이 소식 맨 위에서 하는 말은 `Hegemon.speak(w, 누구, 말 이름)`. 난이도는 `World.level`(지도 화면이 설정에서 넣음, 저장하지 않음)이고 지침이 쌓이는 빠르기 `Hegemon.WEAR`에 들음 — 재기는 모의 시험의 `--level 0|1|2`.
+
+## 저장 여러 개(12/31, M4-9) `saves.gd` · `src/ui/saves_view.gd`
+자리마다 파일 하나(`user://saves/`): 손으로 한 것 `hand_1…40`(옛 `save1…`도 같은 목록에), 달마다 저절로 `auto_<판>`, 덮여 사라질 뻔한 판 `kept_<판>`, 지난 달들 `past_…`(목록에 안 보임). 목록은 판을 세우지 않고 적힌 것만 읽으며(`peek`), 깨진 파일은 건너뜀. 저장 칸을 더하면 옛 저장 열아홉(`tests/saves/`)이 이어지는지 `sim_saves`로. 사진 `--map-dlg save|load`, 처음 화면의 것은 `--jump saves`.
 
 ## 진 판에서 되돌아가기(12/26)
 저절로 저장은 `World.save_month()`(지금 달 + `past_<시대>_<달>` 열두 달 치, 뒤의 달은 치움), 되돌아갈 달은 `World.past(몇 달)`(같은 씨앗의 판만), 단추는 `map_screen.gd`의 `_end_backs`(판이 끝난 창)와 `_menu`(「지난달로 되돌아가기」) → 신호 `back_to` → `main.gd`. 다음에 해 볼 것은 `src/strategy/lessons.gd`(`w.stats`의 `raids`·`s_<계략>`·`starve`·`b_wall`·`direct`를 봄 — 새 규칙을 만들면 여기에도 한 줄).

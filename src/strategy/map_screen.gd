@@ -3164,7 +3164,7 @@ func _roster_cell(cid: String, cb: Callable) -> Button:
 	elif grp == "foe":
 		var fc := Color(w.factions[c.faction].color) if w.factions.has(c.faction) else Game.INK2
 		bg = fc.lerp(Game.PAPER, 0.35)
-		fg = Game.PAPER if fc.get_luminance() < 0.5 else Game.INK
+		fg = Game.over(bg)
 		border = fc
 	elif grp == "gone":
 		bg = Color(Game.INK4, 0.5)
@@ -3894,7 +3894,7 @@ func _versus_side(cid: String, flip: bool, anim: bool, fid: String, other := "")
 		s.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		v.add_child(s)
 		v.add_child(_lbl("장수가 없다" if other == "" else other, 24, Game.INK3 if other == "" else Game.INK, null if other == "" else Game.font_bold, 250.0 if other != "" else 0.0, HORIZONTAL_ALIGNMENT_CENTER))
-	v.add_child(_lbl(f.name, 22, Color(f.color).darkened(0.1), Game.font_bold, 0.0, HORIZONTAL_ALIGNMENT_CENTER))
+	v.add_child(_lbl(f.name, 22, Game.on_paper(Color(f.color)), Game.font_bold, 0.0, HORIZONTAL_ALIGNMENT_CENTER))
 	return v
 
 

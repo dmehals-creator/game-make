@@ -132,11 +132,15 @@ func _calls(voices: Dictionary) -> void:
 	var fight := RegEx.create_from_string("^(enter|fall|taunt|m_|duo|x_chase|chase|w_)")
 	# 저를 밝히는 말, 제 임금을 부르는 말, 옛 벗을 말하는 말, 묻혀 있는 이야기 싸움의 말
 	const OWN := ["xiangyu/enter", "caojiu/fall", "zhonglimei/fall_liubang", "xiangbo/enter", "yingbu/enter"]
+	# 나라를 부르는 말: 듣는 쪽이나 맞선 쪽이 그 나라가 아닐 때의 말도 있어야 한다
+	var land := RegEx.create_from_string("한나라 졸개|한나라 놈|초나라 놈|진의 군대|조나라 놈|제나라 놈")
 	var n := 0
 	for who in voices:
 		for key in voices[who].lines:
 			var k: String = who + "/" + key
 			var t: String = voices[who].lines[key]
+			if land.search(t) != null and not Calls.TO.has(k):
+				_no("맞은편 나라가 다를 수 있는 말 %s 「%s」 — calls.gd에 적을 것" % [k, t])
 			if fight.search(key) == null or called.search(t) == null or k in OWN:
 				continue
 			n += 1
@@ -151,6 +155,8 @@ func _calls(voices: Dictionary) -> void:
 		var t: String = c.text if c.text != "" else String(voices.get(c.who, {}).get("lines", {}).get(c.key, ""))
 		if t == "":
 			_no("calls.gd의 %s는 바꿀 말이 없음" % k)
+		if land.search(t) != null:
+			_no("바꾼 말도 나라를 부름 %s 「%s」" % [k, t])
 		if c.who == who and called.search(t) != null and not String(e[1]) in OWN and not (who + "/" + String(c.key)) in OWN:
 			_no("바꾼 말도 사람을 부름 %s 「%s」" % [k, t])
 		if Calls.fit(who, String(k).get_slice("/", 1), [e[0]]).key != String(k).get_slice("/", 1):

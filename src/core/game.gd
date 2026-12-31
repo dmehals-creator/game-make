@@ -2,7 +2,7 @@ extends Node
 ## 전역(자동 로드 Game): 색, 글꼴, 입력 지도, 설정, 히트스톱·화면 흔들림, 소리, 시험 옵션
 
 ## 시험판 이름(처음 화면 맨 아래). 빌드 워크플로의 STAGE · STAGE_TITLE과 같아야 한다 — 다르면 빌드가 멈춘다
-const STAGE := "M4-8"
+const STAGE := "M4-9"
 const STAGE_TITLE := "천하의 임금들"
 
 # ---------- 색 (docs/design.md 8절) ----------
@@ -156,6 +156,15 @@ func _weight(base: FontFile, w: int, extra := true) -> FontVariation:
 ## 이 색 위에 쓰는 글자의 색: 밝은 바탕에는 먹, 어두운 바탕에는 종이
 static func over(c: Color) -> Color:
 	return INK if c.srgb_to_linear().get_luminance() > 0.33 else PAPER
+
+
+## 나라의 색으로 종이 위에 글씨를 쓸 때: 밝은 색(제의 누런빛, 은의 분홍)은 읽힐 만큼 진하게
+static func on_paper(c: Color) -> Color:
+	for i in 12:
+		if (0.80 + 0.05) / (c.srgb_to_linear().get_luminance() + 0.05) >= 4.2:
+			break
+		c = c.darkened(0.08)
+	return c
 
 
 func has_arg(a: String) -> bool:

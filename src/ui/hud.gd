@@ -406,6 +406,8 @@ func _draw_ally_tags() -> void:
 			continue
 		if notes.size() > 0 and p.x > canvas.size.x - 720.0 and p.y > notes_y - 8.0 and p.y < notes_y + 40.0 * notes.size() + 22.0:
 			continue
+		if battle.duel != null and battle.duel.panel.grow_individual(80, 6, 80, 26).has_point(p):
+			continue                    # 일기토를 부르는 칸 위에는 쓰지 않는다
 		_t(p - Vector2(80, 0), a.title, 24, Game.HAN if a.up() else Game.INK3, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, 160.0, 5)
 
 
@@ -624,7 +626,7 @@ func _draw_tide(S: Vector2) -> void:
 	canvas.draw_rect(Rect2(bx - 3, r.position.y - 6, 6, r.size.y + 12), Game.GOLD)
 	canvas.draw_rect(r, Game.INK, false, 2.0)
 	canvas.draw_line(Vector2(r.get_center().x, r.position.y - 4), Vector2(r.get_center().x, r.end.y + 4), Color(Game.PAPER, 0.8), 2.0)
-	_t(Vector2(x + 16, 86), "%s %d" % [battle.our_seal, men[0]], 25, Game.ours, Game.font_title)
+	_t(Vector2(x + 16, 86), "%s %d" % [battle.our_seal, men[0]], 25, Game.on_paper(Game.ours), Game.font_title)
 	_t(Vector2(x + w - 116, 86), "%d %s" % [men[1], battle.enemy_seal], 25, Game.INK, Game.font_title, HORIZONTAL_ALIGNMENT_RIGHT, 100.0)
 	var say := "전세 — 팽팽하다"
 	if a.tide > 60.0:
@@ -776,7 +778,7 @@ func _draw_units() -> void:
 		_panel(r, 0.9 if not u.broken else 0.55)
 		var fade := 1.0 if not u.broken else 0.4
 		canvas.draw_rect(Rect2(28, y + 4, 38, 38), Color(Game.ours, fade))
-		_t(Vector2(33, y + 33), View.GLYPH[u.kind], 29, Color(Game.PAPER, fade), Game.font_title)
+		_t(Vector2(33, y + 33), View.GLYPH[u.kind], 29, Color(Game.over(Game.ours), fade), Game.font_title)
 		_t(Vector2(74, y + 22), u.name, 19, Color(Game.INK, fade), Game.font_bold)
 		var st: String = "빠져나갔다" if u.gone else ("무너졌다" if u.broken else a.state_word(u))
 		_t(Vector2(74, y + 22), st, 17, Game.HAN if u.open > 0.0 and not u.broken else Color(Game.INK3, fade), Game.font_bold, HORIZONTAL_ALIGNMENT_RIGHT, 204.0)
@@ -1077,7 +1079,7 @@ func _radar_units(put: Callable, _c: Vector2) -> void:
 		var p: Vector2 = put.call(u.pos, 13.0)
 		var col: Color = Game.ours if u.team == 0 else Game.INK
 		canvas.draw_rect(Rect2(p - Vector2(10, 10), Vector2(20, 20)), Color(col, 0.92))
-		canvas.draw_string(Game.font_title, p + Vector2(-8, 6), View.GLYPH[u.kind], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Game.PAPER)
+		canvas.draw_string(Game.font_title, p + Vector2(-8, 6), View.GLYPH[u.kind], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Game.over(col))
 		if u.open > 0.0:
 			canvas.draw_rect(Rect2(p - Vector2(12, 12), Vector2(24, 24)), Color("#e07a1c"), false, 2.5)
 
@@ -1126,7 +1128,7 @@ func _draw_armies(S: Vector2) -> void:
 	var x := 24.0
 	var y := 20.0
 	_panel(Rect2(x, y, 360, 112))
-	_t(Vector2(x + 18, y + 40), battle.our_seal, 34, Game.ours, Game.font_title)
+	_t(Vector2(x + 18, y + 40), battle.our_seal, 34, Game.on_paper(Game.ours), Game.font_title)
 	_t(Vector2(x + 64, y + 36), "%s군 %d" % [battle.our_name, c.alive_count(0)], 24, Game.INK, Game.font_bold)
 	_bar(Rect2(x + 190, y + 18, 150, 16), c.army_morale(0) / 100.0, Game.ours)
 	_t(Vector2(x + 18, y + 92), battle.enemy_seal, 34, Game.INK3, Game.font_title)
@@ -1142,7 +1144,7 @@ func _draw_hero(S: Vector2) -> void:
 	var y := S.y - 150.0
 	_panel(Rect2(x, y, 470 + FACE_PX + 6.0, 126))
 	x += FACE_PX + 6.0
-	_t(Vector2(x + 18, y + 42), String(h.info.hanja), 36, Game.ours, Game.font_title)
+	_t(Vector2(x + 18, y + 42), String(h.info.hanja), 36, Game.on_paper(Game.ours), Game.font_title)
 	_t(Vector2(x + 110, y + 38), "%s · 대장" % battle.hero_name, 24, Game.INK, Game.font_bold)
 	_t(Vector2(x + 252, y + 38), "%d / %d" % [ceili(h.hp), int(h.max_hp)], 22, Game.INK, Game.font_bold, HORIZONTAL_ALIGNMENT_RIGHT, 200.0)
 	_bar(Rect2(x + 18, y + 54, 434, 20), h.hp / h.max_hp, Game.ours)

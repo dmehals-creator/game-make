@@ -28,6 +28,12 @@
 ## 효과음
 `tools/mix_sfx.py`(CC0 녹음을 섞음, 묶음은 CREDITS.md) → `assets/audio/sfx/`. 같은 이름에 `_1`·`_2`…를 붙이면 `Game.sfx(이름)`이 섞어 냄. 전장 소음은 `Game.din(0~1)`(싸움이 커질수록 커짐), 패드 떨림은 `Game.add_shake`, 칼 가는 쪽으로 화면이 밀리는 것은 `battle.gd`의 `cam_hit(방향, 세기, 당김)`.
 
+## 보물 그림(12/31, M4-9) `src/ui/relic_art.gd` ← `tools/blender/relics.py`
+열여덟 가지를 블렌더에서 코드로 빚고 빛을 비춘 뒤 먹선과 번진 물감을 얹은 그림(`assets/relics/<이름>.webp`, 640×640, 생성형 AI 그림 아님). 다시 빚기: `python tools/blender/relics.py [이름,…] [--draft]`(파이썬 3.13 · bpy 5.3.1, 한 점에 20초쯤 · 임시 폴더 `RELIC_TMP`) → `godot --import`. 새긴 글자의 글꼴은 굵기를 고정한 것이어야 함(`RELIC_FONT` — 블렌더는 가변 글꼴의 굵기를 못 고름, `fontTools.varLib.instancer`로 700을 뽑아 씀). `.import`에서 **밉맵을 켤 것**(작은 칸에서 자글거림). 게임에서는 `RelicArt.make(이름, 크기)`만 부름.
+
+## 일기토의 화면(12/31, M4-9) `src/battle/duel_show.gd`
+맞서는 화면(찢어진 종이 두 장 `versus.gdshader`) · 위의 두 얼굴과 붓으로 그은 기세 · 고리 · 눈매 두 줄(`brush_band.gdshader`의 `mirror`가 오른쪽 띠를 뒤집음) · 보물이 제 몫을 할 때의 한 줄. 글과 그림을 그리는 손은 `hud.gd`의 것을 빌림. 부르는 창(`draw_ask`)이 차지한 자리는 `duel.panel`에 적어 두고, 동료의 이름표가 그 위에 겹치지 않게 비킴(`hud.gd`의 `_draw_ally_tags`).
+
 ## 임금 고르기(12/31, M4-8) `src/ui/lords_view.gd`
 해를 고른 다음의 화면(`Screens.show_lords`, 사진 `--jump eras --lords --era hanzhong --lord chu`). 마우스가 **지나가기만 해서는 고른 임금이 바뀌지 않음**(오른쪽 단추로 가는 길에 바뀌던 흠). 첫 누름은 고르기, 두 번째 누름이나 오른쪽 단추가 시작. 하던 이야기가 있는 임금의 카드를 누르면 「이어 하기 · 처음부터」로 옮겨 가고, 물러나기(B · Esc)는 단추 → 카드 → 시대 고르기. 가운데의 작은 지도가 남는 높이를 채우므로 글이 길어도 「돌아가기」가 밀려나지 않음(`dialog_check`의 `_throne`이 잼).
 
