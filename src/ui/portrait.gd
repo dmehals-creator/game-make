@@ -223,6 +223,8 @@ func _process(delta: float) -> void:
 			_wait = false
 			if st == ResourceLoader.THREAD_LOAD_LOADED:
 				_rect.texture = ResourceLoader.load_threaded_get(DIR + pic(cid) + ".webp")
+			else:                   # 같은 얼굴이 한 화면에 둘이면 먼저 받은 쪽이 가져갔다: 이미 읽힌 것을 그대로 쓴다
+				_rect.texture = load(DIR + pic(cid) + ".webp")
 	if not live or _mat == null:
 		return
 	_blink_t -= delta

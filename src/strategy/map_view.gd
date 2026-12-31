@@ -475,6 +475,7 @@ func sync() -> void:
 		_month = w.month
 		_season_to(w.month)
 	_sync_lord()
+	_read_omens()
 	queue_redraw()
 
 
@@ -992,6 +993,7 @@ func _draw() -> void:
 		_draw_city_title(selected)
 	_draw_burns()
 	if fk > 0.2:
+		_draw_omens(clampf((fk - 0.2) / 0.3, 0.0, 1.0))
 		_draw_lord_way(clampf((fk - 0.2) / 0.3, 0.0, 1.0))
 	_draw_chu_army()
 	_draw_meets()
@@ -1768,7 +1770,12 @@ func _way(pl: Dictionary, a: float) -> void:
 					step = 0.0
 					draw_circle(p1, 4.2, Color(Game.PAPER, 0.8 * a))
 					draw_circle(p1, 3.0, Color(col, 0.85 * a))
-	var line := _walk_line(near)
+	_brush(near, col, a)
+
+
+## 땅에서 땅으로 가는 굵은 붓 화살. fat = 굵기의 몫
+func _brush(ids: Array, col: Color, a: float, fat: float = 1.0) -> void:
+	var line := _walk_line(ids)
 	if line.size() < 2:
 		return
 	var pts := PackedVector2Array()
@@ -1781,18 +1788,43 @@ func _way(pl: Dictionary, a: float) -> void:
 	if pts.size() < 2:
 		return
 	var n := pts.size()
-	for w2 in [15.0, 9.0]:
-		var c2 := Color(Game.PAPER, 0.85 * a) if w2 > 10.0 else Color(col, 0.95 * a)
+	for back in [true, false]:
+		var w2 := 9.0 * fat + (6.0 if back else 0.0)
+		var c2 := Color(Game.PAPER, 0.85 * a) if back else Color(col, 0.95 * a)
 		for i in n - 1:
 			# 붓 자국처럼 뒤는 가늘고 앞은 굵게
 			var k := float(i) / float(maxi(1, n - 2))
 			draw_line(pts[i], pts[i + 1], c2, w2 * (0.45 + 0.55 * k), true)
 	var dir := (pts[n - 1] - pts[maxi(0, n - 5)]).normalized()
-	var tip := pts[n - 1] + dir * 20.0
-	var side := dir.orthogonal()
+	var tip := pts[n - 1] + dir * 20.0 * lerpf(1.0, fat, 0.5)
+	var side := dir.orthogonal() * lerpf(1.0, fat, 0.5)
 	for g in [[1.35, Color(Game.PAPER, 0.85 * a)], [1.0, Color(col, a)]]:
 		var s: float = g[0]
 		draw_colored_polygon(PackedVector2Array([tip + dir * 4.0 * (s - 1.0) * 6.0, pts[n - 1] + side * 15.0 * s - dir * 4.0 * s, pts[n - 1] + dir * 3.0, pts[n - 1] - side * 15.0 * s - dir * 4.0 * s]), g[1])
+
+
+## 우리 땅을 노리는 적의 길(raids.gd의 낌새 · 이미 떠난 군사): 막을 군사가 모자라면 붉은 화살, 이미 찼으면 가는 초록 화살
+var _omens: Array = []
+
+
+func _read_omens() -> void:
+	_omens.clear()
+	for o in w.omens:
+		var ok: bool = Raids.enough(w, o) <= int(w.provs[o.to].troops)
+		_omens.append([o.from, o.to, ok])
+		if not o.with.is_empty():
+			_omens.append([o.with[1], o.to, ok])
+	for x in w.incoming:
+		if w.provs.has(x.get("from", "")) and x.to in w.neighbors(x.from):
+			_omens.append([x.from, x.to, false])
+
+
+func _draw_omens(a: float) -> void:
+	for x in _omens:
+		if not w.is_mine(x[1]) or not cities.has(x[0]) or not cities.has(x[1]):
+			continue
+		var pulse := 1.0 if x[2] else 0.82 + 0.18 * sin(_t * 3.2)
+		_brush([x[0], x[1]], Color("#2F6F62") if x[2] else Game.HAN, a * pulse * (0.7 if x[2] else 1.0), 0.5 if x[2] else 0.8)
 
 
 ## 이어진 선의 앞뒤를 몇 점(화면)만큼 잘라 낸다

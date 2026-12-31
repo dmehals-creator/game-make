@@ -138,7 +138,8 @@ func foe_side() -> Dictionary:
 		can.append("taunt")
 	if war.temper == "guard" or wit >= 72.0:
 		can.append("lure")
-	return Bout.side(battle.foe_id, foe_name(), float(c.get("str", 72)), wit, war.temper, 0.0, can)
+	# 한 번 겨루고 다시 온 무장은 조금 누그러져 있다(contest.gd의 SOFT)
+	return Bout.side(battle.foe_id, foe_name(), float(c.get("str", 72)), wit, war.temper, float(battle.cfg.get("trial", {}).get("soft", 0.0)), can)
 
 
 # ---------- 싸움터에서: 부르고 받기 ----------
@@ -196,6 +197,7 @@ static func can_go(a) -> bool:
 ## 두 사람이 속으로 GUESS판을 겨루어 본 몫을 적는다. 싸움이 열리자마자 한 그림에 몇 판씩 나누어 세고, 다치면 다시 센다
 const GUESS := 200
 const GUESS_STEP := 3
+const TRIAL_GUESS := 100
 
 func _weigh() -> void:
 	_odds_t = 0.5
@@ -305,6 +307,11 @@ func begin(who) -> void:
 		bout.rng.seed = int(Game.arg_value("--seed", "0")) * 7919 + 13
 		_dice.seed = bout.rng.seed + 1
 	var k: int = battle.allies.find(proxy) if proxy != null else -1
+	if battle.cfg.has("trial"):          # 찾아온 무장: 싸움터를 여는 동안 이길 몫을 세어 둔다
+		var won := 0
+		for q in TRIAL_GUESS:
+			won += 1 if Bout.rehearse(our_side(null), foe_side(), bout.hard, q) else 0
+		_odds[k] = (won + 1.0) / (TRIAL_GUESS + 2.0)
 	if _odds.has(k):
 		bout.lean(_odds[k])
 	_ring_up()
@@ -1137,6 +1144,8 @@ func _last(delta: float) -> void:
 # ---------- 끝 ----------
 ## 이긴 뒤 적장이 어찌 되는가: 왕과 의리가 굳은 사람은 달아난다(원전에서 더 살아 할 일이 있다). 그 밖에는 사로잡는다
 func fate() -> String:
+	if battle.cfg.has("trial"):
+		return "yield"
 	if battle.foe_id == "xiangyu":
 		return "back"
 	var c := World.sample_char(battle.foe_id)
@@ -1151,6 +1160,8 @@ func _verdict() -> String:
 	if not win:
 		return "%s 말에서 떨어졌다" % World.i_ga(our_name())
 	match fate():
+		"yield":
+			return "%s 창을 내려놓는다" % World.i_ga(foe_name())
 		"back":
 			return "항우가 말머리를 돌린다"
 		"fled":
@@ -1161,6 +1172,9 @@ func _verdict() -> String:
 
 
 func _settle() -> void:
+	if battle.cfg.has("trial"):
+		battle.end_trial(win)          # 화면은 먹으로 덮인 채 지도로 넘어간다
+		return
 	on = false
 	step = ""
 	var h = battle.hero

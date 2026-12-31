@@ -231,6 +231,7 @@ static func attack(w: World, from: String, to: String, leader: String, lieuts: A
 		return _fail("곡식이 모자란다(출병에 %s석)" % Rules.fmt(food))
 	var a := make_attack(w, from, to, leader, lieuts, troops)
 	var dfid: String = w.provs[to].owner
+	Lords.break_truce(w, dfid)
 	if not w.at_war(w.player, dfid):
 		w.declare_war(w.player, dfid)
 		w.chu = clampi(w.chu + 5, 0, 100)
@@ -253,7 +254,8 @@ static func finish_direct(w: World, a: Dictionary, result: Dictionary) -> Dictio
 
 # ---------- 이동 ----------
 static func move(w: World, from: String, to: String, cids: Array, troops: int) -> Dictionary:
-	if w.orders_left <= 0:
+	var rush := Raids.rush(w, to) if troops > 0 else {}
+	if w.orders_left <= 0 and rush.is_empty():
 		return _fail("이번 달 할 일을 다 썼다")
 	if not w.is_mine(from) or not w.is_mine(to):
 		return _fail("우리 땅끼리만 옮길 수 있다")
@@ -282,6 +284,9 @@ static func move(w: World, from: String, to: String, cids: Array, troops: int) -
 	if pt.governor == "" and not cids.is_empty():
 		pt.governor = BattleCalc.best_governor(w, to, w.player)
 	_use(w, cids)
+	if not rush.is_empty():
+		w.orders_left += 1             # 낌새가 뜬 땅으로 달려가는 첫 군사
+		rush["rushed"] = true
 	return {"ok": true, "msg": "%s %s 옮겼다" % [World.ro(w.pname(to)), "병사 %s명을" % Rules.fmt(troops) if troops > 0 else "장수를"]}
 
 
@@ -378,7 +383,17 @@ static func is_bond(cid: String, target: String) -> bool:
 	return cid != "" and BONDS.get(target, "") == cid
 
 
+## 재야의 무장 · 문관은 겨루어 얻는다(contest.gd): "duel" · "debate" · "". 벗이 가면 겨루지 않는다
+static func contest(w: World, cid: String, target: String) -> String:
+	return "" if is_bond(cid, target) else Contest.kind(w, target, "free")
+
+
 static func recruit_chance(w: World, cid: String, target: String) -> float:
+	var k := contest(w, cid, target)
+	if k != "":
+		return 0.02 if w.is_lord(cid) and w.chars_of(w.player).size() > 1 else Contest.odds(w, cid, target, k, Contest.read(w, target))
+	if int(w.chars[target].get("tries", 0)) >= Contest.LAST and w.chars[target].status == "free":
+		return 1.0
 	var c: Dictionary = w.chars[cid]
 	var t: Dictionary = w.chars[target]
 	var lord: Dictionary = w.chars[w.lord(w.player)]
@@ -416,7 +431,8 @@ static func recruit_chance(w: World, cid: String, target: String) -> float:
 	return clampf(p, 0.02, 0.95)
 
 
-static func recruit(w: World, cid: String, target: String) -> Dictionary:
+## bout = 화면에서 이미 겨룬 끝(없으면 여기서 셈한다)
+static func recruit(w: World, cid: String, target: String, bout := {}) -> Dictionary:
 	if w.orders_left <= 0:
 		return _fail("이번 달 할 일을 다 썼다")
 	var e := _ready_char(w, cid)
@@ -425,9 +441,14 @@ static func recruit(w: World, cid: String, target: String) -> Dictionary:
 	if not (target in recruitable(w)):
 		return _fail("등용할 수 있는 사람이 아님")
 	var p := recruit_chance(w, cid, target)
+	var k := contest(w, cid, target)
 	_use(w, [cid])
 	var t: Dictionary = w.chars[target]
-	if w.roll(p):
+	if k != "":
+		if bout.is_empty():
+			bout = {"kind": k, "by": cid, "way": Contest.read(w, target), "win": w.roll(p)}
+		Contest.settle(w, target, bout)
+	if bout.win if k != "" else w.roll(p):
 		var was_captive: bool = t.status == "captive"
 		t.faction = w.player
 		t.status = "active"
@@ -436,10 +457,11 @@ static func recruit(w: World, cid: String, target: String) -> Dictionary:
 		if not w.is_mine(t.at):
 			t.at = w.chars[cid].at
 		w.stats.recruited += 1
-		w.say("%s %s 설득했다. %s 한에 들었다." % [World.i_ga(w.cname(cid)), World.eul(t.name), World.i_ga(t.name)], "good")
+		w.say("%s %s %s에 들었다." % [Contest.line(w, target, bout), World.i_ga(t.name), w.us()] if k != "" else
+			"%s %s 설득했다. %s %s에 들었다." % [World.i_ga(w.cname(cid)), World.eul(t.name), World.i_ga(t.name), w.us()], "good")
 		w.on_join(target)
 		return {"ok": true, "msg": "등용했다", "joined": target}
-	w.say("%s %s 설득했으나 거절당했다." % [World.i_ga(w.cname(cid)), World.eul(t.name)], "")
+	w.say(Contest.line(w, target, bout) if k != "" else "%s %s 설득했으나 거절당했다." % [World.i_ga(w.cname(cid)), World.eul(t.name)], "")
 	return {"ok": true, "msg": "거절당했다"}
 
 
@@ -460,7 +482,7 @@ static func release(w: World, target: String) -> Dictionary:
 		t.faction = ""
 	for pid in w.provs_of(w.player):
 		w.provs[pid].support = minf(100.0, float(w.provs[pid].support) + 1.0)
-	w.say("%s 풀어 주었다. 사람들이 한왕의 너그러움을 말한다." % World.eul(t.name), "")
+	w.say("%s 풀어 주었다. 사람들이 %s의 너그러움을 말한다." % [World.eul(t.name), Lords.title(w) if Lords.on(w) else "한왕"], "")
 	return {"ok": true, "msg": "풀어 주었다"}
 
 
@@ -556,6 +578,8 @@ static func trade_grain(w: World, n: int) -> Dictionary:
 
 # ---------- 계략 ----------
 static func scheme_cost(w: World, kind: String, target: String = "") -> int:
+	if kind == "envoy" and target != "":
+		return Lords.envoy_cost(w, target)
 	var n := int(w.scen.get("schemes", {}).get(kind, {}).get("cost", 100))
 	if kind == "counter" and target != "" and Plots.agent(w, Plots.faction_of_target(w, target)):
 		n /= 2
@@ -564,13 +588,13 @@ static func scheme_cost(w: World, kind: String, target: String = "") -> int:
 
 ## 그 계략에서 보는 능력
 static func scheme_stat(kind: String) -> String:
-	return {"supply": "str", "song": "cha", "lure": "cha"}.get(kind, "int")
+	return {"supply": "str", "song": "cha", "lure": "cha", "envoy": "cha"}.get(kind, "int")
 
 
 ## 그 계략에 도움이 되는 특기
 static func scheme_skill(kind: String, sk: String) -> bool:
 	return sk in {"discord": ["divine", "discord"], "lure": ["persuade"], "counter": ["divine", "discord"], "rumor": ["divine"], "supply": ["cavalry", "raider"],
-		"beacon": ["divine", "persuade"],
+		"beacon": ["divine", "persuade"], "envoy": ["persuade"],
 		"north": ["divine", "persuade"], "plank": ["divine"], "flood": ["divine"]}.get(kind, [])
 
 
@@ -596,6 +620,8 @@ static func _scheme_base(w: World, kind: String, cid: String, target: String) ->
 	match kind:
 		"counter", "supply", "song", "bait", "north", "beacon":
 			return Plots.chance(w, kind, c, target)
+		"envoy":
+			return Lords.envoy_chance(w, cid, target)
 		"discord":
 			var t: Dictionary = w.chars[target]
 			bonus += 0.3 if c.skill == "discord" else 0.0
@@ -634,6 +660,8 @@ static func can_scheme(w: World, kind: String, cid: String, target: String) -> S
 	match kind:
 		"counter", "supply", "song", "bait", "north", "beacon":
 			return Plots.can(w, kind, target)
+		"envoy":
+			return Lords.envoy_why(w, target)
 		"discord", "lure":
 			if not w.active(target) or w.chars[target].faction == w.player or w.chars[target].faction == "":
 				return "적 장수를 골라야 한다"
@@ -704,7 +732,7 @@ static func scheme(w: World, kind: String, cid: String, target: String = "") -> 
 	w.stats["s_" + kind] = int(w.stats.get("s_" + kind, 0)) + 1
 	if not w.roll(p):
 		w.stats.schemes_fail += 1
-		w.say("계략 「%s」 — %s 꾀가 들통났다." % [name, c.name + "의"], "lose")
+		w.say("%s 빈손으로 돌아왔다. %s 화친을 받아들이지 않았다." % [World.i_ga(c.name), World.eun(w.fname(target))] if kind == "envoy" else "계략 「%s」 — %s 꾀가 들통났다." % [name, c.name + "의"], "lose")
 		if kind in ["discord", "lure"]:
 			var t: Dictionary = w.chars[target]
 			t.loyalty = mini(100, int(t.loyalty) + 5)
@@ -714,6 +742,8 @@ static func scheme(w: World, kind: String, cid: String, target: String = "") -> 
 	match kind:
 		"counter", "supply", "song", "bait", "north", "beacon":
 			Plots.succeed(w, kind, cid, target, name)
+		"envoy":
+			Lords.envoy(w, cid, target)
 		"discord":
 			var t: Dictionary = w.chars[target]
 			var d := w.rand_i(10, 25)
@@ -784,6 +814,6 @@ static func _lure(w: World, cid: String, target: String) -> void:
 		t.at = near if near != "" else Events.capital(w, w.player)
 		if p.governor == target:
 			p.governor = BattleCalc.best_governor(w, pid, old)
-		w.say("계략 「회유」 — %s 몰래 빠져나와 한에 들었다." % World.i_ga(t.name), "good")
+		w.say("계략 「회유」 — %s 몰래 빠져나와 %s에 들었다." % [World.i_ga(t.name), w.us()], "good")
 	w.stats.recruited += 1
 	w.on_join(target)

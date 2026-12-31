@@ -21,8 +21,8 @@ const GLYPH := {"suihe": "隨", "kuaitong": "蒯", "lizuoche": "李", "zhanglian
 const SHOO_R := 3.2        # 책사는 이보다 다가온 적을 자루로 떨친다
 const SHOO_SEC := 0.62
 
-const SCHOLAR := ["zhangliang", "xiaohe", "liyiji", "chenping", "lujia", "shusuntong", "fanzeng", "suihe", "kuaitong", "lizuoche"]
-const SPEAR := ["yingbu", "tianheng", "guanying", "fengjing", "libi", "luojia", "zhanghan", "zhonglimei", "xiahouying", "jibu"]
+const SCHOLAR := Heroes.SCHOLAR
+const SPEAR := Heroes.SPEAR
 ## 한군은 모두 붉은 옷이라, 망토 빛으로 누구인지 알아보게 한다
 const CAPES := [Color(0.20, 0.29, 0.40), Color(0.55, 0.40, 0.13), Color(0.24, 0.35, 0.25)]
 

@@ -89,7 +89,7 @@ static func plan(w: World) -> Array:
 
 
 static func _hash(w: World) -> int:
-	var t := [w.rng.seed, w.start_id, w.now(), w.orders_left, w.gold(), w.grain(), w.posts, w.schemes.size(), w.queue.size(), w.act]
+	var t := [w.rng.seed, w.start_id, w.now(), w.orders_left, w.gold(), w.grain(), w.posts, w.schemes.size(), w.queue.size(), w.act, w.player, w.omens.size()]
 	for pid in w.provs:
 		var p: Dictionary = w.provs[pid]
 		t.append_array([p.owner, p.troops, int(p.support), p.builds.size(), p.project.size(), p.get("auto", false)])
@@ -232,8 +232,12 @@ static func _guard(w: World, out: Array) -> void:
 			if hold < 0.8:
 				_shore(w, out, pl.to, "", 100.0 + (0.8 - hold) * 30.0, "다음 달 %s 옵니다" % World.i_ga(Hegemon.lord_name(w)), hold,
 					func(n: int) -> float: return _if_more(w, pl.to, n, func() -> float: return Hegemon.hold_odds(w, pl.to)))
+	# 낌새가 뜬 땅: 군사가 차면 적이 오지 않는다(raids.gd)
+	for o in w.omens:
+		if o.to != seen and w.is_mine(o.to):
+			_ward(w, out, o)
 	for pid in w.provs_of(w.player):
-		if pid == seen or not Rules.is_front(w, pid):
+		if pid == seen or not Rules.is_front(w, pid) or not Raids.omen_at(w, pid).is_empty():
 			continue
 		# 어림으로 먼저 거른다(싸움을 굴려 보는 셈은 아껴서)
 		if AI.threat(w, pid, w.player) < float(w.provs[pid].troops) * (0.8 + float(w.provs[pid].wall) / 100.0):
@@ -242,6 +246,35 @@ static func _guard(w: World, out: Array) -> void:
 		if m[0] != "" and float(m[1]) >= (0.3 if vital(w, pid) else 0.45):
 			_shore(w, out, pid, m[0], 62.0 + float(m[1]) * 20.0, "%s의 군사 %s명이 노립니다" % [w.pname(m[0]), Rules.fmt(int(w.provs[m[0]].troops))], 1.0 - float(m[1]),
 				func(n: int) -> float: return 1.0 - float(menace(w, pid, n)[1]))
+
+
+## 적이 노리는 땅: 군사를 채워 발길을 돌리게 한다. 채울 수 없으면 다른 길(깃발 · 양식 · 징병)
+static func _ward(w: World, out: Array, o: Dictionary) -> void:
+	var have := int(w.provs[o.to].troops)
+	var lack := Raids.enough(w, o) - have
+	if lack <= 0:
+		return
+	var name := w.pname(o.to)
+	var why := "%s군이 다음 달 끝에 노립니다" % w.fname(o.by) if int(o.made) >= w.now() else "%s군이 이번 달 끝에 옵니다" % w.fname(o.by)
+	var s := 88.0 + (30.0 if vital(w, o.to) else 0.0)
+	var h := helper(w, o.to, true)
+	if h[0] != "" and int(h[1]) >= lack:
+		var n := mini(int(h[1]), int(ceilf(float(lack) / 500.0)) * 500)
+		_add(out, "guard", s, "%s에 군사를 채우십시오" % name, "%s. %s명이면 발길을 돌립니다" % [why, Rules.fmt(have + n)],
+			"%s에서 %s명을 보낸다" % [w.pname(h[0]), Rules.fmt(n)], {"do": "move", "from": h[0], "to": o.to, "troops": n}, Raids.rush(w, o.to).is_empty())
+		return
+	if Orders.can_draft(w, o.to) == "" and Rules.draft_amount(w, o.to) >= lack:
+		_add(out, "guard", s - 2.0, "%s에서 군사를 뽑으십시오" % name, "%s. %s명만 더 있으면 발길을 돌립니다" % [why, Rules.fmt(lack)],
+			"%s 징병 +%s" % [name, Rules.fmt(Rules.draft_amount(w, o.to))], {"do": "draft", "pid": o.to})
+		return
+	if Lords.on(w):
+		var b := best_plotter(w, "envoy", o.by)
+		if b[0] != "" and float(b[1]) >= 0.4:
+			_add(out, "guard", s - 4.0, "%s에 사신을 보내십시오" % w.fname(o.by), "%s. 화친하면 여섯 달은 오지 않습니다" % why,
+				"%s 보낸다 (%s · %d금)" % [World.eul(w.cname(b[0])), _pc(b[1]), Orders.scheme_cost(w, "envoy", o.by)], {"do": "scheme", "kind": "envoy", "by": b[0], "target": o.by})
+			return
+	var hold := 1.0 - BattleCalc.odds(w, Raids.force(w, o.by, o.from, o.to, o.with), 24) if Raids.able(w, o.by, o.from, o.to) else 1.0
+	_shore(w, out, o.to, o.from, s - 10.0, why, hold, func(n: int) -> float: return _if_more(w, o.to, n, func() -> float: return 1.0 - BattleCalc.odds(w, Raids.force(w, o.by, o.from, o.to, o.with), 24)))
 
 
 ## 위태로운 땅을 막는 길: 이웃의 군사 → 깃발을 늘어놓기(허장성세) → 적의 양식 끊기 → 징병. after(n) = 군사가 n명 늘면 버틸 가망
@@ -256,7 +289,7 @@ static func _shore(w: World, out: Array, pid: String, foe: String, s: float, why
 		then = after.call(int(h[1]))
 		if then >= hold + 0.08 or then >= 0.5:
 			_add(out, "guard", s + (then - hold) * 10.0, "%s에 군사를 모으십시오" % name, "%s. 버틸 가망 %s → %s" % [why, _pc(hold), _pc(then)],
-				"%s에서 %s명을 보낸다" % [w.pname(h[0]), Rules.fmt(int(h[1]))], {"do": "move", "from": h[0], "to": pid, "troops": int(h[1])})
+				"%s에서 %s명을 보낸다" % [w.pname(h[0]), Rules.fmt(int(h[1]))], {"do": "move", "from": h[0], "to": pid, "troops": int(h[1])}, Raids.rush(w, pid).is_empty())
 	if then >= 0.7 or wit(w) < 60:
 		return
 	if foe != "":
@@ -402,16 +435,44 @@ static func _taken(w: World, from: String, to: String) -> int:
 	return maxi(0, must_keep(w, from) - Rules.garrison(w, from))
 
 
+## 목표 땅과 그리로 가는 길목(목표에 아직 닿지 못했으면 그 곁의 남의 땅)
+static func _way(w: World, goal: Array) -> Array:
+	var out := []
+	for g in goal:
+		if w.is_mine(g) or w.provs[g].offmap:
+			continue
+		out.append(g)
+		if not w.neighbors(g).any(func(q): return w.is_mine(q)):
+			out.append_array(w.neighbors(g).filter(func(q): return not w.is_mine(q) and not w.provs[q].offmap and w.neighbors(q).any(func(r): return w.is_mine(r))))
+	return out
+
+
+## 아직 싸우지 않는 나라와 싸움을 열어도 될 때인가: 형양에서는 패왕이 지친 뒤, 다른 임금의 판에서는 곁에 다른 큰 적이 없을 때
+static func _may_open(w: World, f: String) -> bool:
+	if w.old or Lords.truce(w, f):
+		return false
+	if Hegemon.on(w):
+		return Hegemon.tired(w) >= 50
+	if not Lords.on(w):
+		return false
+	var us := float(w.troops_of(w.player))
+	return float(w.troops_of(f)) < us * 1.5 and not w.factions.keys().any(func(g): return g != f and g != w.player and w.alive(g) and w.at_war(g, w.player) and Lords.touching(w, g) and float(w.troops_of(g)) > us * 0.8)
+
+
 static func _strike(w: World, out: Array) -> void:
 	if w.orders_left <= 0:
 		return
 	var goal: Array = Hegemon.cfg(w).get("win", {}).get("owns", []) if Hegemon.on(w) else w.rule("goal", {}).get("owns", [])
+	var way := _way(w, goal)
 	var best := {}
 	var bs := 0.0
 	for from in w.provs_of(w.player):
 		for to in w.neighbors(from):
 			var p: Dictionary = w.provs[to]
-			if p.owner == w.player or p.offmap or not w.at_war(w.player, p.owner) or Orders.can_attack(w, from, to) != "":
+			if p.owner == w.player or p.offmap or Orders.can_attack(w, from, to) != "":
+				continue
+			var fresh := not w.at_war(w.player, p.owner)          # 치면 싸움이 새로 열린다: 목표로 가는 길일 때만 권한다
+			if fresh and (not to in way or not _may_open(w, p.owner)):
 				continue
 			# 어림: 군사가 반도 안 되면 굴려 보지 않는다
 			if float(w.provs[from].troops) < float(p.troops) * 0.7:
@@ -419,20 +480,22 @@ static func _strike(w: World, out: Array) -> void:
 			var a := best_attack(w, from, to, 24, true)
 			if a.is_empty():
 				continue
-			var need := 0.62 if not Hegemon.here(w, to) else 0.8
+			var need := 0.62 if not Hegemon.here(w, to) and not fresh else 0.8 if not fresh else 0.72
 			if float(a.odds) < need:
 				continue
-			var s := 44.0 + (float(a.odds) - 0.6) * 50.0 + (18.0 if to in goal else 0.0) + (6.0 if p.capital else 0.0)
+			var s := 44.0 + (float(a.odds) - 0.6) * 50.0 + (18.0 if to in goal else 8.0 if to in way else 0.0) + (6.0 if p.capital else 0.0)
 			if s > bs:
 				bs = s
 				best = a
-	_toward(w, out, goal.filter(func(x): return not w.is_mine(x) and x != best.get("to", "")))
+	_toward(w, out, (goal if not Lords.on(w) and not Hegemon.on(w) else way).filter(func(x): return not w.is_mine(x) and x != best.get("to", "")))
 	if best.is_empty():
 		return
 	var def: Dictionary = w.provs[best.to]
 	var why := "이길 가능성이 %s입니다" % _pc(best.odds)
 	if wit(w) >= KEEN:
 		why += " · 지키는 군사 %s명, 성벽 %d" % [Rules.fmt(int(def.troops)), int(def.wall)]
+	if not w.at_war(w.player, def.owner):
+		why += ". %s 새로 싸움이 열립니다" % World.wa(w.fname(def.owner))
 	_add(out, "strike", bs, "%s 치십시오" % World.eul(w.pname(best.to)), why, "%s 대장으로 %s에서 나선다" % [World.eul(w.cname(best.leader)), w.pname(best.from)],
 		{"do": "attack", "from": best.from, "to": best.to, "leader": best.leader, "lieuts": best.lieuts, "troops": best.troops})
 
@@ -442,7 +505,7 @@ static func _toward(w: World, out: Array, goals: Array) -> void:
 	if wit(w) < 60:
 		return
 	for goal in goals:
-		if w.provs[goal].offmap or not w.at_war(w.player, w.owner(goal)):
+		if w.provs[goal].offmap or (not w.at_war(w.player, w.owner(goal)) and not _may_open(w, w.owner(goal))):
 			continue
 		var need := float(w.provs[goal].troops) * (1.0 + float(w.provs[goal].wall) / 150.0)
 		# 그 땅에 닿은 우리 땅(군사가 많은 곳), 없으면 넘어간다: 길목은 _strike가 하나씩 연다
@@ -502,12 +565,22 @@ const PLOY_WHY := {
 	"song": "고향 노래가 들리면 지키는 군사의 마음이 꺾입니다", "supply": "굶은 군사는 쳐들어오지도, 버티지도 못합니다",
 	"counter": "그를 묶어 두면 성을 이끌 사람이 없습니다", "discord": "임금과 신하의 사이를 벌려 두십시오", "lure": "이미 마음이 떠 있는 사람입니다",
 	"rumor": "백성이 등을 돌리면 그 땅은 안에서 무너집니다", "plank": "장한의 눈을 잔도에 묶어 두고 옛길로 갑니다", "bluff": "깃발을 늘어놓으면 적이 덤비지 못합니다",
-	"flood": "물길을 돌리면 성벽이 무너집니다", "bait": "골짜기로 끌어들이면 싸우기 전에 이깁니다", "north": "항왕의 눈을 북쪽으로 돌려야 합니다", "beacon": "거짓 봉화 하나로 패왕의 발걸음을 돌립니다"}
+	"flood": "물길을 돌리면 성벽이 무너집니다", "bait": "골짜기로 끌어들이면 싸우기 전에 이깁니다", "north": "항왕의 눈을 북쪽으로 돌려야 합니다", "beacon": "거짓 봉화 하나로 패왕의 발걸음을 돌립니다",
+	"envoy": "싸울 상대는 하나면 넉넉합니다"}
 
 
 static func _ploy(w: World, out: Array) -> void:
 	if w.orders_left <= 0 or wit(w) < 60:
 		return
+	if Lords.on(w):
+		# 우리보다 훨씬 큰 나라와 싸우고 있으면 먼저 화친을 권한다
+		for f in Lords.courts(w):
+			if w.at_war(f, w.player) and w.troops_of(f) > w.troops_of(w.player) * 1.3 and Raids.omens_by(w, f).is_empty():
+				var b := best_plotter(w, "envoy", f)
+				if b[0] != "" and float(b[1]) >= 0.4:
+					_add(out, "ploy", 70.0, "%s에 사신을 보내십시오" % w.fname(f), "그 군사가 %s명입니다. %s" % [Rules.fmt(w.troops_of(f)), PLOY_WHY.envoy],
+						"%s 보낸다 (%s · %d금)" % [World.eul(w.cname(b[0])), _pc(b[1]), Orders.scheme_cost(w, "envoy", f)], {"do": "scheme", "kind": "envoy", "by": b[0], "target": f})
+				break
 	if w.flags.has("plan_chencang") and not w.flags.has("plank_ruse"):
 		var b := best_plotter(w, "plank", "")
 		if b[0] != "" and float(b[1]) >= 0.4:

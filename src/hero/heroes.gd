@@ -359,7 +359,7 @@ static func moves(id: String) -> Dictionary:
 			return _ji_moves()
 		"liubang":
 			return _liu_moves()
-	return {}
+	return _ji_moves() if id in SPEAR else {}
 
 
 # ---------- 영웅 표 ----------
@@ -382,8 +382,41 @@ const TABLE := {
 }
 
 
+## 자루 무기(극)를 드는 장수들. 나머지는 검
+const SPEAR := ["yingbu", "tianheng", "guanying", "fengjing", "libi", "luojia", "zhanghan", "zhonglimei", "xiahouying", "jibu"]
+## 칼 대신 말과 붓으로 싸우는 사람들: 몸소 앞장서지 않는다
+const SCHOLAR := ["zhangliang", "xiaohe", "liyiji", "chenping", "lujia", "shusuntong", "fanzeng", "suihe", "kuaitong", "lizuoche"]
+const FRONT_STR := 60           # 무력이 이만하면 대장으로 나가 몸소 싸운다
+
+
 static func info(id: String) -> Dictionary:
-	return TABLE.get(id, TABLE["hanxin"])
+	if TABLE.has(id):
+		return TABLE[id]
+	return _made(id)
+
+
+## 표에 없는 장수가 몸소 앞장설 때: 무력으로 몸과 체력을, 필살기 표(data/skills.json)로 대기술의 이름을 정한다
+static func _made(id: String) -> Dictionary:
+	var c := char_of(id)
+	if c.is_empty():
+		return TABLE["hanxin"]
+	var k := clampf((float(c["str"]) - FRONT_STR) / 40.0, 0.0, 1.0)
+	var ji := id in SPEAR
+	var sk: Dictionary = load("res://src/battle/companion.gd").info(id)
+	return {"name": String(c.name), "hanja": String(c.get("hanja", "")), "weapon": "ji" if ji else "sword", "scale": lerpf(1.05, 1.17, k), "hp": roundf(lerpf(250.0, 350.0, k)),
+		"speed": 6.2 if ji else 6.6, "trait": "command", "ult": String(sk.get("name", "일기당천")), "ult_hanja": String(sk.get("hanja", "一騎當千")), "shake": 1.2 if ji else 1.0,
+		"momentum": 0.85 if ji else 1.0, "cleave": [6, 11] if ji else [5, 9], "wall": 0.45 if ji else 0.55, "burst": ["奮", "떨쳐 내기"]}
+
+
+static func char_of(id: String) -> Dictionary:
+	if Game.world != null and Game.world.chars.has(id):
+		return Game.world.chars[id]
+	return World.sample_char(id)
+
+
+## 대장으로 나가면 몸소 싸울 수 있는 사람인가
+static func can_front(id: String) -> bool:
+	return TABLE.has(id) or not id in SCHOLAR and int(char_of(id).get("str", 0)) >= FRONT_STR
 
 
 static func look(id: String) -> Dictionary:
@@ -403,4 +436,8 @@ static func _look(id: String) -> Dictionary:
 	if id == "yuji":
 		return {"cloth": Color("#7c1836"), "trim": Color("#b5914c"), "cape": null, "armored": false, "lady": true, "hem": Color("#2b2830"), "hair": Color("#1a1719"),
 			"inner": Color("#d8d1c2"), "sash": Color("#6f9c88"), "ribbon": Color("#b8312c"), "jade": Color("#7fb493"), "skin": Color("#e6cbb4"), "weapon": "twin"}
+	if not TABLE.has(id) and id != "":
+		# 다른 장수들: 갑옷 아래의 옷과 망토는 우리 군사의 색
+		return {"cloth": Game.ours.darkened(0.14), "armor": Color(0.160, 0.138, 0.122), "trim": Color("#a98a45"), "cape": Game.ours.darkened(0.06), "hem": Game.ours.darkened(0.3), "torn": 0.5, "cap": true, "head": "crest",
+			"weapon": "ji" if id in SPEAR else "sword"}
 	return {"cloth": Color("#8c211d"), "armor": Color(0.155, 0.130, 0.116), "trim": Game.GOLD, "cape": Color("#92221f"), "hem": Color("#6d1c22"), "torn": 0.65, "cap": true, "weapon": "sword"}

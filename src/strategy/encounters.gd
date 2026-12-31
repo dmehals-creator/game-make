@@ -135,7 +135,7 @@ static func _arrive(w: World) -> void:
 	for m in data().get("meets", []):
 		if w.met.has(m.id) or not find_open(w, m.id).is_empty():
 			continue
-		if m.get("scen", w.scen_id) != w.scen_id or _owned(w, m):
+		if m.get("scen", w.scen_id) != w.scen_id or _owned(w, m) or m.get("han_only", false) and Lords.on(w):
 			continue
 		var gone: String = m.get("gone", "")          # 그 나라가 무너진 뒤에만
 		if gone != "" and w.factions.has(gone) and w.factions[gone].alive:
@@ -293,7 +293,7 @@ static func fill(w: World, t: String, pid: String, cid: String) -> String:
 	var nm := w.cname(cid) if cid != "" else "누군가"
 	for j in [["가 ", World.i_ga(nm)], ["는 ", World.eun(nm)], ["를 ", World.eul(nm)], ["와 ", World.wa(nm)]]:
 		out = out.replace("{who}" + String(j[0]), String(j[1]) + " ")
-	return out.replace("{who}", nm)
+	return Lords.tongue(w, out.replace("{who}", nm))
 
 
 # ---------- 효과 ----------

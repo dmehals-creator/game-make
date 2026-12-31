@@ -206,7 +206,7 @@ func _ready() -> void:
 	# 싸우는 땅의 모습: 먼 성(또는 성벽 너머의 거리)과 그 땅의 명물. 성의 깃발은 지키는 쪽의 색
 	var sight := Game.arg_value("--vista", String(cfg.get("sight", "")))
 	Battlefield.scape = {"model": sight, "hanja": String(cfg.get("hanja", "")), "seed": absi(hash(String(cfg.get("place", "")))),
-		"flag": Game.HAN if cfg.get("defending", false) else enemy_color()} if campaign and story == null else {}
+		"flag": our_color() if cfg.get("defending", false) else enemy_color()} if campaign and story == null else {}
 	Battlefield.seals = [our_seal, enemy_seal]
 	Battlefield.tints = [our_color(), enemy_color() if campaign else Game.ZHAO]
 	field = Battlefield.new()
@@ -351,6 +351,21 @@ func _ready() -> void:
 		get_tree().create_timer(0.3).timeout.connect(func() -> void: hero._start("ult", Vector2.ZERO); on_ultimate(hero))
 	if not Game.has_arg("--autotest") and not Game.has_arg("--shot"):
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if cfg.has("trial") and jp == "":          # 찾아온 무장과 겨루기만 하는 자리(contest_view.gd): 곧바로 일기토
+		war.begin()
+		phase = "hold"
+		show_hud = true
+		hud.letterbox_target = 0.0
+		line_up()
+		duel.begin(null)
+
+
+## 겨루기만 하는 자리의 끝: 결과 화면 없이 바로 지도로
+func end_trial(win: bool) -> void:
+	if _ended:
+		return
+	_ended = true
+	finished.emit({"win": win, "trial": true, "time": time})
 
 
 func _exit_tree() -> void:
@@ -374,12 +389,23 @@ func say(who: String, key: String, rank: int = 1, wait: float = 0.0) -> void:
 		return
 	_said[who + key] = time
 	var t := Game.voice(who, key, rank)
+	if t == "" and who == hero_id:
+		t = _plain_word(who, key, rank)
 	if t == "":
 		return
 	var sec := clampf(1.1 + t.length() * 0.085, 1.5, 4.5)
 	if Game.voice_who == who:
 		sec = Game.voice_len() + 0.35
 	hud.faces.speak(who, _who_name(who), t, sec, rank)
+
+
+## 이름난 영웅이 아닌 장수가 앞장설 때의 외침(data/lords.json의 front — 녹음 없이 글로). 대기술에는 그 사람의 필살기 말을 쓴다
+func _plain_word(who: String, key: String, rank: int) -> String:
+	if Heroes.TABLE.has(who) or story != null:
+		return ""
+	if key == "b_ult" and Game.voice_text(who, "skill") != "":
+		return Game.voice(who, "skill", rank)
+	return String(Lords.data().front.get(key, ""))
 
 
 func _who_name(who: String) -> String:
@@ -475,8 +501,12 @@ func enemy_color() -> Color:
 	return Color(String(cfg.get("them_color", "#f4f1e8"))).lerp(Game.ZHAO, 0.25)
 
 
-## 우리 군대의 색: 한은 붉은색, 항우의 초는 푸른빛
+## 우리 군대의 색: 한은 붉은색, 항우의 초는 푸른빛, 다른 임금의 나라는 지도에서의 그 색
 func our_color() -> Color:
+	if cfg.has("us_color"):
+		var c := Color(String(cfg.us_color))
+		c.v = clampf(c.v, 0.34, 0.72)          # 먹빛에 가까운 색도 옷과 깃발에서 알아보게
+		return c
 	return Color("#2c6a62") if our_name == "초" else Game.HAN
 
 
@@ -1352,7 +1382,7 @@ func _finish(win: bool) -> void:
 		result["ally_left"] = clampf(0.55 + kept * 0.4, 0.55, 0.95) if win else clampf(0.2 + kept * 0.3, 0.2, 0.5)
 		result["enemy_left"] = 0.0 if win else 0.8
 		result["grade_at"] = [Game.GRADE_A, Game.GRADE_B]
-		result["score_how"] = "처치(동료 몫까지) · 받아치기 · 살아남은 한군 · 덜 맞기"
+		result["score_how"] = "처치(동료 몫까지) · 받아치기 · 살아남은 우리 군사 · 덜 맞기"
 	var tw := create_tween()
 	if win and Triumph.due(self):
 		triumph = Triumph.new(self)          # 성을 두고 싸워 이겼다: 성문 앞에서 백성이 맞는다
@@ -2408,7 +2438,7 @@ func _rescue() -> void:
 	Game.sfx("drum", 0.0, 0.55)
 	war.army.add_tide(-26.0 - 8.0 * again)
 	for u in war.army.alive_units(0):
-		war.army.shock(u, 7.0 + 3.0 * again, 10.0, "한신이 쓰러짐")
+		war.army.shock(u, 7.0 + 3.0 * again, 10.0, "%s 쓰러짐" % World.i_ga(hero_name))
 	var tw := create_tween()
 	tw.tween_property(hero.doll, "rotation:x", -1.4, 0.5)
 	tw.tween_interval(0.7)

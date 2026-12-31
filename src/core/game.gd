@@ -695,7 +695,13 @@ var _voice_rank := 0
 signal voice_ended(who: String)
 
 
+## 유방이 아닌 임금의 판에서 바꾸어 단 말(lords.gd의 retell): "사람/말 이름" → 글. 여기 든 말은 글로만 나오고 녹음을 틀지 않는다
+var retold := {}
+
+
 func voice_text(who: String, key: String) -> String:
+	if not retold.is_empty() and retold.has(who + "/" + key):
+		return retold[who + "/" + key]
 	return String(voice_table().get(who, {}).get("lines", {}).get(key, ""))
 
 
@@ -731,7 +737,7 @@ func voice(who: String, key: String, rank: int = 1, vol_db: float = 0.0) -> Stri
 	var t := voice_text(who, key)
 	if t != "" and has_arg("--log-voice"):
 		print("[말] %s %s %s" % [who, key, t])
-	if t == "" or _voice == null:
+	if t == "" or _voice == null or retold.has(who + "/" + key):
 		return t
 	if _voice.playing and rank < _voice_rank:
 		return t

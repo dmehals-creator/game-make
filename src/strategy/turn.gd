@@ -26,9 +26,12 @@ static func defend(w: World, i: int = 0, result: Dictionary = {}) -> Dictionary:
 	var a: Dictionary = w.incoming.pop_at(i)
 	if w.provs[a.to].owner != w.player:
 		# 그새 주인이 바뀌었으면 그냥 돌아간다
+		var n := Raids.part(w, a, int(a.troops))
 		if a.from != "" and w.provs[a.from].owner == a.faction:
-			w.provs[a.from].troops = int(w.provs[a.from].troops) + int(a.troops)
+			w.provs[a.from].troops = int(w.provs[a.from].troops) + n
 		return {}
+	w.stats["inroads"] = int(w.stats.get("inroads", 0)) + 1
+	Raids.struck(w)
 	var r: Dictionary
 	if result.is_empty():
 		r = BattleCalc.resolve(w, a)
@@ -73,6 +76,8 @@ static func finish_month(w: World) -> void:
 		Hegemon.month(w)
 	Plots.month(w)
 	_advance(w)
+	Lords.month(w)                 # 유방이 아닌 임금의 판: 원전의 물결 · 큰 나라의 싸움 · 제후의 이반
+	Raids.month(w)                 # 약탈
 	Guests.month(w)
 	Encounters.month(w)
 	Tales.month(w)
@@ -149,7 +154,16 @@ static func ahead(w: World) -> Array:
 	if not Hegemon.on(w) and w.now() >= World.key(-205, 1) and w.alive("chu"):
 		for t in [60, 85]:
 			if w.chu < t and w.chu + 2 >= t:
-				out.append(["chu", "초의 경계가 %d에 이른다" % t, ""])
+				out.append(["chu", "%s %d에 이른다" % ["제후의 이반이" if w.player == "chu" else "초의 경계가", t], ""])
+	var tl := Lords.tilt_left(w)
+	if tl > 0:
+		out.append(["chu", "%d달 안에 %s 땅을 %d곳 아래로 — 천하가 기운다" % [tl, w.flags.tilt_name + "의", Lords.TILT], ""])
+	# 우리 땅을 노리는 적(군사를 채우면 오지 않는다)
+	for o in w.omens:
+		out.append(["omen", Raids.line(w, o), o.to])
+	# 이번 달 끝에 닿을 것으로 이미 정해진 군사(사건 · 원전의 물결)
+	for a in w.incoming:
+		out.append(["lord", "이번 달 끝, %s군 %s명이 %s 친다" % [w.fname(a.faction), Rules.fmt(int(a.troops)), World.eul(w.pname(a.to))], a.to])
 	for pid in w.provs_of(w.player):
 		var pr: Dictionary = w.provs[pid].project
 		if not pr.is_empty() and int(pr.left) == 1:
@@ -217,6 +231,14 @@ static func _betrayals(w: World) -> void:
 			_defect(w, cid)
 
 
+## 등을 돌린 장수가 달아나는 나라: 초, 우리가 초이거나 초가 없으면 한("" = 갈 곳이 없다)
+static func refuge(w: World) -> String:
+	for f in ["chu", "han"]:
+		if f != w.player and w.alive(f) and not w.provs_of(f).is_empty():
+			return f
+	return ""
+
+
 ## 우리 장수의 배신: 태수라면 땅을 들고 옛 세력으로, 아니면 초로 달아난다
 static func _betray(w: World, cid: String) -> void:
 	var c: Dictionary = w.chars[cid]
@@ -224,7 +246,8 @@ static func _betray(w: World, cid: String) -> void:
 	var orig: String = c.orig
 	w.stats.betrayals += 1
 	var gov: bool = w.provs.has(pid) and w.is_mine(pid) and w.provs[pid].governor == cid
-	if gov and orig != "" and orig != w.player and w.factions.has(orig) and orig != "chu":
+	var haven := refuge(w)
+	if gov and orig != "" and orig != w.player and w.factions.has(orig) and orig != haven:
 		var f: Dictionary = w.factions[orig]
 		if not f.alive:
 			f.alive = true
@@ -250,18 +273,18 @@ static func _betray(w: World, cid: String) -> void:
 	else:
 		if w.provs.has(pid) and w.provs[pid].governor == cid:
 			w.provs[pid].governor = ""
-		if w.alive("chu"):
-			c.faction = "chu"
-			c.at = Events.capital(w, "chu")
+		if haven != "":
+			c.faction = haven
+			c.at = Events.capital(w, haven)
 			c.loyalty = 60
-			w.say("배신! %s 몰래 달아나 초로 갔다." % World.i_ga(c.name), "betray")
+			w.say("배신! %s 몰래 달아나 %s 갔다." % [World.i_ga(c.name), World.ro(w.fname(haven))], "betray")
 		else:
 			c.faction = ""
 			c.status = "free"
-			w.say("%s 한을 떠났다." % World.i_ga(c.name), "betray")
+			w.say("%s 우리를 떠났다." % World.i_ga(c.name), "betray")
 
 
-## 적 장수가 주군을 버린다: 한과 싸우는 세력이면 반쯤은 한으로 넘어온다
+## 적 장수가 주군을 버린다: 우리와 싸우는 세력이면 반쯤은 우리에게 넘어온다
 static func _defect(w: World, cid: String) -> void:
 	var c: Dictionary = w.chars[cid]
 	var pid: String = c.at
@@ -279,7 +302,7 @@ static func _defect(w: World, cid: String) -> void:
 				break
 		c.at = near if near != "" else Events.capital(w, w.player)
 		w.stats.recruited += 1
-		w.say("%s %s 버리고 한으로 넘어왔다!" % [World.i_ga(c.name), World.eul(w.fname(old))], "good")
+		w.say("%s %s 버리고 %s 넘어왔다!" % [World.i_ga(c.name), World.eul(w.fname(old)), World.ro(w.fname(w.player))], "good")
 		w.on_join(cid)
 	else:
 		c.faction = ""

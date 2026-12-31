@@ -27,20 +27,39 @@ static func open_ids() -> Array:
 	return LIST.filter(func(e): return e.open).map(func(e): return e.id)
 
 
-## 하던 이야기: {id, date, at(파일 시각), old(예전 지도의 판), act(지금 막의 이름)}. 없거나 이미 끝난 판이면 빈 것
+## 그 해의 저장 자리 이름들: 유방이 맨 앞(hanzhong), 다음은 임금마다(hanzhong_chu …)
+static func slots(id: String) -> Array:
+	return Lords.list(id).map(func(f): return Lords.slot(id, f))
+
+
+## 하던 이야기: {id(저장 자리의 이름), era, lord, who(유방이 아니면 그 임금의 이름), date, at(파일 시각), old(예전 지도의 판), act(지금 막의 이름)}. 없거나 이미 끝난 판이면 빈 것
 static func saved(id: String) -> Dictionary:
 	var path := World.SAVE_DIR + World.auto_slot(id) + ".sav"
+	if not FileAccess.file_exists(path):
+		return {}
 	var w := World.load_slot(World.auto_slot(id))
 	if w == null or w.ended != "":
 		return {}
-	return {"id": id, "date": w.date_text(), "at": FileAccess.get_modified_time(path), "old": w.old, "act": Acts.name_of(w)}
+	var p := Lords.of_slot(id)
+	return {"id": id, "era": p[0], "lord": p[1], "who": w.cname(w.lord(w.player)) if Lords.on(w) else "", "date": w.date_text(), "at": FileAccess.get_modified_time(path), "old": w.old, "act": Acts.name_of(w)}
 
 
-## 가장 나중에 하던 이야기
-static func latest() -> Dictionary:
-	var best := {}
-	for id in open_ids():
-		var s := saved(id)
-		if not s.is_empty() and (best.is_empty() or int(s.at) > int(best.at)):
-			best = s
-	return best
+## 가장 나중에 하던 이야기(era를 주면 그 해에서). 늦게 적힌 파일부터 읽어 이어 할 수 있는 첫 판
+static func latest(era := "") -> Dictionary:
+	var all := []
+	for id in ([era] if era != "" else open_ids()):
+		for q in slots(id):
+			var path := World.SAVE_DIR + World.auto_slot(q) + ".sav"
+			if FileAccess.file_exists(path):
+				all.append([FileAccess.get_modified_time(path), q])
+	all.sort_custom(func(a, b): return int(a[0]) > int(b[0]))
+	for x in all:
+		var s := saved(x[1])
+		if not s.is_empty():
+			return s
+	return {}
+
+
+## 「한중 · 항우」처럼 부르는 이름
+static func called(kept: Dictionary) -> String:
+	return info(kept.era).name + (" · " + kept.who if kept.who != "" else "")

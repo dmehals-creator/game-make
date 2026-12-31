@@ -15,6 +15,8 @@ dlg_hz_4;420;창\];넘침 0;--fixed-fps 60 -- --autotest --dialogs --part 4/4
 trip;600;왕복;[왕복] 통과;--fixed-fps 60 -- --autotest --trip --seed 1
 trip_jingxing;600;왕복;[왕복] 통과;--fixed-fps 60 -- --autotest --trip --special jingxing --scenario xingyang --bot plan --fast --seed 1
 trip_finale;600;왕복;[왕복] 통과;--fixed-fps 60 -- --autotest --trip --finale --scenario xingyang --hero hanxin --bot plan --fast --seed 1
+trip_trial;300;왕복;[왕복] 통과;--fixed-fps 60 -- --autotest --trip --trial jinxi --fast --seed 2
+trip_trial_lost;300;왕복;[왕복] 통과;--fixed-fps 60 -- --autotest --trip --trial jixinx --lord yong --fast --seed 5
 trip_march;600;왕복;[왕복] 통과;--fixed-fps 60 -- --autotest --trip --march --bot plan --fast --seed 1
 
 # --- 싸움: 이긴 뒤 다시 하기까지
@@ -35,6 +37,9 @@ press_key_tale;240;단추 길|어긋남;맞음;--fixed-fps 30 --script tests/pre
 press_pad_era;240;단추 길|어긋남;맞음;--fixed-fps 30 --script tests/press.gd -- --route pad_era
 press_pad_map;240;단추 길|어긋남;맞음;--fixed-fps 30 --script tests/press.gd -- --route pad_map
 press_map_wide;240;단추 길|어긋남;맞음;--fixed-fps 30 --script tests/press.gd -- --route map_wide
+press_key_bout;240;단추 길|어긋남;맞음;--fixed-fps 30 --script tests/press.gd -- --route key_bout
+press_pad_bout;240;단추 길|어긋남;맞음;--fixed-fps 30 --script tests/press.gd -- --route pad_bout
+press_mouse_bout;240;단추 길|어긋남;맞음;--fixed-fps 30 --script tests/press.gd -- --route mouse_bout
 press_pad_end;240;단추 길|어긋남;맞음;--fixed-fps 30 --script tests/press.gd -- --route pad_end
 press_key_wits;240;단추 길|어긋남;맞음;--fixed-fps 30 --script tests/press.gd -- --route key_wits
 press_pad_wits;240;단추 길|어긋남;맞음;--fixed-fps 30 --script tests/press.gd -- --route pad_wits
@@ -102,6 +107,7 @@ duel_home;120;일기토 끝;일기토 끝;--fixed-fps 60 -- --autotest --campaig
 
 # --- 짧은 것들: 규칙(곡식 풀기 · 벼슬 · 조언 · 여는 길 · 맡긴 일기토), 그림자극의 손이 늘 보이는지
 rules;60;규칙\];문제 0;--script tests/rules_check.gd
+contest;90;겨루기\];문제 0;--script tests/contest_check.gd
 walk;60;성 걷기\];막힘 0;--script tests/walk_check.gd
 siege_spot;120;공성 안내\];어긋남 0;--fixed-fps 60 --script tests/siege_spot.gd -- --jump battle --campaign siege --wall 60 --way wall --sky snow --phase hold --reeds --seed 3
 shadow;90;그림자\];문제 0;res://tests/shadow_check.tscn

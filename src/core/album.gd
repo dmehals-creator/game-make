@@ -4,7 +4,7 @@ class_name Album
 ## 숙제가 아니라 '가지 않은 길'을 보여 주는 책이다: 채운다고 힘이 세지지 않고, 채우라고 재촉하지도 않는다.
 
 const PATH := "user://album.cfg"
-const KINDS := ["people", "ways", "meets", "relics", "duos", "names"]
+const KINDS := ["people", "ways", "meets", "relics", "duos", "names", "lords"]      # lords = 천하를 얻은 임금(저장 자리의 이름)
 const RUNS_KEPT := 12
 const UPSET := 1.25            # 적의 힘이 우리의 몇 배부터 '더 강한 적'인가(파부침주)
 
@@ -26,6 +26,10 @@ const NAMES := [
 	{"id": "duoduo", "name": "다다익선", "hanja": "多多益善", "mean": "많으면 많을수록 좋다", "how": "서른 사람을 모은다"},
 	{"id": "andu", "scen": "hanzhong", "name": "암도진창", "hanja": "暗渡陳倉", "mean": "몰래 진창으로 건너가다", "how": "잔도를 고치는 척하고 옛길로 진창을 친다"},
 	{"id": "qiankun", "scen": "xingyang", "name": "건곤일척", "hanja": "乾坤一擲", "mean": "하늘과 땅을 걸고 한 번 던지다", "how": "홍구의 맹세를 깨고 뒤쫓아 해하에서 이긴다"},
+	{"id": "hezong", "scen": "lords", "name": "합종연횡", "hanja": "合從連衡", "mean": "세로로 모으고 가로로 잇다", "how": "화친을 네 번 맺으며 천하를 얻는다"},
+	{"id": "gaishi", "scen": "lords", "name": "개세영웅", "hanja": "蓋世英雄", "mean": "힘은 산을 뽑고 기운은 세상을 덮다", "how": "항우로 천하를 얻는다"},
+	{"id": "wanghou", "scen": "lords", "name": "왕후장상", "hanja": "王侯將相", "mean": "왕과 장수의 씨가 어찌 따로 있으랴", "how": "유방도 항우도 아닌 임금으로 천하를 얻는다"},
+	{"id": "zhonggua", "scen": "lords", "name": "중과부적", "hanja": "衆寡不敵", "mean": "적은 수로 많은 수를 당하지 못하다", "how": "다른 한 나라가 천하를 기울인다"},
 	{"id": "weijia", "scen": "xingyang", "name": "위가해내", "hanja": "威加海內", "mean": "위엄이 온 천하에 미치다", "how": "해하에서 이긴다"},
 	{"id": "huanding", "scen": "hanzhong", "name": "환정삼진", "hanja": "還定三秦", "mean": "돌아와 삼진을 평정하다", "how": "관중을 얻는다"},
 	{"id": "yibai", "name": "일패도지", "hanja": "一敗塗地", "mean": "한 번 패해 땅에 뒹굴다", "how": "마지막까지 지키던 성을 잃는다"},
@@ -162,8 +166,8 @@ static func names_of(w: World) -> Array:
 	if w.ended == "defeat":
 		return ["yibai"]
 	if w.ended != "victory":
-		return ["yanghu" if w.scen_id == "xingyang" else "yexing"]
-	return _names(w, w.scen_id)
+		return ["zhonggua" if Lords.on(w) else "yanghu" if w.scen_id == "xingyang" else "yexing"]
+	return _names(w, "lords" if Lords.on(w) else w.scen_id)
 
 
 ## 첫 막(관중으로)이 끝났을 때 한 번: 한중의 이름들을 적는다. 돌려주는 값은 새로 맞은 이름들
@@ -202,6 +206,9 @@ static func _names(w: World, scen: String) -> Array:
 		"dongben": int(st.get("raids", 0)) >= 6,
 		"baiju": w.since() <= 24,
 		"qiankun": w.flags.has("xy_chase"),
+		"hezong": int(st.get("pacts", 0)) >= 4,
+		"gaishi": w.player == Lords.CHU,
+		"wanghou": w.player != Lords.CHU,
 		"weijia": true}
 	return names_for(scen).filter(func(n): return ok.get(n.id, false)).map(func(n): return n.id)
 
@@ -222,7 +229,9 @@ static func finish(w: World) -> Array:
 	w.flags["album_done"] = true
 	for id in ns:
 		_note(w, "names", id)
-	runs.push_front({"name": ns[0], "scen": w.start_id, "how": w.ended, "date": w.date_text(), "months": months_of(w), "people": ours(w).size()})
+	if w.ended == "victory":
+		_note(w, "lords", Lords.slot(w.start_id, w.player))
+	runs.push_front({"name": ns[0], "scen": w.start_id, "who": w.player, "lord": w.cname(w.lord(w.player)), "how": w.ended, "date": w.date_text(), "months": months_of(w), "people": ours(w).size()})
 	runs.resize(mini(runs.size(), RUNS_KEPT))
 	save()
 	return ns

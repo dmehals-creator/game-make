@@ -1,5 +1,5 @@
 extends PanelContainer
-## 기록첩 화면: 펼친 책 한 장. 왼쪽 = 함께한 사람·보물·협공·지난 판, 오른쪽 = 갈림길·기연·판의 이름.
+## 기록첩 화면: 펼친 책 한 장. 왼쪽 = 함께한 사람·보물·협공·지난 판, 오른쪽 = 갈림길·기연·판의 이름·천하를 얻은 임금.
 ## 칸에 손을 대면(마우스·패드) 맨 아래 한 줄이 풀이해 주고, 함께한 사람을 누르면 한마디 한다. 내용은 album.gd.
 
 signal closed
@@ -17,7 +17,7 @@ var _worlds := {}
 
 func _ready() -> void:
 	if era == "":
-		era = String(Album.runs[0].get("scen", "hanzhong")) if not Album.runs.is_empty() else String(Eras.latest().get("id", "hanzhong"))
+		era = String(Album.runs[0].get("scen", "hanzhong")) if not Album.runs.is_empty() else String(Eras.latest().get("era", "hanzhong"))
 	_open(era, false)
 
 
@@ -72,6 +72,7 @@ func _open(id: String, tab: bool) -> void:
 	_ways(right)
 	_meets(right)
 	_names(right)
+	_kings(right)
 	var line := ColorRect.new()
 	line.color = Color(Game.INK, 0.35)
 	line.custom_minimum_size = Vector2(0, 2)
@@ -378,11 +379,12 @@ func _meets(p: Control) -> void:
 
 func _names(p: Control) -> void:
 	var all := Album.names_for(era)
+	all.append_array(Album.names_for("lords").filter(func(n): return n.get("scen", "") == "lords"))      # 다른 임금의 판에서만 얻는 이름
 	_head(p, "판의 이름", all.filter(func(n): return Album.has("names", n.id)).size(), all.size(), "어떻게 이겼는가")
 	var fl := _flow(p, 6)
 	for n in all:
 		var on := Album.has("names", n.id)
-		_chip(fl, n.name if on else "？", 134, on, ("[b]%s[/b] %s — %s  [color=#6B645B]%s[/color]" % [n.name, n.hanja, n.mean, n.how]) if on
+		_chip(fl, n.name if on else "？", floorf((PAGE - 48.0) / 9.0), on, ("[b]%s[/b] %s — %s  [color=#6B645B]%s[/color]" % [n.name, n.hanja, n.mean, n.how]) if on
 			else "아직 얻지 못한 이름 — %s." % n.how)
 
 
@@ -393,4 +395,34 @@ func _runs(p: Control) -> void:
 	_head(p, "지난 판", 0, 0)
 	for r in mine.slice(0, 3 if w.chars.size() < 39 else 2):
 		var n := Album.name_info(r.name)
-		p.add_child(_lbl("%s  ·  %d달  ·  사람 %d명  ·  「%s」 %s" % [r.date, int(r.months), int(r.people), n.get("name", ""), n.get("mean", "")], 19, Game.INK2))
+		var who: String = "" if r.get("who", Lords.HAN) == Lords.HAN else String(r.get("lord", "")) + "  ·  "
+		p.add_child(_lbl("%s%s  ·  %d달  ·  사람 %d명  ·  「%s」 %s" % [who, r.date, int(r.months), int(r.people), n.get("name", ""), n.get("mean", "")], 19, Game.INK2))
+
+
+## 천하를 얻은 임금: 그 시대에 고를 수 있는 임금 모두. 이긴 임금은 얼굴이 밝고 붉은 테가 둘린다
+func _kings(p: Control) -> void:
+	var all := Lords.list(era)
+	var won := all.filter(func(f): return Album.has("lords", Lords.slot(era, f)))
+	_head(p, "천하를 얻은 임금", won.size(), all.size(), "누구로든 시작할 수 있다")
+	var fl := _flow(p, 6)
+	var cw := minf(52.0, floorf((PAGE - 6.0 * (all.size() - 1)) / all.size()))
+	for f in all:
+		var on: bool = f in won
+		var b := Lords.brief(era, f)
+		var c := _cell(Vector2(cw, cw + 16.0), on, "[b]%s %s[/b] — %s" % [b.tag, b.name, b.line])
+		var pic := Portrait.make(b.lord, Vector2(cw - 8.0, cw - 8.0), Portrait.FACE, b.hanja)
+		pic.position = Vector2(4, 3)
+		pic.lazy = true
+		pic.modulate.a = 1.0 if on else 0.5
+		if on:
+			pic.frame_col = Game.HAN
+			pic.frame_w = 3.0
+		c.add_child(pic)
+		var n := _lbl(b.name, 14, Game.HAN if on else Game.INK3, Game.font_bold)
+		n.position = Vector2(0, cw - 6.0)
+		n.size = Vector2(cw, 20)
+		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		n.clip_text = true
+		n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		c.add_child(n)
+		fl.add_child(c)

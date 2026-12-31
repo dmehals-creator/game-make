@@ -398,8 +398,8 @@ static func ask(cid: String) -> Dictionary:
 	return data().asks.get(cid, {})
 
 
-## 맞이한다. ans = 물음의 답(차례). {joined, say}
-static func welcome(w: World, cid: String, ans := -1) -> Dictionary:
+## 맞이한다. ans = 물음의 답(차례) · bout = 겨룬 끝(contest.gd의 result {kind, by, way, win}). {joined, say}
+static func welcome(w: World, cid: String, ans := -1, bout := {}) -> Dictionary:
 	var x := {}
 	for h in w.guests.here:
 		if h.cid == cid:
@@ -420,6 +420,15 @@ static func welcome(w: World, cid: String, ans := -1) -> Dictionary:
 			c.erase("called")
 			w.say("%s 고개를 젓고 돌아갔다. 석 달 뒤에 다시 온다고 한다." % World.i_ga(c.name), "")
 			return {"joined": false, "say": said}
+	if not bout.is_empty():
+		Contest.settle(w, cid, bout)
+		w.say(Contest.line(w, cid, bout) + ("" if bout.win else " 석 달 뒤에 다시 온다고 한다."), "good" if bout.win else "")
+		said = Contest.word(cid, bout.kind, bout.win)
+		if not bout.win:
+			c["back"] = w.now() + AGAIN
+			c["known"] = true
+			c.erase("called")
+			return {"joined": false, "say": said}
 	c.faction = w.player
 	c.status = "active"
 	c.captor = ""
@@ -430,7 +439,7 @@ static func welcome(w: World, cid: String, ans := -1) -> Dictionary:
 	c.idle = 0
 	w.stats.recruited += 1
 	w.stats["guests"] = int(w.stats.get("guests", 0)) + 1
-	w.say("%s에 %s 찾아왔다. “%s”" % [w.pname(x.at), World.i_ga(c.name), _hello(cid)] if x.how == "guest" else "%s 한에 들었다." % World.i_ga(c.name), "good")
+	w.say("%s에 %s 찾아왔다. “%s”" % [w.pname(x.at), World.i_ga(c.name), _hello(cid)] if x.how == "guest" and bout.is_empty() else "%s %s에 들었다." % [World.i_ga(c.name), w.us()], "good")
 	w.on_join(cid)
 	w.joined.erase(cid)              # 이 장면이 곧 합류 장면이다
 	settle(w, cid)
@@ -442,7 +451,7 @@ static func _hello(cid: String) -> String:
 	return String(info(cid).get("greet", "이 고을에 머물고 싶습니다.")).get_slice("\n", 0)
 
 
-## 봇과 넘어간 창을 위해: 기다리는 사람을 모두 맞이한다(물음에는 맞는 답을)
+## 봇과 넘어간 창을 위해: 기다리는 사람을 모두 맞이한다(물음에는 맞는 답을, 겨룰 사람에게는 가장 나은 사람을 내보낸다)
 static func welcome_all(w: World) -> Array:
 	var out := []
 	while not w.guests.here.is_empty():
@@ -453,7 +462,7 @@ static func welcome_all(w: World) -> Array:
 			for i in q.a.size():
 				if q.a[i].get("good", false):
 					ans = i
-		welcome(w, cid, ans)
+		welcome(w, cid, ans, Contest.auto(w, cid, String(w.guests.here[0].how)))
 		out.append(cid)
 	return out
 

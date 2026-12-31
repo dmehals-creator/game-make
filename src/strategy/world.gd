@@ -50,6 +50,7 @@ var fired: Dictionary = {}
 var queue: Array = []
 ## 적이 우리 땅을 치러 온 싸움(달을 넘길 때 생김, 직접 싸우거나 맡김)
 var incoming: Array = []
+var omens: Array = []            # 우리 땅을 노리는 적의 낌새(raids.gd): [{by, from, to, with, need, made}]
 ## 항우가 이끄는 초군: {} 또는 {at, troops, train, chars, months}. 형양 시나리오는 처음부터 있고 상태가 더 많다(hegemon.gd)
 var chu_army: Dictionary = {}
 ## 시간이 걸리는 계략·효과: [{kind, target, left, by}]
@@ -104,7 +105,8 @@ static func realm() -> Dictionary:
 
 
 ## 한 출발의 자료를 바탕에 얹어 하나로 돌려준다. 자료에 이름이 없는 사람은 아직 이야기 밖(offmap)이다.
-static func read_scenario(id: String, legacy: bool = false) -> Dictionary:
+## who = 어느 임금의 판인가(lords.gd): 유방이 아니면 이야기를 그 임금의 것으로 바꾸어 단다
+static func read_scenario(id: String, legacy: bool = false, who: String = "han") -> Dictionary:
 	if legacy:
 		return _json(OLD_DIR + id + ".json")
 	var d := _json(SCEN_DIR + id + ".json")
@@ -124,6 +126,8 @@ static func read_scenario(id: String, legacy: bool = false) -> Dictionary:
 			all[x] = m
 		d[k] = all
 	Guests.dress(d, id)
+	if who != "han":
+		Lords.dress(d, id, who)
 	return d
 
 
@@ -180,8 +184,8 @@ static func sample_char(id: String) -> Dictionary:
 	return {}
 
 
-static func new_game(id: String, seed_value: int = 0) -> World:
-	var d := read_scenario(id)
+static func new_game(id: String, seed_value: int = 0, who: String = "han") -> World:
+	var d := read_scenario(id, false, who)
 	if d.is_empty():
 		return null
 	var w := World.new()
@@ -219,6 +223,8 @@ func _init_from(id: String, d: Dictionary, seed_value: int) -> void:
 	if not old:
 		flags["act%d" % act] = now()
 	Court.start(self)
+	if Lords.on(self):
+		Court.fill(self)
 	Hegemon.start(self)
 
 
@@ -247,7 +253,7 @@ func to_dict() -> Dictionary:
 		"player": player, "year": year, "month": month,
 		"orders_left": orders_left, "orders_bonus": orders_bonus, "chu": chu,
 		"factions": factions, "provs": provs, "roads": roads, "chars": chars, "flags": flags, "fired": fired,
-		"queue": queue, "incoming": incoming, "chu_army": chu_army, "schemes": schemes, "chronicle": chronicle,
+		"queue": queue, "incoming": incoming, "omens": omens, "chu_army": chu_army, "schemes": schemes, "chronicle": chronicle,
 		"ended": ended, "stats": stats, "report": report, "joined": joined, "trade": trade, "posts": posts,
 		"meets": meets, "met": met, "later": later, "spy": spy, "agents": agents, "fresh": fresh, "guests": guests, "tale": tale, "told": told, "rng_seed": rng.seed, "rng_state": rng.state}
 
@@ -258,7 +264,7 @@ static func from_dict(d: Dictionary) -> World:
 		push_error("저장 형식이 다름")
 		return null
 	var legacy: bool = v == 2 or bool(d.get("old", false))
-	var sd := read_scenario(d.scen_id, legacy)
+	var sd := read_scenario(d.scen_id, legacy, String(d.get("player", "han")))
 	if sd.is_empty():
 		return null
 	var w := World.new()
@@ -274,7 +280,7 @@ static func from_dict(d: Dictionary) -> World:
 		w.set(k, d[k].duplicate(true))
 	# 12/23에 생긴 것(그 전 저장에는 없다)
 	w.trade = d.get("trade", {"t": 0, "n": 0}).duplicate()
-	for k in ["meets", "met", "later", "spy", "agents", "fresh", "guests", "tale", "told"]:
+	for k in ["meets", "met", "later", "spy", "agents", "fresh", "guests", "tale", "told", "omens"]:
 		if d.has(k):
 			w.set(k, d[k].duplicate(true))
 	w.rng.seed = d.rng_seed
@@ -306,6 +312,11 @@ func _mend() -> void:
 
 
 ## 저장 자리는 출발마다 따로: 한중은 옛 저장이 그대로 이어지게 옛 이름을 쓴다
+## 유방이 아닌 임금의 판은 임금마다도 따로(slot_id = "hanzhong_chu")
+func slot_id() -> String:
+	return Lords.slot(start_id, player)
+
+
 static func auto_slot(id: String) -> String:
 	return "auto" if id == "hanzhong" else "auto_" + id
 
@@ -337,15 +348,18 @@ const PAST_KEEP := 12
 
 static func _past_key(id: String, file: String) -> int:
 	var head := "past_%s_" % id
-	return -int(file.trim_prefix(head).trim_suffix(".sav")) if file.begins_with(head) and file.ends_with(".sav") else 0
+	if not file.begins_with(head) or not file.ends_with(".sav"):
+		return 0
+	var n := file.trim_prefix(head).trim_suffix(".sav")
+	return -int(n) if n.is_valid_int() else 0          # 다른 임금의 판(past_hanzhong_chu_…)과 섞이지 않게
 
 
 ## 달이 바뀔 때의 저절로 저장. 앞선 판이 남긴 뒤의 달과 열두 달이 넘은 것은 치운다
 func save_month() -> bool:
-	var ok := save(auto_slot(start_id))
-	save("past_%s_%d" % [start_id, -now()])
+	var ok := save(auto_slot(slot_id()))
+	save("past_%s_%d" % [slot_id(), -now()])
 	for f in DirAccess.get_files_at(SAVE_DIR):
-		var k := _past_key(start_id, f)
+		var k := _past_key(slot_id(), f)
 		if k != 0 and (k > now() or k < now() - PAST_KEEP):
 			DirAccess.remove_absolute(SAVE_DIR + f)
 	return ok
@@ -355,7 +369,7 @@ func save_month() -> bool:
 func past(back: int) -> World:
 	var ks := []
 	for f in DirAccess.get_files_at(SAVE_DIR):
-		var k := _past_key(start_id, f)
+		var k := _past_key(slot_id(), f)
 		if k != 0 and k < now():
 			ks.append(k)
 	var want := now() - back
@@ -365,7 +379,7 @@ func past(back: int) -> World:
 			return a <= want
 		return a > b if a <= want else a < b)
 	for k in ks:
-		var o := load_slot("past_%s_%d" % [start_id, -int(k)])
+		var o := load_slot("past_%s_%d" % [slot_id(), -int(k)])
 		if o != null and o.rng.seed == rng.seed and o.ended == "":
 			return o
 	return null
@@ -418,6 +432,11 @@ func phanja(pid: String) -> String:
 
 func cname(cid: String) -> String:
 	return chars[cid].name if chars.has(cid) else cid
+
+
+## 우리 나라의 이름(한 · 서초 · 구강 …)
+func us() -> String:
+	return fname(player)
 
 
 func fname(fid: String) -> String:

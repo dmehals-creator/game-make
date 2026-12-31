@@ -16,6 +16,7 @@ static func run_all(w: World) -> void:
 	# 패왕이 가장 먼저 움직인다: 화면에 보여 준 '다음 걸음'이 그대로 일어나도록(hegemon.gd)
 	if Hegemon.on(w):
 		Hegemon.act(w)
+	var seen := []                      # 이번 달에 우리 땅을 노리는 나라들(raids.gd)
 	for fid in w.factions.keys():
 		if fid == w.player or not w.alive(fid):
 			continue
@@ -27,9 +28,24 @@ static func run_all(w: World) -> void:
 		if fid == "yong":
 			_ruse(w)
 		_reinforce(w, fid)
-		_attack(w, fid, float(ATTACK_NEED.get(kind, 2.0)))
+		var need := float(ATTACK_NEED.get(kind, 2.0))
+		if w.old:
+			_attack(w, fid, need)
+		else:
+			# 우리 땅은 한 달 앞서 노리고, 때가 되면 친다. 우리를 치러 떠나는 달에는 다른 나라를 치지 않는다
+			var a := Raids.ripen(w, fid)
+			if not a.is_empty():
+				Raids.depart(w, a)
+				w.incoming.append(a)
+				w.say("%s군 %s명이 %s 쳐들어온다!" % [w.fname(fid), Rules.fmt(int(a.troops)), World.eul(w.pname(a.to))], "warn")
+			else:
+				var o := Raids.scout(w, fid, need)
+				if not o.is_empty():
+					seen.append(o)
+				_attack(w, fid, need)
 		_upkeep(w, fid)
 	_chu(w)
+	Raids.settle(w, seen)
 
 
 ## 그 땅이 받는 위협: 싸우는 세력의 이웃 땅 병사(옛길은 반만 — 장한은 옛길을 얕본다)
@@ -125,7 +141,7 @@ static func _reinforce(w: World, fid: String) -> void:
 
 ## 아직 군사를 모으는 중인가: 새로 맞선 나라와, 형양의 막이 막 열린 때
 static func gathering(w: World, fid: String) -> bool:
-	if w.old or fid == Hegemon.CHU:
+	if w.old or (fid == Hegemon.CHU and not Lords.on(w)):
 		return false
 	return w.now() < maxi(int(w.flags.get("war_" + fid, Plots.NEVER)), int(w.flags.get("act3", Plots.NEVER))) + CALM
 
@@ -137,7 +153,7 @@ static func _bluffed(w: World, pid: String) -> bool:
 	return false
 
 
-## 이길 만한 곳 하나를 친다(한 달에 한 번). 우리 땅을 치면 w.incoming에 쌓는다.
+## 이길 만한 곳 하나를 친다(한 달에 한 번). 우리 땅은 raids.gd가 맡는다(옛 지도의 판만 여기서 w.incoming에 쌓는다).
 static func _attack(w: World, fid: String, need: float) -> void:
 	if Plots.fooled(w, fid) or (fid == Hegemon.CHU and Hegemon.quiet(w)):
 		return
@@ -156,7 +172,7 @@ static func _attack(w: World, fid: String, need: float) -> void:
 		var lieuts := cs.slice(1, 1 + BattleCalc.MAX_LIEUTS)
 		for q in w.neighbors(pid):
 			var o: String = w.provs[q].owner
-			if o == fid or not w.at_war(fid, o) or w.provs[q].offmap or _bluffed(w, q) or (calm and o == w.player):
+			if o == fid or not w.at_war(fid, o) or w.provs[q].offmap or _bluffed(w, q) or (o == w.player and (calm or not w.old)):
 				continue
 			var send := int(int(p.troops) * 0.7)
 			var a := {"faction": fid, "from": pid, "to": q, "troops": send, "train": float(p.train), "leader": leader,
@@ -202,7 +218,7 @@ static func _upkeep(w: World, fid: String) -> void:
 
 # ---------- 초 ----------
 static func _chu(w: World) -> void:
-	if not w.alive("chu"):
+	if not w.alive("chu") or w.player == "chu":
 		return
 	# 범증의 첩자: 야심 있는 우리 장수의 마음을 흔든다
 	if w.chu >= 60 and w.roll(0.5):
@@ -221,9 +237,10 @@ static func _chu(w: World) -> void:
 	var army: Dictionary = w.chu_army
 	army.months = int(army.months) + 1
 	if int(army.months) > CHU_ARMY_MONTHS or int(army.troops) < 8000:
+		var home := Events.capital(w, "chu")
 		for cid in army.chars:
-			if w.active(cid) and w.chars[cid].faction == "chu":      # 그사이 한에 든 장수는 그대로 둔다
-				w.chars[cid].at = "pengcheng"
+			if w.active(cid) and w.chars[cid].faction == "chu" and home != "":      # 그사이 우리에게 든 장수는 그대로 둔다
+				w.chars[cid].at = home
 		w.chu_army = {}
 		w.chu = mini(w.chu, 60)
 		w.say("항우가 군사를 돌려 동쪽으로 돌아갔다.", "good")

@@ -43,6 +43,11 @@ const ROUTES := {
 	# 넓은 지도: 작은 지도를 눌러 먼 땅으로, 「온 천하」와 「앞줄」 단추, 키보드 M, 키보드 D와 패드 오른쪽 막대로 밀기(누르고 있는 동안: +d … -d)
 	"map_wide": {"sec": 14.0, "args": ["--jump", "map", "--seed", "3"], "keys": "1:pad_a,1.6:pad_a,2.2:pad_a,2.8:pad_a,3.4:pad_a,4:pad_a,4.6:pad_a,5.4:?dlg=false,5.6:mini0.82x0.5,5.8:?look=96,6.6:?wide=false,6.7:miniwide,7.6:?wide=true,"
 		+ "7.7:minihome,8.6:?wide=false,8.7:m,9.6:?wide=true,9.7:m,10.6:?wide=false,10.7:mini0.4x0.5,10.8:?look=-30,10.9:+d,11.9:-d,12:?look!-30,12.1:mini0.4x0.5,12.2:?look=-30,12.3:ax2=1,13.2:ax2=0,13.3:?look!-30,13.4:?land="},
+	# 손님과 겨루는 창: 나설 사람을 바꾸고 → 방향을 골라 → 판이 흐르는 동안 말을 바꾸고 → 넘기고 → 닫힌다(키보드 · 게임패드 · 마우스)
+	"key_bout": {"sec": 9.0, "args": ["--jump", "map", "--seed", "3", "--map-dlg", "guest", "--join", "zhangcang"], "keys": "2.4:?focus~이치,2.5:left,2.8:?focus~말,2.9:right,3.2:?focus~이치,3.3:right,3.6:?focus~이익,3.7:ok,4:?bout=talk,4.1:?way=利,"
+		+ "4.6:tap志 뜻,4.9:?bout=talk,5:?way=志,5.1:space,5.5:?bout=end,5.6:?dlg=true,5.8:ok,6.2:?bout=-,6.3:?dlg=false"},
+	"pad_bout": {"sec": 13.0, "args": ["--jump", "map", "--seed", "3", "--map-dlg", "guest", "--join", "jinxi"], "keys": "2.4:?focus~맡긴다,2.5:pad_a,2.9:?bout=talk,3.4:pad_b,3.7:?bout=end,3.8:?dlg=true,8.5:?dlg=false,8.6:?bout=-"},
+	"mouse_bout": {"sec": 9.0, "args": ["--jump", "map", "--seed", "3", "--map-dlg", "guest", "--join", "lujia", "--how", "free"], "keys": "2.2:?dlg=true,2.4:tap돌아간다,2.8:?dlg=false"},
 	# 싸움이 끝난 화면: 칼을 쓰던 손이 첫 단추를 눌러 버리지 않고, 조금 뒤에는 단추가 잡힌다
 	"pad_end": {"sec": 3.0, "args": ["--jump", "results", "--campaign", "field", "--lose"], "keys": "0.2:pad_a,0.4:pad_a,0.6:pad_a,0.7:?focus=-,1.6:?focus~작전 회의부터,1.8:pad_right,2.1:?focus~물러난다"},
 }
@@ -171,7 +176,7 @@ func _spot(k: String) -> Vector2:
 		return Vector2(float(p[0]), float(p[1]))
 	if k.begins_with("tap"):
 		for b in root.find_children("*", "Button", true, false):
-			if b.is_visible_in_tree() and String(b.text).contains(k.trim_prefix("tap")):
+			if b.is_visible_in_tree() and (String(b.text) + " ".join(PackedStringArray(b.find_children("*", "Label", true, false).map(func(l): return l.text)))).contains(k.trim_prefix("tap")):
 				return b.get_global_rect().get_center()
 		bad += 1
 		print("[%.1f] 단추를 못 찾음 — %s" % [t, k.trim_prefix("tap")])
@@ -205,6 +210,9 @@ func _state() -> Dictionary:
 		d["pick"] = mu.pick_mode
 		d["look"] = roundi(mu.view.goal_t.x)
 		d["wide"] = mu.view.wide_k() > 0.5
+		var st = mu.gv.con._stage
+		d["bout"] = st.step if st != null and is_instance_valid(st) else "-"
+		d["way"] = st.mt.way if st != null and is_instance_valid(st) else "-"
 	var bt = m.get("current")
 	if bt != null and is_instance_valid(bt) and "phase" in bt:
 		d["phase"] = bt.phase

@@ -92,6 +92,8 @@ func _foot(v: Control, t: String, col: Color = Game.INK3) -> void:
 ## 위 띠의 오른쪽: 남은 달(막마다 다른 뜻). [글, 풀이, 얼마 안 남았는가]
 func left() -> Array:
 	var wd := w()
+	if Lords.on(wd):
+		return m.realm.left()
 	if wd.deadline() != 0:
 		var n := wd.deadline() - wd.now()
 		return ["남은 %d달" % n, "한 턴은 한 달. 기한 %s까지 %d달 남았다." % [World.key_text(wd.deadline()), n], n <= 6]
@@ -283,10 +285,16 @@ func turn() -> bool:
 ## 큰 글씨: "삼막 · 형양" — 저절로 사라지고 누를 것이 없다. 보여 주었으면 true
 func card() -> bool:
 	var wd := w()
-	if not wd.flags.has("act_card") or m.quiet:
+	if not wd.flags.has("act_card") or m.quiet or Lords.on(wd):
 		return false
 	var n := clampi(int(wd.flags["act_card"]), 1, 4)
 	wd.flags.erase("act_card")
+	letters([["%s막  %s" % [["", "일", "이", "삼", "사"][n], Acts.SEALS[n]], 40, Game.HAN, Game.font_title], [Acts.NAMES[n], 150, Game.INK, Game.font_brush], [TELL[n], 30, Game.INK, Game.font_bold]])
+	return true
+
+
+## 지도 위에 저절로 떴다가 사라지는 큰 글씨: 줄마다 [글, 크기, 색, 글꼴]
+func letters(lines: Array) -> void:
 	var box := VBoxContainer.new()
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.anchor_right = 1.0
@@ -295,7 +303,7 @@ func card() -> bool:
 	box.add_theme_constant_override("separation", -8)
 	m.add_child(box)
 	m.move_child(box, m.dlg_layer.get_index())
-	for q in [["%s막  %s" % [["", "일", "이", "삼", "사"][n], Acts.SEALS[n]], 40, Game.HAN, Game.font_title], [Acts.NAMES[n], 150, Game.INK, Game.font_brush], [TELL[n], 30, Game.INK, Game.font_bold]]:
+	for q in lines:
 		var l: Label = m._lbl(q[0], q[1], q[2], q[3], 0.0, HORIZONTAL_ALIGNMENT_CENTER)
 		l.add_theme_constant_override("outline_size", 22 if int(q[1]) > 100 else 12)
 		l.add_theme_color_override("font_outline_color", Color(Game.PAPER, 0.92))
@@ -308,4 +316,3 @@ func card() -> bool:
 	tw.tween_property(box, "modulate:a", 0.0, 0.9)
 	tw.tween_callback(box.queue_free)
 	Game.sfx("drum", -7.0, 0.8)
-	return true

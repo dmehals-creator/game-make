@@ -8,7 +8,7 @@ const MOST := 2
 static func of(w: World) -> Array:
 	if w.ended == "" or w.ended == "victory":
 		return []
-	return (_hegemon(w) if Hegemon.on(w) else _plain(w)).slice(0, MOST)
+	return (_lords(w) if Lords.on(w) else _hegemon(w) if Hegemon.on(w) else _plain(w)).slice(0, MOST)
 
 
 static func _n(w: World, k: String) -> int:
@@ -41,6 +41,24 @@ static func _hegemon(w: World) -> Array:
 	if _n(w, "direct") == 0:
 		out.append("한 번은 직접 싸워 보십시오. 맡기면 힘대로, 직접 싸우면 읽은 수만큼 이깁니다.")
 	out.append("성을 하나 내주는 것도 수입니다. 항우는 이긴 성에서 한 달을 쉬니, 그사이 뒤를 치면 멀리 돌아섭니다.")
+	return out
+
+
+## 다른 임금으로 하는 판(lords.gd)
+static func _lords(w: World) -> Array:
+	var out := []
+	if w.ended == "timeout":
+		out.append("%s 땅 %d곳을 차지했습니다. 큰 나라는 자라기 전에 먼저 치고, 그 나라와 싸우는 이웃과는 화친하십시오." % [World.i_ga(String(w.flags.get("tilt_name", "큰 나라"))), Lords.TILT])
+	else:
+		out.append("임금이 있는 성이 떨어지면 끝납니다. 적이 노리는 땅은 지도에 붉은 화살로 보이고, 막으러 보내는 첫 군사는 할 일이 들지 않습니다.")
+	if _n(w, "pacts") < 2:
+		out.append("계략 「화친」으로 여섯 달을 벌 수 있습니다. 한 번에 한 나라하고만 싸우는 것이 작은 나라의 길입니다.")
+	if _n(w, "starve") > 0:
+		out.append("곡식이 떨어진 달이 %d번 있었습니다. 논밭을 늘리고, 모자라기 전에 사 두십시오." % _n(w, "starve"))
+	if _n(w, "recruited") < 2:
+		out.append("사람을 모으십시오. 사로잡은 장수와 찾아온 손님이 다음 싸움의 부장이 됩니다.")
+	if _n(w, "direct") == 0:
+		out.append("한 번은 직접 싸워 보십시오. 맡기면 힘대로, 직접 싸우면 읽은 수만큼 이깁니다.")
 	return out
 
 

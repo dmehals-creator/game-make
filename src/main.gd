@@ -92,7 +92,8 @@ func _ready() -> void:
 					if c.get("hero", false) and c.faction == Game.world.player:
 						c.merit = mt
 			var sp := Game.arg_value("--special", "")
-			var why: String = map_ui.trip_special(sp) if sp != "" else (map_ui.trip_finale() if Game.has_arg("--finale") else (map_ui.trip_march() if Game.has_arg("--march") else map_ui.trip_direct()))
+			var guest := Game.arg_value("--trial", "")
+			var why: String = map_ui.trip_trial(guest) if guest != "" else map_ui.trip_special(sp) if sp != "" else (map_ui.trip_finale() if Game.has_arg("--finale") else (map_ui.trip_march() if Game.has_arg("--march") else map_ui.trip_direct()))
 			if why != "":
 				print("[왕복] 실패: " + why)
 				Game.quit(1)
@@ -108,7 +109,9 @@ func _ready() -> void:
 				_set_paused.call_deferred(true)
 			"eras":
 				show_eras()
-				if Game.arg_value("--era", "") != "":
+				if Game.has_arg("--lords"):
+					screens.show_lords(Game.arg_value("--era", SCENARIO), Game.arg_value("--lord", ""))
+				elif Game.arg_value("--era", "") != "":
 					screens.ask_era(Game.arg_value("--era", ""), Eras.saved(Game.arg_value("--era", "")))
 			"select":
 				show_select()
@@ -123,6 +126,10 @@ func _ready() -> void:
 				screens.show_album(Game.arg_value("--era", ""))
 			"map":
 				start_campaign(false)
+			"trial":
+				# 찾아온 무장과 겨루는 자리의 사진: --jump trial --join 사람 [--hero 나설 사람]
+				start_campaign(false)
+				map_ui.trip_trial(Game.arg_value("--join", "jinxi"))
 			"special":
 				# 이름난 싸움 사진: --jump special --special 이름 [--phase …]
 				start_campaign(false)
@@ -149,7 +156,7 @@ func _ready() -> void:
 					fake.erase("prev_tale")
 					if Game.battle_setup.get("classic", false):
 						fake["grade_at"] = [Game.GRADE_A, Game.GRADE_B]
-						fake["score_how"] = "처치(동료 몫까지) · 받아치기 · 살아남은 한군 · 덜 맞기"
+						fake["score_how"] = "처치(동료 몫까지) · 받아치기 · 살아남은 우리 군사 · 덜 맞기"
 					_on_battle_finished(fake)
 				else:
 					show_title()
@@ -231,6 +238,10 @@ static func sample_setup(kind: String) -> Dictionary:
 			"sight_name": String(Rules.sight(w, at).get("name", ""))}, true)
 		if not w.is_mine(at):
 			break
+	var us := Game.arg_value("--us", "")          # 우리 나라(--us jiujiang): 이름 · 글자 · 색
+	if us != "":
+		var mine: Dictionary = World.new_game(World.SCENARIOS[0], 1).factions[us]
+		d.merge({"us_name": mine.name, "us_seal": mine.seal, "us_color": mine.color}, true)
 	return d
 
 
@@ -312,6 +323,7 @@ func _backdrop() -> void:
 
 func show_title() -> void:
 	_battle_ctx = {}
+	Game.retold = {}
 	Game.battle_setup = {}
 	_backdrop()
 	mode = "title"
@@ -383,7 +395,7 @@ func show_prologue(then: Callable, from: int = 0, id: String = "hanzhong") -> vo
 # ---------- 천하 지도 ----------
 func start_campaign(cont: bool, id: String = "") -> void:
 	if id == "":
-		id = SCENARIO
+		id = Lords.slot(SCENARIO, Game.arg_value("--lord", "han"))          # --lord 세력: 시험 · 사진에서 다른 임금으로
 	var w: World = null
 	if cont:
 		w = World.load_slot(World.auto_slot(id))
@@ -394,7 +406,8 @@ func start_campaign(cont: bool, id: String = "") -> void:
 		var sd := int(Game.arg_value("--seed", "0"))
 		if sd == 0:
 			sd = randi()
-		w = World.new_game(id, sd)
+		var part := Lords.of_slot(id)          # 저장 자리의 이름 = 해와 임금(hanzhong · hanzhong_chu …)
+		w = World.new_game(part[0], sd, part[1])
 		Turn.start(w)
 		var bag: Dictionary = Game.settings.bags.get(id, {})          # 앞 시대를 이긴 판의 보물(지도 화면의 기록 창이 적어 둠)
 		if not bag.is_empty():
@@ -420,7 +433,7 @@ func show_map(ctx: Dictionary = {}, result: Dictionary = {}) -> void:
 	map_ui = m
 	m.direct_battle.connect(_on_direct_battle)
 	m.to_title.connect(func() -> void: show_title())
-	m.restart.connect(func() -> void: start_campaign(false, Game.world.start_id))
+	m.restart.connect(func() -> void: start_campaign(false, Game.world.slot_id()))
 	# 진 판: 몇 달 전으로 되돌아가 그때의 땅과 사람 그대로 다시 한다
 	m.back_to.connect(func(nw: World) -> void:
 		Game.world = nw
@@ -578,6 +591,25 @@ func _trip_back(result: Dictionary) -> void:
 	Game.quit(0 if ok else 1)
 
 
+## 왕복 시험(--trip --trial 사람): 찾아온 무장과 말 위에서 겨루고 돌아오면, 이긴 만큼 우리 사람이 된다
+func _trip_trial(result: Dictionary) -> void:
+	var w: World = Game.world
+	var cid := String(_battle_ctx.cid)
+	var by := String(_battle_ctx.by)
+	var win := bool(result.get("win", false))
+	var merit := int(w.chars[by].merit)
+	print("[왕복] 겨루기 끝: %s 對 %s · 이김 %s · %d초" % [w.cname(by), w.cname(cid), str(win), int(result.get("time", 0))])
+	_back_to_map(false)
+	for i in 10:
+		await get_tree().process_frame
+	var c: Dictionary = w.chars[cid]
+	print("[왕복] 지도로 돌아옴: %s %s(%s) · 공 %d → %d · 연대기: %s" % [w.cname(cid), c.status, w.fname(c.faction) if c.faction != "" else "-", merit, int(w.chars[by].merit), str(w.chronicle.back().get("text", ""))])
+	var ok: bool = (c.status == "active" and c.faction == w.player) == win and map_ui != null and is_instance_valid(map_ui)
+	ok = ok and int(w.chars[by].merit) == merit + (Contest.MERIT if win else 0) and (win or int(c.get("back", 0)) == w.now() + Guests.AGAIN and int(c.get("tries", 0)) == 1)
+	print("[왕복] %s" % ("통과" if ok else "어긋남"))
+	Game.quit(0 if ok else 1)
+
+
 ## 왕복 시험(지키는 이름난 싸움): 이겼으면 우리 땅, 졌으면 빼앗긴 땅
 func _trip_defend(result: Dictionary) -> void:
 	var w: World = Game.world
@@ -684,6 +716,12 @@ func _play_again(result: Dictionary) -> void:
 
 func _on_battle_finished(result: Dictionary) -> void:
 	Game.last_result = result
+	if result.get("trial", false):          # 찾아온 무장과 겨루고 돌아왔다: 결과 화면 없이 지도로
+		if bot != null and Game.has_arg("--trip"):
+			_trip_trial(result)
+		else:
+			_back_to_map(false)
+		return
 	if bot != null:
 		if Game.has_arg("--trip") and not _battle_ctx.is_empty():
 			_trip_back(result)

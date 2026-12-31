@@ -27,7 +27,7 @@ const CHRON_H := 150.0
 const KIND_COL := {"good": "#2F6F62", "win": "#B3261E", "lose": "#8E1B14", "betray": "#8E1B14", "warn": "#9A6B12",
 	"event": "#1E1C1A", "choice": "#3A3632", "end": "#B3261E", "world": "#6B645B", "econ": "#6B645B", "build": "#2F6F62", "meet": "#7A3B6B", "act": "#B3261E"}
 ## 계략 창의 묶음: 누구에게(어디에) 거는 꾀인가
-const SCHEME_GROUPS := [["적 장수", ["counter", "discord", "lure"]], ["적 땅", ["rumor", "song", "supply", "flood"]], ["우리 땅", ["bait", "bluff"]], ["천하", ["plank", "north", "beacon"]]]
+const SCHEME_GROUPS := [["적 장수", ["counter", "discord", "lure"]], ["적 땅", ["rumor", "song", "supply", "flood"]], ["우리 땅", ["bait", "bluff"]], ["천하", ["envoy", "plank", "north", "beacon"]]]
 ## 기연의 색(지도의 '奇' 표시와 창)
 const MEET_COL := Color("#7A3B6B")
 const ROAD_NAMES := {"plain": "큰길", "mountain": "산길", "old": "옛길", "plank": "잔도", "ford": "나루", "river": "물길", "pass": "관문", "long": "먼 길"}
@@ -65,6 +65,7 @@ var _news_month := false
 var heg: HegemonView
 ## 막의 화면: 네 막의 띠 · 1막과 2막의 목표 · 「동벌초」 · 막이 바뀔 때의 큰 글씨
 var acts: ActsView
+var realm: RealmView
 var court: CourtView             # 벼슬과 책사의 귀띔
 var gv: GuestsView               # 소문 · 손님 · 결 · 사연(12/30)
 
@@ -74,8 +75,10 @@ func setup(world: World) -> void:
 	World.level = clampi(int(Game.settings.difficulty), 0, 2)
 	heg = HegemonView.new(self)
 	acts = ActsView.new(self)
+	realm = RealmView.new(self)
 	court = CourtView.new(self)
 	gv = GuestsView.new(self)
+	Game.retold = Lords.retell(w, Game.voice_table())
 
 
 func _ready() -> void:
@@ -169,7 +172,7 @@ func _ready() -> void:
 func begin() -> void:
 	_chron_mark = w.chronicle.size()
 	_news_month = false
-	if not acts.card():
+	if not acts.card() and not realm.card():
 		_show_banner()
 	_pump()
 
@@ -855,7 +858,8 @@ func _row_width(row: HBoxContainer) -> float:
 func _chu_gauge() -> Control:
 	var box := HBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
-	box.add_child(_lbl("초의 경계", 24, Game.PAPER, Game.font_body))
+	var said := realm.gauge()
+	box.add_child(_lbl(said[0], 24, Game.PAPER, Game.font_body))
 	var bar := Control.new()
 	bar.custom_minimum_size = Vector2(170, 30)
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -870,7 +874,7 @@ func _chu_gauge() -> Control:
 			var x: float = bw * float(t) / 100.0
 			bar.draw_line(Vector2(x, 2), Vector2(x, 28), Game.PAPER, 2.0)
 		bar.draw_rect(r, Color(Game.PAPER, 0.6), false, 1.5))
-	bar.tooltip_text = "초나라가 한을 얼마나 경계하는가. 60을 넘으면 범증의 첩자가 장수들을 흔들고, 85에 이르면 항우가 서쪽으로 온다. 관중 밖의 땅을 힘으로 빼앗으면 크게 오르고, 스스로 따르게 하면 오르지 않는다."
+	bar.tooltip_text = said[1]
 	box.add_child(bar)
 	box.set_meta("bar", bar)
 	box.add_child(_lbl(str(v), 26, Game.PAPER if v < 60 else Color("#F0B24A"), Game.font_bold))
@@ -905,7 +909,7 @@ func _chronicle() -> void:
 
 
 ## 다음 달에 일어날 일 한 줄(연대기 맨 위): 한 달 더 넘겨 보고 싶어지게
-const AHEAD_COL := {"betray": "#B3261E", "chu": "#B3261E", "lord": "#B3261E", "build": "#6B4F2A", "harvest": "#2F6F62", "back": "#22456B", "scheme": "#22456B", "meet": "#7A3B6B", "soon": "#6B645B"}
+const AHEAD_COL := {"betray": "#B3261E", "chu": "#B3261E", "lord": "#B3261E", "omen": "#B3261E", "build": "#6B4F2A", "harvest": "#2F6F62", "back": "#22456B", "scheme": "#22456B", "meet": "#7A3B6B", "soon": "#6B645B"}
 const AHEAD_MAX := 4
 
 
@@ -985,9 +989,12 @@ func _side_overview() -> void:
 	_hline(side)
 	if Acts.on(w):
 		acts.ribbon(side)
+	realm.omen_btns(side)
 	if Hegemon.on(w):
 		heg.goals(side)
 		heg.card(side)
+	elif realm.on():
+		realm.goals(side)
 	elif Acts.on(w):
 		acts.goals(side)
 	else:
@@ -1180,6 +1187,8 @@ func _side_province(pid: String) -> void:
 					t = "유인과 매복 — 골짜기에 군사를 숨겼다 (%d달)" % int(s.left)
 			if t != "":
 				side.add_child(_lbl(t, 22, Game.HAN, Game.font_bold, SIDE_W - 60))
+	if mine:
+		realm.omen_note(side, pid)
 	if Hegemon.on(w):
 		heg.land_notes(side, pid)
 	court.strip(side, SIDE_W - 60, Advice.on_land(w, pid))
@@ -1590,10 +1599,11 @@ func _side_orders_mine(pid: String) -> void:
 		why_a = "이 땅에 움직일 장수가 없다"
 	g.add_child(_order_btn("출병", func() -> void: _start_pick("attack", pid), bw, why_a, ONE))
 	var mt := _move_targets(pid)
-	var why_m := none
+	var dash := mt.any(func(x): return not Raids.rush(w, x).is_empty())       # 낌새가 뜬 땅으로 가는 첫 군사는 할 일을 쓰지 않는다
+	var why_m := none if not dash else ""
 	if why_m == "" and mt.is_empty():
 		why_m = "이어진 우리 땅이 없다"
-	g.add_child(_order_btn("이동", func() -> void: _start_pick("move", pid), bw, why_m, ONE))
+	g.add_child(_order_btn("이동", func() -> void: _start_pick("move", pid), bw, why_m, ONE if not dash else "막으러 가면 할 일을 쓰지 않음"))
 	var why_s := none
 	if why_s == "" and _ready_chars().filter(func(x): return not w.is_lord(x)).is_empty():
 		why_s = "움직일 장수가 없다"
@@ -1963,6 +1973,8 @@ func _pump() -> void:
 		return
 	if phase == "orders" and acts.turn():
 		return
+	if phase == "orders":
+		realm.card()
 	gv.tell_hushed()
 	if phase == "defend":
 		if not w.incoming.is_empty():
@@ -2000,11 +2012,15 @@ func _pump() -> void:
 
 ## 직접 싸울 사람이 닿지 못하는 땅은 고를 것이 「맡긴다」뿐이다: 창을 띄우지 않고 태수가 맡아 싸운다.
 ## 지켜 냈으면 이번 달 소식에 한 줄로, 빼앗겼으면 결과 창으로 알린다(패왕이 몸소 온 싸움은 늘 묻는다). 맡아 싸웠으면 true
+const ASK_HOLD := 0.7
 func _govern_defend() -> bool:
 	var a: Dictionary = w.incoming[0]
 	if quiet or a.get("chu_army", false) or _heroes_all().any(func(x): return Special.can_reach(w, a, x)):
 		return false
 	var o := 1.0 - BattleCalc.odds(w, a)
+	# 맡기면 위태로운 싸움은, 그 성에 싸울 줄 아는 장수가 있으면 묻는다
+	if o < ASK_HOLD and not _defenders(a).is_empty():
+		return false
 	var r := Turn.defend(w, 0)
 	if r.is_empty() or not r.get("win", false):
 		_pump()
@@ -2380,7 +2396,7 @@ func _join_block(parent: Control, cid: String, big: bool, found: bool = false) -
 	var where := " · %s에 있다" % w.pname(c.at) if w.provs.has(c.at) else ""
 	var role: String = c.get("title", "") if c.get("title", "") != "" else ("재야" if found else "새 동료")
 	tv.add_child(_lbl("%s %s%s" % [c.hanja, role, where], 24, Game.INK3))
-	tv.add_child(_lbl("%s 한에 들다" % World.i_ga(c.name) if big and not found else c.name, 72 if big else 50, Game.INK, Game.font_brush))
+	tv.add_child(_lbl("%s %s에 들다" % [World.i_ga(c.name), w.us()] if big and not found else c.name, 72 if big else 50, Game.INK, Game.font_brush))
 	if not found and _sig(cid) != "":
 		_quote(tv, cid, _sig(cid), 30 if big else 25, tw)
 	var intro: String = w.scen.chars.get(cid, {}).get("intro", "")
@@ -2440,6 +2456,8 @@ func _allies_line(ids: Array) -> String:
 	if hs.is_empty():
 		# 지키는 싸움: 그 성에 있는 영웅이 나선다
 		hs = _heroes_all().filter(func(x): return ids.any(func(q): return q != "" and w.chars[q].at == w.chars[x].at))
+	if hs.is_empty() and not ids.is_empty():
+		hs = _fronts(ids[0], [])
 	if hs.is_empty():
 		return ""
 	var hero: String = hs[0]
@@ -2466,7 +2484,10 @@ func _dlg_found(hid: String) -> void:
 		why = "이번 달 움직일 장수가 없다 — 다음 달에 등용하자"
 	var go := _btn("등용하러 간다", func() -> void:
 		_close_dialog()
-		_dlg_recruit(), 300, why)
+		if Contest.kind(w, hid, "free") != "":
+			_call_on(hid)
+		else:
+			_dlg_recruit(), 300, why)
 	h.add_child(go)
 	h.add_child(_btn("나중에", func() -> void:
 		_close_dialog()
@@ -2692,7 +2713,7 @@ func _dlg_meet(id: String, cid: String = "") -> void:
 		var ch: Dictionary = cs[i]
 		var idx := i
 		var why := Encounters.can_choose(w, ch) if cid != "" else "보낼 사람이 없다"
-		var b := _btn(ch.label, func() -> void: _meet_go(id, cid, idx), 0.0, why)
+		var b := _btn(Lords.tongue(w, ch.label), func() -> void: _meet_go(id, cid, idx), 0.0, why)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		tv.add_child(b)
 		if first == null and why == "":
@@ -2917,7 +2938,7 @@ func _roster_hint(cid: String) -> String:
 		"dead":
 			return "세상을 떠났다."
 		"away":
-			return "잠시 한을 떠나 있다 — %s 무렵 돌아온다." % World.key_text(int(c.away))
+			return "잠시 %s 떠나 있다 — %s 무렵 돌아온다." % [World.eul(w.us()), World.key_text(int(c.away))]
 		"hidden":
 			if w.is_mine(c.at):
 				return "%s 어딘가에 숨어 사는 사람이 있다는 소문이 돈다. 그 땅에서 [b]인재 찾기[/b]를 해 보라." % w.pname(c.at)
@@ -2948,7 +2969,7 @@ func _roster_hint(cid: String) -> String:
 	if w.is_lord(cid):
 		return "%s의 왕. 그 나라를 무너뜨리면 길이 열린다." % w.fname(c.faction)
 	if c.faction == "chu":
-		return "초의 장수. 아직 손이 닿지 않는 먼 동쪽에 있다."
+		return "초의 장수. 아직 손이 닿지 않는 먼 동쪽에 있다." if w.provs.has(c.at) and w.provs[c.at].offmap else "초의 장수(%s). 싸워 이기면 사로잡을 수 있고, 사로잡으면 등용해 볼 수 있다." % (w.pname(c.at) if w.provs.has(c.at) else "?")
 	var t := "%s의 장수(%s). 싸워 이기면 사로잡을 수 있고, 사로잡으면 등용해 볼 수 있다." % [w.fname(c.faction), w.pname(c.at) if w.provs.has(c.at) else "?"]
 	if World.steadfast(c):
 		t += " 충절이 굳어 좀처럼 넘어오지 않는다."
@@ -3136,7 +3157,7 @@ func _dlg_roster(focus: String = "") -> void:
 	sc_box.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	body.add_child(dsc)
 	var first: Button = null
-	var heads := {"ours": "한의 사람들", "near": "만날 수 있는 사람", "foe": "남의 장수", "gone": "세상을 떠난 사람"}
+	var heads := {"ours": w.us() + "의 사람들", "near": "만날 수 있는 사람", "foe": "남의 장수", "gone": "세상을 떠난 사람"}
 	var tips := {"ours": "", "near": "소문의 사람은 바라는 것이 차면 스스로 찾아온다. 재야와 포로는 등용으로 얻는다." if gv.on() else "숨은 사람은 인재 찾기로, 떠도는 사람은 객사로, 재야와 포로는 등용으로 얻는다.",
 		"foe": "싸워 이기면 사로잡는다. 충성이 낮은 장수는 회유도 통한다.", "gone": ""}
 	for gk in ["ours", "near", "foe", "gone"]:
@@ -3250,7 +3271,7 @@ func _dlg_event(q: Dictionary) -> void:
 
 func _dlg_end() -> void:
 	var how := w.ended
-	var bye: Array = w.word("ends", {}).get(how, ["끝", "", "", ""])      # 제목 · 마지막 말을 할 사람 · 그 말 · 역사에서는
+	var bye: Array = w.word("ends", {}).get(how, ["끝", "", "", ""]) if not Lords.on(w) else Lords.bye(w)      # 제목 · 마지막 말을 할 사람 · 그 말 · 역사에서는
 	var title: String = bye[0]
 	var names := Album.finish(w)
 	var root_v := _dialog("", 1600)
@@ -3260,19 +3281,22 @@ func _dlg_end() -> void:
 	v.add_theme_constant_override("separation", 8)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(v)
-	var last := _ours_or_lord([bye[1], bye[2]]) if how == "victory" and w.chars.has(bye[1]) else [bye[1], bye[2]]
+	var last := _ours_or_lord([bye[1], bye[2]]) if how == "victory" and w.chars.has(bye[1]) and not Lords.on(w) else [bye[1], bye[2]]
 	if w.chars.has(last[0]):
 		row.add_child(_bust_named(last[0], 262, 341))
 	var head := _hbox(v, 24)
 	head.add_child(_lbl(title, 60, Game.INK, Game.font_brush))
 	_run_name(head, names)
 	if w.chars.has(last[0]):
-		_quote(v, last[0], last[1], 26, 1160)
-		_say_all([last], 1.2)
+		_quote(v, last[0], last[1], 26, 1160, last[1] if Lords.on(w) else "")      # 다른 임금의 마지막 말은 글로만(lords.json)
+		if not Lords.on(w):
+			_say_all([last], 1.2)
 	for i in range(w.chronicle.size() - 1, -1, -1):
 		if w.chronicle[i].kind == "end":
-			v.add_child(_lbl(w.chronicle[i].text + bye[3], 21, Game.INK3, null, 1160))
+			v.add_child(_lbl(w.chronicle[i].text + ("" if Lords.on(w) else bye[3]), 21, Game.INK3, null, 1160))
 			break
+	if Lords.on(w):
+		v.add_child(_lbl(bye[3], 21, Game.INK3, null, 1160))
 	var st: Dictionary = w.stats
 	v.add_child(_lbl("걸린 달 %d · 이긴 싸움 %d(직접 %d) · 진 싸움 %d · 빼앗은 땅 %d · 잃은 땅 %d" % [Album.months_of(w), int(st.won), int(st.get("direct", 0)), int(st.lost),
 		int(st.taken), int(st.lost_provs)], 23, Game.INK, Game.font_bold, 1160))
@@ -3476,7 +3500,7 @@ func _hero_char() -> String:
 func _heroes_all() -> Array:
 	var out := []
 	for cid in w.chars:
-		if w.chars[cid].get("hero", false) and Heroes.TABLE.has(cid) and w.active(cid) and w.chars[cid].faction == w.player:
+		if (w.chars[cid].get("hero", false) or Lords.on(w)) and Heroes.TABLE.has(cid) and w.active(cid) and w.chars[cid].faction == w.player:
 			out.append(cid)
 	out.sort_custom(func(a, b): return int(w.is_lord(a)) < int(w.is_lord(b)))
 	return out
@@ -3489,6 +3513,22 @@ func _heroes_in(ids: Array) -> Array:
 	for cid in ids:
 		if cid in all and not cid in out:
 			out.append(cid)
+	return out
+
+
+## 그 군사에서 몸소 싸울 수 있는 사람: 이름난 영웅이 있으면 그들, 없으면 대장(무력 60부터 — 글로 싸우는 사람은 빼고)
+func _fronts(leader: String, lieuts: Array) -> Array:
+	var out := _heroes_in([leader] + lieuts)
+	if out.is_empty() and leader != "" and w.active(leader) and Heroes.can_front(leader):
+		out = [leader]
+	return out
+
+
+## 쳐들어온 싸움을 몸소 막을 수 있는 사람: 달려올 수 있는 영웅, 없으면 그 성을 지키는 대장
+func _defenders(a: Dictionary) -> Array:
+	var out := _heroes_all().filter(func(x): return Special.can_reach(w, a, x))
+	if out.is_empty():
+		out = _fronts(BattleCalc.defender_side(w, a.to).leader, [])
 	return out
 
 
@@ -3586,7 +3626,7 @@ func _attack_build(from: String, to: String, st: Dictionary, maxt: int) -> void:
 		elif BattleCalc.ROAD_ATTACK.has(rk):
 			lines.append("[color=#6B645B]%s — 험한 길이라 지쳐서 힘이 %d%% 준다.[/color]" % [ROAD_NAMES.get(rk, rk), int(round((1.0 - float(BattleCalc.ROAD_ATTACK[rk])) * 100.0))])
 		if not w.at_war(w.player, to_p.owner):
-			lines.append("[color=#9A6B12]%s 아직 싸우지 않는 세력이다. 치면 싸움이 시작된다%s[/color]" % [World.eun(who), "." if Hegemon.on(w) else "(초의 경계 +5)."])
+			lines.append("[color=#9A6B12]%s 아직 싸우지 않는 세력이다. 치면 싸움이 시작된다%s[/color]" % [World.eun(who), "." if Hegemon.on(w) else "(%s +5)." % realm.gauge()[0]])
 		if Hegemon.here(w, to):
 			lines.append("[color=#B3261E]%s 여기 있다 — 본군 %s명이 함께 막는다(힘 −%d%%). 이기면 지침이 크게 오른다.[/color]" % [World.i_ga(Hegemon.lord_name(w)), Rules.fmt(int(w.chu_army.troops)), roundi((1.0 - Hegemon.vigor(w)) * 100.0)])
 		for cid in [st.leader] + Array(st.lieuts):
@@ -3594,16 +3634,16 @@ func _attack_build(from: String, to: String, st: Dictionary, maxt: int) -> void:
 				lines.append("[color=#9A6B12]왕이 앞장선다 — 이기면 그 땅에 머물고, 패왕의 마음도 그리로 끌린다.[/color]" if Hegemon.on(w) else "[color=#B3261E]왕이 직접 나선다 — 싸움에 져서 붙잡히면 끝이다.[/color]")
 		var gain := 0 if Hegemon.on(w) else BattleCalc.chu_gain(to)
 		if gain >= 10:
-			lines.append("[color=#9A6B12]관중 밖의 땅 — 얻으면 초의 경계가 +%d.[/color]" % gain)
+			lines.append("[color=#9A6B12]%s얻으면 %s +%d.[/color]" % ["" if realm.on() else "관중 밖의 땅 — ", World.i_ga(realm.gauge()[0]), gain])
 		# 적에게 꾀 밝은 사람이 있으면 미리 알린다: 우리 책사가 있으면 더 잘 알아챈다
 		var brain := BattleCalc.sharpest(w, ds)
-		if float(brain.wit) >= Wits.FOE_WIT and not _heroes_in([st.leader] + Array(st.lieuts)).is_empty():
+		if float(brain.wit) >= Wits.FOE_WIT and not _fronts(st.leader, st.lieuts).is_empty():
 			var ours := BattleCalc.sharpest(w, {"leader": st.leader, "lieuts": st.lieuts})
 			lines.append("[color=#9A6B12]%s 거짓 명령과 뜬소문을 부릴 줄 안다(지%d)%s[/color]" % [World.eun(brain.name), int(brain.wit),
 				" — 우리에게는 지%d %s 있다" % [int(ours.wit), World.i_ga(ours.name)] if float(ours.wit) >= float(brain.wit) else " — 책사를 데려가면 알아채기 쉽다"])
 		var air: String = BattleCalc.sky(w, to)
 		var by_wall := false
-		for hid in _heroes_in([st.leader] + Array(st.lieuts)):
+		for hid in _fronts(st.leader, st.lieuts):
 			var sp := Special.find(w, a, false, hid)
 			by_wall = by_wall or _by_wall(a, sp)
 			air = sp.get("sky", air)
@@ -3643,9 +3683,9 @@ func _attack_build(from: String, to: String, st: Dictionary, maxt: int) -> void:
 		else:
 			_do(res)
 	h.add_child(_btn("맡긴다", go_auto, 220, "" if can else "대장을 정해야 한다"))
-	var going := _heroes_in([st.leader] + Array(st.lieuts))
+	var going := _fronts(st.leader, st.lieuts)
 	if going.is_empty():
-		h.add_child(_btn("직접 싸운다 (%s)" % _hero_names(), _close_dialog, 300, "대장을 정해야 한다" if not can else _no_hero_why()))
+		h.add_child(_btn("직접 싸운다", _close_dialog, 300, "대장을 정해야 한다" if not can else "%s 칼을 드는 사람이 아니다 — 대장을 바꾸면 직접 싸울 수 있다" % World.eun(w.cname(st.leader))))
 	for hid in going:
 		var hh: String = hid
 		h.add_child(_btn(_direct_name(Orders.make_attack(w, from, to, st.leader, st.lieuts, int(st.troops)), false, hh), func() -> void:
@@ -3668,19 +3708,6 @@ func _by_wall(a: Dictionary, sp: Dictionary) -> bool:
 ## 「직접 싸운다 (한신)」 — 이름난 싸움이면 그 이름으로
 func _direct_name(a: Dictionary, defending: bool, hid: String) -> String:
 	return "%s (%s)" % [Special.find(w, a, defending, hid).get("button", "직접 싸운다"), w.cname(hid)]
-
-
-## "한신", "한신·유방"
-func _hero_names() -> String:
-	var ns := _heroes_all().map(func(x): return w.cname(x))
-	return "·".join(PackedStringArray(ns)) if not ns.is_empty() else "영웅"
-
-
-func _no_hero_why() -> String:
-	var ns := _heroes_all().map(func(x): return w.cname(x))
-	if ns.is_empty():
-		return "직접 싸울 영웅이 없다"
-	return "%s 함께 가야 직접 싸울 수 있다" % World.i_ga(" 또는 ".join(PackedStringArray(ns)))
 
 
 ## 마주 선 두 편의 한쪽: 큰 그림과 이름, 나라. 장수가 없으면 나라 글자만.
@@ -3816,6 +3843,8 @@ func _dlg_defend(i: int) -> void:
 	var lname := w.cname(a.get("leader", "")) if a.get("leader", "") != "" else w.fname(a.faction) + "군"
 	var src := (" " + w.pname(a.from) + "에서") if a.get("from", "") != "" else ""
 	v.add_child(_rich("[b]%s[/b]의 %s — 병사 [b]%s[/b](훈련 %d).%s [b][color=#B3261E]%s[/color][/b] 친다." % [w.fname(a.faction), lname, Rules.fmt(int(a.troops)), int(a.train), src, World.eul(w.pname(to))], 28, 920))
+	if a.has("with"):
+		v.add_child(_rich("[color=#B3261E][b]두 길로 온다[/b] — 이 가운데 %s명은 %s의 %s에서 왔다.[/color]" % [Rules.fmt(int(a.with.troops)), w.fname(a.with.by), w.pname(a.with.from)], 24, 920))
 	if by_lord:
 		v.add_child(_rich("지침 [b]%d[/b] — 먼 길에 지쳐 힘이 [b]−%d%%[/b]. 막아 내면 지침이 더 오르고, 그는 한 달 군사를 추스른다." % [Hegemon.tired(w), roundi((1.0 - Hegemon.vigor(w)) * 100.0)], 24, 920))
 	var p: Dictionary = w.provs[to]
@@ -3836,7 +3865,7 @@ func _dlg_defend(i: int) -> void:
 	var land := BattleCalc.ground_line(w, to)
 	if land != "":
 		v.add_child(_lbl(land, 24, Color("#23435c"), null, 920))
-	var there := _heroes_all().filter(func(x): return Special.can_reach(w, a, x))
+	var there := _defenders(a)
 	for hid in there:
 		var sp := Special.find(w, a, true, hid)
 		if sp.get("note", "") != "":
@@ -3859,7 +3888,7 @@ func _dlg_defend(i: int) -> void:
 			_dlg_battle_report(r)
 	h.add_child(_btn("맡긴다", go_auto, 220))
 	if there.is_empty():
-		h.add_child(_btn("직접 싸운다 (%s)" % _hero_names(), _close_dialog, 320, "직접 싸울 영웅이 없다" if _heroes_all().is_empty() else "%s %s에 있어야 직접 싸울 수 있다" % [World.i_ga(_hero_names()), w.pname(to)]))
+		h.add_child(_btn("직접 싸운다", _close_dialog, 320, "%s 몸소 싸울 장수가 없다" % (w.pname(to) + "에")))
 	for hid in there:
 		var hh: String = hid
 		h.add_child(_btn(_direct_name(a, true, hid), func() -> void:
@@ -3900,6 +3929,9 @@ func resume_battle(ctx: Dictionary, result: Dictionary) -> void:
 		r = Turn.defend(w, int(ctx.get("i", 0)), result)
 	elif ctx.get("kind", "") == "march":
 		acts.back(result)
+		return
+	elif ctx.get("kind", "") == "trial":
+		gv.con.back(ctx, result)
 		return
 	elif ctx.get("kind", "") == "finale":
 		# 해하: 그만두고 나왔으면 맡긴 셈(같은 두 편으로 셈만 한다)
@@ -3952,9 +3984,12 @@ func _scene_setup(a: Dictionary, defending: bool, hero: String = "") -> Dictiona
 		"them_wit": wit.wit, "them_wit_id": wit.id, "them_wit_name": wit.name,
 		"odds": (1.0 - float(s.odds)) if defending else float(s.odds),
 		"ratio": 1.0 / maxf(float(s.ratio), 0.05) if defending else float(s.ratio),
-		"hero_id": hero if Heroes.TABLE.has(hero) else "hanxin", "hero": w.cname(hero) if hero != "" else "한신",
+		"hero_id": hero if hero != "" else "hanxin", "hero": w.cname(hero) if hero != "" else "한신",
 		"foe_vigor": float(s.att_vigor if defending else s.def_vigor),
 		"sight": Sight.model_of(w, a.to), "sight_name": String(Rules.sight(w, a.to).get("name", ""))}
+	if Lords.on(w):
+		var us: Dictionary = w.factions[w.player]
+		cfg.merge({"us_name": us.name, "us_seal": us.seal, "us_color": us.color}, true)
 	var sp := Special.find(w, a, defending, hero)
 	var tale := String(sp.get("battle", ""))
 	return Special.dress(sp, cfg, Story.cfg_of(tale) if Story.CFG.has(tale) else {}, "기원전 %d년 %d월" % [-w.year, w.month])
@@ -3968,8 +4003,8 @@ func trip_direct() -> String:
 		_auto_events()
 		if w.ended != "":
 			return "싸우기 전에 끝났다(%s)" % w.ended
-		var hero := Game.arg_value("--hero", _hero_char())
-		if hero == "" or not hero in _heroes_all():
+		var hero := Game.arg_value("--hero", _hero_char() if not Lords.on(w) or _hero_char() != "" else w.lord(w.player))
+		if hero == "" or not w.active(hero) or w.chars[hero].faction != w.player or not Heroes.can_front(hero):
 			return "영웅이 없다"
 		var from: String = w.chars[hero].at
 		if w.is_mine(from) and Orders._ready_char(w, hero) == "":
@@ -3979,7 +4014,7 @@ func trip_direct() -> String:
 					continue
 				var d := _attack_default(from)
 				var st: Dictionary = d[0]
-				if not (hero in st.lieuts) and st.leader != hero:
+				if not hero in _fronts(st.leader, st.lieuts):
 					continue
 				var res := Orders.attack(w, from, t, st.leader, st.lieuts, int(st.troops), "direct")
 				if res.get("ok", false):
@@ -3988,6 +4023,21 @@ func trip_direct() -> String:
 					return ""
 		Turn.next_month(w)
 	return "열여덟 달 동안 칠 곳이 없었다"
+## 시험(--trip --trial 사람 [--hero 나설 사람]): 그 사람이 손님으로 온 것으로 치고 「말을 몰고 나간다」
+func trip_trial(cid: String) -> String:
+	_auto_events()
+	if not w.chars.has(cid):
+		return "그런 사람이 없다: " + cid
+	w.chars[cid].merge({"status": "guest", "faction": "", "known": false}, true)
+	w.guests.here = [{"cid": cid, "at": w.provs_of(w.player)[0], "how": "guest", "by": Game.arg_value("--hero", "")}]
+	if Contest.kind(w, cid) != "duel":
+		return "겨룰 무장이 아니다: " + cid
+	gv.dlg_guest(w.guests.here[0])
+	print("[왕복] 겨루러 나감: %s 對 %s · 이길 몫 %d%%" % [w.cname(gv.con.by), w.cname(cid), roundi(Contest.odds(w, gv.con.by, cid, "duel") * 100.0)])
+	gv.con._ride()
+	return ""
+
+
 ## 시험(--trip --march): 관중과 낙양을 얻은 봄의 판을 만들어 「동벌초」로 팽성에 직접 간다
 func trip_march() -> String:
 	_auto_events()
@@ -4211,6 +4261,11 @@ func demo(kind: String, pid: String) -> void:
 		for q in w.provs_of(w.player):
 			if Encounters.open_at(w, q).is_empty() and Encounters.find_open(w, oid).is_empty():
 				Encounters.put(w, oid, q)
+	# 사진용: 우리 땅을 노리는 적의 낌새(--omen 떠날 땅[,둘째 길의 땅] — 고른 땅이나 도읍으로)
+	var oms := Game.arg_value("--omen", "").split(",", false)
+	if not oms.is_empty():
+		w.queue.clear()
+		w.omens = [{"by": w.owner(oms[0]), "from": oms[0], "to": sel if sel != "" else seat, "with": [w.owner(oms[1]), oms[1]] if oms.size() > 1 else [], "need": 1.0, "made": w.now()}]
 	# 사진용: 벼슬(--posts fill 알맞게 모두 · --posts advisor:zhangliang,…)
 	for pp in Game.arg_value("--posts", "").split(",", false):
 		if pp == "fill":
@@ -4354,6 +4409,7 @@ func demo(kind: String, pid: String) -> void:
 		"end":
 			Album.live = false
 			var how := Game.arg_value("--how", "victory")
+			w.queue.clear()
 			Events.end_game(w, how, String(w.word("ends", {}).get(how, ["때를 놓쳤다"])[0]) + ".")
 			_pump()
 		"pick":
@@ -4382,9 +4438,22 @@ func demo(kind: String, pid: String) -> void:
 			quiet = false
 			var cid := Game.arg_value("--join", "zhouchang")
 			w.chars[cid].merge({"status": "guest", "faction": "", "known": false}, true)
-			w.guests.here = [{"cid": cid, "at": at, "how": Game.arg_value("--how", "guest"), "by": ""}]
+			var door := {"cid": cid, "at": at, "how": Game.arg_value("--how", "guest"), "by": Game.arg_value("--by", "")}
+			if door.how == "free":          # 재야의 사람에게 우리가 찾아간 자리
+				w.chars[cid].merge({"status": "free", "at": at}, true)
+			else:
+				w.guests.here = [door]
+			if Game.has_arg("--advisor"):          # 책사를 앉힌다(빈 이름이면 비운다)
+				w.posts.erase("advisor")
+				Court.appoint(w, "advisor", Game.arg_value("--advisor", ""))
+			w.chars[cid]["tries"] = int(Game.arg_value("--tries", "0"))
 			_news_month = Game.has_arg("--fold") and Guests.ask(cid).is_empty()
-			gv.dlg_guest()
+			gv.dlg_guest(door)
+			var go := Game.arg_value("--way", "").replace("duel", "")
+			if Game.has_arg("--ended"):        # 겨룬 뒤의 창
+				gv.con.demo(go)
+			elif Game.has_arg("--way"):        # 겨루는 장면(--way 理|利|志|duel): 2.2초 뒤에 그 단추를 누른 것으로
+				get_tree().create_timer(2.2).timeout.connect(func() -> void: gv.con._start(go))
 		"tale":
 			var gov := Rules.valid_governor(w, at)
 			for x in Guests.data().tales:
@@ -4495,7 +4564,7 @@ func _move_build(from: String, to: String, st: Dictionary) -> void:
 		tl.text = "병사 %s명   (%s에 남는 병사 %s)" % [Rules.fmt(int(st.troops)), w.pname(from), Rules.fmt(int(w.provs[from].troops) - int(st.troops))]
 	sl.value_changed.connect(func(_x: float) -> void: upd.call())
 	upd.call()
-	v.add_child(_lbl("옮긴 장수는 이번 달에 더 움직이지 못한다.", 22, Game.INK3))
+	v.add_child(_lbl("옮긴 장수는 이번 달에 더 움직이지 못한다." + ("" if Raids.rush(w, to).is_empty() else " 적이 노리는 땅으로 보내는 첫 군사는 할 일을 쓰지 않는다."), 22, Game.INK3, null, 900))
 	var h := _hbox(v, 14)
 	h.add_child(_btn("옮긴다", func() -> void:
 		_do(Orders.move(w, from, to, st.cids, int(st.troops)))
@@ -4579,7 +4648,12 @@ func _dlg_recruit(recruiter: String = "") -> void:
 		if recruiter != "":
 			var p := Orders.recruit_chance(w, recruiter, t)
 			var full := "이번 달 할 일을 다 썼다" if w.orders_left <= 0 else ""
-			h.add_child(_btn("등용한다 (%s)" % _pct(p), func() -> void: _persuade(recruiter, tt, p), 240, full))
+			var ck := Orders.contest(w, recruiter, t)
+			var sec := Contest.seconds(w, t, ck, true) if ck != "" else []
+			if not sec.is_empty():
+				h.add_child(_btn("%s 겨루러 간다 (%s)" % ["창으로" if ck == "duel" else "말로", w.cname(sec[0])], func() -> void: _call_on(tt), 330, full))
+			else:
+				h.add_child(_btn("등용한다 (%s)" % _pct(p), func() -> void: _persuade(recruiter, tt, p), 240, full))
 			if pal in ready and pal != recruiter:
 				var pp := Orders.recruit_chance(w, pal, t)
 				h.add_child(_btn("벗 %s 간다 (%s)" % [World.i_ga(w.cname(pal)), _pct(pp)], func() -> void: _persuade(pal, tt, pp), 280, full))
@@ -4592,8 +4666,16 @@ func _dlg_recruit(recruiter: String = "") -> void:
 	_focus_first(v)
 
 
+## 재야의 무장 · 문관에게 찾아가 겨루는 창(손님 창과 같은 창)
+func _call_on(target: String, by: String = "") -> void:
+	gv.dlg_guest({"cid": target, "at": w.chars[target].at, "how": "free", "by": by})
+
+
 ## 설득 장면: 왼쪽 우리 사람이 말을 걸고, 오른쪽 사람이 대답한다. 단추를 누르면 바로 대답을 듣는다.
 func _persuade(recruiter: String, target: String, chance: float) -> void:
+	if Orders.contest(w, recruiter, target) != "":
+		_call_on(target, recruiter)
+		return
 	var was_captive: bool = w.chars[target].status == "captive"
 	var res := Orders.recruit(w, recruiter, target)
 	if not res.get("ok", false):
@@ -4607,7 +4689,7 @@ func _persuade(recruiter: String, target: String, chance: float) -> void:
 
 func _dlg_persuade(recruiter: String, target: String, chance: float, won: bool, was_captive: bool) -> void:
 	var ask := _ask_key(recruiter, target)
-	var asker := recruiter if Game.voice_text(recruiter, ask) != "" else "liubang"
+	var asker := recruiter if Game.voice_text(recruiter, ask) != "" or Lords.on(w) else "liubang"
 	var v := _dialog("", 1500)
 	var row := _hbox(v, 26)
 	row.add_child(_bust_named(asker, 340, 442, true))
@@ -4619,7 +4701,7 @@ func _dlg_persuade(recruiter: String, target: String, chance: float, won: bool, 
 	var tb := _bust_named(target, 340, 442)
 	row.add_child(tb)
 	mid.add_child(_lbl("%s에서 — %s 설득한다" % [w.pname(w.chars[target].at), World.eul(w.cname(target))], 24, Game.INK3))
-	_quote(mid, asker, ask, 30, 680)
+	_quote(mid, asker, ask, 30, 680, "" if Game.voice_text(asker, ask) != "" else "우리와 함께 가시지요. 이 손을 잡으시겠소?")
 	var ans := VBoxContainer.new()
 	ans.add_theme_constant_override("separation", 12)
 	ans.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -4686,7 +4768,7 @@ func _persuade_answer(ans: VBoxContainer, tb: Control, recruiter: String, target
 		var c: Dictionary = w.chars[target]
 		var rc := _roster_count()
 		var sk: Dictionary = w.scen.skills.get(c.skill, {}) if c.skill != "" else {}
-		var info := "[b][color=#B3261E]%s 한에 들었다![/color][/b]   모인 사람 [b]%d[/b] / %d" % [World.i_ga(c.name), rc[0], rc[1]]
+		var info := "[b][color=#B3261E]%s %s에 들었다![/color][/b]   모인 사람 [b]%d[/b] / %d" % [World.i_ga(c.name), w.us(), rc[0], rc[1]]
 		info += "\n무력 [b]%d[/b] · 지략 [b]%d[/b] · 정치 [b]%d[/b] · 매력 [b]%d[/b] · 충성 [b]%d[/b]" % [int(c["str"]), int(c["int"]), int(c.pol), int(c.cha), int(c.loyalty)]
 		if not sk.is_empty():
 			info += "\n특기 [b][color=#2F6F62]%s[/color][/b] — %s" % [sk.get("name", ""), sk.get("desc", "")]
@@ -5048,6 +5130,8 @@ func _scheme_targets(kind: String, ctx_pid: String) -> Array:
 			for pid in w.provs_of(w.player):
 				if Plots.can(w, "bait", pid) != "싸우는 적과 닿은 땅만":
 					out.append(pid)
+		"envoy":
+			out = Lords.courts(w)
 		"plank", "north":
 			out.append("")
 		"beacon":
@@ -5105,6 +5189,10 @@ func _scheme_target_text(kind: String, t: String) -> String:
 				if w.at_war(w.player, w.owner(q)) and not w.provs[q].offmap:
 					foes.append("%s %s" % [w.pname(q), Rules.fmt(int(w.provs[q].troops))])
 			return "[b]%s[/b]  병사 %s [color=#6B645B]· 닿은 적: %s[/color]" % [p.name, Rules.fmt(int(p.troops)), ", ".join(PackedStringArray(foes))]
+		"envoy":
+			var foes := w.factions.keys().filter(func(g): return g != t and g != w.player and w.alive(g) and w.at_war(t, g)).map(func(g): return w.fname(g))
+			return "[b]%s[/b]  땅 %d곳 · 병사 %s [color=#6B645B]· %s%s[/color]" % [w.fname(t), w.provs_of(t).size(), Rules.fmt(w.troops_of(t)), "우리와 싸우는 중" if w.at_war(t, w.player) else "우리와 맞닿았다",
+				" · 다른 싸움: " + ", ".join(PackedStringArray(foes)) if not foes.is_empty() else ""]
 		"north":
 			return "[b]팽성의 항왕[/b] — 지금 초의 경계 %d" % w.chu
 		"beacon":
@@ -5130,12 +5218,12 @@ func _menu() -> void:
 	v.add_child(_btn("이어 하기", _close_dialog, 600))
 	v.add_child(_btn("인재 명부", func() -> void: _dlg_roster(), 600))
 	v.add_child(_btn("저장하기", func() -> void:
-		var ok := w.save(World.hand_slot(w.start_id))
+		var ok := w.save(World.hand_slot(w.slot_id()))
 		_close_dialog()
 		_toast("저장했다 (%s)" % w.date_text() if ok else "저장하지 못했다", not ok), 600))
-	var has_save := FileAccess.file_exists(World.SAVE_DIR + World.hand_slot(w.start_id) + ".sav")
+	var has_save := FileAccess.file_exists(World.SAVE_DIR + World.hand_slot(w.slot_id()) + ".sav")
 	var go_load := func() -> void:
-		var nw := World.load_slot(World.hand_slot(w.start_id))
+		var nw := World.load_slot(World.hand_slot(w.slot_id()))
 		_close_dialog()
 		if nw == null:
 			_toast("불러오지 못했다", true)
@@ -5154,7 +5242,7 @@ func _menu() -> void:
 		v.add_child(_btn("지난달로 되돌아가기 (%s)" % last.date_text().trim_prefix("기원전 "), func() -> void:
 			Game.voice_stop()
 			back_to.emit(last), 600))
-	var auto_ok := FileAccess.file_exists(World.SAVE_DIR + World.auto_slot(w.start_id) + ".sav")
+	var auto_ok := FileAccess.file_exists(World.SAVE_DIR + World.auto_slot(w.slot_id()) + ".sav")
 	v.add_child(_lbl("매달 처음에 저절로 저장한다(처음 화면의 '이어 하기')." if auto_ok else "", 21, Game.INK3))
 	# 난이도: 직접 싸움과, 형양에서는 패왕이 지치는 빠르기. 하던 판에도 바로 듣는다
 	var lv_b := _btn(_level_text(), func() -> void: pass, 600)

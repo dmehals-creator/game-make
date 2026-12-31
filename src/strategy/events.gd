@@ -8,6 +8,8 @@ extends RefCounted
 static func fill(w: World, t: String) -> String:
 	if t.contains("{left}"):
 		t = t.replace("{left}", left(w))
+	if t.contains("_name}"):
+		t = t.replace("{yield_name}", w.fname(String(w.flags.get("yield_to", "")))).replace("{tilt_name}", String(w.flags.get("tilt_name", "")))
 	# {i:사람} · {i:사람+사람} = 이름과 이/가. 곁에 없는 우리 사람이면 곁에 있는 사람(책사부터)이 대신 말한다
 	while t.contains("{i:"):
 		var a := t.find("{i:")
@@ -30,6 +32,8 @@ static func left(w: World) -> String:
 				out.append("%s(%s)" % [g.text, g.now])
 		if out.is_empty():
 			return "채비는 다 되었다. 목표 칸의 「해하로」를 누르면 마지막 싸움이 열린다."
+	elif Lords.on(w):
+		out = Lords.goals(w).filter(func(g): return not g.ok).map(func(g): return "%s(%s)" % [g.text, g.now])
 	else:
 		out = (w.rule("goal", {}).get("owns", []) as Array).filter(func(x): return not w.is_mine(x)).map(func(x): return w.pname(x))
 		if out.is_empty():
@@ -64,7 +68,10 @@ static func check(w: World) -> void:
 	if w.ended != "":
 		return
 	if not w.active(w.lord(w.player)):
-		end_game(w, "defeat", "한왕이 사로잡혔다.")
+		end_game(w, "defeat", "%s 사로잡혔다." % World.i_ga(Lords.title(w) if Lords.on(w) else "한왕"))
+		return
+	if Lords.on(w) and w.provs_of(w.player).is_empty():
+		end_game(w, "defeat", "마지막 땅을 잃었다.")
 		return
 	var evs: Array = w.scen.get("events", [])
 	for pass_i in 4:
@@ -260,7 +267,13 @@ static func goal_met(w: World) -> bool:
 	for f in w.rule("goal", {}).get("flags", []):
 		if not w.flags.has(f):
 			return false
-	return true
+	# 유방이 아닌 임금의 걸음(lords.gd): 땅의 수 · 무너뜨릴 나라
+	if w.provs_of(w.player).size() < int(w.rule("goal", {}).get("n", 0)):
+		return false
+	for f in w.rule("goal", {}).get("fallen", []):
+		if w.alive(f):
+			return false
+	return not Lords.on(w) or not (w.rule("goal", {}) as Dictionary).is_empty()
 
 
 static func lose_met(w: World) -> bool:
@@ -385,6 +398,9 @@ static func apply_effects(w: World, effects: Array) -> void:
 			# 임금이 바뀐다: {lord: [세력, 장수 또는 ""], lord_name?: 초상이 없는 임금의 이름}
 			w.factions[ef.lord[0]].lord = ef.lord[1]
 			w.factions[ef.lord[0]]["lord_name"] = ef.get("lord_name", "")
+			for s in w.posts.keys():
+				if w.is_lord(w.posts[s]):
+					w.posts.erase(s)              # 임금이 된 사람의 벼슬자리는 비운다
 		elif ef.has("tired"):
 			if Hegemon.on(w):
 				w.chu_army.tired = clampf(maxf(float(w.chu_army.tired) + float(ef.tired), Hegemon.floor_of(w)), 0.0, 100.0)
@@ -414,6 +430,8 @@ static func apply_effects(w: World, effects: Array) -> void:
 				c.at = to
 		elif ef.has("strike"):
 			strike(w, ef.strike)
+		elif ef.has("levy") or ef.has("truce") or ef.has("yield") or ef.has("stat") or ef.has("thin") or ef.has("revive") or ef.has("bait"):
+			Lords.effect(w, ef)
 		elif ef.has("spy"):
 			Plots.spy_choice(w, ef.spy)
 		elif ef.has("log"):
@@ -491,7 +509,7 @@ static func strike(w: World, d: Dictionary) -> void:
 	w.declare_war(d.faction, w.player)
 	w.incoming.append({"faction": d.faction, "from": "", "to": d.to, "troops": int(d.troops), "train": float(d.get("train", 60)),
 		"leader": ls[0] if not ls.is_empty() else "", "lieuts": ls.slice(1, 1 + BattleCalc.MAX_LIEUTS), "road": d.get("road", "plain"),
-		"surprise": false, "trapped": Plots.baited(w, d.to), "story": d.get("story", "")})
+		"surprise": bool(d.get("surprise", false)), "trapped": Plots.baited(w, d.to), "story": d.get("story", "")})
 
 
 ## 장수 한 사람이 우리 편에 든다(도읍에 온다)
@@ -506,7 +524,7 @@ static func join(w: World, cid: String, loyalty: int) -> void:
 	if not w.is_mine(c.at):
 		c.at = home
 	w.stats.recruited += 1
-	w.say("%s 한에 들었다." % World.i_ga(c.name), "good")
+	w.say("%s %s에 들었다." % [World.i_ga(c.name), w.fname(w.player)], "good")
 	w.on_join(cid)
 
 
@@ -528,7 +546,7 @@ static func faction_join(w: World, fid: String, loyalty: int) -> void:
 	f.gold = 0
 	f.grain = 0
 	f.alive = false
-	w.say("%s 땅과 군사를 들고 한에 들어왔다." % World.i_ga(w.factions[fid].name), "good")
+	w.say("%s 땅과 군사를 들고 %s에 들어왔다." % [World.i_ga(w.factions[fid].name), w.fname(w.player)], "good")
 
 
 static func capital(w: World, fid: String) -> String:
@@ -543,6 +561,9 @@ static func capital(w: World, fid: String) -> String:
 
 
 static func spawn_chu_army(w: World, d: Dictionary) -> void:
-	w.chu_army = {"at": "pengcheng", "troops": int(d.get("troops", 30000)), "train": float(d.get("train", 90)),
+	var home := "pengcheng" if w.owner("pengcheng") == "chu" else capital(w, "chu")
+	if home == "":
+		return
+	w.chu_army = {"at": home, "troops": int(d.get("troops", 30000)), "train": float(d.get("train", 90)),
 		"chars": (d.get("chars", []) as Array).duplicate(), "months": 0}
 	w.declare_war("chu", w.player)

@@ -16,6 +16,7 @@ signal to_eras
 signal to_map(auto: bool)
 
 const AlbumView = preload("res://src/ui/album_view.gd")
+const LordsView = preload("res://src/ui/lords_view.gd")
 
 const HEROES := [
 	{"id": "hanxin", "hanja": "韓信", "name": "한신", "line": "가랑이 밑에서 국사무쌍으로", "stage": "정형 · 유수 · 해하", "open": true},
@@ -201,7 +202,7 @@ func show_title() -> void:
 	box.add_child(first)
 	var kept := Eras.latest()
 	if not kept.is_empty():
-		var cont := _button("이어 하기 — %s · %s%s" % [Eras.info(kept.id).name, kept.date, " (예전 지도)" if kept.old else ""], func() -> void: campaign_continue.emit(kept.id), 600)
+		var cont := _button("이어 하기 — %s · %s%s" % [Eras.called(kept), kept.date, " (예전 지도)" if kept.old else ""], func() -> void: campaign_continue.emit(kept.id), 600)
 		box.add_child(cont)
 		first = cont
 	box.add_child(_button("열전 — 한신 · 항우 · 유방 · 우희", func() -> void: start_pressed.emit(), 600))
@@ -258,11 +259,11 @@ func show_eras() -> void:
 	var late := Eras.latest()
 	var first: Button = null
 	for e in Eras.LIST:
-		var kept := Eras.saved(e.id) if e.open else {}
+		var kept := Eras.latest(e.id) if e.open else {}
 		var card := _era_card(e, kept)
 		row.add_child(card)
 		# 하던 이야기가 있으면 거기, 서장을 본 사람에게는 새로 열린 해, 처음이면 한중
-		if e.open and (first == null or e.id == late.get("id", "xingyang" if Game.settings.get("seen_prologue", false) else "hanzhong")):
+		if e.open and (first == null or e.id == late.get("era", "xingyang" if Game.settings.get("seen_prologue", false) else "hanzhong")):
 			first = card
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 14)
@@ -350,7 +351,7 @@ func _era_card(e: Dictionary, kept: Dictionary) -> Button:
 			for who in bag:
 				n += (bag[who] as Array).size()
 			inner.add_child(_label("앞 이야기에서 얻은 보물 %d개를 지니고 시작한다" % n, 20, Color("#7A3B6B"), Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, wd - 44.0))
-		var tail := _label("하던 이야기 — %s%s" % [kept.date, " (예전 지도)" if kept.old else ""] if not kept.is_empty() else "뜻 — " + e.goal, 23, Game.HAN, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, wd - 44.0)
+		var tail := _label("하던 이야기 — %s%s%s" % [kept.who + " · " if kept.who != "" else "", kept.date, " (예전 지도)" if kept.old else ""] if not kept.is_empty() else "뜻 — " + e.goal, 23, Game.HAN, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, wd - 44.0)
 		inner.add_child(tail)
 	else:
 		var gap2 := Control.new()
@@ -361,15 +362,27 @@ func _era_card(e: Dictionary, kept: Dictionary) -> Button:
 	var id: String = e.id
 	card.pressed.connect(func() -> void:
 		Game.sfx("ui_ok", -4.0)
-		if kept.is_empty():
-			campaign_new.emit(id)
-		else:
-			ask_era(id, kept))
+		show_lords(id))
 	card.focus_entered.connect(func() -> void: Game.sfx("ui_move", -10.0))
 	return card
 
 
-## 하던 이야기가 있는 해를 골랐을 때: 이어 할지, 처음부터 할지
+# ---------- 임금 고르기 ----------
+## 해를 고른 다음: 그해의 임금들 가운데 누구로 할 것인가(lords_view.gd)
+func show_lords(id: String, who := "") -> void:
+	clear()
+	in_battles = true               # 뒤로 = 시대 고르기로
+	var lv = LordsView.new()
+	lv.era = id
+	lv.ui = self
+	lv.first = who
+	lv.chosen.connect(func(slot: String) -> void: campaign_new.emit(slot))
+	lv.resumed.connect(func(slot: String) -> void: campaign_continue.emit(slot))
+	lv.closed.connect(func() -> void: to_eras.emit())
+	root.add_child(lv)
+
+
+## 이어지는 이야기로 넘어갈 때 하던 판이 있으면: 이어 할지, 처음부터 할지
 func ask_era(id: String, kept: Dictionary) -> void:
 	clear()
 	in_battles = true               # 뒤로 = 시대 고르기로
@@ -655,7 +668,7 @@ func show_results(r: Dictionary) -> void:
 	var lines := [
 		"걸린 시간  %d분 %d초" % [secs / 60, secs % 60],
 		"처치  %d명 (이어 베기 %d)   ·   받아치기  %d번" % [int(r.get("kills", 0)), int(r.get("streak", 0)), int(r.get("parries", 0))],
-		"받은 피해  %d   ·   살아남은 한군  %d명" % [int(r.get("damage", 0)), int(r.get("han_alive", 0))],
+		"받은 피해  %d   ·   살아남은 우리 군사  %d명" % [int(r.get("damage", 0)), int(r.get("han_alive", 0))],
 	]
 	for s in lines:
 		v.add_child(_label(s, 32, Game.INK, Game.font_bold))
@@ -988,7 +1001,7 @@ func _score_lines(v: VBoxContainer, r: Dictionary) -> void:
 		var dn: String = Game.DIFFICULTY_NAMES[clampi(int(r.get("difficulty", 1)), 0, 2)]
 		s += "   ·   최고 기록  %d (%s)" % [prev, dn]
 	v.add_child(_label(s, 32, Game.HAN if new_best else Game.INK, Game.font_bold))
-	var how := "처치(동료 몫까지) 한 명 +0.3 · 받아치기 한 번 +8 · 살아남은 한군 한 명 +0.5 · 받은 피해 −0.2"
+	var how := "처치(동료 몫까지) 한 명 +0.3 · 받아치기 한 번 +8 · 살아남은 우리 군사 한 명 +0.5 · 받은 피해 −0.2"
 	var head := ""
 	if not win:
 		head = "이기면 점수로 등급이 붙습니다(갑 %d점 · 을 %d점 넘게)" % [Game.GRADE_A, Game.GRADE_B]

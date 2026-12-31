@@ -57,7 +57,7 @@
       ]
     },
     {
-      "id": "hermits", "scen": "hanzhong", "title": "버섯 캐는 네 노인", "person": "e_hermit", "name": "네 노인", "glyph": "隱", "at": ["xianyang", "haozhi", "yueyang", "nanzheng"], "weight": 2,
+      "id": "hermits", "han_only": true, "scen": "hanzhong", "title": "버섯 캐는 네 노인", "person": "e_hermit", "name": "네 노인", "glyph": "隱", "at": ["xianyang", "haozhi", "yueyang", "nanzheng"], "weight": 2,
       "sign": "산에 숨어 사는 네 노인이 천하의 인물을 손바닥처럼 꿰고 있다고 한다.",
       "text": "눈썹까지 흰 노인 넷이 버섯 바구니를 내려놓는다. 진나라 때 벼슬을 버리고 산에 들어온 사람들이라 한다.\n\n“한왕은 선비 갓에 오줌을 눈다던데, 그런 사람이 무얼 물으러 왔나?”",
       "choices": [
@@ -215,7 +215,7 @@
       ]
     },
     {
-      "id": "ferryman", "scen": "xingyang", "title": "옷을 벗고 노를 젓던 사내", "person": "e_ferryman", "name": "늙은 뱃사공", "glyph": "渡", "at": ["luoyang", "xingyang", "chenggao", "anyi"], "weight": 2,
+      "id": "ferryman", "han_only": true, "scen": "xingyang", "title": "옷을 벗고 노를 젓던 사내", "person": "e_ferryman", "name": "늙은 뱃사공", "glyph": "渡", "at": ["luoyang", "xingyang", "chenggao", "anyi"], "weight": 2,
       "sign": "나루의 늙은 사공이, 몇 해 전 옷을 벗고 함께 노를 젓던 사내의 이야기를 하고 다닌다고 한다.",
       "text": "강바람이 찬 {place} 나루. 도롱이를 걸친 사공이 {who}의 허리춤부터 훑어본다.\n\n“훤칠한 사내가 혼자 내 배에 탔소. 금을 감춘 줄 알고 빠뜨릴까 했는데… 옷을 훌훌 벗고, 같이 노를 젓더이다.”\n\n빈 몸이더라는 것이다. 그 사내가 지금 한왕 곁에 있다고들 한다.",
       "choices": [

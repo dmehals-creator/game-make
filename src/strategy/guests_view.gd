@@ -13,10 +13,12 @@ const ALIAS := {"장수": "이름 모를 무사", "꾀": "이름 모를 책사",
 const N := ["", "하나", "둘", "셋", "넷", "다섯", "여섯"]
 
 var m                            # 천하 지도 화면
+var con: ContestView             # 겨루는 창(contest_view.gd)
 
 
 func _init(screen) -> void:
 	m = screen
+	con = ContestView.new(screen)
 
 
 func w() -> World:
@@ -404,6 +406,7 @@ func first_line(cid: String) -> String:
 var _hushed := []                 # 창 없이 맞이한 손님: [인물, 있는 곳]
 
 
+const HUSH := 0.75                # 이만큼 이길 만하면 책사가 알아서 내보낸다
 ## 이달에 다른 창(고를 사건 · 새 동료 · 접지 못한 소식)이 이미 있으면, 덜 이름난 손님은 창 없이 맞이해
 ## 다른 창이 다 닫힌 뒤 쪽지로 알린다(누르는 수를 늘리지 않게). 이름난 사람과 물음이 있는 사람은 늘 제 창에서.
 func hush() -> void:
@@ -413,15 +416,22 @@ func hush() -> void:
 	var x: Dictionary = wd.guests.here[0]
 	if Guests.star(x.cid) or not Guests.ask(x.cid).is_empty():
 		return
+	# 겨루어야 하는 손님은 이길 몫이 넉넉할 때만 맡긴다
+	var plan := Contest.plan(wd, x.cid, String(x.how))
+	if not plan.is_empty() and float(plan.p) < HUSH:
+		return
 	var news: bool = m._news_due()
 	if news and folds():
 		return
 	if not news and wd.joined.is_empty() and not wd.queue.any(func(q): return q.choose):
 		return
 	var line := first_line(x.cid)
-	if Guests.welcome(wd, x.cid).get("joined", false):
-		_hushed.append([x.cid, x.at, line])
-		m.refresh()
+	if not plan.is_empty():
+		plan["win"] = wd.roll(plan.p)
+		line = Contest.word(x.cid, plan.kind, plan.win)
+	var joined: bool = Guests.welcome(wd, x.cid, -1, plan).get("joined", false)
+	_hushed.append([x.cid, x.at, line, joined, plan])
+	m.refresh()
 
 
 func tell_hushed() -> void:
@@ -430,7 +440,10 @@ func tell_hushed() -> void:
 	var x: Array = _hushed.pop_front()
 	_hushed.clear()
 	Game.sfx("drum_1", -8.0)
-	_tell(x[0], x[2], "%s에 손님으로 와 한에 들었다" % w().pname(x[1]), 7.0)
+	var sub := "%s에 손님으로 와 %s에 들었다" % [w().pname(x[1]), w().us()]
+	if not x[4].is_empty():
+		sub = Contest.line(w(), x[0], x[4]) + (" " + sub if x[3] else " 석 달 뒤에 다시 온다.")
+	_tell(x[0], x[2], sub, 7.0)
 
 
 # ---------- 이번 달 소식을 손님 창에 접어 넣기(누르는 수를 늘리지 않게) ----------
@@ -476,11 +489,11 @@ func _new_meets() -> Array:
 
 
 ## 접은 소식: 지난달 살림 한 줄과 그동안의 일 몇 줄
-func _folded(parent: Control, wide: float, shut := Callable()) -> void:
+func _folded(parent: Control, wide: float, shut := Callable(), tall := 290.0) -> void:
 	if not m._news_month:
 		return
 	m._hline(parent, 0.25)
-	parent = m._scroll(parent, 290.0)      # 길면 그 안에서 굴린다(창이 화면을 넘지 않게)
+	parent = m._scroll(parent, tall)      # 길면 그 안에서 굴린다(창이 화면을 넘지 않게)
 	for q in _infos():
 		var e := Events.find(w(), q.id)
 		parent.add_child(m._rich("[b]%s[/b]  %s" % [m._esc(e.title), m._esc(Events.text(w(), e))], 21, wide))
@@ -514,7 +527,7 @@ func unfold() -> void:
 var folded := false               # 지금 손님 창에 이번 달 소식을 접어 넣었는가
 
 
-## 접은 소식 속의 기연 한 줄: 얼굴 · 제목 · 만나러 간다
+## 접은 소식 속의 기연 한 줄: 얼굴 · 제목 · 만나러 간다(문 앞의 손님은 그동안 맞이하거나, 겨룰 사람이면 맡긴다)
 func _meet_line(parent: Control, x: Dictionary, shut: Callable) -> void:
 	var d := Encounters.meet(x.id)
 	if d.is_empty():
@@ -525,7 +538,8 @@ func _meet_line(parent: Control, x: Dictionary, shut: Callable) -> void:
 	var l: RichTextLabel = m._rich("[color=#7A3B6B][b]기연 · %s[/b][/color]\n[b]%s[/b]" % [w().pname(x.at), d.title], 21, 400)
 	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(l)
-	var go: Button = m._btn("맞이하고 만나러 간다", func() -> void:
+	var bout: bool = not w().guests.here.is_empty() and Contest.kind(w(), w().guests.here[0].cid, w().guests.here[0].how) != ""
+	var go: Button = m._btn("%s 만나러 간다" % ("맡기고" if bout else "맞이하고"), func() -> void:
 		m._meet_after = id
 		shut.call(), 220)
 	go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -533,22 +547,25 @@ func _meet_line(parent: Control, x: Dictionary, shut: Callable) -> void:
 
 
 # ---------- 손님이 오는 장면 ----------
-const WHERE := {"guest": "%s에 손님이 왔다", "army": "싸움이 끝난 자리에서 한 사람이 눈에 띄었다", "with": "벗을 따라 %s에 한 사람이 왔다"}
+const WHERE := {"free": "%s에 묻혀 지내는 사람을 찾아왔다", "guest": "%s에 손님이 왔다", "army": "싸움이 끝난 자리에서 한 사람이 눈에 띄었다", "with": "벗을 따라 %s에 한 사람이 왔다"}
 const STAND := 0.75               # 그림자로 서 있는 시간
 const BLOOM := 1.25               # 그림자가 걷히는 시간
 
 
-func dlg_guest() -> void:
+## x = {cid, at, how, by}. 비우면 문 앞의 손님. how "free"는 재야의 사람에게 우리가 찾아간 자리
+func dlg_guest(x := {}) -> void:
 	var wd := w()
-	var x: Dictionary = wd.guests.here[0]
+	if x.is_empty():
+		x = wd.guests.here[0]
 	var cid: String = x.cid
 	var c: Dictionary = wd.chars[cid]
 	var i := Guests.info(cid)
-	var met := Guests.known(wd, cid)
+	var free: bool = x.how == "free"
+	var met := Guests.known(wd, cid) or free          # 찾아 둔 사람은 이미 얼굴을 안다
 	var stand := 0.25 if met else STAND
 	var bloom := 0.5 if met else BLOOM
 	var at := stand + bloom * 0.72       # 얼굴이 거의 드러난 때: 이름이 찍히고 첫말을 한다
-	var v: VBoxContainer = m._dialog("", 1240)
+	var v: VBoxContainer = m._dialog("", 1240, _leave) if free else m._dialog("", 1240)
 	var row: HBoxContainer = m._hbox(v, 30)
 	var tv := VBoxContainer.new()
 	tv.add_theme_constant_override("separation", 9)
@@ -574,7 +591,7 @@ func dlg_guest() -> void:
 	var name_box := Control.new()
 	name_box.custom_minimum_size = Vector2(680, 100)
 	tv.add_child(name_box)
-	var q: Label = m._lbl(alias(cid), 46, Game.INK3, Game.font_brush)
+	var q: Label = m._lbl(alias(cid) if not free else "", 46, Game.INK3, Game.font_brush)
 	q.position = Vector2(0, 22)
 	name_box.add_child(q)
 	var nm: Label = m._lbl(c.name, 84, Game.INK, Game.font_brush)
@@ -585,6 +602,8 @@ func dlg_guest() -> void:
 	var later := []                  # 얼굴이 드러난 뒤에 나타날 것들
 	# 처음부터 있던 사람은 제 목소리가 있는 첫말로
 	var key := "greet" if i.has("greet") else String(m._sig(cid))
+	if key != "greet" and Contest.kind(wd, cid, x.how) != "" and Game.voice_text(cid, "refuse") != "":
+		key = "refuse"               # 아직 마음을 열지 않은 말로. 드는 말은 겨루어 이긴 뒤에
 	var qb: Control = m._quote(tv, cid, key, 31, 700, String(i.get("greet", Game.voice_text(cid, key) if key != "" else "써 주십시오.")))
 	later.append(qb)
 	var intro := String(i.get("intro", wd.scen.chars.get(cid, {}).get("intro", "")))
@@ -618,10 +637,17 @@ func dlg_guest() -> void:
 		fl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		fh.add_child(fl)
 		later.append(fh)
-	_folded(tv, 700, func() -> void: _welcome(cid, -1))
+	var bout := Contest.kind(wd, cid, x.how) != ""
+	if bout:
+		_folded(tv, 700, func() -> void: _trust(cid, x.how), 190.0)
+	elif not free:
+		_folded(tv, 700, func() -> void: _welcome(cid, -1))
 	m._gap(tv, 2)
 	var ask := Guests.ask(cid)
-	if ask.is_empty():
+	var box: Control = con.offer(v, row, tv, pic, x, func(b: Dictionary) -> Dictionary: return settle_bout(cid, x.how, b), _leave) if bout else null
+	if box != null:
+		later.append(box)
+	elif ask.is_empty():
 		var ok: Button = m._btn("발탁한다" if x.how == "army" else "맞이한다", func() -> void: _welcome(cid, -1), 300)
 		ok.custom_minimum_size.y = 62
 		tv.add_child(ok)
@@ -668,6 +694,48 @@ func way_line(cid: String, lead := "") -> String:
 		return ""
 	var d: Dictionary = Guests.data().ways[y]
 	return "버릇 [b][color=%s]%s %s[/color][/b] — %s%s [color=%s](%s)[/color]" % [RED, d.seal, y, lead, d.good, GRAY, d.but]
+
+
+func _leave() -> void:
+	m._close_dialog()
+	m._pump()
+
+
+## 겨루는 장면을 보지 않고 맡긴다(접은 소식 속의 기연을 만나러 가는 길): 끝은 쪽지로
+func _trust(cid: String, how: String) -> void:
+	var b := Contest.auto(w(), cid, how)
+	if b.is_empty():
+		_welcome(cid, -1)
+		return
+	var line := Contest.line(w(), cid, b)
+	var r := settle_bout(cid, how, b)
+	_leave()
+	if not r.is_empty():
+		Game.sfx("drum_1" if b.win else "drum_0", -8.0)
+		_tell(cid, r.say, "%s %s" % [line, r.sub], 6.0)
+
+
+## 겨룬 끝을 판에 넣는다: {joined, say 한마디, sub 작은 글, key 녹음}. 넣지 못했으면 빈 것
+func settle_bout(cid: String, how: String, b: Dictionary) -> Dictionary:
+	var wd := w()
+	unfold()
+	if how == "free":
+		var r := Orders.recruit(wd, b.by, cid, b)
+		if not r.get("ok", false):
+			m._toast(r.get("msg", ""), true)
+			return {}
+		wd.joined.erase(cid)          # 이 창이 합류 장면을 대신한다
+	else:
+		Guests.welcome(wd, cid, -1, b)
+	m._chron_mark = wd.chronicle.size()
+	m.refresh()
+	var key := "join" if b.win and Game.voice_text(cid, "join") != "" else ""
+	var sub := "다음 달에 다시 찾아갈 수 있다" if how == "free" else "석 달 뒤에 다시 온다"
+	if b.win:
+		var at := String(wd.chars[cid].at)
+		sub = "%s 태수를 맡았다" % wd.pname(at) if wd.provs.has(at) and wd.provs[at].governor == cid else ("%s에 머문다" % wd.pname(at) if wd.provs.has(at) else "")
+		sub += " · %s의 공 +%d" % [wd.cname(b.by), Contest.MERIT]
+	return {"joined": b.win, "say": Game.voice_text(cid, key) if key != "" else Contest.word(cid, b.kind, b.win), "sub": sub, "key": key}
 
 
 func _welcome(cid: String, ans: int) -> void:

@@ -537,7 +537,7 @@ static func apply(w: World, a: Dictionary, r: Dictionary, def: Dictionary) -> vo
 				r.captured.append(cid)
 			elif cid in with_him:
 				r.fled.append(cid)                 # 패왕과 그 곁의 장수는 사로잡히지 않는다(아래 driven_off)
-			elif Hegemon.on(w) and dfid == w.player and w.is_lord(cid) and _carry_lord(w, cid, pid, back):
+			elif (Hegemon.on(w) or Lords.on(w)) and dfid == w.player and w.is_lord(cid) and _carry_lord(w, cid, pid, back):
 				r.fled.append(cid)
 			elif back != "" and w.roll(esc):
 				c.at = back
@@ -553,7 +553,7 @@ static func apply(w: World, a: Dictionary, r: Dictionary, def: Dictionary) -> vo
 		if core > 0.0:
 			Hegemon.driven_off(w, pid, int(int(r.def_left) * core))
 			w.say("%s 싸움에서 밀려 %s 물러났다! (지침이 크게 오른다)" % [World.i_ga(w.cname(w.lord(dfid))), World.ro(w.pname(w.chu_army.at))], "win")
-		p.troops = int(r.att_left)
+		p.troops = Raids.part(w, a, int(r.att_left))
 		p.train = float(a.train)
 		p.wall = maxf(0.0, float(p.wall) - (5.0 if a.get("surprise", false) else float(OPEN_COST.get(r.get("opened", ""), 10.0))))
 		var hated := afid == w.player and w.flags.has("sanqin_hatred") and Rules.is_sanqin(pid)
@@ -591,8 +591,9 @@ static func apply(w: World, a: Dictionary, r: Dictionary, def: Dictionary) -> vo
 	else:
 		# 치던 쪽이 물러난다
 		var home: String = a.get("from", "")
+		var left := Raids.part(w, a, int(r.att_left))
 		if home != "" and w.provs.has(home) and w.provs[home].owner == afid:
-			w.provs[home].troops = int(w.provs[home].troops) + int(r.att_left)
+			w.provs[home].troops = int(w.provs[home].troops) + left
 		p.troops = int(int(r.def_left) * (1.0 - core))
 		if core > 0.0:
 			w.chu_army.troops = int(int(r.def_left) * core)

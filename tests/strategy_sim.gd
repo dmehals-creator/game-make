@@ -36,6 +36,8 @@ var guest_months: Array = []       # 판마다 손님이 온 달(시작부터 �
 var hoards: Array = []
 var more_n := 0                    # 기한을 늘린 횟수
 var act_log: Dictionary = {2: [], 3: [], 4: []}      # 막이 열린 달들(시작부터 몇 달째)
+var lord := "han"                  # --lord 세력: 유방이 아닌 임금으로(lords.gd). all이면 그 해의 모두를 차례로
+var most := 84                     # --months N: 많아야 이만큼의 달
 
 
 func _init() -> void:
@@ -70,8 +72,12 @@ func _init() -> void:
 				watch_all = true
 			"--level":
 				World.level = int(a[i + 1])
+			"--lord":
+				lord = a[i + 1]
+			"--months":
+				most = int(a[i + 1])
 	# 규칙 파일 하나라도 읽히지 않으면 그 규칙 없이 판이 흘러가 '위반 0'으로 끝나 버린다(12/24에 실제로 있었던 일)
-	for f in ["world", "rules", "battle_calc", "orders", "plots", "encounters", "events", "ai", "turn", "hegemon", "acts", "special", "talks", "lessons", "court", "advice"]:
+	for f in ["world", "rules", "battle_calc", "orders", "plots", "encounters", "events", "ai", "turn", "hegemon", "acts", "special", "talks", "lessons", "court", "advice", "lords", "raids"]:
 		var code: GDScript = load("res://src/strategy/%s.gd" % f)
 		if code == null or not code.can_instantiate():
 			print("%s.gd를 읽지 못함 — 규칙 파일에서는 Game(자동 적재)을 부르지 말고 값을 넘겨받을 것" % f)
@@ -90,8 +96,27 @@ func _init() -> void:
 			_invariants(w, i + 1)
 			rows.append(_play(i + 1, w))
 		seeds = []
-	for s in seeds:
-		rows.append(_play(int(s)))
+	if lord == "all" or lord.contains(","):
+		var table := []
+		for f in (Lords.list(scenario).filter(func(x): return x != "han") if lord == "all" else Array(lord.split(","))):
+			lord = f
+			var rs := []
+			for s in seeds:
+				rs.append(_play(int(s)))
+			var won := rs.filter(func(r): return r.ended == "victory")
+			var ms: Array = won.map(func(r): return int(r.months))
+			ms.sort()
+			var why := {}
+			for r in rs:
+				why[r.ended] = int(why.get(r.ended, 0)) + 1
+			table.append("     %-9s 이김 %d/%d · 이긴 달 %s · %s · 땅 %s · 침입 %s" % [f, won.size(), rs.size(), str(ms), str(why), str(rs.map(func(r): return r.provs)), str(rs.map(func(r): return r.raids))])
+			rows.append_array(rs)
+		print("     ── 임금마다(%s)" % scenario)
+		for t in table:
+			print(t)
+	else:
+		for s in seeds:
+			rows.append(_play(int(s)))
 	_summary(rows)
 	quit(1 if errors > 0 else 0)
 
@@ -137,14 +162,15 @@ func _play(seed_value: int, w: World = null) -> Dictionary:
 	var brain_rng := RandomNumberGenerator.new()
 	brain_rng.seed = seed_value * 7919 + 13
 	if w == null:
-		w = World.new_game(scenario, seed_value)
+		w = World.new_game(scenario, seed_value, lord)
 		Turn.start(w)
 	var months := 0
 	var max_chu := w.chu
 	var came := []
 	var hoard := 0.0          # 쌓인 곡식이 군사가 먹는 몇 달 치인가(가장 클 때)
 	var invaded := false
-	while w.ended == "" and months < 84:
+	var raids := []           # 우리 땅이 쳐들어온 달(약탈까지)
+	while w.ended == "" and months < most:
 		_resolve(w, brain_rng)
 		if w.ended != "":
 			break
@@ -172,6 +198,7 @@ func _play(seed_value: int, w: World = null) -> Dictionary:
 			if a[0] == "build" and not String(w.provs[a[2]].project.kind).begins_with("work_"):
 				works[a[2]] = [w.provs[a[2]].project.kind, Rules.count(w.provs[a[2]], w.provs[a[2]].project.kind), int(w.provs[a[2]].slots)]
 		var step := Hegemon.plan(w) if Hegemon.on(w) else {}
+		var line0 := w.chronicle.size()
 		if watch != "" and not w.is_mine(watch):
 			_watch(w)
 		if econ and not step.is_empty():
@@ -179,6 +206,10 @@ func _play(seed_value: int, w: World = null) -> Dictionary:
 				Hegemon.line(w, step), " ".join(PackedStringArray(step.list.slice(0, 3).map(func(x): return "%s %d" % [x.to, int(x.n)])))])
 		Turn.next_month(w)
 		_check_ahead(w, seed_value, ahead, works)
+		for i in range(line0, w.chronicle.size()):
+			var t: String = w.chronicle[i].text
+			if (t.contains("쳤으나 막아 냈다") or t.contains("쳐들어왔다.") or t.contains("들판")) and not months in raids:
+				raids.append(months)
 		while int(w.stats.get("guests", 0)) > came.size():
 			came.append(months)
 		if months > 6:
@@ -207,7 +238,7 @@ func _play(seed_value: int, w: World = null) -> Dictionary:
 	var row := {"seed": seed_value, "ended": w.ended if w.ended != "" else "none", "date": w.date_text(), "months": months,
 		"provs": mine.size(), "troops": w.troops_of(w.player), "gold": w.gold(), "chu": w.chu, "max_chu": max_chu,
 		"invaded": invaded, "betrayals": int(w.stats.betrayals), "won": int(w.stats.won), "lost": int(w.stats.lost),
-		"recruited": int(w.stats.recruited), "lost_provs": int(w.stats.lost_provs), "flags": w.flags.keys().filter(func(k): return not String(k).begins_with("_"))}
+		"recruited": int(w.stats.recruited), "raids": raids.size(), "lord": w.player, "lost_provs": int(w.stats.lost_provs), "flags": w.flags.keys().filter(func(k): return not String(k).begins_with("_"))}
 	for k in act_log:
 		if w.flags.has("act%d" % k):
 			act_log[k].append(int(w.flags["act%d" % k]) - w.began)
@@ -225,8 +256,14 @@ func _play(seed_value: int, w: World = null) -> Dictionary:
 		row["hearts"] = Hegemon.hearts(w).size()
 		print("     지침 %d · 제후 %s · 유격 %d번 · 본군 %s · 목표 %s" % [Hegemon.tired(w), str(Hegemon.hearts(w)), w.chu_army.raids.size(), Rules.fmt(int(w.chu_army.troops)),
 			"".join(PackedStringArray(Hegemon.goals(w).map(func(x): return "O" if x.ok else "X")))])
-	print("[%s %2d] %-8s %s (%d달) 땅 %d 병사 %s 돈 %d 경계 %d(최고 %d)%s 배신 %d 이김 %d 짐 %d 잃은 땅 %d 등용 %d" % [bot, seed_value, row.ended, row.date, months,
-		row.provs, Rules.fmt(row.troops), row.gold, row.chu, max_chu, " 항우침공" if invaded else "", row.betrayals, row.won, row.lost, row.lost_provs, row.recruited])
+	print("[%s %2d] %-8s %s (%d달) 땅 %d 병사 %s 돈 %d 경계 %d(최고 %d)%s 배신 %d 이김 %d 짐 %d 잃은 땅 %d 등용 %d · 침입 %d달(큰 %d · 막아 돌려보냄 %d · 약탈 %d/%d)" % [(bot if w.player == "han" else w.player), seed_value, row.ended, row.date, months,
+		row.provs, Rules.fmt(row.troops), row.gold, row.chu, max_chu, " 항우침공" if invaded else "", row.betrayals, row.won, row.lost, row.lost_provs, row.recruited, raids.size(),
+		int(w.stats.get("inroads", 0)), int(w.stats.get("warded", 0)), int(w.stats.get("raids_off", 0)), int(w.stats.get("raids", 0))])
+	if Lords.on(w):
+		var cnt := {}
+		for pid in w.provs:
+			cnt[w.fname(w.owner(pid))] = int(cnt.get(w.fname(w.owner(pid)), 0)) + 1
+		print("       걸음 %d(%s) · %s" % [w.act, ", ".join(PackedStringArray([2, 3].filter(func(k): return w.flags.has("act%d" % k)).map(func(k): return "%d달" % (int(w.flags["act%d" % k]) - w.began)))), str(cnt)])
 	return row
 
 
@@ -344,7 +381,47 @@ func _think(w: World, rng: RandomNumberGenerator, history: bool) -> void:
 			break
 
 
+## 적이 노리는 땅에 군사를 채운다(사람이라면 낌새를 보고 한 번은 그렇게 한다)
+func _ward(w: World) -> bool:
+	for o in w.omens:
+		var key := "_bot_ward_%s_%d" % [o.to, w.now()]
+		var lack := Raids.enough(w, o) - int(w.provs[o.to].troops)
+		if lack <= 0 or w.flags.has(key):
+			continue
+		w.flags[key] = true
+		var h := Advice.helper(w, o.to, true)
+		if h[0] != "" and int(h[1]) >= lack:
+			Orders.move(w, h[0], o.to, [], lack)
+			return true
+		if Orders.can_draft(w, o.to) == "" and Rules.draft_amount(w, o.to) >= lack:
+			Orders.draft(w, o.to)
+			return true
+	return false
+
+
+## 임금의 판: 우리보다 큰 적에게는 먼저 화친을 청한다(목표가 그 나라 땅이고 힘이 비슷하면 그대로 싸운다)
+func _envoy(w: World) -> bool:
+	if not Lords.on(w):
+		return false
+	var aim := Lords.goals(w).filter(func(g): return g.pid != "" and not g.ok).map(func(g): return w.owner(g.pid))
+	var foes := Lords.courts(w).filter(func(f): return w.at_war(f, w.player) and Lords.touching(w, f))
+	for f in foes:
+		var big := float(w.troops_of(f)) / maxf(1.0, float(w.troops_of(w.player)))
+		# 싸울 상대 하나는 남겨 둔다: 하나뿐인 적과는 우리가 아주 작을 때만, 천하를 기울이는 나라와는 도무지 안 될 때만
+		if foes.size() < 2 and (big < 2.0 or w.provs_of(w.player).size() >= 5):
+			continue
+		if big < (1.6 if f in aim or w.provs_of(f).size() >= 13 else 0.8) or w.gold() < Orders.scheme_cost(w, "envoy", f) + 100:
+			continue
+		var b := Advice.best_plotter(w, "envoy", f)
+		if b[0] != "" and float(b[1]) >= 0.35:
+			_log_scheme("envoy", Orders.scheme(w, "envoy", b[0], f))
+			return true
+	return false
+
+
 func _one_order(w: World, rng: RandomNumberGenerator, history: bool) -> bool:
+	if _ward(w) or _envoy(w):
+		return true
 	if Hegemon.on(w):
 		if _against_lord(w):
 			return true
@@ -807,9 +884,14 @@ func _garrison(w: World, pid: String, going: String = "") -> int:
 func _best_attack(w: World, need: float, history: bool) -> Dictionary:
 	var best := {}
 	var bo := need
+	var aim := {}                 # 임금의 판: 지금 걸음의 땅을 먼저
+	if Lords.on(w):
+		for g in Lords.goals(w):
+			if g.pid != "" and not g.ok:
+				aim[g.pid] = true
 	for pid in w.provs_of(w.player):
 		var p: Dictionary = w.provs[pid]
-		var cs: Array = w.chars_at(pid, w.player).filter(func(x): return not w.chars[x].acted and not w.is_lord(x))
+		var cs: Array = w.chars_at(pid, w.player).filter(func(x): return not w.chars[x].acted and (Lords.on(w) or not w.is_lord(x)))
 		if cs.is_empty():
 			continue
 		cs.sort_custom(func(a, b): return BattleCalc.lead(w.chars[a]) > BattleCalc.lead(w.chars[b]))
@@ -826,6 +908,15 @@ func _best_attack(w: World, need: float, history: bool) -> Dictionary:
 			var o: String = w.provs[q].owner
 			if history and not w.at_war(w.player, o) and not (scenario == "xingyang" and q in ["lixia", "linzi"] and w.now() >= World.key(-204, 10)):
 				continue
+			if Lords.on(w):
+				# 약속은 지키고, 큰 나라 둘과 한꺼번에 싸우지 않는다. 처음 몇 달은 훨씬 큰 나라를 건드리지 않는다
+				if Lords.truce(w, o):
+					continue
+				if not w.at_war(w.player, o) and w.troops_of(o) > w.troops_of(w.player):
+					if w.played() < 8 and float(w.troops_of(o)) > float(w.troops_of(w.player)) * 1.5:
+						continue
+					if w.factions.keys().any(func(f): return f != o and f != w.player and w.alive(f) and w.at_war(f, w.player) and Lords.touching(w, f) and w.troops_of(f) > w.troops_of(w.player) * 0.8):
+						continue
 			# 기다리면 좋아지는 싸움은 미룬다: 진창은 명수잔도가 먹힌 뒤, 물을 막는 중인 성은 둑을 터뜨린 뒤
 			if history and q == "chencang" and not w.flags.has("plank_ruse") and w.flags.has("plan_chencang") and w.now() < World.key(-206, 10):
 				continue
@@ -842,8 +933,8 @@ func _best_attack(w: World, need: float, history: bool) -> Dictionary:
 				continue
 			var a := Orders.make_attack(w, pid, q, leader, lieuts, send)
 			var od := BattleCalc.odds(w, a)
-			if od > bo:
-				bo = od
+			if od > need and od + (0.3 if aim.has(q) else 0.0) > bo:
+				bo = od + (0.3 if aim.has(q) else 0.0)
 				best = a
 	return best
 

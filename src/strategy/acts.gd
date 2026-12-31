@@ -24,13 +24,13 @@ const GUESTS := [["surrender_accepted", "새왕 사마흔", "simaxin"], ["surren
 
 
 # ---------- 물어보기 ----------
-## 이 판이 막을 지나는 판인가(옛 지도의 판은 아니다)
+## 이 판이 막을 지나는 판인가(옛 지도의 판과, 유방이 아닌 임금의 판은 아니다 — lords.gd)
 static func on(w: World) -> bool:
-	return not w.old
+	return not w.old and not Lords.on(w)
 
 
 static func name_of(w: World) -> String:
-	return NAMES[clampi(w.act, 0, 4)] if on(w) else ""
+	return NAMES[clampi(w.act, 0, 4)] if on(w) else Lords.step_name(w) if Lords.on(w) else ""
 
 
 ## 2막이 열린 달(열리지 않았으면 0)
@@ -101,6 +101,12 @@ static func auto_saved(w: World) -> float:
 
 # ---------- 막을 연다 ----------
 static func begin(w: World, n: int) -> void:
+	if Lords.on(w) and w.act < n:
+		w.act = n
+		w.flags["act%d" % n] = w.now()
+		w.flags["act_card"] = n                # 화면에 큰 글씨로(realm_view.gd)
+		w.say("― %s: %s ―" % [Lords.step_name(w), w.word("goal")], "act")
+		return
 	if not on(w) or w.act >= n:
 		return
 	w.act = n
