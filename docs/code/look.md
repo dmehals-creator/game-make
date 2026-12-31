@@ -59,7 +59,7 @@
 - 함정: 새로 구운 그림의 `.import`를 다른 사람 것에서 베끼면 uid가 겹쳐 그 사람의 그림이 나온다(uid · path 줄을 지우고 `--import`). GDScript에서 배열 속 `PackedVector3Array`에 `append`하면 복사본에만 들어간다. 셰이더의 `PROJECTION_MATRIX[1][1]`은 음수라 크기로 쓸 때 `abs`가 있어야 한다 — `ink_post`의 `foot`에도 같은 흠이 있어 몸 안쪽 먹선(`e2`)이 늘 꺼져 있다. 켜면 온 그림의 모습이 달라지므로 그대로 두었다.
 
 ## 붓으로 칠한 영웅(12/31, M4-10) `brush.gdshaderinc` · `brushwork.py` · `outline.gdshader` · `front_face.py`
-— 지금은 유방 · 항우 · 한신. 초상의 수묵담채처럼 보이게 몸도 붓으로 칠함(빛나는 인형 느낌을 없애려고).
+— 지금은 유방 · 항우 · 한신. 초상의 수묵담채처럼 보이게 몸도 붓으로 칠함(빛나는 인형 느낌을 없애려고). 직접 움직일 때도, 부장이나 적으로 나와도 이 몸(`Heroes.paint`가 차림표에 섞어 줌). 남의 나라 편에 서면 망토만 그 편의 빛으로.
 - **물감**: 색 = 종이 × (물감 ÷ 종이)^농담. 번쩍임이 없고, 해를 받는 면 · 가운데 · 그늘의 세 단으로 나누되 경계가 붓자국처럼 일렁임. 그늘에는 푸른 먹(살에는 묽은 대자)을 한 겹 더. 켜는 값은 `brushed`.
 - **안쪽 붓선**: `bake_body.py`가 `brushwork.py`로 주름의 골 · 옷 가장자리 · 쇳조각의 테를 찾아 **선까지의 거리**로 `*_ink.png`에 구움(R 굵은 선 · G 가는 선 · B 농담 · A 남긴 종이). 거리라서 코앞에서도 또렷하고 그늘에서 굵어지며, 멀어지면 가는 선부터 거둠. 망토는 `cape_ink.png`(`bake_cape.py`).
 - **바깥선**: 몸을 조금 부풀려 뒷면만 먹으로(`outline.gdshader`, 재질의 `next_pass`, 셈은 `ink_hull.gdshaderinc`). 모난 물건(칼 · 창 · 장식)은 `inkline.gd`의 `shell`이 모서리를 둥글린 겉껍질을 씀. 영웅이 타는 말도 같은 셈(`mannequin.gd`의 `_steed_ink`가 `soldier.gdshader`를 `INK_HULL`로 한 번 더 읽음).
