@@ -1615,14 +1615,17 @@ func _wade_tick(delta: float) -> void:
 
 ## 가려진 영웅의 금빛 테두리: 직접 싸울 때만(볼거리와 일기토에서는 끈다)
 var _veil := 0.0
+var _veil_own := 0.75
 func _veil_tick(delta: float) -> void:
 	if hero == null or hero.doll == null:
 		return
 	var on: bool = phase in ["hold", "signal_ready", "chase"] and not cine_cam and hero.state != "dead" and (duel == null or not duel.on) and (war == null or war.view == null or war.view.k < 0.2)
 	var was := _veil
 	_veil = move_toward(_veil, 1.0 if on else 0.0, delta * 4.0)
-	if was != _veil or _veil > 0.0 and hero.doll._xray == null:
-		hero.doll.xray(_veil)
+	var own := 2.0 if hero.riding() else 0.75          # 안장에 앉으면 무릎과 말머리가 등에서 멀다: 제 말에 가린 것까지 비치지 않게
+	if was != _veil or own != _veil_own or _veil > 0.0 and hero.doll._xray == null:
+		_veil_own = own
+		hero.doll.xray(_veil, own)
 
 
 func _process(_delta: float) -> void:

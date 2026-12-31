@@ -606,8 +606,8 @@ func _pose_bone(g: Dictionary, bn: String, q: Basis) -> void:
 	skel.set_bone_pose_rotation(i, (pg.inverse() * gb).get_rotation_quaternion())
 
 
-## 병사와 깃발에 가려도 보이게(xray.gdshader). 직접 움직이는 영웅에게만. k = 짙기(0 끔)
-func xray(k: float) -> void:
+## 병사와 깃발에 가려도 보이게(xray.gdshader). 직접 움직이는 영웅에게만. k = 짙기(0 끔) · own = 이보다 가까이 앞선 것은 제 몸이다(말을 타면 제 말과 망토까지)
+func xray(k: float, own := 0.75) -> void:
 	if _xray == null:
 		if k <= 0.0 or _body_mi == null:
 			return
@@ -615,6 +615,7 @@ func xray(k: float) -> void:
 		_xray.shader = load("res://src/render/xray.gdshader")
 		_xray.render_priority = 9
 	_xray.set_shader_parameter("strength", k)
+	_xray.set_shader_parameter("own", own)
 	var on: Material = _xray if k > 0.01 else null
 	if _body_mi.material_overlay != on:
 		_body_mi.material_overlay = on
