@@ -225,6 +225,102 @@ func forward2() -> Vector2:
 	return Vector2(sin(yaw), cos(yaw))
 
 
+# ---------- 말(들판 싸움, 12/31) ----------
+var horse = null                # mount.gd. 걸어서 싸우는 자리(성 · 장막)면 null
+var _dash := Vector2.ZERO       # 박차를 넣은 쪽
+const RIDE := 1.55              # 말은 걸을 때의 몇 배로 달리나
+const RIDE_REACH := 0.7         # 말의 몸만큼 칼이 더 멀리 닿는다
+
+
+func saddle_up(coat: float, relics: Array = []) -> void:
+	horse = load("res://src/battle/mount.gd").new()          # 서로 부르는 글이라 쓸 때 읽는다
+	add_child(horse)
+	horse.setup(battle, self, 0, coat, {}, relics)
+	horse.settle_on(yaw)
+
+
+func riding() -> bool:
+	return horse != null and horse.rides()
+
+
+## 말을 탄 만큼 높아진 키(이름표 · 피가 튀는 자리)
+func tall() -> float:
+	return 0.62 if riding() else 0.0
+
+
+## 말에서 떨어지는 동안 · 올라타는 동안은 몸을 말이 맡는다(참). 걸어서 싸우는 동안에는 말이 돌아오는지 살핀다
+func _horse_tick(delta: float) -> bool:
+	if horse.mode == horse.THROWN:
+		vel = vel.lerp(Vector2.ZERO, 1.0 - exp(-3.6 * delta))
+		_walk_to(pos2() + vel * delta)
+		doll.set_flash(hit_glow if hit_t > 0.0 else 0.0)
+		hit_t = maxf(0.0, hit_t - delta)
+		if horse.tumble(delta):
+			state = "idle"
+		return true
+	if horse.mode == horse.ON and not battle.may_ride(pos2(), true):
+		act = {}
+		spin = 0.0
+		buffer = ""
+		state = "mount"
+		horse.hop_off()
+	if horse.mode == horse.OFF:
+		inv_t = maxf(inv_t, 0.1)
+		if horse.climb_down(delta):
+			vel = forward2() * 3.0
+			state = "idle"
+		return true
+	if horse.mode == horse.LEAP:
+		vel = Vector2.ZERO
+		inv_t = maxf(inv_t, 0.12)
+		if horse.mount_up(delta):
+			state = "idle"
+		return true
+	if horse.mode in [horse.FOOT, horse.COMING]:
+		var o = battle.officer
+		var calm: bool = state in ["idle", "move"] and (o == null or o.dead or o.pos2().distance_to(pos2()) > 6.5) and battle.may_ride(pos2(), false)
+		if horse.tend(delta, calm, crowded):
+			act = {}
+			buffer = ""
+			state = "mount"
+	return false
+
+
+## 말에서 떨어진다(way = 날아가는 쪽)
+func _thrown(way: Vector2) -> void:
+	act = {}
+	spin = 0.0
+	combo = 0
+	buffer = ""
+	vel = way * 4.4 + vel * 0.25
+	poise = POISE
+	inv_t = 1.7
+	horse.throw_off(way)
+	yaw = horse._lie
+	state = "thrown"
+	battle.on_thrown(self)
+
+
+## 말 위에서 휘두르는 동안 말이 갈 쪽과 빠르기: 방향을 누르고 있으면 달리며 베고, 아니면 칼이 닿을 만큼만 다가선다
+func _ride_want(k: float, wish: Vector2) -> Vector2:
+	var top := float(info.speed) * RIDE * speed_k * gait
+	if act.get("dodge", false):
+		return _dash * top * (1.7 if k < 0.7 else 1.0)
+	if wish.length() > 0.1:
+		return wish.normalized() * top * (0.8 if act.get("heavy", false) else 0.94)
+	if String(act["name"]) in ["ult", "burst", "order", "hit"]:
+		return Vector2.ZERO
+	var t = battle.auto_target(pos2(), forward2())
+	if t != null and pos2().distance_to(t) > 2.2:
+		return (t - pos2()).normalized() * 4.4
+	return Vector2.ZERO
+
+
+func _walk_to(p: Vector2) -> void:
+	p = battle.clamp_hero(p, pos2())
+	global_position = Vector3(p.x, battle.ground_y(p), p.y)
+
+
 # ---------- 입력 ----------
 func _move_input() -> Vector2:
 	if bot != null:
@@ -257,6 +353,8 @@ func _world_dir(mi: Vector2) -> Vector2:
 # ---------- 매 프레임 ----------
 func tick(delta: float) -> void:
 	if state == "dead":
+		if horse != null and horse.mode == horse.THROWN:
+			horse.tumble(delta, true)
 		return
 	inv_t = maxf(0.0, inv_t - delta)
 	graze_t = maxf(0.0, graze_t - delta)
@@ -273,6 +371,9 @@ func tick(delta: float) -> void:
 		crowded = battle.crowd.query(pos2(), RING, 1).size()
 	if crowded >= 6 and state != "guard":
 		grit = minf(1.0, grit + delta * 0.045)
+	if horse != null and _horse_tick(delta):
+		return
+	var ride := riding()
 	combo_window = maxf(0.0, combo_window - delta)
 	buffer_t = maxf(0.0, buffer_t - delta)
 	if buffer_t <= 0.0:
@@ -321,6 +422,11 @@ func tick(delta: float) -> void:
 		"idle", "move":
 			if buffer != "" and _start_from_buffer(wish):
 				pass
+			elif ride:
+				# 말: 고삐를 쥔 쪽으로 돌며 달린다. 놓으면 몇 걸음 만에 선다
+				vel = horse.steer(wish.normalized() * float(info.speed) * RIDE * speed_k * gait * minf(1.0, mi.length()), delta)
+				state = "move" if vel.length() > 0.4 else "idle"
+				yaw = lerp_angle(yaw, horse.yaw, 1.0 - exp(-9.0 * delta))
 			elif wish.length() > 0.0:
 				state = "move"
 				var target := wish.normalized() * float(info.speed) * speed_k * gait * minf(1.0, mi.length())
@@ -330,7 +436,7 @@ func tick(delta: float) -> void:
 				state = "idle"
 				vel = vel.lerp(Vector2.ZERO, 1.0 - exp(-12.0 * delta))
 		"guard":
-			vel = vel.lerp(wish.normalized() * 1.6 if wish.length() > 0.0 else Vector2.ZERO, 1.0 - exp(-10.0 * delta))
+			vel = horse.steer(wish.normalized() * 3.0, delta) if ride else vel.lerp(wish.normalized() * 1.6 if wish.length() > 0.0 else Vector2.ZERO, 1.0 - exp(-10.0 * delta))
 			# 막는 동안에는 가장 가까운 위협(부장)을 향한다
 			var threat = battle.officer if battle.officer != null and not battle.officer.dead and battle.officer.pos2().distance_to(pos2()) < 7.0 else null
 			if threat != null:
@@ -338,9 +444,10 @@ func tick(delta: float) -> void:
 				yaw = lerp_angle(yaw, atan2(to.x, to.y), 1.0 - exp(-18.0 * delta))
 		"action":
 			_run_action(delta, wish)
-	var p := pos2() + vel * delta
-	p = battle.clamp_hero(p, pos2())
-	global_position = Vector3(p.x, battle.ground_y(p), p.y)
+	var was := pos2()
+	_walk_to(was + vel * delta)
+	if ride and vel.length() > 2.0 and pos2().distance_to(was) < vel.length() * delta * 0.45:
+		horse.v *= 0.6          # 울타리나 집에 막혔다
 	_animate(delta)
 
 
@@ -397,6 +504,14 @@ func _start(name: String, wish: Vector2) -> void:
 		d = Vector2.ZERO
 	if name == "dodge" and d.length() < 0.1:
 		d = -forward2()
+	if riding():
+		# 달리며 벤다: 누른 쪽은 말이 가고, 칼은 가까운 적에게로
+		var near = battle.auto_target(pos2(), d.normalized() if d.length() > 0.1 else forward2()) if not name in ["dodge", "hit"] else null
+		if name == "dodge":
+			_dash = d.normalized() if wish.length() > 0.1 else Vector2(sin(horse.yaw), cos(horse.yaw))
+			d = _dash
+		elif near != null:
+			d = near - pos2()
 	if d.length() > 0.1:
 		yaw = atan2(d.x, d.y)
 	if a.get("dodge", false):
@@ -426,7 +541,13 @@ func _run_action(delta: float, wish: Vector2) -> void:
 	var lunge: float = act.get("lunge", 0.0)
 	var lf: float = act.get("lunge_from", 0.05)
 	var lt: float = act.get("lunge_to", 0.45)
-	if lunge != 0.0 and k >= lf and k <= lt:
+	if riding():
+		vel = horse.steer(_ride_want(k, wish), delta, act.get("dodge", false) and k < 0.7)
+		if (act["done"] as Array).size() < (act["hits"] as Array).size():
+			var near = battle.auto_target(pos2(), forward2())          # 지나치는 동안에도 칼끝은 그 적을 좇는다
+			if near != null:
+				yaw = lerp_angle(yaw, atan2(near.x - pos2().x, near.y - pos2().y), 1.0 - exp(-16.0 * delta))
+	elif lunge != 0.0 and k >= lf and k <= lt:
 		vel = forward2() * (lunge / ((lt - lf) * dur))
 	else:
 		vel = vel.lerp(Vector2.ZERO, 1.0 - exp(-18.0 * delta))
@@ -444,7 +565,7 @@ func _run_action(delta: float, wish: Vector2) -> void:
 			if act.has("throw"):
 				battle.hurl(self, h, act["throw"])
 				continue
-			var n: int = battle.strike(self, String(h[1]), float(h[2]) * reach_k, float(h[3]), float(h[4]), float(h[5]), float(h[6]), act.get("heavy", false), String(act["name"]))
+			var n: int = battle.strike(self, String(h[1]), float(h[2]) * reach_k + (RIDE_REACH if riding() else 0.0), float(h[3]), float(h[4]), float(h[5]), float(h[6]), act.get("heavy", false), String(act["name"]))
 			doll.vigor.bump(1.1 if act.get("heavy", false) else 0.55)
 			if act.has("quake"):
 				battle.quake(pos2() + forward2() * (1.6 if String(h[1]) == "ring" else 2.6), float(act["quake"]))
@@ -514,6 +635,19 @@ static func run_pose(k: float, sp: float) -> Dictionary:
 func _animate(delta: float) -> void:
 	var pose: Dictionary
 	var rate := 22.0
+	if riding():
+		var up := 0.0
+		if state == "action":
+			var m: Array = horse.mime(act, String(act["name"]), act_t)
+			pose = m[0]
+			up = m[1]
+			rate = 40.0
+		else:
+			pose = horse.style.blocks[0] if state == "guard" else horse.style.guard
+			rate = 30.0 if state == "guard" else 22.0
+		horse.carry(pose, rate, yaw, up, delta)
+		_glow(delta)
+		return
 	if state == "action":
 		pose = Doll.act_pose(act, clampf(act_t / float(act["dur"]), 0.0, 1.0), _stand())
 		rate = 40.0
@@ -535,6 +669,10 @@ func _animate(delta: float) -> void:
 	doll.apply(pose, rate, delta)
 	doll.rotation.y = yaw + spin
 	doll.set_cape(clampf(vel.length() / SPEED, 0.0, 1.5))
+	_glow(delta)
+
+
+func _glow(delta: float) -> void:
 	doll.set_flash(maxf(0.0, inv_t * 2.0) if state == "action" and act.get("name", "") == "dodge" else (hit_glow if hit_t > 0.0 else 0.0))
 	hit_t = maxf(0.0, hit_t - delta)
 
@@ -585,8 +723,14 @@ func take_hit(dmg: float, from: Vector2, small: bool = false) -> String:
 		state = "dead"
 		emit_signal("died")
 		return "hit"
+	if riding() and horse.jar(dmg * m * (0.45 if small else 1.0)):
+		_thrown(-to.normalized())          # 안장에서 버티다 끝내 떨어진다(잔 칼질도 모이면 끌어내린다)
+		return "hit"
 	if small:
 		graze_t = GRAZE
+		if riding():
+			hit_glow = 0.28
+			return "nick"
 		poise -= 1.0
 		poise_cd = 1.1
 		if armor or fury_t > 0.0 or sturdy_t > 0.0 or poise > 0.0:

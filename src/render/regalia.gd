@@ -76,6 +76,12 @@ func flesh() -> void:
 			return p - Vector3(0, 0, g.M._face_back(p)) if part == "head" else g.M._neck_in(p)
 		return g.M._hair_puff(p, n, part)
 	g.M._flesh(g.o, 0, -1, {"head": [skin, pat], "neck": [skin, pat]}, shape)
+	if face and not (load("res://src/render/face3d.gd").ear(String(l.get("face", ""))) as Array).is_empty():
+		# 본의 목 옆살은 등뼈에 매인 세모라 빠져 있어, 옆에서 보면 뒤가 비친다: 안쪽에 목기둥을 세워 메운다
+		g.loft([Garb.hoop(1.690, -0.046, 0.058, 0.050, 0.056), Garb.hoop(1.655, -0.046, 0.060, 0.056, 0.062), Garb.hoop(1.625, -0.046, 0.060, 0.059, 0.064), Garb.hoop(1.600, -0.046, 0.0605, 0.060, 0.067),
+			Garb.hoop(1.575, -0.046, 0.064, 0.066, 0.072), Garb.hoop(1.550, -0.045, 0.070, 0.078, 0.080), Garb.hoop(1.520, -0.045, 0.086, 0.088, 0.088)], 20, {"col": skin, "pat": pat, "us": 0.24,
+			"w": func(p: Vector3, _a, _r): return [["DEF-head", smoothstep(1.560, 1.650, p.y)], ["DEF-neck", 1.0 - smoothstep(1.560, 1.650, p.y)]],
+			"mod": func(p: Vector3, _a, _r): return g.M._neck_in(p)})
 	var hand := [skin, P_SKIN]
 	for surf in 2:
 		g.M._flesh(g.o, surf, -1, {"hand": hand, "f_": hand, "thumb": hand, "palm": hand})
@@ -94,7 +100,7 @@ func head() -> void:
 		if beast:
 			king_band()
 		elif wr.get("knotted", false):
-			big_knot(l["hair"], Color(String(wr.get("tie", "#a3211b"))), Color(String(wr.get("pin", "#b9d3b4"))))
+			big_knot(l["hair"], Color(String(wr.get("tie", "#a3211b"))), Color(String(wr.get("pin", "#b9d3b4"))), wr.has("pin"))
 		return
 	match String(l["head"]):
 		"scarf":
@@ -242,6 +248,9 @@ func wind(rings: Array, path: Array, hw: float, ht: float, off: float, opt: Dict
 # ------------------------------------------------------------------ 옷깃
 const COLLAR := [Vector2(-0.34, 1.352), Vector2(-0.12, 1.402), Vector2(0.18, 1.455), Vector2(0.55, 1.506), Vector2(1.05, 1.540), Vector2(1.70, 1.556), Vector2(2.40, 1.566), Vector2(PI, 1.570),
 	Vector2(3.883, 1.566), Vector2(4.583, 1.556), Vector2(5.233, 1.540), Vector2(5.733, 1.506), Vector2(6.103, 1.455), Vector2(6.36, 1.405)]
+# 갑옷 위로 여민 깃: 두 자락이 명치에서 만나고, 겉자락은 오른쪽 허리띠 밑으로 들어간다
+const COLLAR_OVER := [Vector2(-1.02, 1.060), Vector2(-0.74, 1.110), Vector2(-0.40, 1.172), Vector2(-0.10, 1.232), Vector2(0.14, 1.300), Vector2(0.33, 1.375), Vector2(0.48, 1.445), Vector2(0.68, 1.504), Vector2(1.05, 1.540), Vector2(1.70, 1.556), Vector2(2.40, 1.566),
+	Vector2(PI, 1.570), Vector2(3.883, 1.566), Vector2(4.583, 1.556), Vector2(5.233, 1.540), Vector2(5.603, 1.504), Vector2(5.803, 1.445), Vector2(5.953, 1.375), Vector2(6.143, 1.300), Vector2(6.32, 1.248)]
 const COLLAR_LONG := [Vector2(-1.08, 1.060), Vector2(-0.80, 1.130), Vector2(-0.50, 1.215), Vector2(-0.24, 1.300), Vector2(0.02, 1.385), Vector2(0.27, 1.452), Vector2(0.58, 1.507), Vector2(1.05, 1.540), Vector2(1.70, 1.556), Vector2(2.40, 1.566),
 	Vector2(PI, 1.570), Vector2(3.883, 1.566), Vector2(4.583, 1.556), Vector2(5.233, 1.540), Vector2(5.703, 1.507), Vector2(6.013, 1.452), Vector2(6.263, 1.385), Vector2(6.45, 1.330)]
 
@@ -261,38 +270,57 @@ func lapels(col: Color, long: bool) -> void:
 	wind(trunk, path, hw, 0.0048, 0.0075, {"col": col, "w": wf, "pat": Garb.P_SILK, "us": hw * 4.0}, 0.0, 0.0025)
 
 
+## 갑옷 위로 엇갈려 여민 넓은 깃(글과 무예를 겸한 사람 — 한신): 문사의 깃을 쇠 위에 걸친다. 바깥 가장자리에 다른 빛깔의 가는 단을 댄다
+func over_lapels(col: Color, hem: Color) -> void:
+	var mail := Garb.vest_rings(float((l.get("wear", {}) as Dictionary).get("low", 0.800)))
+	var rings := [Garb.hoop(1.600, -0.046, 0.066, 0.066, 0.074), Garb.hoop(1.565, -0.046, 0.074, 0.080, 0.084), Garb.hoop(1.540, -0.045, 0.086, 0.094, 0.094)]
+	rings.append_array(mail)
+	var wf := func(p: Vector3, _a, _r): return Garb.w_vest(p)
+	var path := curve(COLLAR_OVER, 56)
+	var hw := 0.030
+	wind(rings, path, 0.0080, 0.0058, 0.0115, {"col": hem, "w": wf, "pat": Garb.P_SILK, "us": 0.03}, hw + 0.005, 0.0020)
+	wind(rings, path, hw, 0.0062, 0.0135, {"col": col, "w": wf, "pat": Garb.P_SILK, "us": hw * 4.0}, 0.0, 0.0035)
+
+
 # ------------------------------------------------------------------ 갑옷 입은 장수
 func warrior() -> void:
 	var pat := Garb.P_PLATE if String(l.get("mail", "scale")) == "plate" else Garb.P_SCALE
-	var big := float((l.get("wear", {}) as Dictionary).get("bulk", 0.0))          # 어깨 갑옷의 품(항우 · 번쾌는 우람하게)
+	var w: Dictionary = l.get("wear", {})
+	var big := float(w.get("bulk", 0.0))          # 어깨 갑옷의 품(항우 · 번쾌는 우람하게)
 	var cloth: Color = l["cloth"]
 	var trim: Color = l["trim"]
 	g.legs(l.get("pants", cloth.darkened(0.45).lerp(Color(0.16, 0.14, 0.12), 0.5)), BOOT)
 	boots(BOOT, trim)
 	g.sleeves(1.10)
-	var hem := lerpf(0.78, 0.47, minf(1.0, float(l.get("robe", 1.0))))
+	var hem := float(w.get("hem", lerpf(0.78, 0.47, minf(1.0, float(l.get("robe", 1.0))))))          # 글 하는 사람(한신)은 옷자락이 정강이까지 내려온다
 	petticoat(CREAM.darkened(0.12), hem - 0.035, hem)
 	g.skirt(hem, 1.06)
 	under_neck()
 	lapels(l["collar"], false)
-	var cols := 27.0 if pat == Garb.P_SCALE else 25.0
-	var ln := float((l.get("wear", {}) as Dictionary).get("long", 1.0))          # 긴 쇳조각(항우): 줄 수를 줄인 만큼 길다
+	var cols := 27.0 if pat == Garb.P_SCALE else float(w.get("cols", 25.0))
+	var ln := float(w.get("long", 1.0))          # 긴 쇳조각(항우): 줄 수를 줄인 만큼 길다
 	var rows := 31.0 if pat == Garb.P_SCALE else 16.0 * ln
-	g.vest(float((l.get("wear", {}) as Dictionary).get("low", 0.800)), pat, cols, rows, 0.052)
-	g.guards(0.385, pat, 13.0 if pat == Garb.P_SCALE else 9.5, 33.0 if pat == Garb.P_SCALE else 19.0 * ln, big * 0.6)
-	g.guards(0.262 + big, pat, 13.0 if pat == Garb.P_SCALE else 9.5, 33.0 if pat == Garb.P_SCALE else 19.0 * ln, 0.016 + big, 0.106)
-	if (l.get("wear", {}) as Dictionary).get("beast", false):
+	g.vest(float(w.get("low", 0.800)), pat, cols, rows, 0.052)
+	ln = float(w.get("short", ln))          # 어깨 갑옷의 조각은 길이가 다를 수 있다(한신)
+	if w.has("lone"):
+		g.guards(float(w.lone), pat, 13.0 if pat == Garb.P_SCALE else 9.5, 33.0 if pat == Garb.P_SCALE else 19.0 * ln, 0.004, 0.108)          # 가벼운 어깨 한 단(한신)
+	else:
+		g.guards(0.385, pat, 13.0 if pat == Garb.P_SCALE else 9.5, 33.0 if pat == Garb.P_SCALE else 19.0 * ln, big * 0.6)
+		g.guards(0.262 + big, pat, 13.0 if pat == Garb.P_SCALE else 9.5, 33.0 if pat == Garb.P_SCALE else 19.0 * ln, 0.016 + big, 0.106)
+	if w.has("crossed"):
+		over_lapels(Color(String(w.crossed)), Color(String(w.get("piping", w.crossed))))
+	if w.get("beast", false):
 		beast_shoulders(0.262 + big, 0.016 + big)
 	vambraces(pat)
 	sash(l["sash"])
 	g.belt(Color(0.10, 0.075, 0.065), true, true, 0.010)
 	plaques(trim)
-	tails_of_sash(l["sash"])
-	if (l.get("wear", {}) as Dictionary).has("jade"):
-		pendant(float(l["wear"].jade), Color("#8a2027"), 0.014)
+	tails_of_sash(l["sash"], 1.020, float(w.get("tails", 0.44)))
+	if w.has("jade"):
+		pendant(float(w.jade), Color(String(w.get("tassel", "#8a2027"))), 0.014)
 	if bool(l.get("scabbard", true)):
 		Gear.new(g, Transform3D(), [["DEF-hips", 1.0]]).scabbard(Vector3(0.236, 1.040, 0.075), Vector3(0.300, 0.300, -0.130), Color(0.085, 0.060, 0.055), trim)
-	if l.has("wear") and not (l["wear"] as Dictionary).get("dragon", false):
+	if l.has("wear") and not w.get("dragon", false) and not w.has("crossed"):
 		bows((l["collar"] as Color).lightened(0.08))
 	if l.get("cape") != null:
 		mantle(l["cape"], trim)
@@ -350,7 +378,7 @@ func king_band() -> void:
 
 
 ## 유방의 큰 상투: 틀어 올린 머리, 붉은 비단을 감은 밑동, 옆으로 꽂은 옥비녀(초상의 모습)
-func big_knot(hair: Color, tie: Color, pin: Color) -> void:
+func big_knot(hair: Color, tie: Color, pin: Color, rod_on := true) -> void:
 	var wf := func(_p, _a, _r): return Garb.HW
 	var twist := func(p: Vector3, a: float, r: int) -> Vector3:
 		var k := 0.0026 * sin(a * 5.0 + r * 0.9) * sin(PI * clampf(float(r) / 10.0, 0.0, 1.0))
@@ -364,6 +392,8 @@ func big_knot(hair: Color, tie: Color, pin: Color) -> void:
 		var tilt := 0.05 * (i - 1.0)
 		g.loft([Garb.hoop(y - 0.0055, -0.030, r - 0.0050, r - 0.0050, r - 0.0050, 0.55), Garb.hoop(y - 0.0035, -0.030, r, r, r, 0.9), Garb.hoop(y, -0.030, r + 0.0020, r + 0.0020, r + 0.0020), Garb.hoop(y + 0.0035, -0.030, r, r, r, 1.05), Garb.hoop(y + 0.0055, -0.030, r - 0.0050, r - 0.0050, r - 0.0050, 0.6)], 22,
 			{"col": tie, "pat": Garb.P_CLOTH, "w": wf, "us": 0.26, "mod": func(p: Vector3, _a, _r): return p + Vector3(0, p.x * tilt, 0)})
+	if not rod_on:
+		return
 	var ax := Vector3(1.0, 0.10, 0.10).normalized()
 	var up := (Vector3.UP - ax * ax.y).normalized()
 	var fw := ax.cross(up)

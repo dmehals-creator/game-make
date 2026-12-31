@@ -11,6 +11,9 @@ shader_type spatial;
 render_mode diffuse_lambert_wrap, specular_disabled, cull_disabled;
 
 #include "res://src/render/relief.gdshaderinc"
+#ifdef INK_HULL
+#include "res://src/render/ink_hull.gdshaderinc"
+#endif
 
 uniform sampler2D anim_tex : filter_nearest, repeat_disable;
 uniform vec4 clip[8];
@@ -205,6 +208,12 @@ void vertex() {
 	if (riderless > 0.5 && CUSTOM0.x < horse_from - 0.5) {
 		VERTEX = vec3(0.0);          // 한 점으로 모아 지운다
 	}
+#ifdef INK_HULL
+	POSITION = ink_hull(VERTEX, NORMAL, v_rest, MODELVIEW_MATRIX, VIEW_MATRIX, PROJECTION_MATRIX, VIEWPORT_SIZE.y, 0.0078, 1.15, 0.014);
+	if (IN_SHADOW_PASS || PROJECTION_MATRIX[3][3] > 0.5 || CUSTOM0.x < horse_from - 0.5) {
+		POSITION = vec4(2.0, 2.0, 2.0, 1.0);
+	}
+#endif
 }
 
 // 흙먼지: 정강이와 밑단에 앉는다
@@ -214,6 +223,10 @@ vec3 dusty(vec3 c, vec3 p) {
 }
 
 void fragment() {
+#ifdef INK_HULL
+	ALBEDO = INK_LINE;
+	ROUGHNESS = 0.765;
+#else
 	vec3 col;
 	int id = int(v_pat + 0.5);
 	if (id >= 20) {
@@ -278,4 +291,5 @@ void fragment() {
 	// 확 밝았다가 빨리 꺼진다. 끝까지 하얗게 덮으면 갑옷이 지워져 석고상처럼 보인다
 	ALBEDO = mix(col, mix(flash_col.rgb, col * 2.4, 0.45), v_flash * v_flash * 0.85);
 	ROUGHNESS = rough;
+#endif
 }

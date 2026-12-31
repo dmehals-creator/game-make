@@ -23,7 +23,7 @@
 
 ## 직접 만든 것 (코드와 악보는 Claude가 씀 — docs/AI_DISCLOSURE.md)
 
-- **효과음** (`assets/audio/sfx/`): 싸움 소리(베기·막기·함성·화살·쓰러짐·큰 북·전장 소음 `din.ogg`)는 위의 CC0 녹음과 MuseScore General의 큰 북을 `tools/mix_sfx.py`가 섞어 만들었습니다. 회피·징·먹기·단추·말발굽·동전·비·바람·큰 바람·나무 꺾임·술독·뿔나팔·강물·불길 소리는 외부 소리 없이 `tools/gen_audio.py`가 수식으로 합성했습니다. 소리를 만들어 내는 AI는 쓰지 않았습니다.
+- **효과음** (`assets/audio/sfx/`): 싸움 소리(베기·막기·함성·화살·쓰러짐·큰 북·전장 소음 `din.ogg`)는 위의 CC0 녹음과 MuseScore General의 큰 북을 `tools/mix_sfx.py`가 섞어 만들었습니다. 회피·징·먹기·단추·말발굽(`gallop` · 한 걸음씩의 `hoof_*`)·동전·비·바람·큰 바람·나무 꺾임·술독·뿔나팔·강물·불길 소리는 외부 소리 없이 `tools/gen_audio.py`가 수식으로 합성했습니다. 소리를 만들어 내는 AI는 쓰지 않았습니다.
 - **음악** (`assets/audio/music/`): 「천하」(지도·제목), 「대치」(형양의 지도), 「출진」(전투), 「해하」(해하 결전), 「큰 바람」(형양의 끝맺음), 「개선」(승리), 「초의 노래」. 악보를 코드로 썼고(`tools/music/pieces.py`, Claude 작성), 위 음원으로 연주해 녹음했습니다(`tools/music/render.py`). 12/16 운영자가 듣기 페이지에서 공개 곡 8개와 함께 듣고 이 세 곡을 골랐습니다(「천하」·「출진」·「개선」). 소리를 바로 만들어 내는 음악 AI는 쓰지 않았습니다.
 - **그림·모델·화풍**: 사람의 뼈대 · 머리 · 손발과 말의 몸은 위 모델(CC0)이고, 그 위의 옷·갑옷·투구·관·망토·치마·무기·방패·마구, 싸움터의 막사·성벽·문루·성을 치는 병기·마을, 백성의 옷과 짐, 풀·바위·나무·깃발·산은 코드로 만든 도형과 셰이더(`src/render/`, `src/battle/battlefield.gd`)입니다. 도시·지도·전장·병사 그림에는 그림을 만들어 내는 AI를 쓰지 않았습니다(천하 지도의 땅과 도시도 `src/map3d/`의 코드가 만든 도형입니다).
 
@@ -33,6 +33,7 @@
 ## 생성형 AI로 만든 것 (운영자 승인 12/22, 자세한 기록은 docs/AI_DISCLOSURE.md)
 
 - **인물 얼굴 그림** (`assets/portraits/`): FLUX.2 [klein] 4B — Black Forest Labs, Apache License 2.0, https://huggingface.co/black-forest-labs/FLUX.2-klein-4B . 글은 `tools/ai/portraits.py`와 `tools/ai/guest_faces.json`, 마무리는 `tools/ai/finish_portraits.py`(모두 이 저장소에서 직접 씀). 모델 파일은 게임에 넣지 않음.
+- **정면 얼굴 세 장** (`assets/faces/{liubang,xiangyu,hanxin}_front.webp`, 12/31): 위의 초상을 본으로 같은 모델이 정면으로 다시 그림(주문 `tools/ai/front_faces.json`, 옮기기 `tools/ai/front_face.py`).
 - **인물 목소리** (`assets/voice/`): VoxCPM2 — OpenBMB, Apache License 2.0, https://huggingface.co/openbmb/VoxCPM2 . 본 목소리의 주문과 대사마다의 연기 지시는 `tools/ai/acting.py`, 대사는 `tools/ai/voices_src.py`(모두 직접 씀). 고를 때 재는 데만 Whisper large-v3-turbo(OpenAI, MIT) · UTMOS(사루와타리 연구실, MIT) · WeSpeaker(CC-BY 4.0) · VoiceCLAP-Commercial(LAION, CC BY 4.0, https://huggingface.co/laion/voiceclap-commercial ) · Humaneness Ears Medium(LAION, CC BY 4.0) · emotion2vec+ large(FunASR 모델 라이선스)를 쓰고, 나이를 재는 눈금은 Mozilla Common Voice 22의 실제 사람 말소리(CC0)로 맞춤. 재는 모델과 녹음은 게임에 넣지 않았고, 실제 사람의 소리를 목소리의 본으로 쓰지도 않음. M3-3까지의 목소리는 Qwen3-TTS 1.7B(Alibaba Qwen, Apache License 2.0)로 만들었고 12/23에 모두 새로 녹음함.
 
 ## 쓰는 도구

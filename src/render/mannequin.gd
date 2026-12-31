@@ -102,6 +102,8 @@ static func clear() -> void:
 	_crowd = {}
 	_h = {}
 	_rider = {}
+	_steed = {}
+	_ink_shader = null
 
 
 static func bone(name: String) -> int:
@@ -1029,6 +1031,19 @@ static func steed_material() -> ShaderMaterial:
 	m.set_shader_parameter("no_flip", 1.0)
 	m.set_shader_parameter("horse_from", float((data()["skin"] as Skin).get_bind_count()))
 	m.set_shader_parameter("riderless", 1.0)
+	m.next_pass = _steed_ink(m)
+	return m
+
+
+## 말의 바깥 붓선(12/31): 같은 셰이더를 INK_HULL로 한 번 더 — 움직임의 셈이 하나라 선이 몸에서 떨어지지 않는다
+static var _ink_shader: Shader = null
+static func _steed_ink(of: ShaderMaterial) -> ShaderMaterial:
+	if _ink_shader == null:
+		_ink_shader = Shader.new()
+		_ink_shader.code = (load("res://src/render/soldier.gdshader") as Shader).code.replace(
+			"render_mode diffuse_lambert_wrap, specular_disabled, cull_disabled;", "render_mode unshaded, cull_front, shadows_disabled, fog_disabled;\n#define INK_HULL")
+	var m := of.duplicate() as ShaderMaterial
+	m.shader = _ink_shader
 	return m
 
 

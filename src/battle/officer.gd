@@ -83,6 +83,62 @@ func _ready() -> void:
 	doll.apply(_st.guard, 0.0, 0.0)
 
 
+# ---------- 말(들판 싸움, 12/31) ----------
+var horse = null               # mount.gd. 걸어서 싸우는 장수면 null
+const RIDE := 1.75             # 말은 걸을 때의 몇 배로 달리나
+const BY_SEC := 0.9            # 한 차례 치고 나면 이만큼 지나쳐 달렸다가 말머리를 돌린다
+var _by := 0.0
+
+
+## 말에 태운다. coat = 털빛(0.45~0.7이면 검은 말)
+func saddle_up(coat: float) -> void:
+	horse = load("res://src/battle/mount.gd").new()
+	add_child(horse)
+	horse.setup(battle, self, 1, coat)
+	horse.keep = false          # 한 번 떨어지면 걸어서 싸운다
+	horse.settle_on(yaw)
+
+
+func riding() -> bool:
+	return horse != null and horse.rides()
+
+
+## 말을 탄 만큼 높아진 키(이름표 · 피가 튀는 자리)
+func tall() -> float:
+	return 0.62 if riding() else 0.0
+
+
+## 말에서 떨어뜨린다(way = 날아가는 쪽)
+func unhorse(way: Vector2) -> void:
+	if not riding() or unbeaten:
+		return
+	horse.throw_off(way)
+	yaw = horse._lie
+	_move = way * 3.6
+	state = "stagger"
+	stagger = 1.7
+	cd = 1.2
+	doll.set_flash(0.0)
+	battle.on_unhorsed(self)
+
+
+## 말 위에서 갈 쪽: 다가가고, 찌르기는 말을 몰아 들이닥치고, 치고 나면 지나쳐 달려간다
+func _ride_want(to: Vector2, d: float) -> Vector2:
+	var top: float = run * RIDE * battle.officer_pace(self)
+	if state == "attack":
+		var hits: Array = PATTERNS[_pattern]["hits"]
+		if _pattern.begins_with("thrust"):
+			return to.normalized() * maxf(top, 10.5) if t < float(hits[0][0]) and d > 1.6 else horse.dir() * top
+		return to.normalized() * 4.0 if d > 2.2 else Vector2.ZERO
+	if state == "guard":
+		return to.normalized() * 2.0 if d > 2.4 else Vector2.ZERO
+	if state != "approach":
+		return Vector2.ZERO
+	if _by > 0.0:
+		return horse.dir() * top
+	return to.normalized() * top if d > 2.6 else Vector2.ZERO
+
+
 func pos2() -> Vector2:
 	return Vector2(global_position.x, global_position.z)
 
@@ -103,6 +159,13 @@ func withdraw(to: Vector2) -> void:
 func _leave(delta: float) -> void:
 	_leave_t += delta
 	var to := _exit - pos2()
+	if riding():
+		var g: Vector2 = pos2() + horse.steer(to.normalized() * maxf(run * RIDE, 9.0), delta) * delta
+		global_position = Vector3(g.x, battle.ground_y(g), g.y)
+		yaw = horse.yaw
+		horse.carry(horse.style.guard, 20.0, yaw, 0.0, delta)
+		gone = to.length() < 2.4 or _leave_t > 7.0
+		return
 	yaw = lerp_angle(yaw, atan2(to.x, to.y), 1.0 - exp(-7.0 * delta))
 	var np := pos2() + to.normalized() * maxf(run, 5.4) * delta * clampf(_leave_t * 2.0, 0.0, 1.0)
 	global_position = Vector3(np.x, battle.ground_y(np), np.y)
@@ -117,8 +180,19 @@ func tick(delta: float, hero) -> void:
 	if leaving:
 		_leave(delta)
 		return
+	if horse != null and not horse.rides():
+		if horse.mode == horse.THROWN:
+			# 떨어지는 동안과 일어서는 동안
+			_move = _move.lerp(Vector2.ZERO, 1.0 - exp(-3.6 * delta))
+			var f: Vector2 = battle.clamp_hero(pos2() + _move * delta, pos2())
+			global_position = Vector3(f.x, battle.ground_y(f), f.y)
+			horse.tumble(delta, dead)
+			return
+		horse.tend(delta, false, 0)          # 빈 말은 달아난다
 	if dead:
 		return
+	var ride := riding()
+	_by = maxf(0.0, _by - delta)
 	t += delta * (_speed if state == "attack" else 1.0)
 	cd -= delta
 	_guard_cd -= delta
@@ -142,7 +216,7 @@ func tick(delta: float, hero) -> void:
 			_move = to.normalized() * run * battle.officer_pace(self)
 		else:
 			_move = Vector2.ZERO
-		_close_t = _close_t + delta if d < 3.0 else maxf(0.0, _close_t - delta)
+		_close_t = _close_t + delta if d < (3.0 if not ride else 3.4) else maxf(0.0, _close_t - delta)
 		if cd <= 0.0 and hero.state != "dead" and not away:
 			_choose(d)
 		if d > 2.4:
@@ -168,8 +242,8 @@ func tick(delta: float, hero) -> void:
 		var tele: float = p["tele"]
 		# 예고: 웅크리며 몸이 번쩍인다
 		doll.set_flash(1.0 if k < tele and fmod(k, 0.18) < 0.09 else 0.0)
-		if k < tele:
-			yaw = lerp_angle(yaw, atan2(to.x, to.y), 1.0 - exp(-5.0 * delta))
+		if k < tele or ride and k < float(p["hits"][0][0]) - 0.06:
+			yaw = lerp_angle(yaw, atan2(to.x, to.y), 1.0 - exp(-(5.0 if not ride else 11.0) * delta))
 		_move = Vector2.ZERO
 		for L in p["lunge"]:
 			if k >= L[0] and k <= L[1]:
@@ -180,15 +254,26 @@ func tick(delta: float, hero) -> void:
 			var h: Array = p["hits"][hi]
 			if k >= float(h[0]):
 				_hits_done.append(hi)
-				battle.officer_strike(self, float(h[1]), float(h[2]), float(h[3]))
+				battle.officer_strike(self, float(h[1]) + (0.6 if ride else 0.0), float(h[2]) + (12.0 if ride else 0.0), float(h[3]))
 		pose = _attack_pose(p)
 		if k >= dur:
 			state = "approach"
 			cd = randf_range(0.6, 1.2) * (0.6 if style == "fierce" else 1.0)
 			doll.set_flash(0.0)
+			if ride and (_pattern.begins_with("thrust") or randf() < 0.55):
+				_by = BY_SEC
+	if ride:
+		_move = horse.steer(_ride_want(to, d), delta, state == "attack" and _pattern.begins_with("thrust"))
 	var np := pos2() + _move * delta
 	np = battle.clamp_hero(np, pos2())
 	global_position = Vector3(np.x, battle.ground_y(np), np.y)
+	if ride:
+		var up := 0.0
+		if state == "attack" and _deed.has("k"):
+			up = horse._rise_of(_deed.a, _deed.k)
+		horse.carry(horse.style.blocks[0] if state == "guard" else (pose if state in ["attack", "stagger"] else horse.style.guard), 30.0, yaw if _by <= 0.0 else horse.yaw, up, delta)
+		horse.trample(delta, false, 0.7)
+		return
 	doll.rotation.y = yaw + (TAU * clampf((t - 0.55) / 0.35, 0.0, 1.0) if state == "attack" and _pattern == "sweep" else 0.0)
 	doll.vigor.at_ease = state == "approach" and d > 16.0
 	doll.apply(pose, 30.0, delta)
@@ -244,6 +329,7 @@ func _begin(name: String) -> void:
 
 ## 때리는 순간(hits의 때)에 몸짓의 가장 빠른 곳이 오게 맞춘다. 그 앞은 크게 치켜든 채 기다리는 예고
 const STROKES := {"combo": ["l1", "l2", "l3"], "thrust": ["h1"], "thrust3": ["h1", "h1", "h1"], "sweep": ["h2"]}
+var _deed := {}                # 지금 하는 몸짓과 그 진행(말 위에서 일어서는 높이에 쓴다)
 const STROKE_RATE := {"combo": 1.7, "thrust": 1.5, "thrust3": 1.35, "sweep": 1.3}
 
 func _attack_pose(p: Dictionary) -> Dictionary:
@@ -251,12 +337,14 @@ func _attack_pose(p: Dictionary) -> Dictionary:
 	var i := 0
 	while i < hs.size() - 1 and t > (float(hs[i][0]) + float(hs[i + 1][0])) * 0.5:
 		i += 1
-	var act: Dictionary = _st.acts[STROKES[_pattern][i]]
+	var act: Dictionary = _st.acts[STROKES[_pattern][i]] if not riding() else horse.deed(STROKES[_pattern][i])
 	var peak: float = act["hits"][0][0]
-	var s := Doll.sample(act["keys"], clampf(peak + (t - float(hs[i][0])) * float(STROKE_RATE[_pattern]), 0.0, 1.0))
+	var at := clampf(peak + (t - float(hs[i][0])) * float(STROKE_RATE[_pattern]), 0.0, 1.0)
+	_deed = {"a": act, "k": at}
+	var s := Doll.sample(act["keys"], at)
 	# 예고 동안 조금씩 더 크게 당긴다(활시위처럼). 놓는 순간 제 크기로
 	var tele: float = p["tele"]
-	return Doll.Vigor.swell(s, _st.guard, 1.0 + 0.24 * smoothstep(0.05, tele, t) * (1.0 - smoothstep(tele, tele + 0.12, t)) + 0.06)
+	return Doll.Vigor.swell(s, _st.guard if not riding() else horse.style.guard, 1.0 + 0.24 * smoothstep(0.05, tele, t) * (1.0 - smoothstep(tele, tele + 0.12, t)) + 0.06)
 
 
 ## 맞음. heavy면 휘청. 돌려줌: 죽었는지
@@ -289,9 +377,18 @@ func hurt(dmg: float, heavy: bool, from := Vector2.INF) -> bool:
 	hp = maxf(hp - dmg, stay)
 	if heavy and state != "attack":
 		stagger = 0.5
+	# 말에서 떨어지는 때: 막는 자세가 깨졌거나, 큰 타격이 쌓였거나, 절반 넘게 다친 몸에 강공격을 맞았을 때
+	if hp > 0.0 and riding() and from != Vector2.INF:
+		var off: bool = horse.jar(dmg * (1.0 if heavy else 0.4))
+		if off or heavy and (hp < max_hp * 0.5 or state == "stagger" and stagger > 1.0):
+			unhorse((pos2() - from).normalized())
 	if hp <= 0.0:
 		hp = 0.0
 		dead = true
+		if riding():
+			horse.throw_off((pos2() - from).normalized() if from != Vector2.INF else -forward2())
+			_move = -forward2() * 3.0
+			return true
 		var k := create_tween()
 		k.tween_property(doll, "rotation:x", -1.45, 0.6).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
 		return true
@@ -304,3 +401,5 @@ func parried() -> void:
 		weary = minf(0.99, weary + 0.34)
 	state = "stagger"
 	cd = 1.6
+	if riding():
+		horse.rear()          # 튕겨 나간 말이 앞발을 든다

@@ -257,6 +257,7 @@ func _ready() -> void:
 	crowd.hero = hero
 	_spawn_allies()
 	line_up()
+	_saddle_all()
 	if story != null:
 		add_child(story)
 	fx = Fx.new()
@@ -1263,6 +1264,8 @@ func spawn_champion(name: String, side: String, st: String, at: Vector2, hp: flo
 	add_child(officer)
 	officer.position = gpos(at, 0.0)
 	officer.yaw = atan2(hero.pos2().x - at.x, hero.pos2().y - at.y)
+	if mounts() and not crowd.walls:
+		officer.saddle_up(0.58 if more.get("face", false) and foe_id == "xiangyu" else 0.30)
 	officer.title = "%s %s" % [enemy_name, name]
 	var keep := foe_id
 	if not more.get("face", false):
@@ -1293,6 +1296,8 @@ func _spawn_officer() -> void:
 			officer.leash = 12.5
 	officer.position = gpos(p, 0.0)
 	officer.yaw = atan2(hero.pos2().x - p.x, hero.pos2().y - p.y)
+	if mounts() and not crowd.walls:
+		officer.saddle_up(0.58 if foe_id == "xiangyu" else 0.30)
 	var s: int = crowd.add_squad(Crowd.ZHAO, 1, p + Vector2(0, -3.0), officer.yaw, 4, 3, 80.0, 5.0)
 	crowd.sq_mode[s] = Crowd.M_ADVANCE
 	crowd.sq_goal[s] = hero.pos2()
@@ -1439,6 +1444,15 @@ func _physics_process(delta: float) -> void:
 		hero.control = false
 	hero.tick(held(hero, delta))
 	crowd.hero_pos = hero.pos2()
+	crowd.hero_ride = hero.riding()
+	_part_riders(delta)
+	if crowd.hero_ride:
+		crowd.hero_dir = hero.horse.dir()
+		if phase in ["hold", "signal_ready", "chase"]:
+			for i in hero.horse.trample(delta, true):
+				_hero_kill()
+			if hero.horse.trod >= 6:
+				Game.learned("ride")
 	crowd.hero_alive = hero.state != "dead" and decoy_t <= 0.0
 	for k in allies.size():
 		crowd.ally_pos[k] = allies[k].pos2()
@@ -1638,6 +1652,7 @@ func _save_hitch() -> void:
 	Game.save_settings()
 
 
+var _ride_k := 0.0
 func _update_camera(delta: float) -> void:
 	var real := delta / maxf(Engine.time_scale, 0.0001)
 	var stick := Input.get_axis("cam_left", "cam_right")
@@ -1645,10 +1660,13 @@ func _update_camera(delta: float) -> void:
 	var stick_y := Input.get_axis("cam_up", "cam_down")
 	cam_pitch = clampf(cam_pitch + stick_y * 1.4 * Game.look_mult() * real, -0.95, -0.12)
 	_zoom_tick(real)
-	var goal := hero.global_position + Vector3(0, 1.6, 0)
+	_ride_k = move_toward(_ride_k, 1.0 if hero.riding() else 0.0, real * 1.6)
+	var up := 1.6 + 0.62 * smoothstep(0.0, 1.0, _ride_k)          # 말을 타면 머리가 그만큼 높다
+	var far := cam_dist * (1.0 + 0.16 * smoothstep(0.0, 1.0, _ride_k))
+	var goal := hero.global_position + Vector3(0, up, 0)
 	cam_focus = cam_focus.lerp(goal, 1.0 - exp(-10.0 * real))
 	var back := Vector3(sin(cam_yaw), 0, cos(cam_yaw))
-	var pos := cam_focus + back * cos(cam_pitch) * cam_dist + Vector3(0, -sin(cam_pitch) * cam_dist, 0)
+	var pos := cam_focus + back * cos(cam_pitch) * far + Vector3(0, -sin(cam_pitch) * far, 0)
 	if Battlefield.Bulwark.on:
 		pos = _off_wall(pos)
 	pos.y = maxf(pos.y, Battlefield.ground_at(pos.x, pos.z) + 0.8)      # 언덕 속으로 들어가지 않게
@@ -1879,13 +1897,13 @@ func strike(src, shape: String, rng: float, half: float, dmg: float, knock: floa
 				story.officer_hurt(officer)
 			if officer.last_blocked:
 				blocked += 1
-				fx.splash(officer.global_position + Vector3(0, 1.5, 0) - Vector3(f.x, 0, f.y) * 0.5, Vector3(-f.x, 0.5, -f.y), false)
+				fx.splash(officer.global_position + Vector3(0, 1.5 + officer.tall(), 0) - Vector3(f.x, 0, f.y) * 0.5, Vector3(-f.x, 0.5, -f.y), false)
 				if not _guard_tip:
 					_guard_tip = true
 					hud.pop("막는 자세 — 강공격으로 깨뜨려라!", false)
 			else:
 				n += 1
-				fx.splash(officer.global_position + Vector3(0, 1.4, 0), Vector3(f.x, 0, f.y), true, true)
+				fx.splash(officer.global_position + Vector3(0, 1.4 + officer.tall(), 0), Vector3(f.x, 0, f.y), true, true)
 			if died:
 				_hero_kill()
 				Game.slowmo(0.2, 1.0)
@@ -2139,7 +2157,7 @@ func _resolve_hero_hit(dmg: float, from: Vector2, attacker, small := false) -> S
 			var dir := Vector3(from.x - hero.pos2().x, 0, from.y - hero.pos2().y).normalized()
 			Game.add_shake(0.6)
 			cam_hit(Vector2(dir.x, dir.z), 16.0, 4.0)
-			fx.splash(hero.global_position + Vector3(0, 1.4, 0) + dir * 0.8, Vector3.UP, false)
+			fx.splash(hero.global_position + Vector3(0, 1.4 + hero.tall(), 0) + dir * 0.8, Vector3.UP, false)
 			if attacker != null:
 				attacker.parried()
 			elif small:
@@ -2154,7 +2172,7 @@ func _resolve_hero_hit(dmg: float, from: Vector2, attacker, small := false) -> S
 			Game.add_shake(0.16)
 			Game.sfx("hurt", -11.0, 1.1)
 			var nd := Vector3(from.x - hero.pos2().x, 0, from.y - hero.pos2().y).normalized()
-			fx.splash(hero.global_position + Vector3(0, 1.25, 0) + nd * 0.3, Vector3(-nd.x, 0.5, -nd.z), false)
+			fx.splash(hero.global_position + Vector3(0, 1.25 + hero.tall(), 0) + nd * 0.3, Vector3(-nd.x, 0.5, -nd.z), false)
 			if not _low_said and hero.hp > 0.0 and hero.hp < hero.max_hp * 0.3:
 				_low_said = true
 				say(hero_id, "b_low", 2, 0.35)
@@ -2166,7 +2184,7 @@ func _resolve_hero_hit(dmg: float, from: Vector2, attacker, small := false) -> S
 			Game.add_shake(0.5)
 			cam_hit((hero.pos2() - from).normalized(), 12.0)
 			Game.sfx("hurt", -2.0)
-			fx.splash(hero.global_position + Vector3(0, 1.3, 0), Vector3.UP, true)
+			fx.splash(hero.global_position + Vector3(0, 1.3 + hero.tall(), 0), Vector3.UP, true)
 	return r
 
 
@@ -2438,8 +2456,10 @@ func _on_hero_died() -> void:
 		return
 	hud.banner("%s 쓰러졌다" % World.i_ga(hero_name), "", false, 2.5)
 	say(hero_id, "b_lose", 5, 0.5)
-	var tw := create_tween()
-	tw.tween_property(hero.doll, "rotation:x", -1.4, 0.6)
+	if hero.riding():
+		hero.horse.throw_off(-hero.forward2())
+	else:
+		create_tween().tween_property(hero.doll, "rotation:x", -1.4, 0.6)
 	_set_phase("defeat")
 
 
@@ -2459,7 +2479,11 @@ func _rescue() -> void:
 	for u in war.army.alive_units(0):
 		war.army.shock(u, 7.0 + 3.0 * again, 10.0, "%s 쓰러짐" % World.i_ga(hero_name))
 	var tw := create_tween()
-	tw.tween_property(hero.doll, "rotation:x", -1.4, 0.5)
+	if hero.riding():
+		hero.horse.throw_off(-hero.forward2())
+		tw.tween_interval(0.5)
+	else:
+		tw.tween_property(hero.doll, "rotation:x", -1.4, 0.5)
 	tw.tween_interval(0.7)
 	tw.tween_callback(func() -> void: hud.ink_wipe(0.9))
 	tw.tween_interval(0.45)
@@ -2488,6 +2512,8 @@ func _carry_back() -> void:
 	hero.state = "idle"
 	hero.inv_t = 3.0
 	hero.yaw = PI
+	if hero.horse != null:
+		hero.horse.settle_on(PI)
 	_low_said = false
 	cam_focus = hero.position + Vector3(0, 1.6, 0)
 
@@ -2596,9 +2622,104 @@ func line_up() -> void:
 			_start_at = to
 			hero.position = gpos(to, 0.0)
 			for i in allies.size():
-				allies[i].place(to + BESIDE[i], hero.yaw)
+				allies[i].place(to + BESIDE[i] * (1.35 if hero.riding() else 1.0), hero.yaw)
 				crowd.ally_pos[i] = allies[i].pos2()
 	war.clear_view(hero.pos2())
+
+
+## 말을 타고 나서는 싸움인가: 들판에서는 영웅 · 부장 · 적장이 모두 탄다. 성을 칠 때는 성 밖까지만, 성을 지킬 때와 장막 둘레의 싸움은 걸어서
+func mounts() -> bool:
+	return not Game.has_arg("--on-foot") and (war == null or war.siege == null or not war.siege.mine) and (story == null or story.rides())
+
+
+## 이 자리에서 말을 타도 되나. on = 지금 타고 있다(내리는 금과 다시 타는 금을 벌려 두어 오락가락하지 않게)
+func may_ride(p: Vector2, on: bool) -> bool:
+	if not crowd.walls:
+		return true
+	return Battlefield.Bulwark.zone(p) == 0 and p.y > Battlefield.Bulwark.Z + (17.0 if on else 27.0)
+
+
+const COATS := [0.12, 0.93, 0.80, 0.30]          # 털빛(난수 칸): 우리 쪽 넷
+
+func _saddle_all() -> void:
+	if not mounts():
+		return
+	hero.saddle_up(0.58 if relic_perk(hero_id, "horse") or hero_id == "xiangyu" else COATS[0], Array(cfg.get("relics", {}).get("hero", [])))          # 항우의 추(騅)는 검은 털
+	for k in allies.size():
+		var a = allies[k]
+		a.saddle_up(COATS[1 + k % 3], Array(cfg.get("relics", {}).get(a.cid, [])))
+		a.place(hero.pos2() + BESIDE[k] * 1.35, hero.yaw)
+		crowd.ally_pos[k] = a.pos2()
+
+
+## 말끼리 겹치지 않게 밀어낸다(말은 앞뒤로 길어 앞 · 가운데 · 뒤 세 곳에서 잰다). 부장이 영웅에게 더 많이 비켜 준다
+const HORSE_GAP := 1.25
+func _part_riders(delta: float) -> void:
+	crowd.riders.clear()
+	var on := []
+	for w in [hero] + allies + ([officer] if officer != null and not officer.dead and not officer.gone else []):
+		if w.riding() and w.visible:
+			on.append(w)
+			if w != hero:
+				crowd.riders.append(w.pos2())
+				crowd.riders.append(w.horse.dir())
+	for i in on.size():
+		for j in range(i + 1, on.size()):
+			var a = on[i]
+			var b = on[j]
+			var gap: Vector2 = b.pos2() - a.pos2()
+			if gap.length() > 3.4:
+				continue
+			var near := 9.0
+			var way := Vector2.RIGHT
+			for u in [-0.95, 0.0, 0.95]:
+				for v in [-0.95, 0.0, 0.95]:
+					var d: Vector2 = gap + b.horse.dir() * v - a.horse.dir() * u
+					if d.length() < near:
+						near = d.length()
+						way = d / near if near > 0.02 else Vector2(-a.horse.dir().y, a.horse.dir().x)
+			if near >= HORSE_GAP:
+				continue
+			var push: float = (HORSE_GAP - near) * minf(1.0, delta * 9.0)
+			var give := 0.12 if a == hero and b in allies else 0.5
+			_shove(a, -way * push * give)
+			_shove(b, way * push * (1.0 - give))
+
+
+func _shove(w, by: Vector2) -> void:
+	var p: Vector2 = clamp_hero(w.pos2() + by, w.pos2())
+	w.global_position = Vector3(p.x, ground_y(p), p.y)
+
+
+## 영웅이 말에서 떨어졌다
+func on_thrown(_h) -> void:
+	hit_stats["thrown"] = int(hit_stats.get("thrown", 0)) + 1
+	hud.pop("말에서 떨어졌다 — 버티면 말이 돌아온다", false)
+	Game.add_shake(1.0)
+	Game.slowmo(0.4, 0.3)
+	cam_hit(-hero.forward2(), 18.0, 3.0)
+
+
+## 적장을 말에서 떨어뜨렸다
+func on_unhorsed(o) -> void:
+	hit_stats["unhorsed"] = int(hit_stats.get("unhorsed", 0)) + 1
+	hud.pop("적장을 말에서 떨어뜨렸다 — 지금 몰아쳐라!", true)
+	Game.slowmo(0.3, 0.5)
+	Game.add_shake(0.9)
+	Game.sfx("roar", -6.0, 1.1)
+	fx.splash(o.global_position + Vector3(0, 1.9, 0), Vector3.UP, true, true)
+
+
+## 세워 둔 창 앞에서 말이 섰다
+var _balk_told := 0
+func mount_balked(m, j: int) -> void:
+	if m.who != hero:
+		return
+	hit_stats["balked"] = int(hit_stats.get("balked", 0)) + 1
+	if _balk_told < 2:
+		_balk_told += 1
+		hud.pop("세운 창 앞에서 말이 놀랐다 — 옆이나 뒤로 돌아라", false)
+	_resolve_hero_hit(9.0, crowd.pos[j], null)
 
 
 func _spawn_allies() -> void:
@@ -2762,7 +2883,7 @@ func ally_strike(a, shape: String, rng: float, half: float, dmg: float, knock: f
 			var od := minf(dmg * (1.6 if heavy else 1.2), officer.hp - 1.0)
 			if od > 0.0:
 				officer.hurt(od, heavy, p)
-				fx.splash(officer.global_position + Vector3(0, 1.4, 0), Vector3(f.x, 0, f.y), true, heavy)
+				fx.splash(officer.global_position + Vector3(0, 1.4 + officer.tall(), 0), Vector3(f.x, 0, f.y), true, heavy)
 				n += 1
 	if n > 0 and not quiet:
 		Game.sfx("hit_heavy" if heavy else "hit", -2.0 if heavy else -13.0)

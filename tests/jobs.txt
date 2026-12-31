@@ -108,6 +108,8 @@ storm_gate;300;할 일\];[할 일] 통과;--fixed-fps 60 --script tests/storm_ch
 storm_wall;300;할 일\];[할 일] 통과;--fixed-fps 60 --script tests/storm_check.gd -- --autotest --fast --campaign siege --ratio 0.65 --way wall --duel never --seed 6
 storm_field;300;할 일\];[할 일] 통과;--fixed-fps 60 --script tests/storm_check.gd -- --autotest --fast --campaign field --duel never --seed 2
 storm_home;300;할 일\];[할 일] 통과;--fixed-fps 60 --script tests/storm_check.gd -- --autotest --fast --campaign defend --ratio 0.65 --wall 60 --duel never --seed 45
+ride_field;300;말\];[말] 통과;--fixed-fps 60 --script tests/ride_check.gd -- --autotest --fast --bot plan --campaign field --duel never --seed 3
+ride_siege;300;말\];[말] 통과;--fixed-fps 60 --script tests/ride_check.gd -- --autotest --fast --campaign siege --ratio 0.65 --way gate --duel never --seed 1
 
 # --- 일기토: 셈이 표대로인가 · 숨을 보고 바꾸는 봇은 이기고, 아흔 넘는 장수에게 아무것도 안 하는 봇은 진다 · 동료를 내보내기 · 지키는 성에서
 duel_math;90;일기토 셈;[일기토 셈] 통과;--script tests/duel_check.gd

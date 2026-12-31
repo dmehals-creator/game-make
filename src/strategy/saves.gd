@@ -57,7 +57,7 @@ static func peek(slot: String) -> Dictionary:
 ## 목록: 늦게 적힌 것부터. kinds로 갈래를 고른다
 static func list(kinds: Array = ["hand", "auto", "kept"]) -> Array:
 	var out := []
-	for f in DirAccess.get_files_at(World.SAVE_DIR):
+	for f in World.save_files():
 		if f.ends_with(".sav") and kind_of(f.trim_suffix(".sav")) in kinds:
 			var x := peek(f.trim_suffix(".sav"))
 			if not x.is_empty():
@@ -68,7 +68,7 @@ static func list(kinds: Array = ["hand", "auto", "kept"]) -> Array:
 
 ## 저장이 하나라도 있는가(처음 화면의 「불러오기」)
 static func any() -> bool:
-	return Array(DirAccess.get_files_at(World.SAVE_DIR)).any(func(f): return f.ends_with(".sav") and kind_of(f.trim_suffix(".sav")) != "")
+	return Array(World.save_files()).any(func(f): return f.ends_with(".sav") and kind_of(f.trim_suffix(".sav")) != "")
 
 
 ## 비어 있는 다음 자리("" = 마흔 자리가 다 찼다)

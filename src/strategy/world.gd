@@ -361,11 +361,16 @@ static func _past_key(id: String, file: String) -> int:
 	return -int(n) if n.is_valid_int() else 0          # 다른 임금의 판(past_hanzhong_chu_…)과 섞이지 않게
 
 
+## 저장 폴더의 파일 이름(처음 켜서 폴더가 아직 없으면 빈 목록)
+static func save_files() -> PackedStringArray:
+	return DirAccess.get_files_at(SAVE_DIR) if DirAccess.dir_exists_absolute(SAVE_DIR) else PackedStringArray()
+
+
 ## 달이 바뀔 때의 저절로 저장. 앞선 판이 남긴 뒤의 달과 열두 달이 넘은 것은 치운다
 func save_month() -> bool:
 	var ok := save(auto_slot(slot_id()))
 	save("past_%s_%d" % [slot_id(), -now()])
-	for f in DirAccess.get_files_at(SAVE_DIR):
+	for f in save_files():
 		var k := _past_key(slot_id(), f)
 		if k != 0 and (k > now() or k < now() - PAST_KEEP):
 			DirAccess.remove_absolute(SAVE_DIR + f)
@@ -375,7 +380,7 @@ func save_month() -> bool:
 ## 이 판의 back달 전. 그 달이 없으면 그보다 앞, 그것도 없으면 그 뒤의 가장 이른 달. 다른 판의 것은 고르지 않는다(없으면 null)
 func past(back: int) -> World:
 	var ks := []
-	for f in DirAccess.get_files_at(SAVE_DIR):
+	for f in save_files():
 		var k := _past_key(slot_id(), f)
 		if k != 0 and k < now():
 			ks.append(k)

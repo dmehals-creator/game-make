@@ -328,7 +328,7 @@ func _draw_duo_cue() -> void:
 		_cue_y = 0.0
 		return
 	var cam: Camera3D = battle.cam
-	var at: Vector3 = battle.hero.global_position + Vector3(0, 2.6, 0)
+	var at: Vector3 = battle.hero.global_position + Vector3(0, 2.6 + battle.hero.tall(), 0)
 	if cam.is_position_behind(at):
 		return
 	var p := cam.unproject_position(at)
@@ -398,7 +398,7 @@ func _draw_ally_tags() -> void:
 		return                    # 얼굴 띠가 떠 있는 동안은 글씨끼리 겹치지 않게
 	var cam: Camera3D = battle.cam
 	for a in battle.allies:
-		var at: Vector3 = a.global_position + Vector3(0, 2.45, 0)
+		var at: Vector3 = a.global_position + Vector3(0, 2.45 + a.tall(), 0)
 		if cam.is_position_behind(at) or cam.global_position.distance_to(at) > 34.0:
 			continue
 		var p := cam.unproject_position(at)
@@ -922,7 +922,7 @@ func _draw_chance(S: Vector2) -> void:
 	var fb := Game.font_bold
 	var w := 40.0 + 52.0 + 16.0 + maxf(fb.get_string_size(c.title, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 25).x, fb.get_string_size(c.act, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 21).x)
 	var x := S.x * 0.5 - w * 0.5
-	var y := S.y * 0.7 + (1.0 - into) * 20.0
+	var y := S.y * (0.7 if not battle.hero.riding() else 0.745) + (1.0 - into) * 20.0          # 말을 타면 몸이 화면을 더 차지한다
 	_panel(Rect2(x, y, w, 78), into)
 	var beat := 0.5 + 0.5 * sin(float(c.t) * 7.0)
 	var key := Rect2(x + 14, y + 12, 52, 50)
@@ -943,7 +943,7 @@ func _draw_burst(S: Vector2) -> void:
 	if _burst_k <= 0.01:
 		return
 	var cam: Camera3D = battle.cam
-	var at: Vector3 = h.global_position + Vector3(0, 1.1, 0)
+	var at: Vector3 = h.global_position + Vector3(0, 1.1 + h.tall(), 0)
 	var p := Vector2(S.x * 0.5, S.y * 0.5) if cam.is_position_behind(at) else cam.unproject_position(at)
 	var how: Array = h.info.get("burst", ["奮", "떨쳐 내기"])
 	var bt := Game.button_name("heavy")
@@ -977,7 +977,7 @@ func _draw_here() -> void:
 		_here_on = near >= (3 if _here_on else 5) and h.state != "dead" and faces.cut == null
 	_here_k = move_toward(_here_k, 1.0 if _here_on else 0.0, dt * 5.0)
 	var cam: Camera3D = battle.cam
-	var at: Vector3 = h.global_position + Vector3(0, 2.35, 0)
+	var at: Vector3 = h.global_position + Vector3(0, 2.35 + h.tall(), 0)
 	if _here_k <= 0.01 or cam.is_position_behind(at):
 		return
 	var p := cam.unproject_position(at) + Vector2(0, -4.0 + sin(Time.get_ticks_msec() * 0.005) * 3.0)
@@ -1115,7 +1115,7 @@ func _draw_orders(S: Vector2) -> void:
 		x += ks + ls + 6.0
 	# 처음 얼마 동안만: 손에 익힐 조작
 	if (battle.phase_t < 26.0 or battle.hint != "") and not faces.sub.visible:
-		var s: String = battle.hint if battle.hint != "" else "%s 베기 · %s 세게 · %s 구르기 · %s 막기 · 기세가 차면 %s" % [Game.button_name("light"), Game.button_name("heavy"), Game.button_name("dodge"), Game.button_name("guard"), Game.button_name("ultimate")]
+		var s: String = battle.hint if battle.hint != "" else ("%s 베기 · %s 세게 · %s 박차 · %s 막기 · 기세가 차면 %s" if battle.hero.riding() else "%s 베기 · %s 세게 · %s 구르기 · %s 막기 · 기세가 차면 %s") % [Game.button_name("light"), Game.button_name("heavy"), Game.button_name("dodge"), Game.button_name("guard"), Game.button_name("ultimate")]
 		var tw := Game.font_bold.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1.0, ORDER_PX).x
 		var hx := 24.0 + 470.0 + FACE_PX + 6.0 + 16.0
 		var hy := S.y - ORDER_H - 14.0 - 27.0

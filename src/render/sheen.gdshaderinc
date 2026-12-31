@@ -4,6 +4,12 @@
 // - 테두리 빛: 해를 받는 가장자리와 하늘빛이 도는 어깨 — 먹선 안쪽에 가는 빛이 둘러 몸이 바탕에서 떠오른다
 // 쓰는 셰이더는 render_mode에서 specular_disabled를 빼지 않아도 된다(번쩍임도 여기서 더한다)
 
+// 붓으로 칠하는 몸(brush.gdshaderinc)은 이 글을 부르기 앞에 #define BRUSH_ON을 적는다. 쓰지 않는 셰이더(병사 · 깃발)에 그 varying이 끼면
+// 채우지 않은 자리만큼 다른 varying이 밀려 빛깔이 깨진다(12/31에 겪음)
+#ifdef BRUSH_ON
+#include "res://src/render/brush.gdshaderinc"
+#endif
+
 global uniform vec4 rim_sky;          // 테두리에 도는 하늘빛(weather.gd). a = 세기
 
 varying vec4 sh_mat;          // x 번쩍임의 세기 · y 날카로움(0~1) · z 비단처럼 비껴 볼 때 도는 윤기 · w 뒤에서 비치는 빛(얇은 천)
@@ -56,6 +62,16 @@ vec3 sh_env(vec3 n, vec3 v, vec3 up, vec4 mat, vec3 col) {
 }
 
 void light() {
+#ifdef BRUSH_ON
+	if (brushed > 0.5) {
+		// 붓으로 칠한 몸(brush.gdshaderinc): 해는 세 단의 농담으로, 횃불은 그 위에 빛깔만 얹는다
+		if (LIGHT_IS_DIRECTIONAL) {
+			DIFFUSE_LIGHT += LIGHT_COLOR / PI * 0.56 * bw_paint(bw_pig, bw_line, bw_px, NORMAL, LIGHT, ATTENUATION) / max(ALBEDO, vec3(0.004));
+		} else {
+			DIFFUSE_LIGHT += LIGHT_COLOR / PI * ATTENUATION * smoothstep(-0.30, 0.60, dot(NORMAL, LIGHT)) * 0.8;
+		}
+	} else {
+#endif
 	float nl = dot(NORMAL, LIGHT);
 	float nv = max(dot(NORMAL, VIEW), 0.0);
 	// 붓으로 칠한 듯한 두 단: 밝은 면은 고르게 밝고, 그늘로 넘어가는 자리가 부드럽되 또렷하다
@@ -83,4 +99,7 @@ void light() {
 	vec3 tint = mix(vec3(1.0), ALBEDO / max(max(ALBEDO.r, max(ALBEDO.g, ALBEDO.b)), 0.02), 0.55);
 	vec3 shine = (vec3(s) + graze * (sh_mat.z + 0.10)) * tint * l;
 	DIFFUSE_LIGHT += shine / max(ALBEDO, vec3(0.012));
+#ifdef BRUSH_ON
+	}
+#endif
 }

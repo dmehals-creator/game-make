@@ -1,6 +1,7 @@
 // 영웅 · 장수의 몸과 무기(Godot 스킨으로 움직임). 메시: COLOR = (바탕색 sRGB, a = 편 색 비율), CUSTOM0 = (쉬는 자세 위치, 무늬 번호), UV2 = 겉면 좌표(garb.gd)
 shader_type spatial;
 render_mode diffuse_lambert_wrap, specular_disabled, cull_disabled;
+#define BRUSH_ON          // 붓으로 칠하는 길을 함께 넣는다(sheen.gdshaderinc)
 
 #include "res://src/render/relief.gdshaderinc"
 #include "res://src/render/drape.gdshaderinc"
@@ -21,6 +22,9 @@ uniform vec3 cord_col : source_color = vec3(0.45, 0.10, 0.12);      // 갑옷을
 uniform bool baked = false;
 uniform sampler2D bake_nrm : hint_normal, filter_linear_mipmap_anisotropic;
 uniform sampler2D bake_mix : hint_default_white, filter_linear_mipmap_anisotropic;      // R 그늘 · G 밝기 · B 닳음 · A 끈과 금실
+uniform sampler2D bake_ink : hint_default_white, filter_linear_mipmap_anisotropic;      // 붓선과 농담(tools/blender/brushwork.py)
+uniform vec3 cord_dye : source_color = vec3(0.62, 0.13, 0.11);          // 쇳조각을 엮은 끈
+uniform vec3 iron_ink : source_color = vec3(0.150, 0.155, 0.175);       // 쇳조각에 칠한 먹
 
 varying vec3 v_rest;
 varying float v_pat;
@@ -72,6 +76,52 @@ vec3 baked_col(int id, vec3 base, vec4 m, vec3 n, out vec4 mat) {
 	return c;
 }
 
+// 붓으로 칠하기: 무늬 번호마다 물감과 농담을 고른다. col = 지금까지 셈한 빛깔(굽지 않은 자리에서 물감으로 쓴다)
+void brush(int id, bool bk, vec3 base, vec3 col, vec4 m, vec4 k, float hairy, float skin, vec4 fp, vec2 more, vec3 s, vec3 p, out vec4 o_pig, out vec4 o_line) {
+	float dens = 1.0;
+	float keep = 0.0;
+	vec3 pig = col;
+	vec2 d = vec2(1.0);
+	if (bk) {
+		dens = k.b * 2.0;
+		keep = k.a;
+		d = (k.rg - 0.5) * 2.0 * vec2(BW_RM, BW_RF);
+		pig = base;
+		if (id == 23 || id == 24) {
+			pig = mix(iron_ink, cord_dye, smoothstep(0.35, 0.65, m.a));
+		} else if (id == 25 || id == 38 && base.r > base.b * 4.0) {
+			pig = mix(collar_col * 0.55, base, smoothstep(0.3, 0.7, m.a));
+		}
+		dens *= mix(1.30, 0.96, m.r);          // 옷이 겹쳐 그늘진 자리
+	}
+	if (hairy > 0.0) {
+		// 머리카락: 짙은 먹 사이로 가는 올이 희게 남는다
+		pig = mix(pig, id == 32 ? base * 0.62 : hair_col * 0.42, hairy);
+		dens = mix(dens, s.x, hairy);
+		keep = mix(keep, 0.20 * s.y, hairy);
+		d = mix(d, vec2(1.0), hairy);
+	}
+	if (!bk && hairy == 0.0 && skin < 0.5) {
+		// 굽지 않은 것(장화 · 칼날 · 장식): 긴 쪽(z)으로 스친 마른 붓
+		float n1 = bp_noise(vec2(p.x * 170.0 + p.y * 120.0, p.z * 11.0 + p.y * 7.0));
+		float n2 = bp_noise(vec2(p.x * 420.0 + p.y * 310.0, p.z * 8.0));
+		dens = 0.90 + 0.22 * n1;
+		keep = 0.16 * smoothstep(0.62, 0.86, n1 * 0.5 + n2 * 0.5);
+	}
+	if (skin > 0.5 && !bk && p.y > 1.50 && abs(p.x) < 0.12) {
+		pig *= mix(vec3(1.0), vec3(0.80, 0.62, 0.52), smoothstep(1.66, 1.585, p.y));          // 턱 밑과 목: 묽은 대자를 한 겹 더
+	}
+	if (fp.a > 0.0) {
+		// 머리의 앞면은 붓그림 그대로(front_face.py)
+		pig = mix(pig, fp.rgb, fp.a);
+		dens = mix(dens, more.x, fp.a);
+		keep = mix(keep, more.y, fp.a);
+		d.y = mix(d.y, more.x != 1.0 ? 1.0 : (dot(fp.rgb, vec3(0.3, 0.59, 0.11)) - 0.050) * 0.02, step(0.5, fp.a));
+	}
+	o_pig = vec4(pig, dens);
+	o_line = vec4(d, keep, bp_noise(p.xy * 26.0 + p.zz * 19.0) * 0.6 + bp_noise(p.xy * vec2(90.0, 14.0) + p.zz * 60.0) * 0.4);
+}
+
 void fragment() {
 	if (near_cut > 0.0 && !IN_SHADOW_PASS && -VERTEX.z < near_cut * near_k) {
 		float n = fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715))));
@@ -93,12 +143,20 @@ void fragment() {
 			bn = normalize(tu * t.x + cross(NORMAL, tu) * t.y + NORMAL * sqrt(max(0.02, 1.0 - dot(t, t))));
 		}
 		col = baked_col(id, base, bm, bn, bmat);
+	} else if (v_pat > 3.84 && v_pat < 3.90) {
+		// 그림의 귀(wardrobe.gd의 _ear_leaf): 테두리 밖은 도려낸다
+		if (texture(front_face, vec2((v_rest.x + 0.12) / 0.24, (1.86 - v_rest.y) / 0.40)).a < 0.5) { discard; }
+		col = skin_col;
+	} else if (id == 9 && front_k > 0.5) {
+		// 수염: 앞에서 보면 그림의 올이 갈라진 대로 비운다
+		if (bw_front(v_rest, 1.0).a < 0.5 && (v_rest.z + 0.030) > 0.6 * length(vec2(v_rest.x, v_rest.z + 0.030))) { discard; }
+		col = base;
 	} else if (id == 41) {
 		// 빗어 올린 머리채(regalia.gd의 combed): 머리선은 한 올씩 성글게 풀린다(v_uv.y = 머리선에서 잰 길이)
 		float a = v_uv.x * 6.2831853;
 		float px = sh_px(VERTEX, PROJECTION_MATRIX[1][1], VIEWPORT_SIZE.y);
 		float wisp = mix(0.5, hh_ring(a, 900.0, 1.0), 1.0 - smoothstep(0.0004, 0.0014, px)) * 0.65 + hh_ring(a, 230.0, 2.0) * 0.35;
-		if (wisp > 0.16 + v_uv.y / 0.0125) { discard; }          // 머리선에서는 성글고 안으로 갈수록 빽빽하다
+		if (brushed > 0.5 ? !hh_tip(v_uv.x, v_uv.y) : wisp > 0.16 + v_uv.y / 0.0125) { discard; }          // 머리선에서는 성글고 안으로 갈수록 빽빽하다
 		col = hh_hair(v_rest, hair_col, sh_px(VERTEX, PROJECTION_MATRIX[1][1], VIEWPORT_SIZE.y));
 	} else if (id == 37) {
 		col = gp_robe(base, v_uv, v_rest, collar_col, cord_col);
@@ -184,9 +242,43 @@ void fragment() {
 	}
 	sh_mat = mat;
 	NORMAL = n;
+	if (brushed > 0.5) {
+		float dot_m = sh_px(VERTEX, PROJECTION_MATRIX[1][1], VIEWPORT_SIZE.y);
+		float hk = id == 41 || id == 9 || id == 32 ? 1.0 : hairy;
+		vec4 wpig;
+		vec4 wline;
+		bool leaf = v_pat > 3.84 && v_pat < 3.90;
+		vec2 more = vec2(1.0, 0.0);
+		vec4 fp = vec4(0.0);
+		if (front_k > 0.0 && !bk) {
+			if (leaf) {
+				fp = bw_front(v_rest, 1.0);
+			} else if (id == 41 || id == 9 || v_pat > 3.7 && v_pat < 3.9) {
+				fp = hh_plate(v_rest, dot_m, hair_col, skin_col, more);
+			}
+			if (v_pat > 3.7 && v_pat < 3.84) {
+				// 귀 뒤와 목덜미의 맨살이 머리채 밑으로 비치지 않게 붓자국으로 채운다
+				float nape = smoothstep(-0.006, -0.020, v_rest.z) * smoothstep(1.600, 1.612, v_rest.y + 0.012 * (hh_noise(vec2(atan(v_rest.x, -v_rest.z - 0.03) * 60.0, 3.0)) - 0.5));
+				hk = max(hk, nape);
+			}
+		}
+		bool face_skin = v_pat > 3.7 && v_pat < 3.9;
+		bool flesh = !bk && (id == 0 && COLOR.r > COLOR.b * 1.25 && COLOR.a < 0.5 || face_skin);
+		brush(id, bk, base, bk ? base : col, bm, bk ? texture(bake_ink, UV) : vec4(1.0, 1.0, 0.5, 0.0), hk, flesh ? 1.0 : 0.0, fp, more, vec3(id == 9 || id == 32 ? mix(vec2(1.0, 0.16), vec2(0.75 + 0.5 * bp_noise(vec2(v_rest.x * 300.0 + v_rest.z * 210.0, v_rest.y * 14.0)), smoothstep(0.60, 0.90, bp_noise(vec2(v_rest.x * 760.0 + v_rest.z * 530.0, v_rest.y * 22.0)))), 1.0 - smoothstep(0.0006, 0.0020, dot_m)) : hh_brushed(v_rest, dot_m), 0.0), v_rest, wpig, wline);
+		bw_px = vec2(dot_m, mix(flesh ? 1.0 - hk : 0.0, smoothstep(0.16, 0.42, dot(fp.rgb, vec3(0.3, 0.59, 0.11))), fp.a));
+		bw_pig = wpig;
+		bw_line = wline;
+		vec3 flat_col = bw_flat(wpig, wline, dot_m);
+		AO = 0.62;
+		AO_LIGHT_AFFECT = 0.0;
+		ALBEDO = gp_flash(flat_col, flash);
+		EMISSION = gp_glow(flat_col, flash);
+		ROUGHNESS = BW_MARK;
+	} else {
 	AO = sh_dome(n, up) * (bk ? bm.r : 1.0);
 	AO_LIGHT_AFFECT = 0.0;
 	ALBEDO = gp_flash(col, flash);
 	EMISSION = gp_glow(col, flash) + sh_rim(n, VIEW, up, col) + sh_env(n, VIEW, up, mat, col);
 	ROUGHNESS = 0.8;
+	}
 }

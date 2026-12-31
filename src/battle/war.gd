@@ -775,7 +775,9 @@ func _lesson_tick(delta: float) -> void:
 		if _unsaid("ally"):
 			_teach("ally", ["ally_%d" % (k + 1)], "%s의 필살기가 준비됐다" % a.title)
 			return
-	if clock > 5.0 and _unsaid("view"):
+	if battle.hero.riding() and _unsaid("ride"):
+		_teach("ride", ["dodge"], "박차 — 말을 달리면 앞의 적이 밀려 쓰러진다. 창을 세운 줄은 옆으로 돌아간다")
+	elif clock > 5.0 and _unsaid("view"):
 		_teach("view", ["cmd_view"], "싸움을 멈추고 하늘에서 본다 — 부대를 고르고 적을 누르면 그리로 친다")
 	elif grand.id in grand.ORDER and not grand.foe and grand.stage == grand.FILL and clock > 9.0 and _unsaid("grand"):
 		_teach("grand", ["stratagem"], "대계 「%s」 — 먼저 적을 %s 꾀고, 몰렸을 때 한 번 더 눌러 %s" % ([grand.PLANS[grand.id].name] + (["강바닥으로", "둑을 튼다"] if grand.id == "flood" else ["갈대밭으로", "불을 놓는다"])))

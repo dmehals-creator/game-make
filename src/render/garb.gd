@@ -436,12 +436,18 @@ func belt(col: Color, over_armor: bool, hook := true, fat := 0.0) -> void:
 
 # ------------------------------------------------------------------ 갑옷
 ## 몸통 갑옷(앞뒤 한 벌): 목둘레에서 엉덩이까지. low = 밑단 높이, pat = 찰갑 또는 비늘, dip = 목 앞을 판 깊이(옷깃이 드러난다)
-func vest(low := 0.875, pat := P_PLATE, cols := 24.0, rows := 14.5, dip := 0.0) -> void:
+## 조끼의 겉면(위에서 아래로)
+static func vest_rings(low := 0.875) -> Array:
 	var e := maxf(0.0, 0.875 - low) * 0.24            # 길게 내려온 자락은 옷 위로 더 벌어진다
-	var rings := [
+	return [
 		hoop(1.506, -0.042, 0.108, 0.104, 0.106, 0.80), hoop(1.488, -0.040, 0.142, 0.122, 0.124), hoop(1.460, -0.034, 0.176, 0.146, 0.144), hoop(1.415, -0.026, 0.195, 0.158, 0.155),
 		hoop(1.340, -0.017, 0.198, 0.165, 0.159), hoop(1.250, -0.005, 0.191, 0.157, 0.151), hoop(1.160, 0.002, 0.185, 0.151, 0.147), hoop(1.080, 0.001, 0.184, 0.151, 0.149, 0.92),
 		hoop(1.030, -0.004, 0.182, 0.149, 0.147, 0.62), hoop(0.975, -0.006, 0.199, 0.170, 0.168, 0.84), hoop(low, -0.004, 0.220 + e, 0.194 + e, 0.190 + e)]
+
+
+func vest(low := 0.875, pat := P_PLATE, cols := 24.0, rows := 14.5, dip := 0.0) -> void:
+	var e := maxf(0.0, 0.875 - low) * 0.24
+	var rings := vest_rings(low)
 	var neck := func(y: float, a: float) -> float:
 		return y - dip * pow(maxf(0.0, cos(a)), 1.6) * smoothstep(1.40, 1.500, y)
 	var hem := func(p: Vector3, a: float, _r: int):

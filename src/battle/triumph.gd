@@ -82,6 +82,8 @@ func _begin() -> void:
 	b.hero.control = false
 	b.hero.position = Vector3(h.x, b.ground_y(h), h.y)
 	b.hero.yaw = yaw
+	if b.hero.horse != null:
+		b.hero.horse.settle_on(yaw)          # 걸어서 싸우던 사람도 말을 타고 들어간다
 	for i in b.allies.size():
 		var q: Vector2 = [_flat(-1.35, head + 1.5), _flat(2.1, head + 1.9), _flat(-2.9, head + 2.2)][mini(i, 2)]
 		b.allies[i].place(q, yaw)

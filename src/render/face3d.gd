@@ -43,6 +43,16 @@ static func skin(id: String) -> Color:
 	return Color(String(data().people[id].skin)) * tone(id)
 
 
+## 정면 붓그림(assets/faces/이름_front.webp)의 살빛
+static func front_skin(id: String) -> Color:
+	return Color(String((data().people[id] as Dictionary).get("front", data().people[id].skin)))
+
+
+## 정면 붓그림 속 귀의 자리 [귀밑머리의 x 왼쪽 · 오른쪽, 바깥 x, 아래 y, 위 y, 귀밑머리의 기울기, 귀밑머리가 끝나는 높이]. 없으면 빈 배열
+static func ear(id: String) -> Array:
+	return (data().get("people", {}).get(id, {}) as Dictionary).get("ear", [])
+
+
 ## 틀에서 벗어난 턱 끝의 자리(수염을 턱에 맞춘다)
 static func chin(id: String) -> Vector3:
 	var off: PackedByteArray = Marshalls.base64_to_raw(String(data().people[id].off))

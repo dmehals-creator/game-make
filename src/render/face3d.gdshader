@@ -2,6 +2,7 @@
 // UV2 = (테두리까지의 거리 cm, 둘레에서 머리뼈까지 이은 띠의 진행 0~1)
 shader_type spatial;
 render_mode diffuse_lambert_wrap, specular_disabled, cull_disabled;
+#define BRUSH_ON          // 붓으로 칠하는 길을 함께 넣는다(sheen.gdshaderinc)
 
 #include "res://src/render/sheen.gdshaderinc"
 #include "res://src/render/hero_head.gdshaderinc"
@@ -14,6 +15,7 @@ uniform float jaw = 0.0;          // 볼수염이 있는 사람: 턱 둘레의 �
 uniform float swept = 0.0;        // 빗어 올린 머리: 머리선을 가운데가 살짝 내려오고 관자놀이가 올라간 모양으로 다시 긋는다
 uniform float melt = 1.0;         // 0 = 둘레를 녹이지 않는다(이마가 드러난 우희)
 uniform float flash = 0.0;
+uniform vec3 paper_tone : source_color = vec3(0.985, 0.945, 0.905);          // 붓으로 칠할 때의 살빛: 초상의 종이빛에 가깝다
 varying vec3 v_rest;
 
 void vertex() {
@@ -64,6 +66,26 @@ void fragment() {
 		c = mix(c, hair, hairy);
 		rim = max(rim, k);
 	}
+	if (brushed > 0.5) {
+		// 수묵담채(brush.gdshaderinc): 초상의 붓선은 먹 그대로 두고 살만 묽은 물감으로. 그늘은 옅게 져 표정이 늘 읽힌다
+		vec2 more;
+		vec4 fp = hh_plate(v_rest, sh_px(VERTEX, PROJECTION_MATRIX[1][1], VIEWPORT_SIZE.y), hair_col, skin_col, more);
+		vec4 pg = vec4(mix(mix(raw * paper_tone, c, max(rim, hairy)), fp.rgb * paper_tone, fp.a), mix(1.0, more.x, fp.a));
+		float lit = dot(pg.rgb, vec3(0.3, 0.59, 0.11));
+		vec4 ln = vec4(1.0, more.y > 0.0 || more.x != 1.0 ? 1.0 : (lit - 0.050) * 0.02, more.y * fp.a, 0.5);
+		if (!FRONT_FACING) { pg = vec4(BW_COOL * 0.3, 1.0); }          // 귀 밑 틈으로 얼굴의 속이 비치지 않게 짙은 그늘로
+		bw_pig = pg;
+		bw_line = ln;
+		bw_px = vec2(sh_px(VERTEX, PROJECTION_MATRIX[1][1], VIEWPORT_SIZE.y), 1.0);
+		vec3 fc = bw_flat(pg, ln, 0.001);
+		sh_mat = vec4(0.0);
+		sh_tan = vec3(0.0);
+		AO = 0.72;
+		AO_LIGHT_AFFECT = 0.0;
+		ALBEDO = mix(fc, mix(vec3(1.0, 0.96, 0.88), fc * 2.4, 0.5), flash * 0.55);
+		EMISSION = mix(vec3(1.0, 0.95, 0.85) * 0.22, fc * 1.5, 0.5) * flash * 0.6 + fc * 0.05;
+		ROUGHNESS = BW_MARK;
+	} else {
 	// 번쩍임은 몸(garb_pattern의 gp_flash)과 같은 만큼: 눈매와 수염이 남는다
 	ALBEDO = mix(c, mix(vec3(1.0, 0.96, 0.88), c * 2.4, 0.5), flash * 0.55);
 	sh_tan = vec3(0.0);
@@ -82,4 +104,5 @@ void fragment() {
 	AO_LIGHT_AFFECT = 0.0;
 	EMISSION = mix(vec3(1.0, 0.95, 0.85) * 0.22, c * 1.5, 0.5) * flash * 0.6 + c * 0.10 * (1.0 - max(rim, hairy)) + sh_rim(NORMAL, VIEW, up, c) * mix(0.5, 1.0, max(rim, hairy)) + sh_env(NORMAL, VIEW, up, sh_mat, c) * max(rim, hairy);
 	ROUGHNESS = 0.8;
+	}
 }

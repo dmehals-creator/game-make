@@ -154,6 +154,11 @@ func tick(delta: float) -> void:
 
 
 ## 만 명을 당하는 적장이 군중을 헤치고 나아가는 때(에워싸여도 걸음이 느려지지 않는다)
+## 영웅과 장수들이 말을 타고 싸우는 이야기인가
+func rides() -> bool:
+	return true
+
+
 func unstoppable() -> bool:
 	return false
 

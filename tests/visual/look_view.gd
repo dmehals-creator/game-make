@@ -4,7 +4,8 @@ extends SceneTree
 ## 찍는 곳(--views): close 코앞 앞 · closeback 코앞 뒤 · play 싸움 때 카메라(뒤에서) · foe 마주 본 쪽 · mid 10m · far 40m · head 머리 · ride 기병 · hero 영웅 앞 · heroback 영웅 뒤 · herohead
 const M = preload("res://src/render/mannequin.gd")
 const Doll = preload("res://src/hero/doll.gd")
-const Heroes = preload("res://src/hero/heroes.gd")
+const Dye = preload("res://tools/blender/dye.gd")
+var Heroes: GDScript = null          # 자동 적재(Game)를 부르는 글이라 미리 읽으면 깨진다: 판을 차릴 때 읽는다
 const Wardrobe = preload("res://src/render/wardrobe.gd")
 
 var frames := 0
@@ -23,6 +24,8 @@ var team := 0
 var dolls := []
 var pose_id := "guard"
 var flashes: Array = []  # --flash 0,0.3,1 : 영웅마다 번쩍이는 세기(맞을 때의 모습)
+var sheet := false          # --sheet: 한지 바탕의 캐릭터 시트(한 사람을 앞 · 비낀 앞 · 옆 · 뒤로)
+var dye := ""             # --dye 폴더: 빛깔만 바꾼 몸으로(그 폴더의 dye.json과 이름.res)
 var warm := 0            # 찍기 전에 흘려보내는 장 수(띠와 망토가 가라앉게)
 
 
@@ -52,12 +55,17 @@ func _init() -> void:
 				pose_id = a[i + 1]
 			"--warm":
 				warm = int(a[i + 1])
+			"--sheet":
+				sheet = true
+			"--dye":
+				dye = a[i + 1]
 			"--flash":
 				flashes = Array(a[i + 1].split(",")).map(func(x): return float(x))
 
 
 func _stage() -> void:
 	built = true
+	Heroes = load("res://src/hero/heroes.gd")
 	root3 = Node3D.new()
 	get_root().add_child(root3)
 	get_root().screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA
@@ -91,6 +99,11 @@ func _stage() -> void:
 	fm.roughness = 1.0
 	floor_mi.material_override = fm
 	root3.add_child(floor_mi)
+	if sheet:
+		fm.albedo_color = Color(0.937, 0.902, 0.824)
+		fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		sun.shadow_enabled = false
+		e.ssao_enabled = false
 	cam = Camera3D.new()
 	cam.fov = 52
 	root3.add_child(cam)
@@ -101,6 +114,9 @@ func _stage() -> void:
 	var pmat := ShaderMaterial.new()
 	pmat.shader = load("res://src/render/ink_post.gdshader")
 	post.material_override = pmat
+	if sheet:
+		for k in ["vignette", "grain", "sepia"]:
+			pmat.set_shader_parameter(k, 0.0)          # 바탕을 한 빛깔로: 시트에서 한 사람씩 오려 내기 쉽게
 	post.extra_cull_margin = 16384.0
 	post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	cam.add_child(post)
@@ -164,7 +180,66 @@ func _look(id: String) -> Dictionary:
 	return l
 
 
+# 시트의 자세: 몸은 정면, 오른손의 무기는 몸에서 떼어 곧게 세우고(네 쪽에서 똑같은 기울기), 왼손은 느슨한 주먹으로 옆에 내린다
+const STAND := {"arm_r": Vector3(-0.50, -0.46, -0.30), "elbow_r": Vector3(-1.10, 0.0, 0.0), "arm_l": Vector3(0.06, 0.0, 0.30), "elbow_l": Vector3(-0.30, 0.0, 0.0),
+	"leg_r": Vector3(-0.03, 0.0, -0.10), "knee_r": Vector3(0.05, 0.0, 0.0), "leg_l": Vector3(0.03, 0.0, 0.10), "knee_l": Vector3(0.05, 0.0, 0.0),
+	"grip": Vector3(-0.53, -0.24, 0.32), "aim": Vector3(PI * 0.5, 0.0, 0.0), "lh": 0.0}
+
+
+## 캐릭터 시트: 한 사람을 네 쪽에서(앞 · 비낀 앞 · 옆 · 뒤). 여러 사람이면 40m씩 뒤로
+func _sheet() -> void:
+	for k in heroes.size():
+		for q in 5:          # 다섯째는 흉상: 두 팔을 내리고 무기 없이
+			var d := Doll.new()
+			root3.add_child(d)
+			var l := _look(heroes[k])
+			l["curl"] = Vector2(1.0, 0.95)
+			if q == 4:
+				l["weapon"] = "none"
+			if dye != "":
+				var dyes: Dictionary = Dye.table(dye + "/dye.json")
+				if dyes.has(heroes[k]):
+					Dye.put(l, dyes[heroes[k]])
+			d.build(l)
+			if dye != "":
+				var at := "%s/%s.res" % [dye, heroes[k]]          # 빛깔만 바꾼 몸(tools/blender/redye.py)
+				if FileAccess.file_exists(at):
+					for mi in d.skel.get_children():
+						if mi is MeshInstance3D and mi.material_override == d.body_mat:
+							mi.mesh = ResourceLoader.load(at, "", ResourceLoader.CACHE_MODE_REUSE)
+			for c in d.get_children(true):
+				if c is MeshInstance3D and c.mesh is PlaneMesh and c != d.flag:
+					c.visible = false          # 발밑의 그늘도 거둔다
+			d.scale = Vector3.ONE * float(Heroes.TABLE[heroes[k]].scale) if Heroes.TABLE.has(heroes[k]) else Vector3.ONE
+			d.position = Vector3((q - 1.5) * 3.0, 0, 12.0 - k * 40.0)
+			d.rotation.y = [0.0, -0.66, -PI * 0.5, PI, 0.0][q]
+			var p := STAND.duplicate()
+			if q == 4:
+				d.apply({"arm_r": Vector3(0.06, 0.0, -0.24), "elbow_r": Vector3(-0.20, 0.0, 0.0), "arm_l": Vector3(0.06, 0.0, 0.24), "elbow_l": Vector3(-0.20, 0.0, 0.0)}, 0.0, 0.0)
+				dolls.append(d)
+				continue
+			d._left = 0.0
+			d.apply(p, 0.0, 0.0)
+			if not d.two_hand:
+				# 한 손 무기: 날이 똑바로 위를 향하게 손목을 맞춘다
+				var e: Basis = (d.j["hips"] as Node3D).basis * (d.j["torso"] as Node3D).basis * (d.j["arm_r"] as Node3D).basis * (d.j["elbow_r"] as Node3D).basis
+				p["wrist_r"] = (e.inverse() * Basis(Quaternion((e * Vector3(0, 0, 1)).normalized(), Vector3.UP)) * e).orthonormalized().get_euler(EULER_ORDER_YXZ)
+				d.apply(p, 0.0, 0.0)
+			else:
+				# 긴 무기: 물미가 땅에 닿게 자루를 손안에서 미끄러뜨린다
+				var low := INF
+				var mesh: Mesh = (d.sword_base.get_child(1) as MeshInstance3D).mesh
+				low = mesh.get_aabb().position.z
+				var hand: Vector3 = d.sword_base.global_position
+				d.sword_base.position.z -= (hand.y / d.scale.y + low) - 0.004
+			d.sword_base.rotation.z = -0.36          # 날의 너비가 네 쪽 모두에서 보이게 비스듬히
+			dolls.append(d)
+
+
 func _heroes() -> void:
+	if sheet:
+		_sheet()
+		return
 	for k in heroes.size():
 		var d := Doll.new()
 		root3.add_child(d)
@@ -188,6 +263,26 @@ func _heroes() -> void:
 
 
 func _place(v: String) -> void:
+	if v.begins_with("hero_"):
+		# 시트(--sheet): hero_sheet:몇째 사람 · hero_bust:몇째 · hero_head:몇째:어느 쪽(0 앞 · 1 비낀 앞 · 2 옆 · 3 뒤)
+		var p := v.split(":")
+		var k := int(p[1]) if p.size() > 1 else 0
+		var q := int(p[2]) if p.size() > 2 else 0
+		var z := 12.0 - k * 40.0
+		var x := (q - 1.5) * 3.0
+		var up: float = dolls[k * 5].scale.y
+		match p[0]:
+			"hero_full":          # 한 쪽의 전신: 화면 높이가 3.8m(땅 밑 0.1m부터 — 항우의 극은 3.5m)
+				cam.fov = 2.0 * rad_to_deg(atan(1.9 / 16.0))
+				cam.look_at_from_position(Vector3(x, 1.80, z + 16.0), Vector3(x, 1.80, z))
+			"hero_bust":          # 화면 높이가 1.62m(어깨가 가장 넓은 항우도 양끝이 다 들어오게)
+				cam.fov = 2.0 * rad_to_deg(atan(0.81 * up / 9.0))
+				cam.look_at_from_position(Vector3(x, 1.46 * up, z + 9.0), Vector3(x, 1.46 * up, z))
+			"hero_head":
+				cam.fov = 4.6
+				cam.look_at_from_position(Vector3(x, 1.76 * up, z + 6.2), Vector3(x, 1.70 * up, z))
+		cam.far = 30.0
+		return
 	var w: float = (heroes.size() - 1) * 0.525
 	match v:
 		"close":
@@ -243,6 +338,7 @@ func _process(_d: float) -> bool:
 		M.clear()
 		return true
 	_place(views[k])
+	RenderingServer.render_loop_enabled = (frames - 2) % 4 >= 2          # 찍을 때만 그린다(--fixed-fps와 함께 — 그래픽 카드 없는 곳에서 빠르게)
 	if (frames - 2) % 4 == 3:
 		get_root().get_texture().get_image().save_png("%s/%s_%s.png" % [out, tag, views[k]])
 	return false

@@ -7,6 +7,7 @@ extends Node3D
 const Mannequin = preload("res://src/render/mannequin.gd")
 const Face3D = preload("res://src/render/face3d.gd")
 const Ribbon = preload("res://src/render/ribbon.gd")
+const InkLine = preload("res://src/render/inkline.gd")
 const Cape = preload("res://src/render/cape.gd")
 const Drape = preload("res://src/render/drape.gd")
 const Lady = preload("res://src/render/lady.gd")
@@ -36,10 +37,12 @@ var flag: MeshInstance3D = null       # 책사의 명령 깃발(천). 자루가 
 var body_mat: ShaderMaterial
 var _body_mi: MeshInstance3D
 var _xray: ShaderMaterial
+var spot: MeshInstance3D = null        # 발밑의 접지 그늘. 말을 타면 말의 그늘이 대신한다(saddle.gd)
 var arms_mat: ShaderMaterial          # 손에 쥔 무기의 재질
 var arm_kind := "sword"               # 쥔 무기의 종류(arms.gd)
 var arm_art: Array = []               # 그 가운데 보물
 var buckler: Node3D = null            # 왼팔의 방패
+var inked := false                    # 수묵담채로 칠한 몸(brushed)
 var _grips := {}                      # "R" · "L": 손아귀의 자리
 var _trim := Color.WHITE
 var _hide := Color("#7d1f25")         # 방패의 바탕(편의 색)
@@ -85,7 +88,7 @@ func build(look: Dictionary) -> void:
 	_make_body(cloth, armor, trim, look, cape_col)
 	if not look.has("mesh"):
 		# 발밑의 접지 그늘(contact.gdshader)
-		var spot := MeshInstance3D.new()
+		spot = MeshInstance3D.new()
 		var pm := PlaneMesh.new()
 		pm.size = Vector2(1.45, 1.35)
 		spot.mesh = pm
@@ -105,7 +108,10 @@ func build(look: Dictionary) -> void:
 	elif cape_col != null:
 		cape = Cape.new()
 		add_child(cape)
-		cape.setup(skel, cape_col, trim, look.get("main", false), Wardrobe.crest(String(look.get("face", ""))), carved_body(look) != "")
+		cape.setup(skel, cape_col, trim, look.get("main", false), "" if inked else Wardrobe.crest(String(look.get("face", ""))), carved_body(look) != "")          # 붓으로 칠한 사람은 등에 글자 없이 농담만
+		if inked:
+			cape.mat.set_shader_parameter("brushed", 1.0)
+			cape.mat.set_shader_parameter("cape_ink", load("res://assets/bodies/cape_ink.png"))
 		cape.mat.set_shader_parameter("torn", float(look.get("torn", 0.55)))          # 싸움터를 돌아다닌 만큼 끝이 해졌다
 		if look.has("lining"):
 			cape.mat.set_shader_parameter("lining", look["lining"])
@@ -150,6 +156,12 @@ func carved_body(look: Dictionary) -> String:
 	return at if bool(look.get("main", false)) and not look.has("mesh") and not "--old-body" in OS.get_cmdline_user_args() and ResourceLoader.exists(at + ".res") else ""
 
 
+## 수묵담채로 칠하는 몸인가(붓선을 구운 사람 — brush.gdshaderinc). --no-brush: 앞의 빛으로(견주어 볼 때)
+func brushed(look: Dictionary) -> bool:
+	var at := carved_body(look)
+	return at != "" and ResourceLoader.exists(at + "_ink.png") and not "--no-brush" in OS.get_cmdline_user_args()
+
+
 ## 몸을 지을 때 쓰는 모습(look에 갑옷 · 얼굴의 값을 채운 것). 블렌더로 빚는 도구도 같은 것을 씀
 func body_look(look: Dictionary) -> Dictionary:
 	var face_id := String(look.get("face", ""))
@@ -187,12 +199,19 @@ func _make_body(cloth: Color, armor: Color, trim: Color, look: Dictionary, cape_
 		body_mat.set_shader_parameter("baked", true)
 		body_mat.set_shader_parameter("bake_nrm", load(carved + "_nrm.png"))
 		body_mat.set_shader_parameter("bake_mix", load(carved + "_mix.png"))
+		if brushed(look):
+			body_mat.set_shader_parameter("brushed", 1.0)
+			body_mat.set_shader_parameter("bake_ink", load(carved + "_ink.png"))
+			body_mat.next_pass = InkLine.brush()
+			inked = true
 	if look.has("hair"):
 		body_mat.set_shader_parameter("hair_col", look["hair"])
 	if Face3D.has(face_id):
 		body_mat.set_shader_parameter("skin_col", Face3D.skin(face_id))
 	body_mat.set_shader_parameter("cord_col", trim)
 	body_mat.set_shader_parameter("collar_col", look.get("hem", Color(String((look.get("wear", {}) as Dictionary).get("collar", "#7d1f25")))))
+	if look.has("cord"):
+		body_mat.set_shader_parameter("cord_dye", look["cord"])          # 쇳조각을 엮은 끈의 물감(붓으로 칠하는 몸)
 	if bool(look.get("armored", true)) and look.has("wear"):
 		body_mat.set_shader_parameter("sewn", 1.0)          # 옷단과 소맷부리의 금실 구름무늬
 	mi.material_override = body_mat
@@ -200,6 +219,17 @@ func _make_body(cloth: Color, armor: Color, trim: Color, look: Dictionary, cape_
 	if Face3D.has(face_id) and not look.has("mesh"):
 		face_mat = Face3D.attach(skel, face_id, grest[Mannequin.bone("DEF-head")],
 			look.get("hair", Color(0.10, 0.095, 0.09)), float((look.get("wear", {}) as Dictionary).get("jaw", 0.0)) > 0.0)
+		if brushed(look):
+			face_mat.set_shader_parameter("brushed", 1.0)
+			var plate := "res://assets/faces/%s_front.webp" % face_id
+			if ResourceLoader.exists(plate):
+				for m in [face_mat, body_mat]:
+					m.set_shader_parameter("front_face", load(plate))
+					m.set_shader_parameter("front_k", 1.0)
+					if not Face3D.ear(face_id).is_empty():
+						m.set_shader_parameter("front_side", Vector3(Face3D.ear(face_id)[0], Face3D.ear(face_id)[1], Face3D.ear(face_id)[5]))
+						m.set_shader_parameter("front_burn", float(Face3D.ear(face_id)[6]))
+					m.set_shader_parameter("skin_col", Face3D.front_skin(face_id))
 	for i in skel.get_bone_count():
 		_b[skel.get_bone_name(i)] = i
 	for bn in _b:
@@ -218,7 +248,7 @@ func _make_body(cloth: Color, armor: Color, trim: Color, look: Dictionary, cape_
 			skel.set_bone_pose_position(i, skel.get_bone_rest(i).origin + (grest[skel.get_bone_parent(i)] as Transform3D).basis.inverse() * inward)
 	_hips_rest = skel.get_bone_rest(_b["DEF-hips"]).origin
 	_root_basis = (grest[_b["root"]] as Transform3D).basis
-	_make_fists(look.get("curl", Vector2(1.0, 0.8)))
+	_make_fists(look.get("curl", Vector2(1.0, 0.92)))
 	# 무기는 오른손 뼈에 붙인다. 붙인 자리의 회전은 '팔을 내린 손'의 역회전이라 칼날 방향이 예전 손목 관절과 같다.
 	for side in ["R", "L"]:
 		var ba := BoneAttachment3D.new()
@@ -288,22 +318,46 @@ func _ribbon(at: Node3D, col: Color, len_m: float, width_m: float, more := {}) -
 	var r := Ribbon.new()
 	r.setup(at, col, len_m, width_m, more)
 	add_child(r)
+	if inked:
+		(r.material_override as ShaderMaterial).set_shader_parameter("brushed", 1.0)
 	ribbons.append(r)
 
 
-## 손가락을 말아 주먹을 쥔다(오른손은 무기를 쥐게 더 세게)
-func _make_fists(curl := Vector2(1.0, 0.8)) -> void:
+## 말아 쥔 손가락 위로 접히는 엄지의 세 마디가 향하는 쪽(두 팔을 벌린 왼손: x 손끝 · y 손등 · z 앞)
+const THUMB := [Vector3(0.72, -0.62, 0.32), Vector3(0.74, -0.66, -0.12), Vector3(0.60, -0.10, -0.79)]
+const THUMB_REST := [Vector3(0.80, -0.52, 0.22), Vector3(0.80, -0.60, -0.08), Vector3(0.66, -0.72, -0.20)]          # 힘을 뺀 손: 집게손가락 옆에 붙는다
+const LOOSE := [0.74, 0.90, 1.04, 1.18]          # 느슨한 손은 새끼손가락 쪽이 더 말린다
+
+
+## 손가락을 말아 주먹을 쥔다(오른손은 무기를 쥐게 더 세게). 엄지는 그 위로 접는다
+func _make_fists(curl := Vector2(1.0, 0.92)) -> void:
 	var grest: Array = Mannequin.data()["grest"]
 	for side in ["R", "L"]:
 		var sgn := 1.0 if side == "R" else -1.0
-		for fing in ["f_index", "f_middle", "f_ring", "f_pinky"]:
+		var c := curl.x if side == "R" else curl.y
+		for seg in [1, 2, 3]:
+			var bn := "DEF-thumb.0%d.%s" % [seg, side]
+			if not _b.has(bn):
+				continue
+			var i: int = _b[bn]
+			var p := skel.get_bone_parent(i)
+			var turn := func(b: int, s: int) -> Basis:
+				if s < 1:
+					return (grest[b] as Transform3D).basis
+				var was: Vector3 = (grest[b] as Transform3D).basis.y.normalized()
+				var to := (THUMB_REST[s - 1] as Vector3).normalized().slerp((THUMB[s - 1] as Vector3).normalized(), smoothstep(0.60, 0.95, c))
+				to = was.slerp(Vector3(to.x * -sgn, to.y, to.z), smoothstep(0.15, 0.60, c))
+				return Basis(Quaternion(was, to)) * (grest[b] as Transform3D).basis
+			skel.set_bone_pose_rotation(i, ((turn.call(p, seg - 1) as Basis).inverse() * (turn.call(i, seg) as Basis)).get_rotation_quaternion())
+		for f in 4:
+			var fing: String = ["f_index", "f_middle", "f_ring", "f_pinky"][f]
 			for seg in [1, 2, 3]:
 				var bn := "DEF-%s.0%d.%s" % [fing, seg, side]
 				if not _b.has(bn):
 					continue
 				var i: int = _b[bn]
 				var p := skel.get_bone_parent(i)
-				var th := (1.25 if seg < 3 else 0.9) * (curl.x if side == "R" else curl.y)
+				var th := (1.25 if seg < 3 else 0.9) * c * lerpf(LOOSE[f], 1.0, smoothstep(0.6, 0.95, c))
 				var dr := Basis(Vector3(0, 0, 1), th * sgn)
 				var local := (grest[p] as Transform3D).basis.inverse() * dr * (grest[i] as Transform3D).basis
 				skel.set_bone_pose_rotation(i, local.get_rotation_quaternion())
@@ -324,10 +378,14 @@ func _weapon(grip: Node3D, kind: String, trim: Color, relic := true) -> void:
 		arms_mat = ShaderMaterial.new()
 		arms_mat.shader = load("res://src/render/body.gdshader")
 		arms_mat.set_shader_parameter("cord_col", trim)
+		if inked:
+			arms_mat.set_shader_parameter("brushed", 1.0)
 	var mi := MeshInstance3D.new()
 	mi.mesh = made.mesh
 	mi.material_override = arms_mat
 	sword_base.add_child(mi)
+	if inked:
+		InkLine.round_off(mi)
 
 
 const FLAG_W := 1.02

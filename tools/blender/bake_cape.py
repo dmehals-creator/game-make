@@ -1,5 +1,6 @@
 """망토의 주름을 셈해 굽는다. 실행: python bake_cape.py assets/bodies/cape [그림 크기=1024]
 나가는 것: cape.png — R · G = 가로 · 세로 기울기(0.5 = 평평, ±1.5) · B = 높이(0.5 = 0, ±60mm) · A = 그늘. 어느 장수든 함께 쓴다(cape.gdshader).
+          cape_ink.png — 붓선과 농담(brushwork.py). 붓으로 칠하는 장수의 망토가 쓴다
 """
 import os
 import sys
@@ -7,6 +8,7 @@ import numpy as np
 from scipy import ndimage as nd
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cloth
+import brushwork as bw
 
 DST = sys.argv[1]
 SIZE = int(sys.argv[2]) if len(sys.argv) > 2 else 1024
@@ -69,3 +71,14 @@ print("높이 %.0f ~ %.0f mm · 기울기 %.2f" % (h.min() * 1000, h.max() * 100
 from PIL import Image
 os.makedirs(os.path.dirname(DST) or ".", exist_ok=True)
 Image.fromarray((np.clip(img, 0, 1) * 255 + 0.5).astype(np.uint8)).save(DST + ".png")
+
+# 붓선은 진짜 길이로 편 천에서 긋고(위가 좁고 아래가 넓다) 그림의 자리로 되돌린다
+PXM = 900
+hh, ww = int(LEN * PXM), int(2 * wide(1.0) * PXM)
+my = np.linspace(0, 1, hh)[:, None].repeat(ww, 1)
+mx = np.linspace(-wide(1.0), wide(1.0), ww)[None].repeat(hh, 0)
+flat = nd.map_coordinates(h, [my * (SIZE - 1), (mx / (2 * wide(my)) + 0.5) * (SIZE - 1)], order=1, mode="nearest")
+F = np.stack([mx, -my * LEN, flat], -1)
+main, fine, dens, keep = bw.cloth(F, np.array([0.0, 0.0, 1.0])[None, None].repeat(hh, 0).repeat(ww, 1), PXM, False, 77, 3.2)
+back = lambda a: nd.map_coordinates(a, [gy.repeat(SIZE, 1) * (hh - 1), ((gx.repeat(SIZE, 0) - 0.5) * 2 * wide(gy) / (2 * wide(1.0)) + 0.5) * (ww - 1)], order=1, mode="nearest")
+Image.fromarray((bw.pack(*(back(a) for a in (main, fine, dens, keep))) * 255 + 0.5).astype(np.uint8)).save(DST + "_ink.png")

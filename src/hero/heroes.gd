@@ -439,8 +439,8 @@ static func look(id: String) -> Dictionary:
 
 static func _look(id: String) -> Dictionary:
 	if id == "xiangyu":
-		return {"cloth": Color("#5a1a20"), "armor": Color(0.150, 0.145, 0.146), "trim": Color("#a57c3a"), "cape": Color("#1d1a1b"), "lining": Color("#4c161c"), "torn": 1.0, "cap": true, "weapon": "ji",
-			"hem": Color("#6e1f22")}          # hem: 쇳조각을 엮은 끈과 테두리 비단의 바탕(검은 갑옷에 붉은 끈)
+		return {"cloth": Color("#1f4c57"), "armor": Color(0.150, 0.145, 0.146), "trim": Color("#a57c3a"), "cape": Color("#1d1a1b"), "lining": Color("#1c4450"), "torn": 1.0, "cap": true, "weapon": "ji",
+			"hem": Color("#245a63")}          # hem: 쇳조각을 엮은 끈과 테두리 비단의 바탕. 초나라의 쪽빛(12/31, M4-10 — 한나라의 붉은빛과 갈린다)
 	if id == "liubang":
 		return {"cloth": Color("#701d1c"), "armor": Color(0.235, 0.225, 0.222), "trim": Color("#c0953c"), "cape": Color("#851f23"), "torn": 0.45, "head": "bun", "hem": Color("#ad241f"),
 			"band": Color("#a3211b"), "beard": 1, "weapon": "sword"}

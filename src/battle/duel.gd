@@ -333,6 +333,9 @@ func begin(who) -> void:
 	h.spin = 0.0
 	h.control = true
 	_place()
+	_mounted = _field_horses()
+	for m in _mounted:
+		m.stable(true)          # 들판의 말은 마구간으로: 일기토의 말은 따로 있다
 	_make_foe()
 	bout = Bout.new(our_side(proxy), foe_side(), clampi(int(Game.settings.difficulty), 0, 2))
 	_dice.seed = randi()
@@ -389,6 +392,12 @@ func _place() -> void:
 	if Battlefield.hill != Vector2.INF and _c.distance_to(Battlefield.hill) < _r + 8.0:
 		_c = Battlefield.hill + (_c - Battlefield.hill).normalized() * (_r + 8.0)
 	_a = Vector2(signf(_a.x) if absf(_a.x) > 0.3 else 1.0, _a.y * 0.6).normalized()
+
+
+## 들판에서 우리 장수들이 타던 말
+var _mounted := []
+func _field_horses() -> Array:
+	return ([battle.hero] + battle.allies).filter(func(w): return w.horse != null).map(func(w): return w.horse)
 
 
 func _make_foe() -> void:
@@ -1645,6 +1654,10 @@ func _settle() -> void:
 		proxy.state = "down"
 		proxy.t = 0.0
 		proxy.downs += 1
+	for m in _mounted:
+		if is_instance_valid(m):
+			m.stable(false, not win and m.who == (h if proxy == null else proxy))          # 진 사람은 걸어서 돌아온다
+	_mounted = []
 	battle.cam_focus = h.position + Vector3(0, 1.6, 0)
 	battle._cine_snap = true
 	proxy = null

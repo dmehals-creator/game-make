@@ -65,6 +65,9 @@ var ally_up := PackedByteArray()
 
 var hero = null
 var hero_pos := Vector2(1e6, 1e6)
+var hero_ride := false                 # 영웅이 말을 탔나: 병사들이 말의 몸만큼(앞뒤로 긴 자리) 비켜선다
+var hero_dir := Vector2.UP             # 그 말의 머리 쪽
+var riders := PackedVector2Array()     # 말 탄 부장과 적장: 자리와 말머리를 번갈아
 ## 영웅에게 한꺼번에 덤비는 병사는 몇 명뿐이고, 나머지는 빙 둘러서서 틈을 본다(칼이 오는 때를 알아볼 수 있게).
 var duel_max := 4              # 한꺼번에 칼을 드는 병사 수
 var duel_gap := 0.24           # 한 병사가 칼을 들고 다음 병사가 들기까지
@@ -1073,9 +1076,19 @@ func _separate(i: int, p: Vector2, delta: float) -> Vector2:
 					push += d / l * (gap - l)
 	if hero_alive:
 		var dh := p - hero_pos
+		if hero_ride:
+			dh -= hero_dir * clampf(dh.dot(hero_dir), -0.95, 1.05)
 		var lh := dh.length()
 		if lh < 1.1 and lh > 0.001:
 			push += dh / lh * (1.1 - lh) * 2.0
+	for r in range(0, riders.size(), 2):
+		var dr := p - riders[r]
+		if absf(dr.x) > 2.2 or absf(dr.y) > 2.2:
+			continue
+		dr -= riders[r + 1] * clampf(dr.dot(riders[r + 1]), -0.95, 1.05)
+		var lr := dr.length()
+		if lr < 0.9 and lr > 0.001:
+			push += dr / lr * (0.9 - lr) * 2.0
 	for b in range(0, bulk.size() if job[i] != J_PUSH else 0, 4):          # 미는 이들은 병기에 붙어 선다
 		var q := p - Vector2(bulk[b], clampf(p.y, bulk[b + 1] - bulk[b + 2], bulk[b + 1] + bulk[b + 2]))
 		var lq := q.length()

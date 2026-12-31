@@ -1,0 +1,29 @@
+[
+ {
+  "id": "liubang",
+  "seed": 11,
+  "prompt": "Redraw this same man as a strictly frontal head-on study: his face points straight at the viewer, both ears visible, perfectly level head, both eyes the same size and looking directly at the viewer. Traditional East Asian ink-wash painting with crisp black brush and dip-pen outlines, individually drawn hairs in the eyebrows and beard, subtle pale watercolor washes on plain white paper, matte skin without any shine or gloss. He is a weathered king of about fifty: deep crow's feet at the eyes, three forehead wrinkles, bags under narrowed cunning eyes, strong lines from nose to mouth, thick bold black eyebrows with the left one slightly raised, a scheming measuring gaze, lips closed and level without any smile, thick black moustache and full black beard with a few grey hairs. All his hair is combed straight back from a high clear forehead, no loose hair over the face. The face fills the picture from the hairline to the end of the beard. Plain white background, no text, no letters, no seal, no signature.",
+  "w": 1024,
+  "h": 1024,
+  "steps": 4,
+  "ref": "assets/portraits/liubang.webp"
+ },
+ {
+  "id": "xiangyu",
+  "seed": 11,
+  "prompt": "Redraw this same man as a strictly frontal head-on study: his face points straight at the viewer, both ears visible, perfectly level head, both eyes the same size and looking directly at the viewer. Traditional East Asian ink-wash painting with crisp black brush and dip-pen outlines, individually drawn hairs in the eyebrows and beard, subtle pale watercolor washes on plain white paper, matte skin without any shine or gloss. He is a gigantic battle-scarred warlord of thirty with a square jaw: furious glare from under very thick black sword-shaped eyebrows slanting steeply down to the nose, two deep vertical frown lines between the brows, wrinkled bridge of the nose, an old thin sword scar across his left cheekbone, mouth closed and turned down hard, short dense black beard and moustache. All his hair is combed straight back from a high clear forehead, no loose hair over the face. The face fills the picture from the hairline to the end of the beard. Plain white background, no text, no letters, no seal, no signature.",
+  "w": 1024,
+  "h": 1024,
+  "steps": 4,
+  "ref": "assets/portraits/xiangyu.webp"
+ },
+ {
+  "id": "hanxin",
+  "seed": 11,
+  "prompt": "Redraw this same man as a strictly frontal head-on study: his face points straight at the viewer, both ears visible, perfectly level head, both eyes the same size and looking directly at the viewer. Traditional East Asian ink-wash painting with crisp black brush and dip-pen outlines, individually drawn hairs in the eyebrows and beard, subtle pale watercolor washes on plain white paper, matte skin without any shine or gloss. He is a lean proud general of twenty-eight: straight thick black eyebrows drawn slightly together with one faint frown line, sharp steady determined eyes, high cheekbones with light shading under them, thin closed lips, a thin moustache and short stubble on the chin, stoic and resolute. All his hair is combed straight back from a high clear forehead, no loose hair over the face. The face fills the picture from the hairline to the end of the beard. Plain white background, no text, no letters, no seal, no signature.",
+  "w": 1024,
+  "h": 1024,
+  "steps": 4,
+  "ref": "assets/portraits/hanxin.webp"
+ }
+]

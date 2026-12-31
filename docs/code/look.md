@@ -58,6 +58,21 @@
 - 빗어 올린 머리(`regalia.gd` `combed`): 이마의 머리선은 `ROOT_E`(높이) · `ROOT_R`(이마에서의 반지름 mm), 가닥과 윤기는 `hero_head.gdshaderinc`(`hh_strand` · `hh_shine`), 얼굴 그림 쪽의 머리선은 `face3d.gdshader`의 `swept`. 머리선이 곧은 줄이면 가발처럼, 고르게 번쩍이면 대머리처럼 보인다.
 - 함정: 새로 구운 그림의 `.import`를 다른 사람 것에서 베끼면 uid가 겹쳐 그 사람의 그림이 나온다(uid · path 줄을 지우고 `--import`). GDScript에서 배열 속 `PackedVector3Array`에 `append`하면 복사본에만 들어간다. 셰이더의 `PROJECTION_MATRIX[1][1]`은 음수라 크기로 쓸 때 `abs`가 있어야 한다 — `ink_post`의 `foot`에도 같은 흠이 있어 몸 안쪽 먹선(`e2`)이 늘 꺼져 있다. 켜면 온 그림의 모습이 달라지므로 그대로 두었다.
 
+## 붓으로 칠한 영웅(12/31, M4-10) `brush.gdshaderinc` · `brushwork.py` · `outline.gdshader` · `front_face.py`
+— 지금은 유방 · 항우 · 한신. 초상의 수묵담채처럼 보이게 몸도 붓으로 칠함(빛나는 인형 느낌을 없애려고).
+- **물감**: 색 = 종이 × (물감 ÷ 종이)^농담. 번쩍임이 없고, 해를 받는 면 · 가운데 · 그늘의 세 단으로 나누되 경계가 붓자국처럼 일렁임. 그늘에는 푸른 먹(살에는 묽은 대자)을 한 겹 더. 켜는 값은 `brushed`.
+- **안쪽 붓선**: `bake_body.py`가 `brushwork.py`로 주름의 골 · 옷 가장자리 · 쇳조각의 테를 찾아 **선까지의 거리**로 `*_ink.png`에 구움(R 굵은 선 · G 가는 선 · B 농담 · A 남긴 종이). 거리라서 코앞에서도 또렷하고 그늘에서 굵어지며, 멀어지면 가는 선부터 거둠. 망토는 `cape_ink.png`(`bake_cape.py`).
+- **바깥선**: 몸을 조금 부풀려 뒷면만 먹으로(`outline.gdshader`, 재질의 `next_pass`, 셈은 `ink_hull.gdshaderinc`). 모난 물건(칼 · 창 · 장식)은 `inkline.gd`의 `shell`이 모서리를 둥글린 겉껍질을 씀. 영웅이 타는 말도 같은 셈(`mannequin.gd`의 `_steed_ink`가 `soldier.gdshader`를 `INK_HULL`로 한 번 더 읽음).
+- **얼굴**: 정면으로 다시 그린 붓그림(`tools/ai/front_faces.json`의 주문 → `front_face.py`)을 앞에서 비춤(`assets/faces/<이름>_front.webp`, `front_face`). 이마 · 머리선 · 귀밑머리 · 수염까지 그림 그대로라 이어 붙인 티가 없음. 귀밑머리가 끝나는 높이는 `front_burn`, 얼굴과 귀가 나뉘는 자리는 `front_side`(`faces3d.json`의 값).
+- **옷의 빛깔은 정점에 구워짐** → `heroes.gd`의 `_look`이나 옷장의 색을 바꾸면 `tools/blender/bake_hero.sh`로 다시 구움(셋에 약 3분). 견주기만 할 때는 `dye.gd`의 표 + `redye.py`(30초), 싸움 화면의 끈 빛은 `look["cord"]`.
+- **새 사람을 붓으로 칠하는 차례**: 정면 얼굴 그리기 → `front_face.py` → `heroes.gd`의 색 · `wardrobe.gd`의 줄 → `bake_hero.sh <godot> <bpy python> <폴더> 이름` → `hero_sheet.sh`로 시트를 찍어 네 쪽의 얼굴 · 수염 · 무기 · 손을 봄 → 싸움 화면.
+- **시트**: `tools/blender/hero_sheet.sh <godot> <python> <폴더> [이름…]`(셋에 약 2분). 흉상 하나와 전신 네 쪽, 네 쪽이 너비의 70%, 바탕은 한 빛깔(#f5efe2). 자세와 카메라는 `look_view.gd`의 `--sheet`(`STAND` · `hero_full` · `hero_bust`).
+- 겪은 함정
+  - 셰이더에서 `varying`을 선언만 하고 채우지 않으면 자리가 밀려 **병사와 깃발의 색이 깨짐** → 붓칠의 varying은 `#define BRUSH_ON`을 한 셰이더에서만 생김.
+  - 바깥선은 그림자를 그릴 때 꼭 접을 것(`IN_SHADOW_PASS`): 해에서 멀어 굵기가 수십 미터로 부풀어 들판에 어두운 띠가 졌음.
+  - 먹선 후처리(`ink_post`)와 겹치면 잿빛 겹선이 생김 → 제 붓선이 있는 몸은 거칠기 0.765로 알리고, 후처리는 그 둘레를 비킴.
+  - 함께 바꿀 것: 한 사람의 구운 파일은 넷(`.res` · `_nrm` · `_mix` · `_ink`)이 한 벌이라 하나만 옛것이면 무늬가 어긋남.
+
 ## 얼굴 그림의 눈과 입(12/30)
 - 초상은 옆으로 비껴 본 얼굴이라 정면으로 펴면 먼 쪽 눈이 콧대에 가려 번짐 → `face3d.py --eyes`(항우 · 조구 · 용저 · 영포 · 주가). 온전한 눈이 없는 장평 · 이필은 이 길로 못 고침.
 - 얼굴 점은 다문 입을 바탕으로 하므로 이를 드러낸 입은 입안이 늘어남 → `face3d.py --mouth longju`: 초상의 입을 짝지은 점(`MOUTH`)으로 옮기고, `data/faces3d.json`의 두 입술 사이도 붙임(`shut`). 둘 중 하나만 하면 이가 세로로 늘어남. 한 줄로 웃는 번목 · 하후영 · 낙가는 괜찮아 그대로 둠.

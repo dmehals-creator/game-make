@@ -1,6 +1,6 @@
 """영웅의 몸을 블렌더(bpy)로 촘촘히 빚어 굴곡(법선) · 그늘 · 닳은 자국을 굽는다. 게임에는 결과만 들어간다.
 실행: python bake_body.py 폴더/hanxin.json assets/bodies/hanxin [그림 크기=2048]
-- 들어오는 것: dump_body.gd가 내보낸 겉면마다의 격자. 나가는 것: *_nrm.png(법선 RG) · *_mix.png(R 그늘 · G 밝기 · B 닳음 · A 끈과 금실) · *.json(새 몸 → pack_body.gd가 .res로)
+- 들어오는 것: dump_body.gd가 내보낸 겉면마다의 격자. 나가는 것: *_nrm.png(법선 RG) · *_mix.png(R 그늘 · G 밝기 · B 닳음 · A 끈과 금실) · *_ink.png(붓선과 농담, brushwork.py) · *.json(새 몸 → pack_body.gd가 .res로)
 - 옷(무늬 21 · 38): 천을 넉넉히 잡아(rest) 떨어뜨려 주름을 셈함. 갑옷(24 · 23)과 테두리(25)는 조각마다 높이를 빚음.
 """
 import json
@@ -11,6 +11,7 @@ import bpy
 import os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cloth
+import brushwork as bw
 
 SRC, DST = sys.argv[1], sys.argv[2]
 SIZE = int(sys.argv[3]) if len(sys.argv) > 3 else 2048
@@ -396,6 +397,7 @@ def scale_cells(u, v, seed):
         c = (1 - smooth_step(0.055, 0.105, z)) * smooth_step(-0.7, -0.5, t) * (1 - smooth_step(0.50, 0.56, t))
         lace = np.where(take, c, lace)
         out = out + np.where(take, c * 0.0012, 0)
+        SCALE["e"], SCALE["t"], SCALE["q"] = (np.where(take, a, SCALE.get(k, b)) if up == 0 else np.where(take, a, b) for k, a, b in (("e", np.abs(e), 0 * e), ("t", np.clip(t, 0, 1), 0 * e), ("q", q[..., 4], 0 * e)))
     gap = out < 0
     out[gap] = 0.0008
     tone[gap] = 0.35
@@ -443,8 +445,9 @@ def plate_cells(u, v, cw, ch, seed, solid):
     return h, tone, wear, np.where(g | (lip > 0.3), 0, lace)
 
 
-def net_cells(u, v, cw, ch, seed, solid):
-    """붉은 끈으로 바둑판처럼 엮은 네모진 쇳조각(유방): 끈이 겉으로 드러나 가로세로로 지나고, 만나는 자리마다 매듭"""
+def net_cells(u, v, cw, ch, seed, solid, mid=None):
+    """붉은 끈으로 바둑판처럼 엮은 네모진 쇳조각(유방): 끈이 겉으로 드러나 가로세로로 지나고, 만나는 자리마다 매듭.
+    mid(앞 한가운데에서 옆으로 잰 거리)를 주면 가로 끈만 지나고 세로 끈과 매듭은 앞 가운데 한 줄뿐(한신의 가슴)"""
     row, cx = np.floor(v).astype(int), np.floor(u).astype(int)
     t, dx = v - row, (u - cx - 0.5) * 2
     cols = max(int(round(u.max() - u.min())), 1)
@@ -459,7 +462,7 @@ def net_cells(u, v, cw, ch, seed, solid):
     wear = np.exp(-((e - 0.0036) / 0.0015) ** 2) * (0.40 + 0.9 * q[..., 3])
     lace = np.zeros(u.shape)
     r = 0.0027
-    for k, (dd, al) in enumerate(((ax, Y), (ay, X))):                         # 세로 끈 먼저, 가로 끈을 그 위에
+    for k, (dd, al) in enumerate(((ax if mid is None else np.abs(mid - 0.0030), Y), (ay, X))):                         # 세로 끈 먼저, 가로 끈을 그 위에
         s = np.clip(1 - (dd / r) ** 2, 0, 1)
         on = s > 0
         tw = 0.5 + 0.5 * np.sin((al + (X if k == 0 else Y) * 0.9) / 0.0052 * 2 * np.pi)
@@ -467,7 +470,7 @@ def net_cells(u, v, cw, ch, seed, solid):
         tone = np.where(on, (0.50 + 0.55 * np.sqrt(s)) * (0.80 + 0.30 * tw), np.where(dd < r * 1.7, tone * 0.62, tone))
         lace = np.where(on, smooth_step(0.0, 0.25, s), lace)
         wear = np.where(dd < r * 1.25, 0, wear)
-    dk = np.hypot(X * 1.0, Y * 1.15) / 0.0066
+    dk = np.hypot(X * 1.0, Y * 1.15) / 0.0066 if mid is None else np.hypot(mid, Y * 1.1) / 0.0085
     k = np.sqrt(np.clip(1 - dk**2, 0, 1))
     fold = np.exp(-(((X + Y) / 0.0016) ** 2)) + 0.7 * np.exp(-(((X - Y * 0.4 - 0.0030) / 0.0011) ** 2))
     kn = dk < 1
@@ -481,6 +484,49 @@ def net_cells(u, v, cw, ch, seed, solid):
     tone = np.where(g, 0.92, tone) * (1 + 0.3 * lip)
     wear = np.where(g, 0.0, wear) * (1 - lip) + lip * 0.7
     return h, tone, wear, np.where(g | (lip > 0.3), 0, lace)
+
+
+MAIL = d.get("mail") or ("net" if d.get("net") else "plate")
+
+
+def inked(p, P, F, bn, uv, pxm, tone, wear, lace):
+    """붓선과 농담(brushwork.py)"""
+    h, w = tone.shape
+    far = np.full((h, w), 1.0)
+    edge = bw.rims(P, h, w, p.closed, pxm, 0.0022 if p.pat in (23, 24, 25) else 0.0017, p.k)
+    if p.kind == "beast":
+        D = p.dark(h, w)
+        main, fine, dens, keep = bw.cloth(F, bn, pxm, p.closed, p.k, 1.6)
+        fine = np.minimum(fine, (0.42 - D) * 0.006)
+        return bw.pack(np.minimum(edge, main), fine, 0.55 + 0.75 * D + 0.35 * (dens - 1), keep * 0.8)
+    if p.kind == "studs" or (d.get("rim") == "stud" and p.pat == 25):
+        k = nd.gaussian_gradient_magnitude(gauss1(tone, p.closed), 1.0) * pxm
+        fine = np.where(tone < 0.42, -0.0008, 0.0030)
+        return bw.pack(edge, fine, np.clip(1.5 - 0.55 * tone, 0.3, 1.7), bw.step(0.55, 0.9, wear) * 0.7)
+    if p.kind == "dragon":
+        return bw.pack(edge, (tone - 0.62) * 0.004, np.clip(1.5 - 0.6 * tone, 0.4, 1.6), 0 * tone)
+    if p.pat == 23:
+        cw, ch = p.wide / max(np.ptp(uv[..., 0]), 1e-6), p.long / max(np.ptp(uv[..., 1]), 1e-6)
+        body = p.closed and p.nr > 15
+        so = 1 - smooth_step(1.02, 1.30, uv[..., 1]) if body else np.zeros((h, w))
+        kind = "net" if d.get("net") or (MAIL == "row" and not body) else MAIL
+        bold, line, dens, keep, red = bw.plates(kind, uv[..., 0], uv[..., 1], cw, ch, 100 + p.k, so, pxm, p.closed, np.where(P[..., 2] > 0, np.abs(P[..., 0]), 1.0) if body else None)
+        return bw.pack(np.minimum(edge, bold), line, dens, keep)
+    if p.pat == 24:
+        cw, ch = p.wide / max(np.ptp(uv[..., 0]), 1e-6), p.long / max(np.ptp(uv[..., 1]), 1e-6)
+        e, t, q = SCALE["e"] * ch, SCALE["t"], SCALE["q"]
+        line, dens, keep = bw.scales(e, t, q, 1.0, pxm, p.closed, p.k)
+        return bw.pack(edge, line, dens, keep)
+    if p.pat == 25 or (p.pat == 38 and p.nr == 4):
+        return bw.pack(edge, far, 1.0 + 0.10 * bw.grain(h, w, 0.004 * pxm, 0.02 * pxm, p.closed, p.k), 0 * tone)
+    main, fine, dens, keep = bw.cloth(F, bn, pxm, p.closed, p.k)
+    if p.pat in (39, 29):
+        return bw.pack(edge, fine, np.clip(1.45 - 0.5 * tone, 0.4, 1.6), keep)
+    return bw.pack(np.minimum(main, edge), fine, dens, keep)
+
+
+gauss1 = lambda a, c: bw.gauss(a, 1.0, c)
+SCALE = {}
 
 
 def cavity(h, sr, ss, closed, k):
@@ -540,8 +586,12 @@ for p in parts:
         wear = 0.7 * (1 - k)
     elif p.pat == 23:
         cw, ch = p.wide / max(np.ptp(uv[..., 0]), 1e-6), p.long / max(np.ptp(uv[..., 1]), 1e-6)
-        so = 1 - smooth_step(1.02, 1.30, uv[..., 1]) if p.closed and p.nr > 15 else np.zeros((h, w))
-        ht, tone, wear, lace = (net_cells if d.get("net") else plate_cells)(uv[..., 0], uv[..., 1], cw, ch, 100 + p.k, so)
+        body = p.closed and p.nr > 15
+        so = 1 - smooth_step(1.02, 1.30, uv[..., 1]) if body else np.zeros((h, w))
+        if MAIL == "row" and body:
+            ht, tone, wear, lace = net_cells(uv[..., 0], uv[..., 1], cw, ch, 100 + p.k, so, np.where(P[..., 2] > 0, np.abs(P[..., 0]), 1.0))
+        else:
+            ht, tone, wear, lace = (plate_cells if MAIL == "plate" else net_cells)(uv[..., 0], uv[..., 1], cw, ch, 100 + p.k, so)
         big = noise(h, w, 0.08 * pxm, p.closed, p.k + 40) - 0.5
         fine = noise(h, w, 0.004 * pxm, p.closed, p.k + 80, 2)
         # 세로로 쓸린 자국: 옻이 벗겨져 쇠가 비친다(초상의 붓 자국)
@@ -635,6 +685,7 @@ for p in parts:
         c1 = c1 * 0.5 + np.einsum("ijk,ijk->ij", F - blur(F, r2, r2, p.closed), bn) / 0.008
     tone = tone * (1 + (0.40 if p.moved is not None else 0.26) * np.tanh(c1))
     p.tone, p.wear, p.lace = tone, wear, lace
+    p.ink = inked(p, P, F, bn, uv, pxm, tone, wear, lace)
     # 낮은 몸: 셈한 굴곡의 굵은 것만 자리로
     lr, lw = p.low
     sm = blur(Q, 0.42 * h / lr, 0.42 * w / lw, p.closed) if p.moved is not None else Q
@@ -726,6 +777,8 @@ nrm[..., 2] = 1
 mix = np.zeros((SIZE, SIZE, 4))
 mix[..., 0] = 1
 mix[..., 1] = 0.5
+ink = np.zeros((SIZE, SIZE, 4))
+ink[..., :3] = 1, 1, 0.5
 out = {k: [] for k in ("v", "n", "t", "c", "rest", "pat", "uv2", "uv", "b", "w", "i")}
 cnt = 0
 for p in parts:
@@ -735,7 +788,7 @@ for p in parts:
     A = 0.22 + 0.78 * np.clip(lift(A[..., None], h, w, p.closed, False)[..., 0], 0, 1) ** 0.8
     n3 = np.concatenate([p.tn[..., :2] * 0.5 + 0.5, p.tn[..., 2:]], -1)
     m4 = np.stack([A, p.tone * 0.5, p.wear, p.lace], -1)
-    for img, a in ((nrm, n3), (mix, m4)):
+    for img, a in ((nrm, n3), (mix, m4), (ink, p.ink)):
         if p.closed:
             a = np.concatenate([a[:, -1 - PAD:-1], a, a[:, 1:1 + PAD]], 1)
         else:
@@ -791,3 +844,4 @@ im = lambda a: Image.fromarray((np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8))
 os.makedirs(os.path.dirname(DST) or ".", exist_ok=True)
 im(nrm).save(DST + "_nrm.png")
 im(mix).save(DST + "_mix.png")
+im(ink).save(DST + "_ink.png")

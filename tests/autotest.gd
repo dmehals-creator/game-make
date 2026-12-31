@@ -1156,9 +1156,10 @@ func _war_conds() -> Dictionary:
 var _list_n := 0
 var _list_busy := false
 var _shown_t := -1.0
-var _nth := {"w": 0, "x": 0, "b": 0, "f": 0, "s": 0, "p": 0}
-var _prev := {"w": -1.0, "x": -1.0, "b": -1.0, "f": -1.0, "s": -1.0, "p": -1.0}
-var _bursts := {"b": [], "f": [], "s": []}
+## 말: r = 영웅이 말을 달리기 시작한 뒤 · k = 말 위에서 칠 것이 있는 몸짓을 시작한 뒤 · d = 말에서 떨어진 뒤 · m = 말이 다시 데리러 온 뒤 · n = 다시 올라타기 시작한 뒤 · l = 성벽 밑에서 내리기 시작한 뒤 · y = 말 탄 적장이 치기 시작한 뒤 · o = 적장을 떨어뜨린 뒤
+var _nth := {"w": 0, "x": 0, "b": 0, "f": 0, "s": 0, "p": 0, "r": 0, "k": 0, "d": 0, "m": 0, "y": 0, "o": 0, "l": 0, "n": 0}
+var _prev := {"w": -1.0, "x": -1.0, "b": -1.0, "f": -1.0, "s": -1.0, "p": -1.0, "r": -1.0, "k": -1.0, "d": -1.0, "m": -1.0, "y": -1.0, "o": -1.0, "l": -1.0, "n": -1.0}
+var _bursts := {"b": [], "f": [], "s": [], "r": [], "k": [], "d": [], "m": [], "y": [], "o": [], "l": [], "n": []}
 var _was_b := {"b": false, "f": false, "s": false}
 func _listed() -> void:
 	if _list_busy or battle.war == null:
@@ -1177,17 +1178,22 @@ func _listed() -> void:
 		_nth[q[0]] += 1
 		_prev[q[0]] = at
 	var hr = battle.hero
-	var is_b := {"b": hr.can_burst(), "f": hr.state == "action" and String(hr.act.get("name", "")) == "burst", "s": battle.crowd.strikes.size() >= 2}
+	var hs = hr.horse
+	var of = battle.officer
+	var on: bool = hr.riding()
+	var is_b := {"r": on and hr.vel.length() > 7.0, "k": on and hr.state == "action" and not (hr.act.get("hits", []) as Array).is_empty(), "d": hs != null and hs.mode == hs.THROWN, "m": hs != null and hs.mode == hs.COMING, "l": hs != null and hs.mode == hs.OFF, "n": hs != null and hs.mode == hs.LEAP,
+		"y": of != null and of.riding() and of.state == "attack", "o": of != null and of.horse != null and of.horse.mode == of.horse.THROWN, "b": hr.can_burst(), "f": hr.state == "action" and String(hr.act.get("name", "")) == "burst", "s": battle.crowd.strikes.size() >= 2}
 	for k in is_b:
-		if is_b[k] and not _was_b[k]:
+		if is_b[k] and not _was_b.get(k, false):
 			_bursts[k].append({"t": battle.time, "near": hr.crowded})
 		_was_b[k] = is_b[k]
-	var logs := {"w": battle.war.wits.log, "x": battle.war.wits.foe_log, "b": _bursts.b, "f": _bursts.f, "s": _bursts.s, "p": battle.pair.log}
+	var logs := {"w": battle.war.wits.log, "x": battle.war.wits.foe_log, "p": battle.pair.log}
+	logs.merge(_bursts)
 	var since := {}
 	for k in logs:
 		since[k] = battle.time - float(logs[k][_nth[k]].t) if logs[k].size() > int(_nth[k]) else -1.0
 	var story_t: Dictionary = battle.story.shot_times() if battle.story != null else {}
-	var now: float = float(story_t.get(q[0], -1.0)) if story_t.has(q[0]) else {"w": since.w, "x": since.x, "b": since.b, "f": since.f, "s": since.s, "p": since.p, "g": burst, "a": battle.time - _shown_t if _shown_t >= 0.0 else -1.0, "t": battle.time, "c": battle.time - battle._ally_at if battle._ally_at > 0.0 else -1.0, "v": battle.phase_t if battle.phase == "victory" else -1.0}[q[0]]
+	var now: float = float(story_t.get(q[0], -1.0)) if story_t.has(q[0]) else {"w": since.w, "x": since.x, "b": since.b, "f": since.f, "s": since.s, "p": since.p, "r": since.r, "k": since.k, "d": since.d, "m": since.m, "y": since.y, "o": since.o, "l": since.l, "n": since.n, "g": burst, "a": battle.time - _shown_t if _shown_t >= 0.0 else -1.0, "t": battle.time, "c": battle.time - battle._ally_at if battle._ally_at > 0.0 else -1.0, "v": battle.phase_t if battle.phase == "victory" else -1.0}[q[0]]
 	# 때가 가까워질 때까지는 그리지 않는다(처음 몇 장은 버려지므로 조금 앞서 켠다)
 	var soon: bool = now >= at - (0.5 if q[0] == "g" else 0.3) and (now >= 0.0 or not story_t.has(q[0])) or (q[0] == "g" and now >= 0.0 and at < 1.0)
 	RenderingServer.render_loop_enabled = soon

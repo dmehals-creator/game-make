@@ -9,6 +9,7 @@ const Gear = preload("res://src/render/gear.gd")
 const Garb = preload("res://src/render/garb.gd")
 const Arms = preload("res://src/render/arms.gd")
 const Mounted = preload("res://src/battle/mounted.gd")
+const Crowd = preload("res://src/battle/crowd.gd")
 
 const SIZE := 1.08                     # 말의 크기
 const TOP := 13.0                      # 가장 빠른 걸음(m/s)
@@ -63,6 +64,7 @@ var _jolt := 0.0                       # 날이 부딪친 울림(남은 초)
 var _lock := false                     # 무기를 맞대고 있다
 var _rise := 0.0                       # 등자를 딛고 일어선 높이
 var _flung := []                       # 손에서 튕겨 날아간 것들 {n, v, w, down}
+var _spot: MeshInstance3D              # 말의 접지 그늘
 var _pelt: MeshInstance3D = null       # 안장에 깐 호랑이 가죽(보물 tiger_skin)
 var _silk := {}                        # 흰 비단을 두르기 앞의 제 망토 색(보물 white_silk)
 var _t := 0.0
@@ -102,6 +104,12 @@ func setup(b, w, side: int, hide: float, a := {}, relics: Array = []) -> void:
 	_mi.material_override = m
 	_mi.extra_cull_margin = 4.0
 	add_child(_mi)
+	_spot = MeshInstance3D.new()
+	_spot.mesh = Crowd.contact_mesh(Vector2(1.3, 3.0))
+	_spot.material_override = Crowd.contact_mat(0.0)
+	_spot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_spot)
+	_ground(true)
 	bow = _make_bow("horn_bow" in relics)
 	bow.visible = false
 	if "white_silk" in relics and doll.cape is Doll.Cape:
@@ -120,9 +128,16 @@ func _take(kind: String) -> void:
 	_act = {}
 
 
+## 발밑의 접지 그늘: 말을 타면 사람의 것은 감추고 말의 것만(사람을 따라 공중에 뜨지 않게)
+func _ground(on: bool) -> void:
+	if doll.spot != null:
+		doll.spot.visible = not on
+
+
 ## 끝났다: 인형을 다시 땅에 세운다
 func free_rider() -> void:
 	if doll != null and is_instance_valid(doll):
+		_ground(false)
 		_arm(false)
 		doll.transform = Transform3D(Basis().scaled(Vector3.ONE * _s), Vector3.ZERO)
 		if doll.arm_kind != _own[0] or doll.arm_art != _own[1]:
@@ -341,6 +356,11 @@ func tick(delta: float) -> void:
 	if not mounted:
 		_fall_tick(delta)
 		return
+	_pose(delta, _step(delta))
+
+
+## 말을 한 장 움직여 그린다. 돌려줌: 안장의 자리
+func _step(delta: float) -> Transform3D:
 	# 걸음: 서 있으면 멈추고, 느리면 걷고, 빠르면 달린다
 	var g := "rear" if _rear >= 0.0 else ("idle" if v < 0.35 and absf(_w) < 0.5 else ("walk" if v < 2.6 else "run"))
 	if g != gait:
@@ -355,11 +375,11 @@ func tick(delta: float) -> void:
 	var seat := frame * Mannequin.seat("idle" if gait == "idle" else gait, ph)
 	if _pelt != null:
 		_pelt.transform = seat
-	_pose(delta, seat)
 	_dust -= delta
 	if gait == "run" and _dust <= 0.0 and battle.fx != null and not battle.crowd.quick:
 		_dust = 0.16
 		battle.fx.dust(battle.gpos(at - dir() * 0.9, 0.05), 0.75 + v * 0.05, 3, 0.9)
+	return seat
 
 
 ## 말이 선 자리의 틀: 땅의 기울기와 도는 쪽으로 눕고, 휘청이면 앞이 꺼진다
@@ -372,8 +392,17 @@ func _frame(p: Vector2, face: float) -> Transform3D:
 	return Transform3D(b.scaled(Vector3.ONE * SIZE), Vector3(p.x, y - dip * 0.35, p.y))
 
 
+## 이 노드가 놓인 높이(들판의 말은 탄 사람의 자식이라 그만큼 뺀다 — mount.gd)
+func _base() -> Vector3:
+	return Vector3.ZERO
+
+
 func _draw_horse(frame: Transform3D, g: String, u: float) -> void:
 	_mi.multimesh.set_instance_transform(0, frame)
+	var under := frame.basis.orthonormalized()
+	under = Basis(Vector3.UP, atan2(under.z.x, under.z.z))
+	var on := frame.origin + _base()
+	_spot.transform = Transform3D(under, Vector3(on.x, battle.ground_y(Vector2(on.x, on.z)), on.z) - _base())
 	_mi.multimesh.set_instance_custom_data(0, Color({"idle": 0.0, "run": 1.0, "rear": 2.0, "walk": 7.0}[g], u, coat, float(team)))
 
 
@@ -466,8 +495,12 @@ func _pose(delta: float, seat: Transform3D) -> void:
 			pose["aim"] = (pose["aim"] as Vector3) + Vector3(0.20, 0.06, 0.0) * j
 		else:
 			pose["arm_r"] = (pose.get("arm_r", Vector3.ZERO) as Vector3) + Vector3(-0.22, 0.0, -0.10) * j
+	_wear(pose, rate, twist, clampf(rel * eye, -2.5, 2.5) if _shot < 0.0 else twist, up, seat, delta)
+
+
+## 윗몸의 자세를 안장 위의 몸에 입힌다: 다리는 말을 조이고, 허리는 twist만큼 튼다(어깨가 모자란 만큼은 고개가 look까지 마저 돈다). up = 등자를 딛고 일어선 높이
+func _wear(pose: Dictionary, rate: float, twist: float, look: float, up: float, seat: Transform3D, delta: float) -> void:
 	_rise = lerpf(_rise, up, 1.0 - exp(-20.0 * delta))
-	# 다리는 말을 조이고, 허리는 상대 쪽으로(어깨가 모자란 만큼은 고개가 마저 돈다)
 	var out := pose.duplicate()
 	out.merge(LEGS, true)
 	out["hips"] = Vector3.ZERO
@@ -483,7 +516,7 @@ func _pose(delta: float, seat: Transform3D) -> void:
 	var tip := asin(clampf(-(seat.basis.orthonormalized().y).dot(Vector3(dir().x, 0.0, dir().y)), -1.0, 1.0))
 	var lean := 0.10 + 0.13 * clampf(v / 11.0, 0.0, 1.0) + maxf(0.0, tip) * 1.12
 	out["torso"] = (Basis(Vector3.RIGHT, lean) * Basis.from_euler(Vector3(t.x, t.y + tw, t.z))).get_euler()
-	out["head"] = (pose.get("head", Vector3.ZERO) as Vector3) + Vector3(-lean * 0.5, clampf(rel * eye - tw, -0.9, 0.9) * (0.0 if _shot >= 0.0 else 1.0), 0.0)
+	out["head"] = (pose.get("head", Vector3.ZERO) as Vector3) + Vector3(-lean * 0.5, clampf(look - tw, -0.9, 0.9), 0.0)
 	_sit(seat)
 	doll.vigor.at_ease = false
 	doll.apply(out, rate, delta)
@@ -520,6 +553,7 @@ func unseat(way: Vector2, far := 1.9, high := 1.9) -> void:
 	if not mounted:
 		return
 	mounted = false
+	_ground(false)
 	_act = {}
 	_shot = -1.0
 	_arm(false)

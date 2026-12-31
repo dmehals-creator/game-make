@@ -47,6 +47,55 @@ vec3 hh_hair(vec3 p, vec3 hair, float w) {
 	return hair * mix(0.32, mix(1.50, 1.06, hair.g), smoothstep(0.24, 0.78, k));
 }
 
+// 붓으로 빗어 올린 머리채(brush.gdshaderinc): x 농담 · y 희게 남은 올(0~1). 짙은 먹 사이로 가는 올이 무리 지어 남는다
+vec2 hh_brushed(vec3 p, float w) {
+	vec2 q = vec2(p.x, p.z + 0.030);
+	float r = max(length(q), 0.004);
+	float a = atan(q.x, q.y) + 0.030 * sin(p.y * 41.0 + 3.0 * sin(q.x * 37.0));
+	float c = 6.2831853 * r;
+	float lock = hh_ring(a, 27.0, p.y * 6.0 + 2.0);
+	float mid = mix(0.5, hh_ring(a, 96.0, p.y * 11.0 + 5.0), 1.0 - smoothstep(0.4, 1.2, w * 96.0 / c));
+	float f = 1.0 - smoothstep(0.45, 1.3, w * 300.0 / c);
+	float fine = smoothstep(0.70, 0.90, hh_ring(a, 300.0, p.y * 13.0));
+	float tuft = smoothstep(0.42, 0.72, lock) * smoothstep(0.35, 0.60, mid);
+	return vec2(1.05 - 0.42 * smoothstep(0.35, 0.85, mid * 0.6 + lock * 0.4), mix(0.16, fine, f) * tuft);
+}
+
+// 머리선에서 이마로 내려온 붓자국의 끝: a = 둘레의 자리(0~1), up = 머리선에서 위로 잰 길이(미터). 거짓이면 살이 보인다
+bool hh_tip(float a, float up) {
+	for (int k = 0; k < 2; k++) {
+		float n = k == 0 ? 168.0 : 109.0;
+		float x = a * n + float(k) * 0.37;
+		float h = hh_hash(vec2(floor(x), 3.0 + float(k)));
+		float s = abs(fract(x) - 0.5 + (h - 0.5) * 0.3 * up / 0.012) * 2.0;
+		if (up > (0.0015 + 0.0125 * h) * pow(min(s, 1.0), 1.5) + 0.004 * hh_hash(vec2(floor(x), 9.0)) - 0.001) { return true; }
+	}
+	return false;
+}
+
+// 앞에서 비춘 얼굴 그림(brush.gdshaderinc의 bw_front)에 귀밑머리 너머를 이어 칠한 것. 그림의 귀는 귀(wardrobe.gd의 _ear_leaf)에만 앉아야 하므로,
+// 귀밑머리의 가운데부터 귀까지는 머리채와 같은 붓자국으로, 귀밑머리가 끝난 아래(수염이 없는 사람)는 살로 잇는다. more = x 농담 · y 흰 올
+vec4 hh_plate(vec3 p, float px, vec3 hair, vec3 skin, out vec2 more) {
+	vec4 c = bw_front(p, 0.0);
+	more = vec2(1.0, 0.0);
+	float jag = hh_noise(vec2(p.z * 260.0, p.y * 30.0)) - 0.5;
+	float side = mix(front_side.x, front_side.y, step(0.0, p.x)) + (clamp(p.y, 1.60, 1.73) - 1.67) * front_side.z;
+	float far = smoothstep(side - 0.0050, side - 0.0030, abs(p.x) + jag * 0.0020) * front_k;
+	if (far > 0.0) {
+		vec2 s = hh_brushed(p, px);
+		// 귀밑머리의 끝: 앞에서 귀 쪽으로 비스듬히 내려가며 뾰족해지고, 올마다 길이가 조금씩 다르다
+		float tip = hh_noise(vec2(p.z * 620.0, 3.0)) * 0.6 + hh_noise(vec2(p.z * 1500.0, 8.0)) * 0.4 - 0.5;
+		float burn = smoothstep(front_burn - 0.0016, front_burn + 0.0016, p.y + tip * 0.010 + 0.36 * clamp(0.060 - p.z, 0.0, 0.075));
+		// 그 아래의 살은 그림의 볼 빛을 그대로 이어 간다(귀 쪽으로 옅은 그늘)
+		vec4 cheek = textureLod(front_face, vec2((sign(p.x) * (side - 0.017) + 0.12) / 0.24, (1.86 - p.y) / 0.40), 4.0);
+		vec3 own = mix(skin * vec3(0.94, 0.84, 0.77), cheek.rgb, cheek.a * smoothstep(0.30, 0.50, dot(cheek.rgb, vec3(0.3, 0.59, 0.11)))) * mix(vec3(1.0), vec3(0.92, 0.84, 0.78), smoothstep(0.050, -0.020, p.z));
+		c.rgb = mix(c.rgb, mix(own, hair * 0.42, burn), far);
+		more = mix(more, vec2(mix(1.0, s.x, burn), 0.2 * s.y * burn), far);
+		c.a = max(c.a, far * smoothstep(-0.040, -0.028, p.z));
+	}
+	return c;
+}
+
 // 머리카락이 난 자리(0~1): 이마 위 · 뒤통수 · 귀 위(귀 앞의 살쩍은 얼굴 그림에 있다). 가장자리는 가는 올로 풀린다
 float hh_mask(vec3 p) {
 	float x2 = p.x * p.x;

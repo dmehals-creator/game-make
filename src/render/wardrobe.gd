@@ -19,8 +19,9 @@ const GOLD := "#c39a3b"
 const INK := "#17161a"
 
 const T := {
-	"hanxin": {"top": "bun", "tie": RED, "ribbon": 0.40, "beard": [0.016, 0.009], "collar": "#6d1c22", "mail": "scale", "rim": "stud", "jade": 0.44},
-	"xiangyu": {"top": "diadem", "tie": "#6b4b2a", "wild": true, "beard": [0.072, 0.030], "jaw": 0.012, "collar": INK, "sash": "#5e1a1f", "mail": "plate", "long": 0.80, "low": 0.70, "rim": "stud", "jade": 0.44, "beast": true, "bulk": 0.014},
+	"hanxin": {"top": "bun", "tie": RED, "knotted": true, "ribbon": 0.40, "beard": [0.016, 0.009], "collar": "#6d1c22", "mail": "plate", "lace": "row", "long": 0.60, "short": 0.86, "cols": 32.0, "rim": "stud", "jade": 0.62,
+		"lone": 0.262, "crossed": "#ddd3bd", "piping": "#5f8674", "sash": "#4f7567", "tails": 0.66, "hem": 0.36, "tassel": "#3f6659"},          # 글과 무예를 겸한 사람: 가벼운 어깨, 갑옷 위로 여민 상아빛 깃, 옥색 띠
+	"xiangyu": {"top": "diadem", "tie": "#6b4b2a", "wild": true, "beard": [0.072, 0.030], "jaw": 0.012, "collar": INK, "sash": "#1f4650", "mail": "plate", "long": 0.80, "low": 0.70, "rim": "stud", "jade": 0.44, "beast": true, "bulk": 0.036},
 	"liubang": {"top": "bun", "tie": RED, "pin": "#b9d3b4", "knotted": true, "beard": [0.064, 0.044], "jaw": 0.018, "collar": "#2b292c", "sash": "#8f1d22", "sleeve": "#cbbfa6", "mail": "plate", "long": 1.12, "net": true, "dragon": true, "jade": 0.44},
 	"yuji": {},
 	"baizhi": {"top": "bun", "tie": "#5b4a86", "collar": "#6a5390"},
@@ -268,8 +269,12 @@ static func add_head(M, out: Dictionary, look: Dictionary) -> void:
 	var top := String(w.get("top", "bun"))
 	var tie := Color(String(w.get("tie", INK)))
 	var cap := Color(String(w.get("cap", INK)))
+	var leaf: Array = load("res://src/render/face3d.gd").ear(String(look.get("face", "")))
 	for sx in [-1.0, 1.0]:
-		_ear(M, out, sx, skin)
+		if leaf.is_empty():
+			_ear(M, out, sx, skin)
+		else:
+			_ear_leaf(M, out, sx, skin, leaf)
 	# 상투
 	var bun := Vector3(0, 1.858, -0.030)
 	if top in ["bun", "band", "pony", "crown", "diadem"]:
@@ -465,6 +470,33 @@ static func _ear(M, out: Dictionary, sx: float, skin: Color, big := 1.0, root :=
 			var a0 := start + r * (seg + 1) + s
 			var b0 := a0 + seg + 1
 			out["i"].append_array([a0, b0, a0 + 1, a0 + 1, b0, b0 + 1])
+
+
+## 정면 붓그림이 있는 사람의 귀: 비스듬히 선 한 장에 그림의 귀를 비추고 테두리 밖은 도려낸다(body.gdshader의 무늬 3.85). box = 그림 속 귀의 [귀밑머리의 x 왼쪽 · 오른쪽, 바깥 x, 아래 y, 위 y, …]
+const P_LEAF := 3.85
+
+static func _ear_leaf(M, out: Dictionary, sx: float, skin: Color, box: Array) -> void:
+	var start: int = (out["v"] as Array).size()
+	var x0 := float(box[0 if sx < 0.0 else 1]) - 0.004
+	var x1 := float(box[2])
+	var y0 := float(box[3])
+	var y1 := float(box[4])
+	const U := 5
+	const V := 6
+	for j in V + 1:
+		for i in U + 1:
+			var t := float(i) / U
+			var y := lerpf(y0, y1, float(j) / V)
+			var z := 0.012 - 0.044 * t - (y - (y0 + y1) * 0.5) * 0.22
+			M._vert(out, Vector3(sx * lerpf(x0, x1, t), y, z), Vector3(sx * 0.044, 0.0, x1 - x0).normalized(), skin, 0.0, P_LEAF, HW)
+	for j in V:
+		for i in U:
+			var a := start + j * (U + 1) + i
+			var up := a + U + 1
+			if sx > 0.0:
+				out["i"].append_array([a, up, up + 1, a, up + 1, a + 1])
+			else:
+				out["i"].append_array([a, up + 1, up, a, a + 1, up + 1])
 
 
 ## 뒤로 늘어뜨린 끈 둘

@@ -207,6 +207,8 @@ func _gale() -> void:
 	battle.hero.control = false
 	battle.hero.inv_t = 9.0
 	battle.hero.yaw = atan2(-Field.WIND.x, -Field.WIND.y)
+	if battle.hero.riding():
+		battle.hero.horse.yaw = battle.hero.yaw
 	battle.hud.banners.clear()
 	for a in _arrows:
 		if is_instance_valid(a):

@@ -94,6 +94,14 @@ void fragment() {
 	vec2 bd = min(uv, 1.0 - uv) * VIEWPORT_SIZE;
 	e *= step(w + 1.0, min(bd.x, bd.y));
 
+	// 제 붓선을 두른 몸(outline.gdshader · brush.gdshaderinc의 BW_MARK = 0.765): 여기서는 선을 긋지 않고 칠한 빛깔도 그대로 둔다
+	// (가장 앞에 있는 이웃의 것을 본다 — 두 쪽만 보면 나머지 두 쪽 둘레에 잿빛 겹선이 남는다)
+	float front = max(max(dl, dr), max(du, dd));
+	vec2 nb = front == dl ? vec2(-w, 0.0) : front == dr ? vec2(w, 0.0) : front == du ? vec2(0.0, -w) : vec2(0.0, w);
+	float own = max(step(abs(rough - 0.765), 0.011), step(abs((front > d0 ? texture(nr_tex, uv + nb * px).a : rough2) - 0.765), 0.011));
+	float drawn = step(abs(rough - 0.765), 0.011);
+	e *= 1.0 - own;
+
 	// 몸인가: 선을 그은 자리에서는 이웃의 것도 본다
 	float rb = max(rough, rough2);
 	float body = smoothstep(0.68, 0.74, rb) * (1.0 - smoothstep(0.86, 0.92, rb)) * (1.0 - smoothstep(body_near, body_far, z));
@@ -114,7 +122,7 @@ void fragment() {
 	vec3 pig = col * (0.60 + max(mx - 0.60, 0.0) * 0.42) / max(mx, 0.60);
 	pig = mix(vec3(dot(pig, vec3(0.299, 0.587, 0.114))), pig, 0.92);
 	vec3 accent = mix(tone, pig, smoothstep(mix(0.28, 0.06, body), mix(0.62, 0.38, body), sat));
-	vec3 outc = mix(col, accent, tone_mix * (1.0 - 0.75 * smoothstep(165.0, 215.0, z)));      // 먼 산은 제 빛깔(멀수록 푸른 먹)을 남긴다
+	vec3 outc = mix(col, accent, tone_mix * (1.0 - 0.75 * smoothstep(165.0, 215.0, z)) * (1.0 - 0.80 * drawn));      // 먼 산은 제 빛깔(멀수록 푸른 먹)을 남긴다
 	// 빛의 온도: 그늘에는 푸른 먹빛, 밝은 곳에는 볕의 따뜻함
 	float gl = dot(outc, vec3(0.299, 0.587, 0.114));
 	outc *= mix(vec3(1.0), mix(vec3(0.93, 0.985, 1.09), vec3(1.030, 1.0, 0.955), smoothstep(0.06, 0.62, gl)), grade);
@@ -185,7 +193,7 @@ void fragment() {
 	}
 	// 황토빛: 낡은 비단 그림처럼 누렇게 물들이되, 붉은 것은 제 빛을 지킨다
 	float gl2 = dot(outc, vec3(0.299, 0.587, 0.114));
-	outc = mix(outc, gl2 * vec3(1.13, 0.985, 0.76), sepia * (1.0 - 0.75 * smoothstep(0.35, 0.75, sat)));
+	outc = mix(outc, gl2 * vec3(1.13, 0.985, 0.76), sepia * (1.0 - 0.75 * smoothstep(0.35, 0.75, sat)) * (1.0 - 0.6 * drawn));
 	// 종이 결
 	float g = vnoise(uv * VIEWPORT_SIZE / 2.2) * 0.55 + vnoise(uv * VIEWPORT_SIZE / 16.0) * 0.45;
 	outc *= 1.0 - grain * (g - 0.5) * 2.0;

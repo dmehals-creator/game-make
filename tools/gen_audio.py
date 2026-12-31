@@ -344,8 +344,27 @@ def grand():
     _ogg("burning", out, -23.0)
 
 
+def hoof():
+    """12/31에 더한 것: 영웅이 탄 말의 한 걸음(「다가닥」 네 박). mount.gd가 걸음마다 하나씩 골라 낸다"""
+    global rng
+    rng = np.random.default_rng(1231)
+    S = os.path.join(ROOT, "sfx")
+    for v in range(4):
+        out = np.zeros(int(0.62 * SR))
+        f = 66 + v * 4.5
+        for off, k in ((0.0, 0.62), (0.088, 0.78), (0.128, 0.70), (0.222, 1.0)):
+            thud = pitch_sine(0.15, f * 1.9, f, 7) * env(int(0.15 * SR), 0.002, 0.12, curve=6)
+            clop = bandpass(noise(0.05), 340, 1300) * env(int(0.05 * SR), 0.001, 0.038, curve=6) * 0.62
+            grit = bandpass(noise(0.10), 1400, 4200) * env(int(0.10 * SR), 0.004, 0.07, curve=5) * 0.10          # 튀는 흙
+            place(out, mix(thud, clop, grit) * k * rng.uniform(0.85, 1.1), max(0.0, off + rng.uniform(-0.006, 0.006)))
+        write(os.path.join(S, "hoof_%d.wav" % v), reverb(out, 0.10, 0.5))
+
+
 if __name__ == "__main__":
     import sys
+    if "hoof" in sys.argv:
+        hoof()
+        sys.exit()
     if "grand" in sys.argv:
         grand()
         sys.exit()

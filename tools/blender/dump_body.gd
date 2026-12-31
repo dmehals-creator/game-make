@@ -7,20 +7,26 @@ func _initialize() -> void:
 	var a := OS.get_cmdline_user_args()
 	var id := "hanxin"
 	var out := "user://body.json"
+	var dyes := {}          # --dye 표.json: 빛깔만 바꾸어(dye.gd)
 	for i in a.size():
 		if a[i] == "--hero":
 			id = a[i + 1]
 		elif a[i] == "--out":
 			out = a[i + 1]
+		elif a[i] == "--dye":
+			dyes = load("res://tools/blender/dye.gd").table(a[i + 1])
 	await process_frame
 	var M = load("res://src/render/mannequin.gd")
 	var doll = load("res://src/hero/doll.gd").new()
-	var l: Dictionary = doll.body_look(load("res://src/hero/heroes.gd").look(id))
+	var worn: Dictionary = load("res://src/hero/heroes.gd").look(id)
+	if dyes.has(id):
+		load("res://tools/blender/dye.gd").put(worn, dyes[id])
+	var l: Dictionary = doll.body_look(worn)
 	doll.free()
 	l["dump"] = true
 	l = M._look_defaults(l)
 	var o: Dictionary = load("res://src/render/regalia.gd").dress(M.new(), l)
-	var d := {"net": bool((l.get("wear", {}) as Dictionary).get("net", false)), "rim": String((l.get("wear", {}) as Dictionary).get("rim", "")), "parts": o["parts"], "i": o["i"], "p": o["p"], "b": o["b"], "w": o["w"], "v": [], "n": [], "c": [], "uv": []}
+	var d := {"net": bool((l.get("wear", {}) as Dictionary).get("net", false)), "mail": String((l.get("wear", {}) as Dictionary).get("lace", "")), "rim": String((l.get("wear", {}) as Dictionary).get("rim", "")), "parts": o["parts"], "i": o["i"], "p": o["p"], "b": o["b"], "w": o["w"], "v": [], "n": [], "c": [], "uv": []}
 	for k in (o["v"] as Array).size():
 		var v: Vector3 = o["v"][k]
 		var n: Vector3 = o["n"][k]

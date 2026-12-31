@@ -2,6 +2,7 @@
 // UV = (가닥 0~1: 오른쪽 → 왼쪽, 길이 0~1: 위 → 아래). 자리는 마디(node)의 원점에서 잰 값
 shader_type spatial;
 render_mode cull_disabled, diffuse_lambert_wrap, specular_disabled;
+#define BRUSH_ON          // 붓으로 칠하는 길을 함께 넣는다(sheen.gdshaderinc)
 
 #include "res://src/render/garb_pattern.gdshaderinc"
 #include "res://src/render/sheen.gdshaderinc"
@@ -22,6 +23,7 @@ uniform float torn = 0.0;                 // 끝단이 해진 정도(0 = 말끔)
 
 uniform sampler2D folds : filter_linear_mipmap_anisotropic, hint_default_black;      // 블렌더로 셈한 주름(tools/blender/bake_cape.py): RG 기울기 · B 높이 · A 그늘
 uniform bool baked = false;
+uniform sampler2D cape_ink : filter_linear_mipmap_anisotropic, hint_default_white;      // 붓선과 농담(tools/blender/brushwork.py)
 
 varying vec3 v_nn;
 varying vec3 v_tu;
@@ -97,6 +99,7 @@ void vertex() {
 }
 
 void fragment() {
+	float frayed = 1.0;          // 해진 끝에서 잰 거리(미터) — 붓선이 이 가장자리를 따라간다
 	if (torn > 0.0) {
 		// 해진 끝단: 올이 풀려 들쭉날쭉하고, 몇 군데는 길게 찢어져 올라간다
 		float up_by = len * (1.0 - UV.y);
@@ -108,6 +111,8 @@ void fragment() {
 		float gap = 0.17 * (1.0 - up_by / high) * (0.75 + 0.5 * bp_noise(vec2(up_by * 60.0, cell)));
 		bool rip = up_by < high * torn && abs(lane - cell - 0.35 - 0.3 * bp_noise(vec2(cell, 2.0))) < gap;
 		if (up_by < rag * torn || rip) { discard; }
+		frayed = up_by - rag * torn;
+		if (up_by < high * torn) { frayed = min(frayed, (abs(lane - cell - 0.35 - 0.3 * bp_noise(vec2(cell, 2.0))) - gap) / 5.0 * 2.0 * v_half); }
 	}
 	vec2 m = vec2((UV.x - 0.5) * 2.0 * v_half, UV.y * len);      // 미터
 	float gold = 0.0;          // 금실인가
@@ -134,6 +139,7 @@ void fragment() {
 	float curl = gp_curl(g, 0.036, mod(floor((m.x + 0.5 * cell) / cell), 2.0) > 0.5 ? 1.0 : -1.0) * (1.0 - gp_fade(m * 40.0, 0.5, 1.1));
 	band = mix(band, line.rgb * 0.62, curl * step(low, 0.100));
 	c = mix(c, band * mix(0.75, 1.1, smoothstep(-0.9, 0.3, v_fold)), step(hem, 0.108));
+	vec3 dye = mix(col.rgb, mix(col.rgb * 0.42, line.rgb, curl * step(low, 0.100)), step(hem, 0.108));          // 붓으로 칠할 때의 물감
 	// 등에 수놓은 성(姓) 한 글자와 두 겹 고리
 	if (crest_k > 0.0) {
 		vec2 g2 = vec2(-m.x, m.y - 0.430);
@@ -149,9 +155,11 @@ void fragment() {
 		float k2 = max(gl, loop) * crest_k * smoothstep(1.02, 0.80, abs(UV.x - 0.5) * 2.0);
 		c = mix(c, line.rgb * stitch * mix(0.50, 1.12, smoothstep(-0.95, 0.25, v_fold)), k2 * 0.92);
 		gold = max(gold, k2);
+		dye = mix(dye, line.rgb, k2);
 	}
 	float thread = max(1.0 - smoothstep(0.0030, 0.0050, abs(hem - 0.108)), 1.0 - smoothstep(0.0024, 0.0040, abs(hem - 0.012)));
 	c = mix(c, line.rgb, thread * 0.9);
+	dye = mix(dye, line.rgb, thread);
 	gold = max(gold, thread);
 	if (!FRONT_FACING) {
 		gold = 0.0;
@@ -163,6 +171,28 @@ void fragment() {
 		gold *= 1.0 - dust * 0.6;
 		c *= mix(0.45, 1.0, fd.a);
 	}
+	if (brushed > 0.5) {
+		// 수묵담채(brush.gdshaderinc): 주름의 골은 굵은 먹, 등은 마른 붓. 자락 끝은 붓이 말라 종이가 비친다
+		vec4 k = texture(cape_ink, UV);
+		float px = sh_px(VERTEX, PROJECTION_MATRIX[1][1], VIEWPORT_SIZE.y);
+		float push = 0.55 + 0.95 * bp_noise(vec2(m.x * 9.0 + seed, m.y * 9.0));
+		float rim = min(min(side, low), frayed) - 0.0034 * push;
+		float over = (abs(dot(normalize(NORMAL), VIEW)) - 0.13) * 0.035;          // 천이 돌아 넘어가는 자리
+		float dry = smoothstep(0.42, 0.02, low) * smoothstep(0.52, 0.80, bp_noise(vec2(m.x * 150.0 + seed, m.y * 5.0)) * 0.62 + bp_noise(vec2(m.x * 46.0, m.y * 3.0 + seed)) * 0.38);
+		vec4 pg = vec4(FRONT_FACING ? dye : lining.rgb, k.b * 2.0 * mix(1.18, 0.94, fd.a) * mix(1.35, 1.0, smoothstep(0.0, 0.16, UV.y)));
+		vec4 ln = vec4(min((k.r - 0.5) * 2.0 * BW_RM, min(rim, over)), (k.g - 0.5) * 2.0 * BW_RF, max(k.a, dry * 0.72) * (FRONT_FACING ? 1.0 : 0.3), bp_noise(m * vec2(30.0, 9.0) + seed));
+		bw_pig = pg;
+		bw_line = ln;
+		bw_px = vec2(px, 0.0);
+		sh_mat = vec4(0.0);
+		sh_tan = vec3(0.0);
+		vec3 fc = bw_flat(pg, ln, px);
+		AO = 0.62;
+		AO_LIGHT_AFFECT = 0.0;
+		ALBEDO = gp_flash(fc, flash * 0.8);
+		EMISSION = gp_glow(fc, flash * 0.7);
+		ROUGHNESS = BW_MARK;
+	} else {
 	vec3 up = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 	sh_mat = mix(vec4(0.16, 0.30, 0.52, 0.30), vec4(1.10, 0.58, 0.20, 0.0), gold);          // 도톰한 비단: 비껴 보면 윤기, 해를 등지면 빛이 스민다
 	sh_tan = vec3(0.0);
@@ -171,4 +201,5 @@ void fragment() {
 	ALBEDO = gp_flash(c, flash * 0.8);
 	EMISSION = gp_glow(c, flash * 0.7) + sh_rim(NORMAL, VIEW, up, c);
 	ROUGHNESS = 0.8;
+	}
 }
