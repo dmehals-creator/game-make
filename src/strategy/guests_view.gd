@@ -849,7 +849,7 @@ func dlg_tale() -> void:
 		var ch: Dictionary = t.choices[n]
 		var idx: int = n
 		var why := Tales.can(wd, ch)
-		var b: Button = m._btn(ch.label, func() -> void: _tale_done(Tales.choose(w(), idx), cid), 740, why)
+		var b: Button = m._btn(Encounters.fill(wd, ch.label, x.at, x.cid), func() -> void: _tale_done(Tales.choose(w(), idx), cid), 740, why)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		tv.add_child(b)

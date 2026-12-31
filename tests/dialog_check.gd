@@ -17,7 +17,7 @@ const KINDS := [
 	["persuade", "--join", "zhonglimei", "--won", "0"], ["report"], ["roster"], ["roster", "--join", "hanxin"],
 	["guest", "--fold", "--map-months", "3"], ["guest", "--join", "shentujia", "--how", "army"], ["guest", "--join", "zhujia"],
 	["guest", "--join", "jinxi", "--fold", "--map-months", "4"], ["guest", "--join", "zhangcang", "--fold", "--map-months", "5", "--advisor", "xiaohe"], ["guest", "--join", "shusuntong", "--how", "free", "--tries", "1"],
-	["guest", "--join", "jinxi", "--way", "duel", "--ended"], ["guest", "--join", "zhangcang", "--way", "志", "--ended"], ["rumors"], ["raze"], ["roster", "--tab", "장수"], ["roster", "--tab", "글"], ["tale"], ["tale", "--tale", "even_meat"],
+	["guest", "--join", "jinxi", "--way", "duel", "--ended"], ["guest", "--join", "zhangcang", "--way", "志", "--ended"], ["gifts", "--vault", "night_sword,rice_ball,wall_books", "--relics", "hanxin:strategy_book,hanxin:black_horse,xiaohe:salve"], ["gifts", "--vault", "yellow_stone", "--relics", "xiaohe:wall_books", "--sel", "wall_books"], ["none", "--vault", "night_sword"], ["reward", "--vault", "night_sword"], ["roster", "--join", "hanxin", "--vault", "night_sword"], ["rumors"], ["raze"], ["roster", "--tab", "장수"], ["roster", "--tab", "글"], ["tale"], ["tale", "--tale", "even_meat"],
 	["news", "--map-months", "2"], ["news", "--map-months", "5"], ["news", "--map-months", "8"], ["news", "--map-months", "13"],
 	["none", "--act", "2"], ["march", "--act", "2"], ["home", "--act", "2"], ["home", "--act", "2", "--grade", "정", "--saved", "0.2"], ["news", "--act", "2", "--map-months", "2"],
 	["none", "--act", "3"], ["lords", "--act", "3"], ["finale", "--act", "3"], ["end", "--act", "3"], ["end", "--act", "3", "--how", "defeat"],
@@ -28,7 +28,7 @@ const KINDS_XY := [
 	["none"], ["court"], ["court", "--seat", "chancellor"], ["attack"], ["move"], ["scheme"], ["scheme", "--kind", "beacon"], ["scheme", "--kind", "song"], ["scheme", "--kind", "bait"], ["scheme", "--kind", "discord"], ["scheme", "--kind", "flood"],
 	["recruit", "--join", "longju,xiangbo,jibu,weibao"], ["reward"], ["trade"], ["chronicle"], ["menu"], ["defend"], ["defend", "--by-lord"], ["build"], ["facility"], ["join"], ["found"], ["report"], ["roster"],
 	["guest", "--join", "zhaoping"], ["guest", "--join", "chenying", "--fold", "--map-months", "4"],
-	["guest", "--join", "lujia", "--how", "free"], ["guest", "--join", "chenying", "--way", "利", "--ended"], ["rumors"], ["raze"], ["roster", "--tab", "제후"], ["tale"],
+	["guest", "--join", "lujia", "--how", "free"], ["guest", "--join", "chenying", "--way", "利", "--ended"], ["gifts", "--vault", "counting_rods,salve", "--relics", "hanxin:strategy_book,hanxin:night_sword,hanxin:black_horse"], ["gifts", "--vault", "counting_rods", "--who", "guanying"], ["rumors"], ["raze"], ["roster", "--tab", "제후"], ["tale"],
 	["mind"], ["mind", "--rich"], ["lords"], ["lords", "--rich"], ["fief", "--join", "hanxin", "--rich"], ["fief", "--join", "pengyue", "--rich"], ["fief", "--join", "yingbu", "--rich"], ["finale", "--rich"], ["raid", "--rich"],
 	["special", "--special", "anyi"], ["special", "--special", "jingxing"], ["special", "--special", "lixia"], ["special", "--special", "weishui"], ["special", "--special", "sishui"],
 	["end", "--map-months", "34"], ["end", "--map-months", "34", "--how", "defeat"], ["end", "--map-months", "34", "--how", "timeout"],
@@ -69,6 +69,9 @@ func run() -> void:
 		cases.append(["meet", "--meet", e.id])
 		for i in e.choices.size():
 			cases.append(["met", "--meet", e.id, "--pick", str(i)])
+	if scen == "hanzhong":          # 태수의 사연은 두 해가 같다
+		for t in Guests.data().tales:
+			cases.append(["tale", "--tale", t.id])
 	var part := Game.arg_value("--part", "1/1").split("/")
 	var k := int(part[0]) - 1
 	var parts := maxi(1, int(part[1]))
@@ -91,6 +94,9 @@ func run() -> void:
 			if m._row_width(m.top) > scr.x - 36.0:
 				bad += 1
 				print("[창] 위 띠가 넘침: %s — %d" % [tag, m._row_width(m.top)])
+			for hole in _holes(m):
+				bad += 1
+				print("[창] 채우지 않은 빈칸: %s — %s" % [tag, hole])
 			if m._dlg == null:
 				# 팽월의 유격은 창이 아니라 지도에서 땅을 고르는 것: 고를 땅이 떠 있으면 열린 것으로 친다
 				if c[0] == "raid" and not m.view.targets.is_empty():
@@ -114,6 +120,20 @@ func run() -> void:
 		print("[창] 화면 크기가 1920×1080이 아님: %s" % str(vs))
 	print("[창] %d개를 열어 봄 · 넘침 %d · 가장 큰 창 %s %d · 열리지 않은 것 %s" % [n, bad, tallest[0], tallest[1], str(empty)])
 	Game.quit(0 if bad == 0 else 1)
+
+
+## 채우지 않은 빈칸({who} 같은 것)이나 서식 글자(%s)가 그대로 남은 글
+func _holes(root: Control) -> Array:
+	var out := []
+	for x in root.find_children("*", "Control", true, false):
+		var t := ""
+		if x is Label or x is Button:
+			t = x.text
+		elif x is RichTextLabel:
+			t = x.get_parsed_text()
+		if t.contains("{") or t.contains("}") or t.contains("%s") or t.contains("%d"):
+			out.append(t.left(60))
+	return out
 
 
 ## 처음 화면의 기록첩: 다 채운 것·조금 채운 것이 화면 안에 드는가

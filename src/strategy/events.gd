@@ -317,6 +317,8 @@ static func apply_effects(w: World, effects: Array) -> void:
 			if ef.status == "dead" and c.status == "dead":
 				continue
 			c.status = ef.status
+			if ef.status == "dead" and c.faction == w.player:
+				Gifts.keepsake(w, ef.char_status)
 			if ef.has("at"):
 				c.at = ef.at
 			if ef.has("loyalty"):

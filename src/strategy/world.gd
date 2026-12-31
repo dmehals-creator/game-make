@@ -51,6 +51,7 @@ var queue: Array = []
 ## 적이 우리 땅을 치러 온 싸움(달을 넘길 때 생김, 직접 싸우거나 맡김)
 var incoming: Array = []
 var omens: Array = []            # 우리 땅을 노리는 적의 낌새(raids.gd): [{by, from, to, with, need, made}]
+var vault: Array = []            # 곳간의 보물(아직 임자를 정하지 않은 것 — gifts.gd)
 ## 항우가 이끄는 초군: {} 또는 {at, troops, train, chars, months}. 형양 시나리오는 처음부터 있고 상태가 더 많다(hegemon.gd)
 var chu_army: Dictionary = {}
 ## 시간이 걸리는 계략·효과: [{kind, target, left, by}]
@@ -255,7 +256,7 @@ func to_dict() -> Dictionary:
 		"factions": factions, "provs": provs, "roads": roads, "chars": chars, "flags": flags, "fired": fired,
 		"queue": queue, "incoming": incoming, "omens": omens, "chu_army": chu_army, "schemes": schemes, "chronicle": chronicle,
 		"ended": ended, "stats": stats, "report": report, "joined": joined, "trade": trade, "posts": posts,
-		"meets": meets, "met": met, "later": later, "spy": spy, "agents": agents, "fresh": fresh, "guests": guests, "tale": tale, "told": told, "rng_seed": rng.seed, "rng_state": rng.state}
+		"meets": meets, "met": met, "later": later, "spy": spy, "agents": agents, "fresh": fresh, "guests": guests, "tale": tale, "told": told, "vault": vault, "rng_seed": rng.seed, "rng_state": rng.state}
 
 
 static func from_dict(d: Dictionary) -> World:
@@ -280,7 +281,7 @@ static func from_dict(d: Dictionary) -> World:
 		w.set(k, d[k].duplicate(true))
 	# 12/23에 생긴 것(그 전 저장에는 없다)
 	w.trade = d.get("trade", {"t": 0, "n": 0}).duplicate()
-	for k in ["meets", "met", "later", "spy", "agents", "fresh", "guests", "tale", "told", "omens"]:
+	for k in ["meets", "met", "later", "spy", "agents", "fresh", "guests", "tale", "told", "omens", "vault"]:
 		if d.has(k):
 			w.set(k, d[k].duplicate(true))
 	w.rng.seed = d.rng_seed
@@ -516,10 +517,13 @@ func is_lord(cid: String) -> bool:
 
 ## 대장이 될 수 있는가(한신은 대장군이 되기 전에는 부장까지만)
 func can_lead(cid: String) -> bool:
-	if not chars.has(cid):
-		return false
+	return chars.has(cid) and not unnamed(cid)
+
+
+## 아직 이름을 얻지 못한 사람인가(206년의 한신: 단에 오르기 전). 단에 올릴 사건은 1·2막에만 있으므로 3막부터는 묻지 않는다
+func unnamed(cid: String) -> bool:
 	var need: String = chars[cid].get("lead_after", "")
-	return need == "" or flags.has(need)
+	return need != "" and not flags.has(need) and act < 3
 
 
 func active(cid: String) -> bool:

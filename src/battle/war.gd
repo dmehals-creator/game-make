@@ -228,6 +228,9 @@ func spawn() -> void:
 		for i in (clampi(int(round(1.7 * k)) - 1, 0, 2) if not walled else 0):
 			last.append([Army.INF, ["후군", "후군 뒷줄"][i], 60, m_em + 3.0, hp, 34.0])
 		waves.append({"name": "친위대", "t": every, "units": last, "side": "", "warned": false})
+	# 두 길로 온 싸움(raids.gd의 함께 치기): 맨 뒤의 물결이 다른 길로 온 군사다
+	if cfg.has("with"):
+		waves[-1].merge({"head": "다른 길에서 먼지가 인다", "note": "%s %s명이 닿는다" % [cfg.with.name, cfg.with.troops]})
 	foe_form = {"fierce": "wedge", "guard": "circle", "spear": "geese"}[temper]
 	army.formation[1] = foe_form
 	han0 = 0
@@ -847,7 +850,7 @@ func _wave_tick(delta: float) -> void:
 		if Battlefield.layout == "siege":
 			where = "성문" if siege == null else ("성안" if not siege.mine else "남쪽")
 		where = String(v.get("where", where))
-		battle.hud.banner("%s에 먼지가 인다" % where if where != "성문" else "성문이 열린다", "적의 %s 온다" % World.i_ga(v.name), false, 2.6)
+		battle.hud.banner(v.get("head", "%s에 먼지가 인다" % where if where != "성문" else "성문이 열린다"), v.get("note", "적의 %s 온다" % World.i_ga(v.name)), false, 2.6)
 		battle.foe_say("m_assault")
 		Game.sfx("drum", -2.0, 0.75)
 		var to: Vector2 = v.get("to", Vector2(0, -12) if siege == null else (Vector2(0, -92) if not siege.mine else Vector2(0, -60)))

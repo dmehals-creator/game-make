@@ -15,6 +15,8 @@ func _init() -> void:
 		_court(id)
 		_advice(id)
 	_absent()
+	_named()
+	_retake()
 	print("[규칙] 살핀 것 %d · 문제 %d" % [seen, bad])
 	quit(1 if bad > 0 else 0)
 
@@ -31,6 +33,31 @@ func _new(id: String, n: int = 7) -> World:
 	Turn.start(w)
 	w.factions[w.player].grain = 90000
 	return w
+
+
+## 단에 오르지 못한 한신도 3막부터는 대장이 될 수 있다(막이 바뀌면 단에 올릴 사건이 없다)
+func _named() -> void:
+	var w := _new("hanzhong")
+	_ok(not w.can_lead("hanxin") and w.unnamed("hanxin") and Court.can_sit(w, "advisor", "hanxin") != "", "1막: 단에 오르기 전의 한신이 대장이 됨")
+	w.act = 3
+	_ok(w.can_lead("hanxin") and Court.can_sit(w, "general", "hanxin") == "", "3막: 한신이 대장이 되지 못함")
+	w.act = 1
+	w.flags["general_named"] = w.now()
+	_ok(w.can_lead("hanxin"), "단에 오른 한신이 대장이 되지 못함")
+
+
+## 초나라와 맞설 수 없는 1막에도, 초나라에 빼앗긴 우리 땅은 되찾으러 갈 수 있다. 본디 초나라 땅은 안 된다
+func _retake() -> void:
+	var w := _new("hanzhong")
+	BattleCalc.change_owner(w, "jiangzhou", "chu")
+	_ok(Orders.can_attack(w, "nanzheng", "jiangzhou") == "", "빼앗긴 강주를 되찾으러 갈 수 없음: %s" % Orders.can_attack(w, "nanzheng", "jiangzhou"))
+	BattleCalc.change_owner(w, "jiangling", "chu")
+	_ok(Orders.can_attack(w, "jiangzhou", "jiangling") != "", "막히지 않음")
+	BattleCalc.change_owner(w, "jiangzhou", "han")
+	_ok(Orders.can_attack(w, "jiangzhou", "jiangling") != "", "우리 땅이 아니었던 초나라 땅을 1막에 침")
+	BattleCalc.change_owner(w, "jiangling", "han")
+	BattleCalc.change_owner(w, "jiangling", "chu")
+	_ok(Orders.can_attack(w, "jiangzhou", "jiangling") == "", "얻었다가 빼앗긴 강릉을 되찾으러 갈 수 없음")
 
 
 ## 벼슬: 처음 자리 · 한 사람 한 자리 · 힘이 드는 곳 · 거두기 · 떠난 사람의 자리 · 저장

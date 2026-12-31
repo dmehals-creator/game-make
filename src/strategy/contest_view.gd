@@ -255,7 +255,6 @@ class Stage extends Control:
 		nm.position = Vector2(0, 386)
 		add_child(nm)
 		mood = m._lbl("", 22, Game.INK3, Game.font_bold, 0.0, HORIZONTAL_ALIGNMENT_RIGHT)
-		mood.position = Vector2(size.x, 0)
 		add_child(mood)
 		lines = VBoxContainer.new()
 		lines.position = Vector2(256, 78)
@@ -422,6 +421,7 @@ class Stage extends Control:
 			mood.text = "%s — %s" % [m.w.cname(mt.cid), pool[mt.n % pool.size()]]
 			mood.add_theme_color_override("font_color", {"hear": Color("#2F6F62"), "shun": Game.HAN}.get(mt.mood(), Game.INK3))
 			mood.reset_size()
+			mood.position.x = custom_minimum_size.x - mood.size.x          # 저울의 오른쪽 끝에 맞춘다(그 사람의 초상을 넘지 않게)
 
 	## 끝: 판에 넣고, 도장과 한마디, 저절로 닫히는 단추
 	func _end() -> void:

@@ -29,6 +29,11 @@ static func on(w: World) -> bool:
 	return not w.old and not Lords.on(w)
 
 
+## 우리 땅이었던 곳인가. 초나라와 맞설 수 없는 막에서도 빼앗긴 우리 땅은 되찾으러 갈 수 있다
+static func once_ours(w: World, pid: String) -> bool:
+	return w.provs[pid].has("lost") or String(w.scen.provinces.get(pid, {}).get("owner", "")) == w.player
+
+
 static func name_of(w: World) -> String:
 	return NAMES[clampi(w.act, 0, 4)] if on(w) else Lords.step_name(w) if Lords.on(w) else ""
 

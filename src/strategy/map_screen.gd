@@ -68,6 +68,7 @@ var acts: ActsView
 var realm: RealmView
 var court: CourtView             # 벼슬과 책사의 귀띔
 var gv: GuestsView               # 소문 · 손님 · 결 · 사연(12/30)
+var gifts: GiftsView             # 보물 선물
 
 
 func setup(world: World) -> void:
@@ -78,6 +79,7 @@ func setup(world: World) -> void:
 	realm = RealmView.new(self)
 	court = CourtView.new(self)
 	gv = GuestsView.new(self)
+	gifts = GiftsView.new(self)
 	Game.retold = Lords.retell(w, Game.voice_table())
 
 
@@ -909,7 +911,7 @@ func _chronicle() -> void:
 
 
 ## 다음 달에 일어날 일 한 줄(연대기 맨 위): 한 달 더 넘겨 보고 싶어지게
-const AHEAD_COL := {"betray": "#B3261E", "chu": "#B3261E", "lord": "#B3261E", "omen": "#B3261E", "build": "#6B4F2A", "harvest": "#2F6F62", "back": "#22456B", "scheme": "#22456B", "meet": "#7A3B6B", "soon": "#6B645B"}
+const AHEAD_COL := {"betray": "#B3261E", "chu": "#B3261E", "lord": "#B3261E", "omen": "#B3261E", "ward": "#2F6F62", "build": "#6B4F2A", "harvest": "#2F6F62", "back": "#22456B", "scheme": "#22456B", "meet": "#7A3B6B", "soon": "#6B645B"}
 const AHEAD_MAX := 4
 
 
@@ -1006,6 +1008,7 @@ func _side_overview() -> void:
 	side.add_child(_rich(_monthly_all(), 24))
 	for m in w.meets:
 		side.add_child(_meet_btn(m))
+	gifts.vault_btn(side)
 	gv.tale_btn(side)
 	gv.near(side)
 	var mine := w.provs_of(w.player)
@@ -2778,6 +2781,8 @@ func _dlg_met(id: String, r: Dictionary) -> void:
 		tw.tween_property(art, "modulate:a", 1.0, 0.25)
 		lv.add_child(_lbl("보물", 22, MEET_COL, Game.font_bold, 0.0, HORIZONTAL_ALIGNMENT_CENTER))
 		lv.add_child(_lbl(Encounters.relic(rid).get("name", ""), 38, Game.INK, Game.font_brush, 300.0, HORIZONTAL_ALIGNMENT_CENTER))
+	if rid != "" and not rid in w.vault:
+		rid = ""                       # 이미 누군가에게 간 보물(사진용)
 	else:
 		lv.add_child(_meet_face(d, 280, 364, Portrait.BUST))
 	var tv := VBoxContainer.new()
@@ -2790,15 +2795,20 @@ func _dlg_met(id: String, r: Dictionary) -> void:
 	if rid != "":
 		tv.add_child(_rich("[b][color=#7A3B6B]%s[/color][/b] — %s%s" % [Encounters.relic(rid).name, Encounters.relic(rid).desc, _relic_stats(rid)], 23, 660))
 	for g in r.gains:
-		if rid != "" and String(g).begins_with("보물"):
-			tv.add_child(_rich("[color=#2F6F62][b]· %s[/b][/color]" % _esc(World.i_ga(w.cname(r.cid)) + " 지닌다"), 24, 660))
-		else:
+		if rid == "" or not String(g).begins_with("보물"):
 			tv.add_child(_rich("[color=#2F6F62][b]· %s[/b][/color]" % _esc(String(g)), 24, 660))
 	if r.gains.is_empty():
 		tv.add_child(_lbl("얻은 것은 없다. 이야기만 남았다.", 23, Game.INK3))
 	_gap(tv, 4)
-	tv.add_child(_btn("알겠다", done, 240))
-	_focus_first(tv)
+	if rid != "":
+		# 얻은 자리에서 바로 누구에게 줄지 고른다(누르는 수는 「알겠다」 하나와 같다)
+		gifts.pick(tv, rid, r.cid, func(to: String) -> void:
+			done.call()
+			if to != "":
+				gifts.hand(to, rid))
+	else:
+		tv.add_child(_btn("알겠다", done, 240))
+		_focus_first(tv)
 	Game.sfx("ult" if rid != "" else ("gong" if r.get("success", false) else "drum"), -10.0)
 
 
@@ -2809,14 +2819,6 @@ func _relic_stats(rid: String) -> String:
 	for k in st:
 		t += " · %s +%d" % [Encounters.STAT_NAMES.get(k, k), int(st[k])]
 	return t
-
-
-## 그 사람이 지닌 보물들(명부의 자세한 칸)
-func _relic_rows(parent: Control, cid: String, wrap_w: float) -> void:
-	for rid in Encounters.relics_of(w, cid):
-		var h := _hbox(parent, 12)
-		h.add_child(RelicArt.make(Encounters.relic(rid).get("pic", ""), 62.0))
-		h.add_child(_rich("[b][color=#7A3B6B]%s[/color][/b]%s\n%s" % [Encounters.relic(rid).get("name", ""), _relic_stats(rid), Encounters.relic(rid).get("desc", "")], 20, wrap_w - 74.0))
 
 
 ## 능력 막대 하나: 이름 · 막대 · 숫자
@@ -3101,7 +3103,7 @@ func _roster_detail(box: VBoxContainer, cid: String) -> void:
 	var ult := _ult_line(cid)
 	if ult != "":
 		box.add_child(_rich(ult, 21, 540))
-	_relic_rows(box, cid, 540.0)
+	gifts.rows(box, cid, 540.0)
 	if grp == "ours" and c.status == "active":
 		var use := _join_use(cid)
 		if use != "":
@@ -3990,6 +3992,8 @@ func _scene_setup(a: Dictionary, defending: bool, hero: String = "") -> Dictiona
 	if Lords.on(w):
 		var us: Dictionary = w.factions[w.player]
 		cfg.merge({"us_name": us.name, "us_seal": us.seal, "us_color": us.color}, true)
+	if defending and a.has("with") and int(a.with.get("troops", 0)) > 0:          # 다른 길로 온 군사는 나중에 닿는다
+		cfg["with"] = {"name": "%s의 %s 군사" % [w.fname(a.with.by), w.pname(a.with.from)], "troops": Rules.fmt(int(a.with.troops))}
 	var sp := Special.find(w, a, defending, hero)
 	var tale := String(sp.get("battle", ""))
 	return Special.dress(sp, cfg, Story.cfg_of(tale) if Story.CFG.has(tale) else {}, "기원전 %d년 %d월" % [-w.year, w.month])
@@ -4253,6 +4257,7 @@ func demo(kind: String, pid: String) -> void:
 	if sel != "" and Game.arg_value("--map-heart", "") != "":
 		w.provs[sel].support = float(Game.arg_value("--map-heart"))
 	# 사진용: 보물을 지닌 사람(--relics 사람id:보물id,…)과 찾아온 기연(--open 기연id,…)
+	w.vault.append_array(Array(Game.arg_value("--vault", "").split(",", false)))
 	for rr in Game.arg_value("--relics", "").split(",", false):
 		var kv := String(rr).split(":")
 		if kv.size() == 2 and w.chars.has(kv[0]):
@@ -4429,6 +4434,9 @@ func demo(kind: String, pid: String) -> void:
 			_dlg_roster(Game.arg_value("--join", ""))
 		"rumors":
 			gv.dlg_rumors(at)
+		"gifts":
+			# 보물 창(--vault 보물,보물 · --sel 고른 보물 · --who 비출 사람)
+			gifts.dlg(Game.arg_value("--sel", ""), Game.arg_value("--who", ""))
 		"raze":
 			w.provs[at].builds = ["farm", "farm", "market", "market", "inn"]
 			w.provs[at].slots = 5
@@ -4899,6 +4907,8 @@ func _dlg_reward(picked: Array = [], fresh: bool = true) -> void:
 	var ml := _rich("가진 돈 [b]%s[/b]금" % Rules.fmt(w.gold()), 24, 260)
 	ml.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(ml)
+	if not w.vault.is_empty():
+		row.add_child(_btn("보물을 건넨다 (%d)" % w.vault.size(), func() -> void: gifts.dlg(), 250))
 	row.add_child(_btn("닫기", _close_dialog, 180))
 	var go := _btn("%d명에게 상을 준다 (−%s금)" % [picked.size(), Rules.fmt(picked.size() * Rules.REWARD_GOLD)] if not picked.is_empty() else "받을 사람을 고른다",
 		func() -> void:

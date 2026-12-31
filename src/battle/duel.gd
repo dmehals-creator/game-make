@@ -1525,7 +1525,7 @@ func draw(hud, S: Vector2) -> void:
 			hud._swash(Vector2(S.x * 0.5, S.y * 0.32 + 66.0), 760.0, 66.0, 1.0, (t - 1.0) / 0.3)
 			hud._t(Vector2(0, S.y * 0.32 + 78.0), cry.sub, 36, ink, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, S.x, 8)
 		return
-	hud._t(Vector2(x, 131), "이길 몫 %d%%" % roundi(100.0 * bout.chance()), 24, Color(ink, into), Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, w)
+	hud._t(Vector2(x, 131), "이길 몫 %d%%" % clampi(roundi(100.0 * bout.chance()), 1, 99), 24, Color(ink, into), Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, w)
 	if step == "fight" and hud.banners.is_empty():
 		_plates(hud, S)
 	_buttons(hud, S, into)

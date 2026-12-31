@@ -1,19 +1,62 @@
 {
-  "_설명": "기연(뜻밖의 만남)과 보물. 규칙은 src/strategy/encounters.gd. 우리 땅에 '奇' 표시로 석 달 머물다 사라진다(놓쳐도 손해 없음, 할 일을 쓰지 않음). 고르기마다 시험하는 능력(stat)과 어려움(need), 잘됐을 때(ok)·안 됐을 때(no). 효과: stat·loyalty·treasure(간 사람) · prov(그 땅) · gold·grain·troops·chu·flag · all_loyalty · reveal(숨은 사람) · later(몇 달 뒤). 글의 {who}는 간 사람, {place}는 땅. 글은 모두 새로 썼고 근거는 docs/history.md 15절.",
+  "_설명": "기연(뜻밖의 만남)과 보물. 규칙은 src/strategy/encounters.gd. 우리 땅에 '奇' 표시로 석 달 머물다 사라진다(놓쳐도 손해 없음, 할 일을 쓰지 않음). 고르기마다 시험하는 능력(stat)과 어려움(need), 잘됐을 때(ok)·안 됐을 때(no). 효과: stat·loyalty·treasure(나라의 곳간 — 누구에게 줄지는 gifts.gd) · prov(그 땅) · gold·grain·troops·chu·flag · all_loyalty · reveal(숨은 사람) · later(몇 달 뒤). 글의 {who}는 간 사람, {place}는 땅. 글은 모두 새로 썼고 근거는 docs/history.md 15절.",
   "treasures": {
-    "strategy_book": {"name": "낡은 죽간 병서", "glyph": "書", "pic": "scroll", "stats": {"int": 6}, "perk": "plot", "desc": "끈이 세 번 끊어지도록 읽은 병서. 직접 싸울 때 비책을 한 번 더 쓴다."},
-    "night_sword": {"name": "밤에 우는 검", "glyph": "劍", "pic": "sword", "stats": {"str": 6}, "perk": "sword", "desc": "사흘 밤낮을 두드려 벼린 칼. 직접 싸울 때 베는 힘 +15%."},
-    "black_horse": {"name": "먹빛 말", "glyph": "馬", "pic": "horse", "stats": {"str": 4, "cha": 2}, "perk": "horse", "desc": "주인을 스스로 고른 말. 직접 싸울 때 더 빨리 달린다(+12%)."},
-    "mohist_plan": {"name": "묵가의 쇠뇌 그림", "glyph": "弩", "pic": "bow", "stats": {"int": 3, "pol": 2}, "perk": "volley", "desc": "여러 살을 잇달아 거는 쇠뇌의 짜임새. 직접 싸울 때 일제사격이 잦아진다."},
-    "salve": {"name": "떠돌이 의원의 고약", "glyph": "藥", "pic": "gourd", "stats": {"cha": 2}, "perk": "salve", "desc": "칼 상처에 바르면 이튿날 말을 탄다. 직접 싸울 때 체력 +15%."},
-    "wall_books": {"name": "벽 속의 책", "glyph": "籍", "pic": "scroll", "stats": {"pol": 7}, "perk": "", "desc": "불길을 피해 벽 속에 숨겼던 옛 법률과 노래. 태수로 있으면 고을이 더 잘 다스려진다."},
-    "tiger_skin": {"name": "흰 호랑이 가죽", "glyph": "虎", "pic": "hide", "stats": {"str": 3, "cha": 4}, "perk": "awe", "desc": "이 가죽을 두른 사람이 나서면 적이 움찔한다. 직접 싸울 때 적의 첫 사기가 낮다."},
-    "rice_ball": {"name": "식지 않는 주먹밥", "glyph": "飯", "pic": "rice", "stats": {"cha": 5}, "perk": "breath", "desc": "빨래터의 그 밥을 싸던 잎. 직접 싸울 때 부대 곁에서 숨을 고르면 두 배로 빨리 낫는다."},
-    "handan_shoes": {"name": "한단의 신", "glyph": "履", "pic": "shoes", "stats": {"cha": 4, "int": 2}, "perk": "horse", "desc": "제 걸음을 잃지 않은 사람에게만 맞는 신. 직접 싸울 때 더 빨리 달린다(+12%)."},
-    "counting_rods": {"name": "도주공의 산가지", "glyph": "算", "pic": "rods", "stats": {"pol": 6, "cha": 2}, "perk": "", "desc": "천금을 세 번 모아 세 번 나눠 준 사람의 셈대. 태수로 있으면 고을이 더 잘 다스려진다."},
-    "horn_bow": {"name": "누번의 뿔활", "glyph": "弓", "pic": "horn", "stats": {"str": 5}, "perk": "arrow", "desc": "소뿔을 덧대어 짧고 센 활. 직접 싸울 때 우리 쇠뇌대의 살이 더 매섭다(+15%)."},
-    "white_silk": {"name": "직실의 흰 비단", "glyph": "帛", "pic": "silk", "stats": {"cha": 5, "pol": 2}, "perk": "cheer", "desc": "이름 없는 여인이 밤새 짠 비단. 깃발에 매고 나서면 우리 군의 첫 사기가 높다."},
-    "yellow_stone": {"name": "누런 돌", "glyph": "石", "pic": "stone", "stats": {"int": 3, "gi": 4}, "perk": "wit", "desc": "곡성산 아래에서 기다리던 돌. 직접 싸울 때 책사들의 기운이 더 빨리 찬다(+20%)."}
+    "strategy_book": {"name": "낡은 죽간 병서", "glyph": "書", "pic": "scroll", "stats": {"int": 6}, "perk": "plot", "desc": "끈이 세 번 끊어지도록 읽은 병서. 직접 싸울 때 비책을 한 번 더 쓴다.",
+      "fit": "int", "glad": "끈이 세 번 끊어졌다면 네 번째는 제가 끊겠습니다.",
+      "own": {"zhangliang": "다리 위의 그 노인이 웃고 계시겠습니다. 남은 데는 제가 마저 읽겠습니다.", "hanxin": "밥을 빌어먹던 때에도 책만은 빌려 읽었습니다. 이것은 돌려드리지 않아도 되겠지요."}},
+    "night_sword": {"name": "밤에 우는 검", "glyph": "劍", "pic": "sword", "stats": {"str": 6}, "perk": "sword", "desc": "사흘 밤낮을 두드려 벼린 칼. 직접 싸울 때 베는 힘 +15%.",
+      "fit": "str", "glad": "칼이 우는 것은 쓰일 데를 찾는 소리입니다. 오늘 밤은 조용하겠군요.",
+      "own": {"hanxin": "칼을 차고도 뽑지 않던 날이 있었습니다. 이 칼이 운다면, 이제 뽑을 때라는 뜻이겠지요."}},
+    "black_horse": {"name": "먹빛 말", "glyph": "馬", "pic": "horse", "stats": {"str": 4, "cha": 2}, "perk": "horse", "desc": "주인을 스스로 고른 말. 직접 싸울 때 더 빨리 달린다(+12%).",
+      "fit": "str", "glad": "좋은 말은 사람보다 먼저 싸움을 압니다. 제 몫의 콩을 나누어 먹이겠습니다.",
+      "own": {"xiahouying": "고삐를 쥐어 보면 압니다. 이놈은 수레를 끌 말이 아니라 싸움을 끌 말입니다.", "qiaoyao": "말 천 마리를 쳐 보았지만 이런 털빛은 처음입니다. 이름을 지어도 되겠습니까?"}},
+    "mohist_plan": {"name": "묵가의 쇠뇌 그림", "glyph": "弩", "pic": "bow", "stats": {"int": 3, "pol": 2}, "perk": "volley", "desc": "여러 살을 잇달아 거는 쇠뇌의 짜임새. 직접 싸울 때 일제사격이 잦아진다.",
+      "fit": "int", "glad": "한 틀이 살 열을 문다…. 장인들을 불러 주십시오. 오늘 밤에 시작하겠습니다.",
+      "own": {"zhuoshi": "나무 걸쇠를 쇠로 바꾸면 살이 더 멀리 갑니다. 풀무부터 세우겠습니다.", "kongshi": "나무 걸쇠를 쇠로 바꾸면 살이 더 멀리 갑니다. 풀무부터 세우겠습니다."}},
+    "salve": {"name": "떠돌이 의원의 고약", "glyph": "藥", "pic": "gourd", "stats": {"cha": 2}, "perk": "salve", "desc": "칼 상처에 바르면 이튿날 말을 탄다. 직접 싸울 때 체력 +15%.",
+      "fit": "cha", "glad": "제 상처보다 군사들 상처에 먼저 쓰겠습니다.",
+      "own": {"fankuai": "고기를 썰다 벤 데에도 듣습니까? 하하, 아껴 바르겠습니다!", "yangqing": "약재가 셋, 넷…. 하나는 저도 모르겠습니다. 며칠만 주십시오."}},
+    "wall_books": {"name": "벽 속의 책", "glyph": "籍", "pic": "scroll", "stats": {"pol": 7}, "perk": "", "desc": "불길을 피해 벽 속에 숨겼던 옛 법률과 노래. 태수로 있으면 고을이 더 잘 다스려진다.",
+      "fit": "pol", "glad": "불에 타지 않은 법이라니. 한 줄도 버리지 않겠습니다.",
+      "own": {"xiaohe": "함양에 들던 날 다들 금을 실을 때 저는 책을 실었습니다. 그때 빠진 것이 여기 있었군요.", "fusheng": "벽 속에 책을 감춘 사람이 저 말고 또 있었군요. 그 사람도 살아 있으면 좋겠습니다."}},
+    "tiger_skin": {"name": "흰 호랑이 가죽", "glyph": "虎", "pic": "hide", "stats": {"str": 3, "cha": 4}, "perk": "awe", "desc": "이 가죽을 두른 사람이 나서면 적이 움찔한다. 직접 싸울 때 적의 첫 사기가 낮다.",
+      "fit": "str", "glad": "이것을 두르고 물러서면 호랑이가 웃겠지요. 물러서지 않겠습니다.",
+      "own": {"yingbu": "호랑이는 제 가죽을 누가 두르는지 가립니다. 이놈은 눈이 있군요."}},
+    "rice_ball": {"name": "식지 않는 주먹밥", "glyph": "飯", "pic": "rice", "stats": {"cha": 5}, "perk": "breath", "desc": "빨래터의 그 밥을 싸던 잎. 직접 싸울 때 부대 곁에서 숨을 고르면 두 배로 빨리 낫는다.",
+      "fit": "cha", "glad": "아직 따뜻하군요. 군사들과 한 알씩 나누어 먹겠습니다.",
+      "own": {"hanxin": "…이 밥 냄새를 압니다. 빨래터의 그 밥입니다. 천금으로 갚겠다 했는데, 빚이 또 늘었군요."}},
+    "handan_shoes": {"name": "한단의 신", "glyph": "履", "pic": "shoes", "stats": {"cha": 4, "int": 2}, "perk": "horse", "desc": "제 걸음을 잃지 않은 사람에게만 맞는 신. 직접 싸울 때 더 빨리 달린다(+12%).",
+      "fit": "cha", "glad": "남의 걸음을 흉내 내지 말라는 뜻으로 신겠습니다.",
+      "own": {"zhanger": "조나라 길은 눈을 감고도 걷지요. 한단에 다시 들어갈 때 이것을 신겠습니다.", "qiji": "춤추는 사람에게 신이 무엇인지 아시는군요."}},
+    "counting_rods": {"name": "도주공의 산가지", "glyph": "算", "pic": "rods", "stats": {"pol": 6, "cha": 2}, "perk": "", "desc": "천금을 세 번 모아 세 번 나눠 준 사람의 셈대. 태수로 있으면 고을이 더 잘 다스려진다.",
+      "fit": "pol", "glad": "천금을 세 번 흩은 사람의 셈이라면, 나누는 법부터 배우겠습니다.",
+      "own": {"zhangcang": "한 벌에 반 푼씩 닳은 자리가 있군요. 이만큼 센 사람이라면 저와 말이 통했을 겁니다.", "shishi": "수레 수백 대를 굴려도 셈은 이 여섯 치에서 나옵니다. 잘 알아보셨습니다.", "daojian": "남들이 꺼리는 것을 사고, 남들이 찾을 때 판다. 이 산가지가 그렇게 말하는군요."}},
+    "horn_bow": {"name": "누번의 뿔활", "glyph": "弓", "pic": "horn", "stats": {"str": 5}, "perk": "arrow", "desc": "소뿔을 덧대어 짧고 센 활. 직접 싸울 때 우리 쇠뇌대의 살이 더 매섭다(+15%).",
+      "fit": "str", "glad": "짧고 세군요. 해를 등지지 않고도 맞히겠습니다.",
+      "own": {"guanying": "누번의 활에는 여러 번 맞아 보았습니다. 이제 제 쪽에서 당길 차례군요."}},
+    "white_silk": {"name": "직실의 흰 비단", "glyph": "帛", "pic": "silk", "stats": {"cha": 5, "pol": 2}, "perk": "cheer", "desc": "이름 없는 여인이 밤새 짠 비단. 깃발에 매고 나서면 우리 군의 첫 사기가 높다.",
+      "fit": "cha", "glad": "깃대에 매겠습니다. 멀리서도 우리 깃발인 줄 알 것입니다.",
+      "own": {"guanying": "저는 비단을 팔던 사람입니다. 이만한 것은 평생 한 번 보았지요. 이것은 팔지 않겠습니다."}},
+    "yellow_stone": {"name": "누런 돌", "glyph": "石", "pic": "stone", "stats": {"int": 3, "gi": 4}, "perk": "wit", "desc": "곡성산 아래에서 기다리던 돌. 직접 싸울 때 책사들의 기운이 더 빨리 찬다(+20%).",
+      "fit": "int", "glad": "말이 없는 스승이군요. 막힐 때마다 마주 앉겠습니다.",
+      "own": {"zhangliang": "열세 해 뒤에 곡성산에서 만나자던 분이… 이 돌이셨군요. 향을 피우겠습니다."}}
+  },
+  "gifts": {
+    "plain": [
+      "과분합니다. 닳지 않게 간직하겠습니다.",
+      "제게는 어려운 물건입니다만, 주신 뜻은 알겠습니다.",
+      "이런 것은 처음 받아 봅니다. 잊지 않겠습니다.",
+      "쓸 줄은 몰라도 버릴 줄은 더 모릅니다. 고맙습니다."
+    ],
+    "sharp": [
+      "값을 아는 분이군요. 조금 더 지켜보겠습니다.",
+      "빈손으로 부르는 임금은 많았습니다. 다르시군요."
+    ],
+    "back": [
+      "주신 것이니 거두시는 것도 뜻대로 하십시오.",
+      "…제가 무엇을 잘못했습니까.",
+      "빌려 쓴 셈 치지요. 그래도 섭섭합니다."
+    ]
   },
   "meets": [
     {

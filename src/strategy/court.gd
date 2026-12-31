@@ -96,8 +96,7 @@ static func can_sit(w: World, seat: String, cid: String) -> String:
 		return "곁에 없는 사람"
 	if w.is_lord(cid):
 		return "임금은 벼슬을 받지 않는다"
-	var need: String = w.chars[cid].get("lead_after", "")
-	if need != "" and not w.flags.has(need):
+	if w.unnamed(cid):
 		return "아직 이름 없는 벼슬아치다(소하가 천거한 뒤에)"
 	if seat == "general" and shut_general(w):
 		return "단을 쌓아 대장을 모시는 날까지 비워 둔다"
@@ -106,7 +105,7 @@ static func can_sit(w: World, seat: String, cid: String) -> String:
 
 ## 206년 한중: 대장의 단을 쌓기 전에는 대장군 자리를 비워 둔다
 static func shut_general(w: World) -> bool:
-	return w.chars.has("hanxin") and w.chars.hanxin.get("lead_after", "") != "" and not w.flags.has(w.chars.hanxin.lead_after) \
+	return w.chars.has("hanxin") and w.unnamed("hanxin") \
 		and w.chars.hanxin.status == "active" and w.chars.hanxin.faction == w.player
 
 

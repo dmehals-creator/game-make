@@ -351,6 +351,17 @@ static func _hearts(w: World, out: Array) -> void:
 			why = "%s의 마음이 떠나 있습니다. 이대로 두면 다음 달 떠날 가능성이 %s입니다" % [c.name, _pc(risk)]
 		_add(out, "hearts", 52.0 + (60.0 - int(c.loyalty)) * 0.8 + risk * 60.0, "%s에게 상을 내리십시오" % "·".join(PackedStringArray(give.map(func(x): return w.cname(x)))), why,
 			"상 %d금" % (Rules.REWARD_GOLD * give.size()), {"do": "reward", "who": give}, false)
+	# 곳간에 잠든 보물: 알맞은 사람에게
+	if not w.vault.is_empty():
+		var rid: String = w.vault[0]
+		var to := Gifts.ranked(w, rid)
+		if not to.is_empty() and not w.is_lord(to[0]):
+			var x: String = to[0]
+			var up := Gifts.loyal(w, x, rid)
+			var gain := ("충성 +%d" % up if up > 0 else "") + (" · " if up > 0 else "") + Gifts.stats_text(Gifts.stats(w, x, rid))
+			_add(out, "hearts", 56.0 + up * 0.6 + (8.0 if Gifts.suits(w, x, rid) else 0.0), "%s %s에게 내리십시오" % [Gifts._it(rid), w.cname(x)],
+				"인연이 있는 물건입니다" if Gifts.own(x, rid) else ("보물도 알맞은 손에 가야 빛이 납니다" if Gifts.suits(w, x, rid) else "곳간에 잠든 보물은 아무 힘이 없습니다"),
+				"보물을 건넨다 (%s)" % gain, {"do": "gift", "who": x, "what": rid}, false)
 	var low := ""
 	for pid in w.provs_of(w.player):
 		if Orders.can_relief(w, pid) == "" and float(w.provs[pid].support) < 45.0 and (low == "" or float(w.provs[pid].support) < float(w.provs[low].support)):
@@ -691,6 +702,8 @@ static func run(w: World, d: Dictionary) -> Dictionary:
 			return Guests.visit(w, d.who)
 		"reward":
 			return Orders.reward(w, d.who)
+		"gift":
+			return Gifts.give(w, d.who, d.what)
 		"trade":
 			return Orders.trade_grain(w, d.n)
 		"fill":

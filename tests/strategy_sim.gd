@@ -21,6 +21,8 @@ var ahead_n := 0
 var ahead_months := 0
 var meet_log: Dictionary = {}
 var meet_empty := 0
+var relics_got := 0                # 얻은 보물
+var relics_given := 0              # 건넨 보물
 var spy_log: Dictionary = {}
 var scheme_log: Dictionary = {}
 var lord_log: Dictionary = {}      # 패왕이 한 일: 걸음·싸움·쉼·유격에 돌아섬
@@ -364,6 +366,7 @@ func _resolve(w: World, rng: RandomNumberGenerator) -> void:
 # ---------- 생각하는 봇 ----------
 func _think(w: World, rng: RandomNumberGenerator, history: bool) -> void:
 	_meets(w, rng)
+	_gifts(w)
 	_governors(w)
 	_builds(w)
 	_rally(w)
@@ -732,6 +735,8 @@ func _meets(w: World, rng: RandomNumberGenerator) -> void:
 					idx = i
 					who = b
 		var r := Encounters.go(w, m.id, who, idx)
+		if r.get("ok", false) and String(r.relic) != "":
+			relics_got += 1
 		if r.get("ok", false):
 			var key := "%s/%d/%s" % [m.id, idx, "잘됨" if r.success else "안 됨"]
 			meet_log[key] = int(meet_log.get(key, 0)) + 1
@@ -739,6 +744,23 @@ func _meets(w: World, rng: RandomNumberGenerator) -> void:
 				_err(0, "기연 글에 빈칸이 남음: " + r.text)
 			if r.gains.is_empty():
 				meet_empty += 1
+
+
+## 곳간의 보물: 알맞은 사람에게 건넨다(아무렇게나 두는 봇은 주었다 빼앗았다 한다)
+func _gifts(w: World, rng: RandomNumberGenerator = null) -> void:
+	var before := int(w.stats.get("gifts", 0))
+	if rng != null:
+		for rid in w.vault.duplicate():
+			var ours := w.chars_of(w.player)
+			if rng.randf() < 0.6 and not ours.is_empty():
+				Gifts.give(w, ours[rng.randi_range(0, ours.size() - 1)], rid)
+		var held := Gifts.held(w)
+		if not held.is_empty() and rng.randf() < 0.3:
+			var x: Array = held[rng.randi_range(0, held.size() - 1)]
+			Gifts.take(w, x[1], x[0])
+	else:
+		Gifts.auto(w)
+	relics_given += int(w.stats.get("gifts", 0)) - before
 
 
 func _governors(w: World) -> void:
@@ -903,7 +925,7 @@ func _best_attack(w: World, need: float, history: bool) -> Dictionary:
 		rest.sort_custom(func(a, b): return int(w.chars[a]["str"]) > int(w.chars[b]["str"]))
 		var lieuts := rest.slice(0, 2)
 		for q in w.neighbors(pid):
-			if w.is_mine(q) or w.provs[q].offmap:
+			if Orders.can_attack(w, pid, q) != "":
 				continue
 			var o: String = w.provs[q].owner
 			if history and not w.at_war(w.player, o) and not (scenario == "xingyang" and q in ["lixia", "linzi"] and w.now() >= World.key(-204, 10)):
@@ -1002,6 +1024,7 @@ func _discord_target(w: World) -> String:
 func _random(w: World, rng: RandomNumberGenerator) -> void:
 	if rng.randf() < 0.6:
 		_meets(w, rng)
+	_gifts(w, rng)
 	var facs: Array = Rules.FAC_ORDER
 	for pid in w.provs_of(w.player):
 		match rng.randi_range(0, 5):
@@ -1114,7 +1137,8 @@ func _check_ahead(w: World, seed_value: int, list: Array, works: Dictionary) -> 
 				elif a[2] != "" and not w.is_mine(a[2]) and not w.flags.has("flooded_" + a[2]):
 					_err(seed_value, "'다음 달'과 다름: %s" % a[1])
 			"guest":
-				if w.chars[a[3]].faction != w.player:
+				# 왔다가 겨루어 지고 돌아간 사람(석 달 뒤에 다시)도 온 것이다
+				if w.chars[a[3]].faction != w.player and int(w.chars[a[3]].get("back", Plots.NEVER)) <= w.now() and not w.guests.here.any(func(x): return x.cid == a[3]):
 					_err(seed_value, "'다음 달'과 다름: %s" % a[1])
 			"meet":
 				for m in w.meets:
@@ -1177,10 +1201,18 @@ func _invariants(w: World, seed_value: int) -> void:
 	for m in w.meets:
 		if Encounters.meet(m.id).is_empty() or not w.provs.has(m.at) or w.met.has(m.id):
 			_err(seed_value, "기연 이상 %s" % str(m))
+	var kept := w.vault.duplicate()
 	for cid in w.chars:
 		for r in Encounters.relics_of(w, cid):
-			if Encounters.relic(r).is_empty():
-				_err(seed_value, "없는 보물 %s" % r)
+			kept.append(r)
+			if w.chars[cid].status == "dead" and w.chars[cid].faction == w.player:
+				_err(seed_value, "떠난 %s 보물을 지님 %s" % [cid, r])
+		if Encounters.relics_of(w, cid).size() > Gifts.MOST:
+			_err(seed_value, "%s 보물이 너무 많음" % cid)
+	for r in kept:
+		if Encounters.relic(r).is_empty() or kept.count(r) > 1:
+			_err(seed_value, "없는 보물이나 겹친 보물 %s" % r)
+	for cid in w.chars:
 		for k in ["str", "int", "pol", "cha"]:
 			if int(w.chars[cid][k]) > 100:
 				_err(seed_value, "%s 능력이 100을 넘음" % cid)
@@ -1208,7 +1240,7 @@ func _summary(rows: Array) -> void:
 	if not months_win.is_empty():
 		avg /= float(months_win.size())
 	months_win.sort()
-	print("     기연 %s · 빈손 %d" % [str(meet_log), meet_empty])
+	print("     기연 %s · 빈손 %d · 보물 %d(건넴 %d)" % [str(meet_log), meet_empty, relics_got, relics_given])
 	print("     첩자 %s" % str(spy_log))
 	print("     계략 %s" % str(scheme_log))
 	if not lord_log.is_empty():

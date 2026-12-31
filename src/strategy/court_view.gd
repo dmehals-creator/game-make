@@ -145,6 +145,10 @@ func heed(x: Dictionary) -> void:
 			m.acts.dlg_march()
 		_:
 			var by: String = d.get("by", "")
+			if d.do == "gift":
+				m._close_dialog()
+				m.gifts.hand(d.who, d.what)
+				return
 			if d.do == "reward":
 				Game.sfx("coin", -6.0)
 			m._do(Advice.run(wd, d), true, by)

@@ -218,13 +218,14 @@ func gain(id: String, a: Dictionary, b: Dictionary) -> float:
 
 
 ## 지금 가장 나은 꾀 {id, name, glyph, odds}. 없으면 빈 것
+## 얻는 것이 엇비슷하면 더 잘 들어맞을 꾀를 고른다(열에 하나도 안 맞을 꾀를 권하지 않게)
 func best(a: Dictionary, b: Dictionary) -> Dictionary:
 	var top := ""
 	var v := -9.0
 	for id in a.can:
 		if id == "taunt" and b.rage > 0:
 			continue
-		var g := gain(id, a, b)
+		var g := gain(id, a, b) + 0.15 * odds(id, a, b)
 		if g > v:
 			v = g
 			top = id

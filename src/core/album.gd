@@ -107,7 +107,7 @@ static func mark(kind: String, id: String, now_save: bool = true) -> bool:
 ## 지금 세상에 있는 것을 기록첩에 옮긴다(저절로 저장할 때마다). 이 판에서 처음 적힌 것은 w.fresh에도 모아 끝에 보여 준다.
 static func sync(w: World) -> void:
 	open()
-	var now := {"people": ours(w), "ways": [], "meets": w.met.keys(), "relics": []}
+	var now := {"people": ours(w), "ways": [], "meets": w.met.keys(), "relics": w.vault.duplicate()}
 	for q in ways_of(w):
 		for i in q.picks:
 			now.ways.append("%s/%d" % [q.id, i])

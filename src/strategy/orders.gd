@@ -187,7 +187,7 @@ static func can_attack(w: World, from: String, to: String) -> String:
 		return "길이 이어지지 않는다"
 	if w.provs[to].offmap:
 		return "너무 멀다"
-	if w.provs[to].owner == "chu" and Acts.on(w) and w.act < 3:
+	if w.provs[to].owner == "chu" and Acts.on(w) and w.act < 3 and not Acts.once_ours(w, to):
 		return "초나라와 맞설 때가 아니다 — 관중이 먼저다" if w.act < 2 else "초나라 땅으로는 제후들과 한꺼번에 간다(목표 칸의 「동벌초」)"
 	if int(w.provs[from].troops) < 1000:
 		return "병사가 모자란다"
@@ -492,6 +492,7 @@ static func execute(w: World, target: String) -> Dictionary:
 		return _fail("우리가 잡은 포로가 아님")
 	t.status = "dead"
 	t.captor = ""
+	Gifts.keepsake(w, target)
 	for cid in w.chars_of(w.player):
 		if int(w.chars[cid].gi) >= 90:
 			w.chars[cid].loyalty = maxi(0, int(w.chars[cid].loyalty) - 1)

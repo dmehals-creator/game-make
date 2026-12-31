@@ -545,6 +545,8 @@ static func apply(w: World, a: Dictionary, r: Dictionary, def: Dictionary) -> vo
 			elif w.roll(0.08) and not w.is_lord(cid):
 				c.status = "dead"
 				r.killed.append(cid)
+				if dfid == w.player:
+					Gifts.keepsake(w, cid)
 			else:
 				_catch(c, afid, pid)
 				r.captured.append(cid)
@@ -674,6 +676,8 @@ static func _steps(w: World, a: String, b: String) -> int:
 ## 땅 주인이 바뀔 때: 그 땅에 잡혀 있던 새 주인 편 장수는 풀려난다
 static func change_owner(w: World, pid: String, fid: String) -> void:
 	var p: Dictionary = w.provs[pid]
+	if p.owner == w.player and fid != w.player:
+		p["lost"] = w.now()            # 우리가 빼앗긴 땅(되찾으러 갈 수 있다 — Acts.once_ours)
 	p.owner = fid
 	p.taken = w.now()
 	p.project = {}

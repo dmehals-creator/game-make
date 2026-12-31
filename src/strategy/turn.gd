@@ -160,7 +160,7 @@ static func ahead(w: World) -> Array:
 		out.append(["chu", "%d달 안에 %s 땅을 %d곳 아래로 — 천하가 기운다" % [tl, w.flags.tilt_name + "의", Lords.TILT], ""])
 	# 우리 땅을 노리는 적(군사를 채우면 오지 않는다)
 	for o in w.omens:
-		out.append(["omen", Raids.line(w, o), o.to])
+		out.append(["omen" if int(w.provs[o.to].troops) < Raids.enough(w, o) else "ward", Raids.line(w, o), o.to])
 	# 이번 달 끝에 닿을 것으로 이미 정해진 군사(사건 · 원전의 물결)
 	for a in w.incoming:
 		out.append(["lord", "이번 달 끝, %s군 %s명이 %s 친다" % [w.fname(a.faction), Rules.fmt(int(a.troops)), World.eul(w.pname(a.to))], a.to])

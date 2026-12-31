@@ -55,22 +55,27 @@ static func relics_of(w: World, cid: String) -> Array:
 	return w.chars[cid].get("relics", [])
 
 
-## 이어지는 이야기로 지니고 갈 보물 {사람: [보물]} — 우리 편이 지닌 것만
+## 이어지는 이야기로 지니고 갈 보물 {사람: [보물]} — 우리 편이 지닌 것과 곳간의 것("")
 static func pack(w: World) -> Dictionary:
 	var out := {}
+	if not w.vault.is_empty():
+		out[""] = w.vault.duplicate()
 	for cid in w.chars:
 		if w.active(cid) and w.chars[cid].faction == w.player and not relics_of(w, cid).is_empty():
 			out[cid] = relics_of(w, cid).duplicate()
 	return out
 
 
-## 새 시대에서 보따리를 푼다: 그 사람이 여기서도 우리 편이면 그대로 지니고, 아니면 임금이 맡는다
+## 새 시대에서 보따리를 푼다: 그 사람이 여기서도 우리 편이면 그대로 지니고, 아니면 곳간에 든다
 static func unpack(w: World, bag: Dictionary) -> void:
 	for cid in bag:
-		var to: String = cid if w.active(cid) and w.chars[cid].faction == w.player else w.lord(w.player)
 		for r in bag[cid]:
-			if not relic(r).is_empty():
-				give(w, to, r)
+			if relic(r).is_empty():
+				continue
+			if cid != "" and w.active(cid) and w.chars[cid].faction == w.player:
+				give(w, cid, r)
+			elif not r in w.vault:
+				w.vault.append(r)
 
 
 ## 지닌 보물을 글로: "한신 「밤에 우는 검」 · 번쾌 「…」 · 그 밖에 2개"
@@ -78,7 +83,7 @@ static func pack_text(w: World, bag: Dictionary, most: int = 3) -> String:
 	var all := []
 	for cid in bag:
 		for r in bag[cid]:
-			all.append("%s 「%s」" % [w.cname(cid) if w.chars.has(cid) else "", relic(r).get("name", r)])
+			all.append("%s 「%s」" % [w.cname(cid) if w.chars.has(cid) else "곳간의", relic(r).get("name", r)])
 	var more := all.size() - most
 	return " · ".join(all.slice(0, most)) + (" · 그 밖에 %d개" % more if more > 0 else "")
 
@@ -87,7 +92,7 @@ static func pack_text(w: World, bag: Dictionary, most: int = 3) -> String:
 static func _owned(w: World, m: Dictionary) -> bool:
 	for ch in m.get("choices", []):
 		for ef in ch.get("ok", {}).get("effects", []):
-			if ef.has("treasure") and w.chars.keys().any(func(c: String) -> bool: return ef.treasure in relics_of(w, c)):
+			if ef.has("treasure") and (ef.treasure in w.vault or w.chars.keys().any(func(c: String) -> bool: return ef.treasure in relics_of(w, c))):
 				return true
 	return false
 
@@ -306,11 +311,10 @@ static func apply(w: World, pid: String, cid: String, effects: Array, got: Dicti
 	for ef in effects:
 		if ef.has("treasure"):
 			var id: String = ef.treasure
-			if c.is_empty():
-				continue
-			give(w, cid, id)
+			if not id in w.vault:
+				w.vault.append(id)          # 나라의 곳간으로. 누구에게 줄지는 화면에서(gifts.gd)
 			got["relic"] = id
-			out.append("보물 「%s」 — %s 지닌다" % [relic(id).get("name", id), World.i_ga(c.name)])
+			out.append("보물 「%s」" % relic(id).get("name", id))
 		elif ef.has("stat"):
 			if not c.is_empty():
 				c[ef.stat] = mini(100, int(c[ef.stat]) + int(ef.n))
@@ -411,16 +415,20 @@ static func apply(w: World, pid: String, cid: String, effects: Array, got: Dicti
 	return out
 
 
+## 그 사람이 보물을 지닌다. 붙은 능력을 적어 두었다가(c.gifts) 돌려받을 때 그만큼만 뺀다
 static func give(w: World, cid: String, id: String) -> void:
 	var c: Dictionary = w.chars[cid]
 	if not c.has("relics"):
 		c["relics"] = []
 	if id in c.relics:
 		return
+	var st := Gifts.stats(w, cid, id)
 	c.relics.append(id)
-	var st: Dictionary = relic(id).get("stats", {})
+	if not c.has("gifts"):
+		c["gifts"] = {}
+	c.gifts[id] = st
 	for k in st:
-		c[k] = mini(100, int(c[k]) + int(st[k]))
+		c[k] = int(c[k]) + int(st[k])
 
 
 ## 숨은 사람 하나의 얼굴을 알게 된다(그 땅의 재야가 됨). 우리 땅에 숨은 사람을 먼저.
