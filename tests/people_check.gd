@@ -78,6 +78,7 @@ func _init() -> void:
 			bare.append(id)
 			_no("새 사람의 얼굴이 없음 %s" % id)
 	print("새 사람 가운데 얼굴이 없어 그림자로 나오는 사람 %d: %s" % [bare.size(), ", ".join(PackedStringArray(bare))])
+	_arms()
 	# 시나리오에 나오는 사람은 모두 얼굴과 목소리가 있어야 한다(시대마다)
 	var ids := []
 	for sid in World.SCENARIOS:
@@ -169,3 +170,22 @@ func _json(p: String) -> Dictionary:
 func _no(t: String) -> void:
 	bad += 1
 	print("문제: ", t)
+
+
+## 이야기에 나오는 사람은 누구든 싸움터에서 제 필살기를 쓴다. 표에 없는 사람을 부장으로 고르면 싸움터에 서지 않던 흠이 있었다(12/31)
+func _arms() -> void:
+	var t := _json("res://data/skills.json")
+	var seen := {}
+	for era in World.SCENARIOS:
+		var w := World.new_game(era, 1)
+		for cid in w.chars:
+			if seen.has(cid):
+				continue
+			seen[cid] = true
+			var k: Dictionary = t.get(cid, {})
+			if not t["_종류"].has(k.get("type", "")) or String(k.get("name", "")) == "" or String(k.get("hanja", "")) == "":
+				_no("필살기가 없음 %s %s" % [cid, w.cname(cid)])
+			var book: Array = k.get("book", [])
+			if not book.all(func(x): return t["_꾀"].has(x)) or (not book.is_empty() and not k.get("own", "") in book):
+				_no("책사의 꾀가 어긋남 %s" % cid)
+	print("필살기 %d명" % seen.size())

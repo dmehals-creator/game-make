@@ -23,6 +23,7 @@ static func run_all(w: World) -> void:
 		var kind: String = w.factions[fid].ai
 		if kind == "chu" or w.provs_of(fid).is_empty():
 			continue
+		Garrison.month(w, fid)
 		_governors(w, fid)
 		_build(w, fid)
 		if fid == "yong":

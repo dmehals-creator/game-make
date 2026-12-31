@@ -387,6 +387,12 @@ const SPEAR := ["yingbu", "tianheng", "guanying", "fengjing", "libi", "luojia", 
 ## 칼 대신 말과 붓으로 싸우는 사람들: 몸소 앞장서지 않는다
 const SCHOLAR := ["zhangliang", "xiaohe", "liyiji", "chenping", "lujia", "shusuntong", "fanzeng", "suihe", "kuaitong", "lizuoche"]
 const FRONT_STR := 60           # 무력이 이만하면 대장으로 나가 몸소 싸운다
+const ROBE_STR := 46            # 무력이 이에 못 미치면 갑옷 없이 긴 옷으로 선다
+
+
+## 긴 옷을 입고 서는 사람인가(책사 · 선비 · 장사꾼 · 의원 …)
+static func scholar(id: String) -> bool:
+	return id in SCHOLAR or not TABLE.has(id) and int(char_of(id).get("str", 60)) < ROBE_STR
 
 
 static func info(id: String) -> Dictionary:

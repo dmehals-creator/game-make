@@ -227,6 +227,7 @@ func _init_from(id: String, d: Dictionary, seed_value: int) -> void:
 	if Lords.on(self):
 		Court.fill(self)
 	Hegemon.start(self)
+	Garrison.open(self)
 
 
 ## 세력 하나의 처음 모습. 임금의 초상과 목소리가 없는 나라는 lord가 비고 이름만 lord_name에 있다

@@ -1,6 +1,9 @@
 ## 잦은 침입(M4-8, docs/design.md 0-14절 「라」). 적은 우리 땅을 치기 한 달 앞서 낌새를 보이고, 오래 조용하면 더 대담해진다.
 ##   노림(omen)   앞줄이 얇으면 이웃한 적이 그 땅을 노린다. 다음 달 끝에 다시 재어 여전히 만만하면 쳐들어오고, 군사가 차 있으면 돌아선다.
 ##   함께 치기     혼자서는 모자라는 적이 그 땅에 닿는 다른 길의 군사(같은 나라의 다른 성, 함께 싸우는 나라)를 부른다. 한쪽이 빠지면 깨진다.
+##   모으기        앞줄 한 성으로 모자라면, 제 땅만 밟고 두 걸음 안의 성에서 남는 군사와 가장 나은 장수를 불러 모은다(M4-9).
+##   길 틀기       노린 땅이 차 있으면 그냥 돌아서지 않고, 그 성에서 닿는 다른 얇은 땅으로 튼다. 어디로 틀 수 있는지도 미리 알린다.
+##   큰 임금        우리가 훨씬 크면 이길 게 뻔한 곳만 고르지 않고 얇은 데를 찌른다(그러지 않으면 항우의 판에는 아무도 오지 않는다).
 ##   약탈          작은 기병이 곡식을 노린다. 태수가 스스로 막고, 쪽지로만 알린다(아무것도 누르지 않는다).
 ## 패왕의 본군(hegemon.gd · ai.gd의 _chu)과 이야기가 부르는 싸움(events.gd의 strike)은 제 길대로 온다. 여기서는 그 뒤로 숨을 고르게만 한다.
 ## 규칙 파일이므로 Game을 부르지 않는다. 주사위는 w.rng만(낌새를 재는 셈에는 쓰지 않는다).
@@ -14,6 +17,13 @@ const BOLD := [1.0, 0.85, 0.75, 0.65]      # 조용한 달이 길어질수록 �
 const RAID_GAP := 3              # 약탈은 많아야 이만큼에 한 번
 const RAID_CHANCE := 0.6
 const JUST := 1.6                # 임금의 판: 이길 만큼만 데리고 온다(문턱의 이만큼 배까지)
+const STEPS := 2                 # 이만큼 떨어진 성까지 군사를 모은다
+const KEEP_MIN := 3000           # 모으러 보내고도 남겨 두는 군사
+const KEEP_THREAT := 0.6
+const AMPLE := 1.25              # 문턱의 이만큼 배까지 모으면 넉넉하다고 본다
+const BIG := 0.5                 # 우리가 훨씬 크면(2.5배) 문턱이 여기까지 낮아진다
+const DARE := [1.0, 0.9, 0.8]    # 그래도 이만큼은 앞서야 온다(조용한 달이 길수록 조금 더 무릅쓴다)
+const WIDE := 10                 # 우리 땅이 이만큼 넓으면 두 군데를 함께 노린다
 ## 가을에 말이 살찌면 장성 아래로 내려오는 사람들(묵돌이 "마침내 연과 대를 침노했다" — 『사기』 흉노열전)
 const NORTH := ["gaonu", "pingyang", "jingxing", "ji"]
 const NORTH_MONTHS := [9, 10, 11, 12, 1, 2]
@@ -44,12 +54,21 @@ static func bold(w: World) -> float:
 	return BOLD[clampi(quiet(w) - p + 1, 0, BOLD.size() - 1)]
 
 
-## 새로 노려도 되는 달인가: 한 번에 하나(어려움이면 둘), 206년에는 싸운 다음 달을 쉰다
+## 새로 노려도 되는 달인가: 한 번에 하나(어려움이거나 우리 땅이 넓으면 둘), 206년에는 싸운 다음 달을 쉰다
 static func open(w: World) -> bool:
 	var p := pace(w)
 	if p > 2 and quiet(w) < 1:
 		return false
-	return w.omens.size() < (2 if World.level == 2 and p <= 2 else 1)
+	return w.omens.size() < (2 if World.level == 2 and p <= 2 or Lords.on(w) and World.level > 0 and w.provs_of(w.player).size() >= WIDE else 1)
+
+
+## 그 나라가 앞서야 하는 힘. 우리가 훨씬 큰 임금이면 낮아진다: 이길 만한 곳이 하나도 없다고 손 놓고 기다리지 않는다
+static func brave(w: World, by: String, need: float) -> float:
+	var k := need * bold(w)
+	if not Lords.on(w) or need > 10.0:
+		return k
+	var big := clampf((float(w.troops_of(w.player)) / maxf(1.0, float(w.troops_of(by))) - 1.0) / 1.5, 0.0, 1.0)
+	return clampf(k * lerpf(1.0, BIG, big), float(DARE[clampi(quiet(w) - pace(w), 0, DARE.size() - 1)]), maxf(k, 1.0))
 
 
 static func struck(w: World) -> void:
@@ -81,13 +100,63 @@ static func rush(w: World, to: String) -> Dictionary:
 	return o if not o.get("rushed", false) else {}
 
 
-## 한 나라가 한 성에서 우리 땅 하나를 친다고 치고 군사를 꾸린다. with = 둘째 길 [나라, 땅] 또는 []
-static func force(w: World, by: String, from: String, to: String, with: Array = []) -> Dictionary:
+## 제 땅만 밟고 STEPS 걸음 안의 성에서 이쪽으로 보낼 수 있는 군사: [[땅, 군사], …] 가까운 곳부터
+static func spares(w: World, by: String, from: String, skip := "") -> Array:
+	var out := []
+	if not Lords.on(w):
+		return out
+	var seen := {from: 0}
+	var q := [from]
+	while not q.is_empty():
+		var cur: String = q.pop_front()
+		if int(seen[cur]) >= STEPS:
+			continue
+		for n in w.neighbors(cur):
+			if seen.has(n) or w.owner(n) != by or w.provs[n].offmap:
+				continue
+			seen[n] = int(seen[cur]) + 1
+			q.append(n)
+			if n == skip or Plots.cut_off(w, n):
+				continue
+			var spare := int(w.provs[n].troops) - maxi(KEEP_MIN, int(AI.threat(w, n, by) * KEEP_THREAT))
+			if spare >= 1000:
+				out.append([n, spare / 100 * 100])
+	return out
+
+
+static func _sum(call: Array) -> int:
+	return call.reduce(func(n, x): return n + int(x[1]), 0)
+
+
+## 부를 사람: 두 걸음 안에서 지금 그 성을 이끄는 이보다 나은 장수(임금은 빼고). "" = 없다
+static func captain(w: World, by: String, from: String) -> String:
+	if not Lords.on(w):
+		return ""
+	var now := 0.0
+	for c in w.chars_at(from, by):
+		if not Plots.shut(w, c):
+			now = maxf(now, BattleCalc.lead(w.chars[c]))
+	var near := Garrison.steps(w, by, from)
+	var best := ""
+	for c in Garrison.here(w, by):
+		var at: String = w.chars[c].at
+		if at == from or int(near.get(at, 9)) > STEPS or Garrison.stays(w, c) or not Garrison.fights(w, c) or w.chars_at(at, by).size() < 2:
+			continue
+		if BattleCalc.lead(w.chars[c]) > now:
+			now = BattleCalc.lead(w.chars[c])
+			best = c
+	return best
+
+
+## 한 나라가 한 성에서 우리 땅 하나를 친다고 치고 군사를 꾸린다. with = 둘째 길 [나라, 땅] 또는 [], more = 모아 올 군사, chief = 불러올 장수
+static func force(w: World, by: String, from: String, to: String, with: Array = [], more := 0, chief0 := "") -> Dictionary:
 	var p: Dictionary = w.provs[from]
 	var own: Array = w.chu_army.chars if Hegemon.on(w) and by == Hegemon.CHU else []
 	var cs := w.chars_at(from, by).filter(func(x): return not Plots.shut(w, x) and not x in own)
+	if chief0 != "" and not chief0 in cs:
+		cs.append(chief0)
 	cs.sort_custom(func(a, b): return BattleCalc.lead(w.chars[a]) > BattleCalc.lead(w.chars[b]))
-	var n := int(int(p.troops) * NEAR)
+	var n := int((int(p.troops) + more) * NEAR)
 	var a := {"faction": by, "from": from, "to": to, "troops": n, "train": float(p.train), "leader": cs[0] if not cs.is_empty() else "",
 		"lieuts": cs.slice(1, 1 + BattleCalc.MAX_LIEUTS), "road": w.road(from, to).get("kind", ""), "surprise": false}
 	if Plots.baited(w, to):
@@ -143,20 +212,63 @@ static func second(w: World, by: String, from: String, to: String) -> Array:
 static func scout(w: World, by: String, need: float) -> Dictionary:
 	if Plots.fooled(w, by) or (by == Hegemon.CHU and Hegemon.quiet(w)) or AI.gathering(w, by):
 		return {}
-	var k := bold(w)
+	var k := brave(w, by, need)
 	var best := {}
 	for from in w.provs_of(by):
-		for to in w.neighbors(from):
-			if not w.is_mine(to) or not able(w, by, from, to) or not omen_at(w, to).is_empty():
+		var near := w.neighbors(from).filter(func(t): return w.is_mine(t) and omen_at(w, t).is_empty())
+		if near.is_empty():
+			continue
+		var sp := spares(w, by, from)
+		var chief := captain(w, by, from)
+		for to in near:
+			if not able(w, by, from, to, 4000 - mini(3000, _sum(sp))):
 				continue
 			var with := []
+			var call := []
+			var who := ""
 			var r := ratio(w, force(w, by, from, to))
-			if r <= need * k and pace(w) > 0 and quiet(w) >= pace(w) - 1:
+			if r <= k and not (sp.is_empty() and chief == ""):
+				# 한 성으로 모자라면 뒤의 성에서 모은다. 넉넉해질 만큼만
+				who = chief
+				var left := sp.duplicate()
+				while r <= k * AMPLE and not left.is_empty():
+					call.append(left.pop_front())
+					r = ratio(w, force(w, by, from, to, [], _sum(call), who))
+				if call.is_empty():
+					r = ratio(w, force(w, by, from, to, [], 0, who))
+			if r <= k and pace(w) > 0 and quiet(w) >= pace(w) - 1:
 				with = second(w, by, from, to)
-				r = ratio(w, force(w, by, from, to, with)) if not with.is_empty() else 0.0
-			if r > need * k and r / need > float(best.get("v", 0.0)):
-				best = {"by": by, "from": from, "to": to, "with": with, "need": need * k, "v": r / need, "made": w.now()}
+				call = call.filter(func(x): return with.is_empty() or x[0] != with[1])
+				r = ratio(w, force(w, by, from, to, with, _sum(call), who)) if not with.is_empty() else 0.0
+			if r > k and r / need > float(best.get("v", 0.0)):
+				best = {"by": by, "from": from, "to": to, "with": with, "need": k, "v": r / need, "made": w.now()}
+				if not call.is_empty():
+					best["call"] = call
+				if who != "":
+					best["who"] = who
 	return best
+
+
+## 낌새를 보인 달에 군사와 장수가 떠날 성으로 정말 모인다(지도에서 그 성의 군사가 불어난다)
+static func gather(w: World, o: Dictionary) -> void:
+	var p: Dictionary = w.provs[o.from]
+	for x in o.get("call", []):
+		if w.owner(x[0]) != o.by:
+			continue
+		var q: Dictionary = w.provs[x[0]]
+		var n := mini(int(x[1]), maxi(0, int(q.troops) - 1000))
+		var t := int(p.troops)
+		p.train = (t * float(p.train) + n * float(q.train)) / maxf(1.0, float(t + n))
+		p.troops = t + n
+		q.troops = int(q.troops) - n
+	var who: String = o.get("who", "")
+	if who != "" and w.active(who) and w.chars[who].faction == o.by:
+		var was: String = w.chars[who].at
+		w.chars[who].at = o.from
+		if w.provs.has(was) and w.provs[was].governor == who:
+			w.provs[was].governor = BattleCalc.best_governor(w, was, o.by)
+	o["mass"] = _sum(o.get("call", []))
+	o.erase("call")
 
 
 ## 적의 차례가 끝날 때: 노린 나라들 가운데 가장 유리한 하나만 낌새를 보인다
@@ -170,6 +282,7 @@ static func settle(w: World, seen: Array) -> void:
 		if w.owner(o.from) != o.by or not w.is_mine(o.to) or not omen_at(w, o.to).is_empty():
 			continue
 		o.erase("v")
+		gather(w, o)
 		w.omens.append(o)
 		w.say(say(w, o), "omen")
 

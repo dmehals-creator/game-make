@@ -16,12 +16,9 @@ const DOWN_SEC := 16.0
 const FILL := 3.1          # 기운이 차는 빠르기(초당). 약 20~28초마다 한 번
 const TAUNT_SEC := 7.0
 
-## 책사가 드는 깃발의 글자(성씨)
-const GLYPH := {"suihe": "隨", "kuaitong": "蒯", "lizuoche": "李", "zhangliang": "張", "xiaohe": "蕭", "liyiji": "酈", "chenping": "陳", "lujia": "陸", "shusuntong": "叔", "fanzeng": "范"}
 const SHOO_R := 3.2        # 책사는 이보다 다가온 적을 자루로 떨친다
 const SHOO_SEC := 0.62
 
-const SCHOLAR := Heroes.SCHOLAR
 const SPEAR := Heroes.SPEAR
 ## 한군은 모두 붉은 옷이라, 망토 빛으로 누구인지 알아보게 한다
 const CAPES := [Color(0.20, 0.29, 0.40), Color(0.55, 0.40, 0.13), Color(0.24, 0.35, 0.25)]
@@ -81,8 +78,15 @@ static func table() -> Dictionary:
 	return _table
 
 
+## 이야기에 나오는 사람이면 누구나 하나씩 있다(표에 없으면 무력과 특기로). 여기가 비면 부장으로 골라도 싸움터에 서지 못하므로 비워 두지 않는다
 static func info(id: String) -> Dictionary:
-	return table().get(id, {})
+	if table().has(id):
+		return table()[id]
+	var c := char_of(id)
+	if c.is_empty():
+		return {}
+	var kind: String = {"cavalry": "charge", "charge": "charge", "crossbow": "arrow", "guard": "decoy", "defend": "rally"}.get(String(c.get("skill", "")), "break" if int(c.get("str", 50)) >= 60 else "rally")
+	return {"type": kind, "name": "일당백" if kind != "rally" else "북을 치다", "hanja": "一當百" if kind != "rally" else "擊鼓"}
 
 
 ## 필살기가 하는 일 한 줄: "적 한가운데로 뛰어들어 둘레를 휩쓴다"
@@ -130,7 +134,7 @@ func setup(id: String, k: int) -> void:
 func _ready() -> void:
 	doll = Doll.new()
 	add_child(doll)
-	var scholar := cid in SCHOLAR
+	var scholar := Heroes.scholar(cid)
 	wise = battle.war != null and battle.war.wits.on(self)
 	var look := {"cloth": Game.ours.darkened(0.12), "armor": Color(0.16, 0.13, 0.11), "trim": Color(0.55, 0.45, 0.25),
 		"cape": CAPES[slot % CAPES.size()], "cap": true, "armored": not scholar, "head": "cap" if scholar else "crest",
@@ -144,7 +148,7 @@ func _ready() -> void:
 		look["long"] = true
 	if wise:
 		look["weapon"] = "flag"
-		look["glyph"] = String(GLYPH.get(cid, "令"))
+		look["glyph"] = String(char_of(cid).get("hanja", "令")).left(1)      # 책사의 깃발에는 성씨
 		look["flag"] = Game.ours.darkened(0.08)
 	doll.build(look)
 	doll.scale = Vector3.ONE * (1.14 if power > 0.9 else 1.05) * Wardrobe.size(cid)

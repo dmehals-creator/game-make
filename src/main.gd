@@ -588,6 +588,11 @@ func _trip_back(result: Dictionary) -> void:
 		var cost := float(BattleCalc.OPEN_COST[result.opened])
 		print("[왕복] 성을 연 길 「%s」 · 성벽 %.0f → %.0f" % [result.opened, wall0, float(w.provs[to].wall)])
 		ok = ok and float(w.provs[to].wall) >= maxf(0.0, wall0 - cost) - 0.01
+	# 함께 떠난 부장은 하나도 빠짐없이 싸움터에 선다
+	var went := ([a.get("leader", "")] + Array(a.get("lieuts", []))).filter(func(x): return x != "" and x != hero)
+	var stood := Array(result.get("allies", [])).map(func(x): return x.id)
+	print("[왕복] 함께 떠난 사람 %s · 싸움터에 선 사람 %s" % [str(went), str(stood)])
+	ok = ok and (hero == "" or went.all(func(x): return x in stood))
 	if result.has("duel"):
 		var felled := String(result.duel.get("id", ""))
 		var fate := String(result.duel.get("fate", ""))
