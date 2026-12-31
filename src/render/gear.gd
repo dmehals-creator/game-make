@@ -105,6 +105,220 @@ func sword(ln := 0.80, wide := 0.023, fit_col := BRONZE, wrap := THREAD, pommel 
 		put(rs, 4 if g.q < 2 else 8, pommel if pommel.a > 0.0 else fit_col, Garb.P_GILT if g.q == 2 else Garb.P_BARE)
 
 
+# ---------- 장수들의 무기(12/31 M4-9). 누가 무엇을 쥐는지는 arms.gd ----------
+## 날이 한쪽에만 있는 것(과 · 도끼 · 고리칼)은 -Y가 날 쪽이다: 내리칠 때는 아래, 오른쪽에서 왼쪽으로 쓸 때는 앞이 된다(doll.gd의 _solve_arm)
+
+## 긴 자루: 옻칠한 나무에 물미 · 감은 끈 · 마디쇠. ln = 앞 길이, back = 뒤 길이
+func shaft(ln: float, back: float, wood := LACQUER, fit := BRONZE, r := 0.0165) -> void:
+	var n: int = g.n3(3, 6, 10)
+	put([ring(-back, r, r), ring(ln, r * 0.92, r * 0.92)], n, wood, Garb.P_WOOD, {"us": 0.10})
+	put([ring(-back - 0.070, 0.004, 0.004), ring(-back - 0.025, r * 1.18, r * 1.18), ring(-back + 0.10, r * 1.24, r * 1.24), ring(-back + 0.102, r * 0.9, r * 0.9)], n, fit, Garb.P_GILT)
+	put([ring(-0.13, r * 1.18, r * 1.18), ring(0.17, r * 1.18, r * 1.18)], n, THREAD.lightened(0.05), Garb.P_WRAPS, {"us": 0.1, "vs": 3.0})
+	for z in [0.38, ln - 0.40]:
+		put([ring(z - 0.014, r, r), ring(z - 0.011, r * 1.36, r * 1.36), ring(z + 0.011, r * 1.36, r * 1.36), ring(z + 0.014, r, r)], n, fit, Garb.P_GILT)
+
+
+## 술: 자루 z에 맨 말총
+func tassel(z: float, col: Color, k := 1.0, tint := 1.0) -> void:
+	put([ring(z + 0.02, 0.014, 0.014, -1.0, 0.8), ring(z - 0.01, 0.032 * k, 0.032 * k), ring(z - 0.07, 0.041 * k, 0.041 * k), ring(z - 0.150, 0.032 * k, 0.032 * k, -1.0, 0.85), ring(z - 0.156, 0.010, 0.010, -1.0, 0.6)], 12, col, Garb.P_HAIRS, {"tint": tint, "us": 0.20})
+
+
+## 창(矛): 청동 통에 꽂은 잎 모양의 쇠날. 끝까지의 길이를 돌려준다
+func lance(red: Color, ln := 1.60, back := 0.88, wood := LACQUER, blade := IRON, fit := BRONZE, k := 1.0) -> float:
+	shaft(ln, back, wood, fit)
+	tassel(ln - 0.13, red)
+	put([ring(ln - 0.10, 0.0165, 0.0165), ring(ln - 0.095, 0.0215, 0.0215), ring(ln + 0.02, 0.0190, 0.0205), ring(ln + 0.07, 0.0120, 0.0190)], 10, fit, Garb.P_GILT)
+	put([ring(ln + 0.045, 0.0110, 0.015), ring(ln + 0.085, 0.0110, 0.030 * k), ring(ln + 0.150, 0.0100, 0.041 * k), ring(ln + 0.215, 0.0090, 0.039 * k), ring(ln + 0.340, 0.0065, 0.024 * k), ring(ln + 0.470, 0.0010, 0.001)], 4, blade, Garb.P_BLADE)
+	return ln + 0.47
+
+
+## 긴 피(長鈹): 자루 끝에 단 짧은 검. 칼막이가 그대로 있다
+func glaive(red: Color, ln := 1.42, back := 0.92, wood := LACQUER) -> float:
+	shaft(ln, back, wood)
+	put([ring(ln - 0.22, 0.0195, 0.0195), ring(ln - 0.02, 0.0200, 0.0200)], 10, THREAD, Garb.P_WRAPS, {"us": 0.1, "vs": 4.0})
+	tassel(ln - 0.24, red, 0.8)
+	put([ring(ln - 0.02, 0.010, 0.020), ring(ln - 0.012, 0.0190, 0.052), ring(ln + 0.010, 0.0200, 0.056), ring(ln + 0.022, 0.0090, 0.030)], 10, BRONZE, Garb.P_GILT, {"n": 3.0})
+	put([ring(ln + 0.015, 0.0090, 0.0290), ring(ln + 0.24, 0.0080, 0.0280), ring(ln + 0.42, 0.0070, 0.0240), ring(ln + 0.53, 0.0055, 0.0210), ring(ln + 0.64, 0.0010, 0.001)], 4, IRON, Garb.P_BLADE)
+	return ln + 0.64
+
+
+## 과(戈): 옆으로 뻗어 끝이 숙은 날(援), 자루를 따라 내려온 날(胡), 뒤로 나온 슴베(內). 자루 끝에는 새 모양 청동 마개
+func dagger_axe(red: Color, ln := 1.66, back := 0.88, wood := LACQUER) -> float:
+	shaft(ln, back, wood)
+	tassel(ln - 0.30, red, 0.8)
+	put([side(0.030, ln - 0.075, 0.0085, 0.021, 0.022), side(-0.060, ln - 0.070, 0.0085, 0.025, 0.026), side(-0.170, ln - 0.068, 0.0075, 0.023, 0.023), side(-0.270, ln - 0.085, 0.0060, 0.020, 0.018), side(-0.360, ln - 0.125, 0.0010, 0.001, 0.001)], 4, IRON, Garb.P_BLADE)
+	put([ring(ln - 0.085, 0.0070, 0.014, 0.022, 1.0, 0.0, -0.026), ring(ln - 0.20, 0.0065, 0.010, 0.018, 1.0, 0.0, -0.026), ring(ln - 0.31, 0.0010, 0.004, 0.004, 1.0, 0.0, -0.018)], 4, IRON, Garb.P_BLADE)
+	put([side(0.020, ln - 0.072, 0.0070, 0.018, 0.018), side(0.110, ln - 0.066, 0.0065, 0.021, 0.019), side(0.150, ln - 0.050, 0.0015, 0.010, 0.012)], 4, IRON.darkened(0.12), Garb.P_BLADE)
+	put([ring(ln - 0.21, 0.0195, 0.0195), ring(ln - 0.12, 0.0200, 0.0200)], 10, THREAD, Garb.P_WRAPS, {"us": 0.1, "vs": 4.0})
+	# 마개: 고개를 돌린 새
+	put([ring(ln - 0.03, 0.018, 0.018), ring(ln, 0.023, 0.025), ring(ln + 0.045, 0.021, 0.034), ring(ln + 0.080, 0.014, 0.030, 0.018), ring(ln + 0.110, 0.010, 0.012, 0.028), ring(ln + 0.130, 0.003, 0.002, 0.036)], 10, BRONZE, Garb.P_GILT)
+	return ln + 0.13
+
+
+## 큰 도끼: 부채꼴 날과 뒤의 쇠못, 끝의 짧은 창날
+func great_axe(red: Color, ln := 1.34, back := 0.80, wood := LACQUER) -> float:
+	shaft(ln, back, wood, BRONZE, 0.0185)
+	tassel(ln - 0.33, red, 0.9)
+	var z := ln - 0.13
+	put([ring(z - 0.115, 0.0215, 0.0215), ring(z - 0.110, 0.0290, 0.0320), ring(z + 0.110, 0.0290, 0.0320), ring(z + 0.115, 0.0215, 0.0215)], 10, BRONZE, Garb.P_GILT)
+	put([side(-0.020, z, 0.0210, 0.062, 0.062), side(-0.085, z, 0.0170, 0.056, 0.058), side(-0.150, z - 0.004, 0.0120, 0.094, 0.102), side(-0.200, z - 0.010, 0.0080, 0.150, 0.165), side(-0.236, z - 0.014, 0.0040, 0.185, 0.205), side(-0.262, z - 0.016, 0.0008, 0.178, 0.198)], 6, IRON, Garb.P_BLADE)
+	# 날에 돋운 금빛 띠와 뒤의 못
+	put([side(-0.142, z - 0.004, 0.0165, 0.080, 0.086), side(-0.158, z - 0.005, 0.0155, 0.092, 0.100)], 6, BRONZE, Garb.P_GILT)
+	put([side(0.020, z, 0.0180, 0.036, 0.036), side(0.090, z, 0.0120, 0.022, 0.022), side(0.170, z - 0.012, 0.0010, 0.001, 0.001)], 6, IRON, Garb.P_BLADE)
+	put([ring(ln - 0.02, 0.0110, 0.018), ring(ln + 0.05, 0.0095, 0.026), ring(ln + 0.18, 0.0010, 0.001)], 4, IRON, Garb.P_BLADE)
+	return ln + 0.18
+
+
+## 철퇴: 여덟 골이 진 쇳덩이에 쇠테 셋과 청동 못(보물 그림 bolang_hammer와 같은 짜임). big = 박랑사의 것
+func maul(ln := 0.98, back := 0.36, wood := LACQUER, big := false) -> float:
+	var k := 1.18 if big else 1.0
+	shaft(ln - 0.10, back, wood, BRONZE if big else IRON.darkened(0.25), 0.0190)
+	var dark := IRON.darkened(0.42)
+	var body := []
+	for i in 13:
+		var v := float(i) / 12.0
+		var r := (0.058 + 0.056 * pow(sin(PI * v), 0.62)) * (0.20 if i == 0 or i == 12 else 1.0) * k
+		body.append(ring(ln - 0.16 * k + 0.30 * k * v, r, r))
+	put(body, 16, dark, Garb.P_BLADE)
+	for i in 8:
+		# 골 사이로 솟은 쇳등
+		var a := TAU * i / 8.0
+		var d := Vector2(cos(a), sin(a))
+		var rib := []
+		for q in 7:
+			var v := 0.08 + 0.84 * q / 6.0
+			var r := (0.058 + 0.056 * pow(sin(PI * v), 0.62)) * k
+			rib.append(ring(ln - 0.16 * k + 0.30 * k * v, 0.013 * k, 0.013 * k, -1.0, 1.0, d.x * r, d.y * r))
+		put(rib, 5, dark.lightened(0.10), Garb.P_BLADE)
+	for e in [[0.13, 0.086], [0.50, 0.128], [0.87, 0.086]]:
+		var z: float = ln - 0.16 * k + 0.30 * k * float(e[0])
+		var r: float = float(e[1]) * k
+		put([ring(z - 0.017, r * 0.9, r * 0.9), ring(z - 0.014, r, r), ring(z + 0.014, r, r), ring(z + 0.017, r * 0.9, r * 0.9)], 18, IRON.darkened(0.28), Garb.P_BLADE)
+	for i in 10:
+		var a := TAU * i / 10.0
+		var c := Vector3(cos(a) * 0.131 * k, sin(a) * 0.131 * k, ln - 0.01 * k)
+		bar(c, Vector3(0.022, 0.022, 0.022) * k, BRONZE, Garb.P_GILT, Basis(Vector3.BACK, a))
+	put([ring(ln + 0.13 * k, 0.040, 0.040), ring(ln + 0.155 * k, 0.034, 0.034), ring(ln + 0.20 * k, 0.003, 0.003)], 10, dark, Garb.P_BLADE)
+	return ln + 0.16 * k
+
+
+## 작살창: 미늘이 돋은 세 갈래 날(고기잡이의 작살에서 온 꾸밈)
+func trident(red: Color, ln := 1.52, back := 0.88, wood := LACQUER) -> float:
+	shaft(ln, back, wood)
+	tassel(ln - 0.12, red, 0.85)
+	put([ring(ln - 0.09, 0.0165, 0.0165), ring(ln - 0.085, 0.0220, 0.0220), ring(ln + 0.05, 0.0190, 0.0230), ring(ln + 0.10, 0.0110, 0.0150)], 10, IRON.darkened(0.2), Garb.P_BLADE)
+	for e in [[0.0, 0.56], [1.0, 0.44], [-1.0, 0.44]]:
+		var s: float = e[0]
+		var top: float = e[1]
+		var y := 0.105 * s
+		var rs := [ring(ln + 0.03, 0.0095, 0.0105, -1.0, 1.0, 0.0, 0.0)]
+		if s != 0.0:
+			rs = [ring(ln + 0.02, 0.0095, 0.0120, -1.0, 1.0, 0.0, 0.008 * s), ring(ln + 0.07, 0.0095, 0.0110, -1.0, 1.0, 0.0, 0.070 * s), ring(ln + 0.13, 0.0092, 0.0100, -1.0, 1.0, 0.0, y)]
+		rs.append_array([ring(ln + top - 0.15, 0.0085, 0.0095, -1.0, 1.0, 0.0, y), ring(ln + top - 0.135, 0.0080, 0.0290, -1.0, 1.0, 0.0, y), ring(ln + top - 0.06, 0.0060, 0.0150, -1.0, 1.0, 0.0, y), ring(ln + top, 0.0010, 0.001, -1.0, 1.0, 0.0, y)])
+		put(rs, 6, IRON, Garb.P_BLADE)
+	return ln + 0.56
+
+
+## 고리칼(環刀): 곧은 외날에 도톰한 칼등, 큰 고리
+func ring_blade(ln := 0.98, fit_col := BRONZE, red := Color(0.55, 0.12, 0.10)) -> float:
+	put([ring(-0.135, 0.0135, 0.0170), ring(0.0, 0.0145, 0.0185), ring(0.085, 0.0135, 0.0170)], 10, THREAD, Garb.P_WRAPS, {"us": 0.1, "vs": 3.4})
+	put([ring(0.080, 0.008, 0.016), ring(0.084, 0.0175, 0.028), ring(0.104, 0.0175, 0.028), ring(0.110, 0.009, 0.020)], 10, fit_col, Garb.P_GILT, {"n": 3.0})
+	put([ring(0.100, 0.0080, 0.018, 0.026), ring(0.100 + ln * 0.55, 0.0072, 0.017, 0.026), ring(0.100 + ln * 0.86, 0.0060, 0.016, 0.024), ring(0.100 + ln * 0.95, 0.0045, 0.013, 0.012), ring(0.100 + ln, 0.0008, 0.010, 0.001)], 5, IRON, Garb.P_BLADE)
+	var c := Vector3(0, 0, -0.172)
+	var rs := []
+	for i in 15:
+		var a := TAU * float(i) / 14.0
+		var d := Vector3(0, sin(a), cos(a))
+		rs.append([at * (c + d * 0.034), at.basis * Vector3(0.0085, 0, 0), at.basis * (d * 0.0085), at.basis * (d * -0.0085), 1.0])
+	put(rs, 8, fit_col, Garb.P_GILT)
+	put([ring(-0.165, 0.007, 0.007, -1.0, 1.0, 0.0, 0.012), ring(-0.23, 0.020, 0.020, -1.0, 1.0, 0.0, 0.030), ring(-0.33, 0.017, 0.017, -1.0, 0.8, 0.0, 0.052), ring(-0.335, 0.004, 0.004, -1.0, 0.6, 0.0, 0.054)], 8, red, Garb.P_HAIRS, {"us": 0.2})
+	return 0.10 + ln
+
+
+## 옥으로 꾸민 칼(玉具劍, 보물 night_sword): 달빛 도는 쇠날, 옥 칼막이와 옥 칼머리
+func jade_sword(ln := 1.08) -> float:
+	var jade := Color(0.80, 0.86, 0.78)
+	put([ring(-0.125, 0.0130, 0.0165), ring(-0.02, 0.0140, 0.0185), ring(0.070, 0.0130, 0.0165)], 10, Color(0.10, 0.085, 0.080), Garb.P_WRAPS, {"us": 0.1, "vs": 3.4})
+	for z in [-0.085, 0.020]:
+		put([ring(z - 0.009, 0.014, 0.018), ring(z - 0.006, 0.0185, 0.0225), ring(z + 0.006, 0.0185, 0.0225), ring(z + 0.009, 0.014, 0.018)], 10, Color(0.78, 0.60, 0.28), Garb.P_GILT)
+	put([ring(0.062, 0.008, 0.020), ring(0.070, 0.0205, 0.058), ring(0.086, 0.0230, 0.052), ring(0.104, 0.0190, 0.030), ring(0.118, 0.0070, 0.012)], 8, jade, Garb.P_BARE, {"n": 2.6})
+	put([ring(0.085, 0.0085, 0.0300), ring(0.085 + ln * 0.60, 0.0070, 0.0280), ring(0.085 + ln * 0.92, 0.0050, 0.0230), ring(0.085 + ln, 0.0008, 0.0010)], 4, Color(0.80, 0.88, 0.98), Garb.P_BLADE)
+	put([ring(-0.122, 0.013, 0.013), ring(-0.128, 0.030, 0.030), ring(-0.146, 0.033, 0.033), ring(-0.158, 0.024, 0.024), ring(-0.160, 0.004, 0.004)], 14, jade, Garb.P_BARE)
+	return 0.085 + ln
+
+
+## 오왕 부차의 창(보물 fuchai_spear): 붉은 자루에 넓은 청동 날. 마름모 그물무늬는 따로 붙인 금선
+func king_lance(ln := 1.46, back := 0.86) -> float:
+	var gold := Color(0.80, 0.60, 0.27)
+	var bronze := Color(0.60, 0.45, 0.22)
+	shaft(ln, back, Color(0.42, 0.075, 0.055), gold)
+	tassel(ln - 0.15, Color(0.66, 0.10, 0.08), 1.15)
+	put([ring(ln - 0.12, 0.0180, 0.0180), ring(ln - 0.115, 0.0245, 0.0260), ring(ln + 0.01, 0.0220, 0.0240), ring(ln + 0.06, 0.0120, 0.0200)], 12, bronze, Garb.P_GILT)
+	for s in [1.0, -1.0]:
+		put([ring(ln - 0.06, 0.0060, 0.0070, -1.0, 1.0, 0.0, 0.024 * s), ring(ln - 0.045, 0.0060, 0.0070, -1.0, 1.0, 0.0, 0.046 * s), ring(ln - 0.020, 0.0055, 0.0060, -1.0, 1.0, 0.0, 0.052 * s), ring(ln + 0.000, 0.0050, 0.0050, -1.0, 1.0, 0.0, 0.040 * s)], 6, gold, Garb.P_GILT)
+	var w := func(v: float) -> float:
+		return 0.062 * (1.0 - 0.10 * sin(PI * minf(1.0, v / 0.62))) if v < 0.62 else 0.062 * (1.0 - pow((v - 0.62) / 0.38, 1.7)) + 0.0006
+	var bl := []
+	for i in 12:
+		var v := float(i) / 11.0
+		bl.append(ring(ln + 0.02 + 0.50 * v, 0.0125 * (1.0 - 0.8 * v * v), w.call(v)))
+	put(bl, 4, bronze.lightened(0.10), Garb.P_BLADE)
+	# 등줄기와 마름모 그물
+	for s in [1.0, -1.0]:
+		put([ring(ln + 0.03, 0.0022, 0.0040, -1.0, 1.0, 0.0125 * s), ring(ln + 0.40, 0.0014, 0.0022, -1.0, 1.0, 0.0072 * s)], 4, gold, Garb.P_GILT)
+		for i in 6:
+			var z0 := ln + 0.055 + i * 0.060
+			var half: float = w.call((z0 + 0.03 - ln - 0.02) / 0.50) * 0.80
+			for t in [1.0, -1.0]:
+				var x0: float = 0.0120 * s * (1.0 - 0.45 * i / 6.0)
+				var x1: float = 0.0038 * s
+				var pts := [Vector3(x0, 0.0, z0), Vector3(x1, half * t, z0 + 0.030), Vector3(x0, 0.0, z0 + 0.060)]
+				for q in 2:
+					var a: Vector3 = pts[q]
+					var b: Vector3 = pts[q + 1]
+					var d := (b - a).normalized()
+					var u := d.cross(Vector3.RIGHT).normalized() * 0.0020
+					put([[at * a, at.basis * Vector3(0.0016, 0, 0), at.basis * u, at.basis * -u, 1.0], [at * b, at.basis * Vector3(0.0016, 0, 0), at.basis * u, at.basis * -u, 1.0]], 3, gold, Garb.P_GILT)
+	return ln + 0.52
+
+
+## 널방패(板楯)의 뼈대: 위가 두 번 솟은 긴 널. 겉의 그림은 arms.gd가 따로 붙인다. at의 X = 옆, Z = 위, Y = 바깥
+const PLANK := Vector2(0.270, 0.460)          # 반너비 · 반높이
+
+static func plank_top(x: float) -> float:
+	return PLANK.y - 0.050 + 0.050 * pow(absf(sin(x / PLANK.x * PI)), 0.8)
+
+
+static func plank_bottom(x: float) -> float:
+	return -PLANK.y + 0.050 * pow(absf(x / PLANK.x), 3.0)
+
+
+static func plank_at(u: float, v: float) -> Vector3:
+	var x := (u - 0.5) * 2.0 * PLANK.x * (1.0 - 0.05 * absf(v - 0.5) * 2.0)
+	return Vector3(x, 0.045 * (1.0 - pow(x / PLANK.x, 2.0)), lerpf(plank_bottom(x), plank_top(x), v))
+
+
+func plank(wood := Color(0.19, 0.115, 0.085), rim := Color(0.09, 0.065, 0.055)) -> void:
+	var pts := []
+	for i in 25:
+		pts.append(plank_at(i / 24.0, 1.0))
+	for i in range(1, 13):
+		pts.append(plank_at(1.0, 1.0 - i / 12.0))
+	for i in range(1, 25):
+		pts.append(plank_at(1.0 - i / 24.0, 0.0))
+	for i in range(1, 13):
+		pts.append(plank_at(0.0, i / 12.0))
+	var rs := []
+	for e: Vector3 in pts:
+		var d := Vector3(e.x, 0, e.z).normalized()
+		rs.append([at * (e + Vector3(0, -0.010, 0)), at.basis * Vector3(0, 0.0165, 0), at.basis * (d * 0.0120), at.basis * (d * -0.0120), 1.0])
+	put(rs, 6, rim, Garb.P_LEATHER, {"us": 0.05})
+	for i in range(0, pts.size() - 1, 4):
+		bar((pts[i] as Vector3) * 0.985 + Vector3(0, 0.010, 0), Vector3(0.013, 0.009, 0.013), BRONZE, Garb.P_GILT)
+	bar(Vector3(0, 0.012, 0.0), Vector3(0.030, 0.020, 0.72), wood)
+	bar(Vector3(0, -0.012, 0.0), Vector3(0.24, 0.022, 0.036), wood.lightened(0.05))
+
+
 ## 허리에 찬 칼집: a 위 → b 아래
 func scabbard(a: Vector3, b: Vector3, col := Color(0.075, 0.060, 0.055), fit_col := BRONZE) -> void:
 	var d := b - a

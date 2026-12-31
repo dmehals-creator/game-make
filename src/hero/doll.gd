@@ -16,6 +16,7 @@ const Gear = preload("res://src/render/gear.gd")
 const Wardrobe = preload("res://src/render/wardrobe.gd")
 const Banner = preload("res://src/render/banner.gd")
 const Vigor = preload("res://src/hero/vigor.gd")
+const Arms = preload("res://src/render/arms.gd")
 
 const PALM := Vector3(-0.022, 0.07, 0.0)   # 손목에서 주먹 한가운데까지(손 뼈 기준)
 const JOINTS := ["hips", "torso", "head", "arm_r", "elbow_r", "wrist_r", "arm_l", "elbow_l", "wrist_l", "leg_r", "knee_r", "leg_l", "knee_l"]
@@ -36,6 +37,12 @@ var body_mat: ShaderMaterial
 var _body_mi: MeshInstance3D
 var _xray: ShaderMaterial
 var arms_mat: ShaderMaterial          # 손에 쥔 무기의 재질
+var arm_kind := "sword"               # 쥔 무기의 종류(arms.gd)
+var arm_art: Array = []               # 그 가운데 보물
+var buckler: Node3D = null            # 왼팔의 방패
+var _grips := {}                      # "R" · "L": 손아귀의 자리
+var _trim := Color.WHITE
+var _hide := Color("#7d1f25")         # 방패의 바탕(편의 색)
 var skel: Skeleton3D
 var _cur := {}
 var _flash := 0.0
@@ -56,7 +63,7 @@ var _want_off := 0.45
 var _want_left := 1.0
 
 
-## look: {"cloth": 색, "armor": 색, "trim": 색, "cape": 색 또는 null, "cap": true/false, "weapon": "sword"|"ji"|"twin"(쌍검)|"flag"(명령 깃발, "glyph" = 천에 쓴 글자)}
+## look: {"cloth": 색, "armor": 색, "trim": 색, "cape": 색 또는 null, "cap": true/false, "weapon": 무기의 종류(arms.gd. "flag" = 명령 깃발, "glyph" = 천에 쓴 글자), "arts": 손에 쥔 보물}
 func build(look: Dictionary) -> void:
 	var cloth: Color = look.get("cloth", Game.HAN)
 	var armor: Color = look.get("armor", Color(0.1, 0.09, 0.08))
@@ -123,7 +130,6 @@ func build(look: Dictionary) -> void:
 		_cur[jn] = Vector3.ZERO
 	_cur["grip"] = Vector3(-0.22, -0.4, 0.1)
 	_cur["aim"] = Vector3.ZERO
-	two_hand = look.get("weapon", "sword") in ["ji", "flag"]
 	if look.get("weapon", "") == "flag":
 		_make_flag(String(look.get("glyph", "令")), look.get("flag", Game.HAN))
 	_drive()
@@ -150,7 +156,7 @@ func body_look(look: Dictionary) -> Dictionary:
 	var cloth: Color = look.get("cloth", Game.HAN)
 	var bl := look.duplicate()
 	bl.merge({"cloth": cloth, "armor": look.get("armor", Color(0.1, 0.09, 0.08)), "trim": look.get("trim", Game.GOLD), "tint": 0.0, "armored": true, "cape": look.get("cape", cloth),
-		"scabbard": look.get("weapon", "sword") == "sword", "head": "crest" if look.get("cap", true) else "bun", "robe": 1.0})
+		"scabbard": not String(look.get("weapon", "sword")) in ["twin", "flag", "none", ""], "head": "crest" if look.get("cap", true) else "bun", "robe": 1.0})
 	if Face3D.has(face_id):
 		bl["face3d"] = true
 		bl["skin"] = Face3D.skin(face_id)
@@ -214,28 +220,56 @@ func _make_body(cloth: Color, armor: Color, trim: Color, look: Dictionary, cape_
 	_root_basis = (grest[_b["root"]] as Transform3D).basis
 	_make_fists(look.get("curl", Vector2(1.0, 0.8)))
 	# 무기는 오른손 뼈에 붙인다. 붙인 자리의 회전은 '팔을 내린 손'의 역회전이라 칼날 방향이 예전 손목 관절과 같다.
-	var ba := BoneAttachment3D.new()
-	ba.bone_name = "DEF-hand.R"
-	skel.add_child(ba)
-	var grip := Node3D.new()
-	grip.transform = Transform3D((_g0[_b["DEF-hand.R"]] as Basis).inverse(), PALM)
-	ba.add_child(grip)
-	var kind: String = look.get("weapon", "sword")
-	_weapon(grip, kind, trim)
+	for side in ["R", "L"]:
+		var ba := BoneAttachment3D.new()
+		ba.bone_name = "DEF-hand." + side
+		skel.add_child(ba)
+		var grip := Node3D.new()
+		grip.transform = Transform3D((_g0[_b["DEF-hand." + side]] as Basis).inverse(), PALM if side == "R" else Vector3(-PALM.x, PALM.y, PALM.z))
+		ba.add_child(grip)
+		_grips[side] = grip
+	_trim = trim
+	_hide = cloth
+	rearm(String(look.get("weapon", "sword")), look.get("arts", []))
+
+
+## 무기를 바꿔 쥔다(일기토에서 자루를 놓치고 허리의 검을 뽑을 때도). kind = arms.gd의 종류, art = 그 가운데 보물
+func rearm(kind: String, art: Array = []) -> void:
+	for n in [sword_base, left_base, buckler]:
+		if n != null and is_instance_valid(n):
+			n.get_parent().remove_child(n)
+			n.queue_free()
+	left_base = null
+	left_tip = null
+	buckler = null
+	_roll = 0.0
+	_tip_was = Vector3.INF
+	arm_kind = kind
+	arm_art = art.duplicate()
+	two_hand = kind == "flag" or Arms.long(kind)
+	_weapon(_grips["R"], kind, _trim)
 	if kind == "twin":
-		var bl2 := BoneAttachment3D.new()
-		bl2.bone_name = "DEF-hand.L"
-		skel.add_child(bl2)
-		var g2 := Node3D.new()
-		g2.transform = Transform3D((_g0[_b["DEF-hand.L"]] as Basis).inverse(), Vector3(-PALM.x, PALM.y, PALM.z))
-		bl2.add_child(g2)
 		var rb := sword_base
 		var rt := sword_tip
-		_weapon(g2, kind, trim)
+		_weapon(_grips["L"], kind, _trim, false)
 		left_base = sword_base
 		left_tip = sword_tip
 		sword_base = rb
 		sword_tip = rt
+	elif kind == "shield":
+		buckler = Arms.buckler(arm_art, _hide, SHIELD_AT)
+		(buckler as MeshInstance3D).material_override = arms_mat
+		_pin_to(buckler, "DEF-forearm.L")
+
+
+## 방패를 멘 자리: 아래팔의 바깥(팔을 옆으로 뻗은 쉬는 자세의 좌표). X 옆 · Z 위 · Y 바깥
+const SHIELD_AT := Transform3D(Basis(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1)), Vector3(0.600, 1.500, -0.060))
+
+
+## 쉬는 자세의 좌표로 지은 것을 뼈에 매단다
+func _pin_to(what: Node3D, bone: String) -> void:
+	var n := _pin(bone, Vector3.ZERO)
+	n.add_child(what)
 
 
 ## 뼈를 따라다니는 자리. rest = 쉬는 자세의 자리
@@ -276,7 +310,7 @@ func _make_fists(curl := Vector2(1.0, 0.8)) -> void:
 
 
 ## 무기: +Z가 날 쪽, 손아귀가 원점. sword_base · sword_tip은 칼 궤적과 맞는 자리가 읽는다
-func _weapon(grip: Node3D, kind: String, trim: Color) -> void:
+func _weapon(grip: Node3D, kind: String, trim: Color, relic := true) -> void:
 	sword_base = Node3D.new()
 	grip.add_child(sword_base)
 	sword_tip = Node3D.new()
@@ -284,30 +318,14 @@ func _weapon(grip: Node3D, kind: String, trim: Color) -> void:
 	if kind == "none":
 		sword_tip.position = Vector3(0, 0, 0.3)
 		return
-	var o := {"v": [], "n": [], "c": [], "p": [], "b": [], "w": [], "i": []}
-	var garb := Garb.new(Mannequin.new(), o, {}, 2)
-	var tall := Transform3D(Basis.from_scale(Vector3(1.3, 1.22, 1.0)), Vector3.ZERO)      # 긴 자루는 멀리서도 보이게 조금 굵다
-	var none := [["root", 1.0]]
-	match kind:
-		"ji":
-			Gear.new(garb, tall, none).halberd(Game.HAN, 0.0, 1.63, 0.86)
-			sword_tip.position = Vector3(0, 0, 2.05)
-		"flag":
-			Gear.new(garb, tall, none).pole(trim.lerp(Game.GOLD, 0.6), Color("#8c1f1a"))
-			sword_tip.position = Vector3(0, 0, 2.2)
-		"twin":
-			# 가늘고 가벼운 쌍검: 옥으로 마감한 손잡이
-			Gear.new(garb, Transform3D(), none).sword(0.87, 0.019, trim, Color(0.13, 0.10, 0.11), Color("#6fa287"))
-			sword_tip.position = Vector3(0, 0, 0.95)
-		_:
-			Gear.new(garb, Transform3D(), none).sword(1.02, 0.030, trim)
-			sword_tip.position = Vector3(0, 0, 1.1)
+	var made: Dictionary = Arms.forge(kind, arm_art if relic else [], trim)
+	sword_tip.position = Vector3(0, 0, made.tip)
 	if arms_mat == null:
 		arms_mat = ShaderMaterial.new()
 		arms_mat.shader = load("res://src/render/body.gdshader")
 		arms_mat.set_shader_parameter("cord_col", trim)
 	var mi := MeshInstance3D.new()
-	mi.mesh = Mannequin.solid(o)
+	mi.mesh = made.mesh
 	mi.material_override = arms_mat
 	sword_base.add_child(mi)
 
@@ -331,6 +349,12 @@ func _make_flag(glyph: String, c: Color) -> void:
 	flag.material_override = m
 	flag.top_level = true
 	add_child(flag)
+
+
+## 한 바퀴 넘게 돌린 자루의 방향을 한 바퀴 안으로 되돌린다(겉모습은 그대로)
+func unwind() -> void:
+	var a: Vector3 = _cur["aim"]
+	_cur["aim"] = Vector3(a.x, wrapf(a.y, -PI, PI), a.z)
 
 
 ## 천은 자루에 매인 채 바람(-X 쪽)으로 날리고, 자루가 눕는 만큼 아래로 처진다
@@ -372,9 +396,34 @@ func apply(pose: Dictionary, rate: float, delta: float) -> void:
 	hips_y = lerpf(hips_y, hy, k)
 	(j["hips"] as Node3D).position.y = hips_base + hips_y
 	_drive()
+	if live and arm_kind in EDGED:
+		_lead_edge(delta)
 	if drape != null:
 		drape.tick(delta)
 	_flag_tick()
+
+
+## 날이 한쪽인 무기는 휘두르는 쪽으로 날을 돌린다: 자루가 손안에서 돈다. 멈추면 제자리로
+const EDGED := ["ji", "ge", "axe", "dao"]
+var _roll := 0.0
+var _tip_was := Vector3.INF
+
+func _lead_edge(delta: float) -> void:
+	var g := skel.transform * skel.get_bone_global_pose(_b["DEF-hand.R"]) * (_grips["R"] as Node3D).transform
+	var aim := g.basis.z.normalized()
+	var tip := g.origin + aim * sword_tip.position.z
+	var want := 0.0
+	var rate := 4.0
+	if _tip_was != Vector3.INF:
+		var go := (tip - _tip_was) / delta
+		go -= aim * go.dot(aim)
+		if go.length() > 2.6:
+			go = go.normalized()
+			want = atan2(go.dot(g.basis.x.normalized()), -go.dot(g.basis.y.normalized()))
+			rate = 24.0
+	_tip_was = tip
+	_roll = lerp_angle(_roll, want, 1.0 - exp(-rate * delta))
+	sword_base.rotation.z = _roll
 
 
 ## 관절 자세 → 뼈대: 관절마다 '인형 기준 전역 회전'을 구해 대응하는 뼈의 차렷 회전에 곱한다.

@@ -19,7 +19,7 @@ const TAUNT_SEC := 7.0
 const SHOO_R := 3.2        # 책사는 이보다 다가온 적을 자루로 떨친다
 const SHOO_SEC := 0.62
 
-const SPEAR := Heroes.SPEAR
+const Arms = preload("res://src/render/arms.gd")
 ## 한군은 모두 붉은 옷이라, 망토 빛으로 누구인지 알아보게 한다
 const CAPES := [Color(0.20, 0.29, 0.40), Color(0.55, 0.40, 0.13), Color(0.24, 0.35, 0.25)]
 
@@ -51,6 +51,7 @@ var downs := 0
 var told := false          # '기운이 찼다'를 한 번만 알린다
 var _cd := 0.4
 var _st := {}                  # 무기에 맞는 몸짓 묶음(Hero.stance)
+var arm := {}                  # 쥔 무기(arms.gd): 받은 보물이 무기면 그것
 var _hits: Array = []
 var _act: Dictionary = {}
 var _done: Array = []
@@ -136,9 +137,10 @@ func _ready() -> void:
 	add_child(doll)
 	var scholar := Heroes.scholar(cid)
 	wise = battle.war != null and battle.war.wits.on(self)
+	arm = Arms.field(cid, Array(battle.cfg.get("relics", {}).get(cid, [])))
 	var look := {"cloth": Game.ours.darkened(0.12), "armor": Color(0.16, 0.13, 0.11), "trim": Color(0.55, 0.45, 0.25),
 		"cape": CAPES[slot % CAPES.size()], "cap": true, "armored": not scholar, "head": "cap" if scholar else "crest",
-		"weapon": "ji" if cid in SPEAR else "sword"}
+		"weapon": arm.kind, "arts": arm.art}
 	Wardrobe.suit(look, cid, scholar, Game.ours.darkened(0.1))
 	if wise:
 		look["weapon"] = "flag"
@@ -146,7 +148,7 @@ func _ready() -> void:
 		look["flag"] = Game.ours.darkened(0.08)
 	doll.build(look)
 	doll.scale = Vector3.ONE * (1.14 if power > 0.9 else 1.05) * Wardrobe.size(cid)
-	_st = Hero.stance("ji" if cid in SPEAR else "sword")
+	_st = Hero.stance(arm.kind)
 	if wise:
 		_st = {"ji": false, "acts": _st.acts, "guard": Heroes.flag_guard(), "block": Heroes.flag_guard()}
 	doll.apply(_st.guard, 0.0, 0.0)

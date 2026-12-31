@@ -4,6 +4,7 @@ extends Node3D
 
 const Doll = preload("res://src/hero/doll.gd")
 const Heroes = preload("res://src/hero/heroes.gd")
+const Arms = preload("res://src/render/arms.gd")
 
 signal died
 
@@ -156,17 +157,23 @@ const GUARD_POSE := {
 
 
 func _ready() -> void:
-	info = Heroes.info(id)
+	info = Heroes.info(id).duplicate()
+	# 받은 보물이 무기면 그것을 쥔다. 몸짓을 따로 지은 네 영웅은 들판에서 제 무기의 길이를 지킨다(일기토에서는 받은 것을 그대로 — duel.gd)
+	var arm: Dictionary = Arms.field(id, Array(battle.cfg.get("relics", {}).get("hero", [])) if battle != null and "cfg" in battle else [], Heroes.TABLE.has(id))
+	info["weapon"] = arm.kind
 	# 검을 쓰는 영웅은 아래 표를 바탕으로 저마다의 몸짓만 바꾼다
 	moves = ACTIONS.duplicate()
-	moves.merge(Heroes.moves(id), true)
+	moves.merge(Heroes.moves(id, arm.kind), true)
 	if not moves.has("burst"):
 		moves["burst"] = _burst_of(moves["h2"])
 	max_hp = float(info.hp)
 	hp = max_hp
 	doll = Doll.new()
 	add_child(doll)
-	doll.build(Heroes.look(id))
+	var look := Heroes.look(id)
+	look["weapon"] = arm.kind
+	look["arts"] = arm.art
+	doll.build(look)
 	doll.scale = Vector3.ONE * float(info.scale)
 	doll.apply(_stand(), 0.0, 0.0)
 
@@ -192,27 +199,17 @@ func can_burst() -> bool:
 
 ## 선 자세 · 막는 자세 · 달리는 자세(무기마다 다르다)
 func _stand() -> Dictionary:
-	match String(info.weapon):
-		"ji":
-			return Heroes.ji_guard()
-		"twin":
-			return Heroes.twin_guard()
-	return GUARD
+	return Heroes.twin_guard() if info.weapon == "twin" else stance(info.weapon).guard
 
 
 func _block() -> Dictionary:
-	match String(info.weapon):
-		"ji":
-			return Heroes.ji_block()
-		"twin":
-			return Heroes.twin_block()
-	return GUARD_POSE
+	return Heroes.twin_block() if info.weapon == "twin" else stance(info.weapon).block
 
 
 func _run(ph: float, sp: float) -> Dictionary:
 	if info.weapon == "twin":
 		return Doll.mix_pose(Heroes.twin_guard(), Heroes.twin_run(run_pose(ph, 1.0), sp), clampf(sp * 1.6, 0.0, 1.0))
-	if info.weapon != "ji":
+	if not Arms.long(info.weapon):
 		return run_pose(ph, sp)
 	var r := run_pose(ph, sp)
 	r["torso"] = (r["torso"] as Vector3) + Vector3(0.06, -0.3, 0) * sp
@@ -479,9 +476,15 @@ func _run_action(delta: float, wish: Vector2) -> void:
 		spin = 0.0
 
 
+static var _shielded := {}
+
 ## 무기에 맞는 몸짓 묶음. 적장(officer.gd)과 동료(companion.gd)도 이것을 쓴다
 static func stance(weapon: String) -> Dictionary:
-	if weapon == "ji":
+	if weapon == "shield":
+		if _shielded.is_empty():
+			_shielded = {"ji": false, "acts": ACTIONS, "guard": GUARD.merged(Heroes.SHIELD_ARM, true), "block": GUARD.merged(Heroes.SHIELD_UP, true)}
+		return _shielded
+	if Arms.long(weapon):
 		return {"ji": true, "acts": Heroes.moves("xiangyu"), "guard": Heroes.ji_guard(), "block": Heroes.ji_block()}
 	return {"ji": false, "acts": ACTIONS, "guard": GUARD, "block": GUARD_POSE}
 

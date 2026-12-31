@@ -1,0 +1,48 @@
+{
+"_설명": "장수마다 쥐는 무기(12/31 M4-9). kinds: 종류 → [이름, 한자, 한 줄 풀이], people: 사람 → 종류(없으면 장검), own: 그 사람 무기의 이름. 생김새는 src/render/arms.gd · gear.gd, 말 위의 몸짓은 src/battle/mounted.gd. 근거와 꾸밈은 docs/history.md 35절",
+"kinds": {
+	"sword": ["장검", "長劍", "곧은 양날 검. 짧아서 바짝 붙으면 앞선다"],
+	"dao": ["고리칼", "環刀", "고리 달린 외날 칼. 짧아서 바짝 붙으면 앞선다"],
+	"twin": ["쌍검", "雙劍", "두 손에 하나씩. 바짝 붙으면 앞선다"],
+	"shield": ["검과 방패", "劍楯", "받아 밀며 버틴다. 막을 때 숨을 더 고른다"],
+	"ji": ["극", "戟", "찌르고 걸어 당긴다. 길어서 마주 달릴 때 앞선다"],
+	"spear": ["창", "矛", "곧게 꿰찌른다. 길어서 마주 달릴 때 앞선다"],
+	"pi": ["긴 피", "長鈹", "긴 자루 끝에 검을 단 진의 병기. 마주 달릴 때 앞선다"],
+	"ge": ["과", "戈", "옆날로 걸어 당긴다. 마주 달릴 때 앞선다"],
+	"axe": ["큰 도끼", "大斧", "무겁게 내려찍는다. 한 합이 크게 오간다"],
+	"hammer": ["철퇴", "鐵椎", "무겁게 후려친다. 한 합이 크게 오간다"],
+	"fork": ["작살창", "叉", "세 갈래 날로 꿰고 비튼다. 마주 달릴 때 앞선다"]
+},
+"people": {
+	"xiangyu": "ji", "longju": "ji", "zhoubo": "ji", "jibu": "ji", "hanwangxin": "ji", "kongjiangjun": "ji", "xiangsheng": "ji", "yongchi": "ji", "liujia": "ji", "zhouyin": "ji", "wangling": "ji", "gongwei": "ji", "xiangtuo": "ji", "liji": "ji", "gongao": "ji", "xiaogongjiao": "ji", "zhengchang": "ji",
+	"guanying": "spear", "zhonglimei": "spear", "tianrong": "spear", "jinxi": "spear", "lvze": "spear", "luanbu": "spear", "lishang": "spear", "pujiangjun": "spear", "fukuan": "spear", "feijiangjun": "spear", "libi": "spear", "yangxi": "spear", "lvchen": "spear", "zhangping": "spear", "luojia": "spear", "simaang": "spear", "fengjing": "spear", "xueou": "spear", "conggong": "spear", "jicheng": "spear", "manqiuchen": "spear", "xiayue": "spear",
+	"zhanghan": "pi", "zhaoben": "pi", "zhouzao": "pi", "liliang": "pi", "dongyi": "pi", "simaxin": "pi", "neishibao": "pi", "nanyangyi": "pi",
+	"xiahouying": "ge", "zangtu": "ge", "weibao": "ge", "huawushang": "ge", "zhoulan": "ge", "shenyang": "ge",
+	"yingbu": "axe", "huanchu": "axe", "chaiwu": "axe",
+	"baizhi": "hammer", "renao": "hammer",
+	"pengyue": "fork",
+	"fankuai": "shield", "fanmu": "shield",
+	"yuji": "twin",
+	"jixinx": "dao", "caoshen": "dao", "chenxi": "dao", "dinggong": "dao", "lvmatong": "dao", "wangxi": "dao", "shentujia": "dao", "wangwu": "dao", "caojiu": "dao", "wanghuang": "dao", "zhouxie": "dao"
+},
+"own": {
+	"xiangyu": ["초의 극", "楚戟"],
+	"liubang": ["세 자 검", "三尺劍"],
+	"hanxin": ["회음의 장검", "淮陰劍"],
+	"yingbu": ["여산의 도끼", "驪山斧"],
+	"pengyue": ["거야의 작살", "鉅野叉"],
+	"zhanghan": ["진의 긴 피", "秦鈹"],
+	"fanmu": ["널방패와 검", "板楯"],
+	"xiahouying": ["수레 위의 과", "車戈"],
+	"guanying": ["기병의 창", "騎矛"],
+	"zangtu": ["연왕의 과", "燕王戈"],
+	"tianheng": ["제나라 검", "齊劍"],
+	"meixuan": ["월나라 검", "越劍"],
+	"wuzhu": ["월나라 검", "越劍"],
+	"wurui": ["월나라 검", "越劍"],
+	"weibao": ["위나라 무졸의 과", "魏戈"],
+	"zhonglimei": ["초의 긴 창", "楚矛"],
+	"luanbu": ["연나라 창", "燕矛"],
+	"yuji": ["옥자루 쌍검", "雙劍"]
+}
+}

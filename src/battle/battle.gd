@@ -1250,12 +1250,12 @@ func spawn_champion(name: String, side: String, st: String, at: Vector2, hp: flo
 	officer = Officer.new()
 	officer.battle = self
 	officer.cloth = enemy_color().lerp(Game.ZHAO, 0.3)
+	if more.get("face", false):
+		officer.who = foe_id
 	officer.set_style(st)
 	officer.max_hp = hp
 	officer.hp = hp
 	officer.home = home
-	if more.get("face", false):
-		officer.who = foe_id
 	for k in more:
 		if not k in ["face", "tip"]:
 			officer.set(k, more[k])
@@ -1270,7 +1270,7 @@ func spawn_champion(name: String, side: String, st: String, at: Vector2, hp: flo
 	foe_id = keep
 
 
-const OFFICER_TIP := {"fierce": "쉼 없이 몰아친다", "spear": "긴 극으로 세 번 찌른다", "guard": "막는 자세 — 강공격으로 깨뜨려라"}
+const OFFICER_TIP := {"fierce": "쉼 없이 몰아친다", "spear": "세 번 이어 찌른다", "guard": "막는 자세 — 강공격으로 깨뜨려라"}
 
 
 func _spawn_officer() -> void:

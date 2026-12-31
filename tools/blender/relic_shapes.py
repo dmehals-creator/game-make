@@ -492,7 +492,8 @@ def ba_shield():
         for x in (24, 56, 88): two([(x - 13, 203), (x + 13, 203), (x + 4, 226), (x, 232), (x - 4, 226)], "#fff3d6")
         for x, y in ((84, 128), (112, 108), (108, 144)): two([(x - 6, y), (x, y - 6), (x + 6, y), (x, y + 6)], K)
         for i in range(70): x, y, a = q.randrange(60, w - 60), q.randrange(60, h - 60), q.uniform(-.9, .9); l = q.randrange(18, 90); dr.line([x, y, x + math.cos(a) * l, y + math.sin(a) * l], fill=q.choice(["#6b4a2c", "#3a2417", "#8a6a44"]), width=q.randrange(1, 4))
-    im = ink(900, 1500, d, "tigerboard", "#1a1210"); pm = mat("board", "#1a1210", 0, .34, img=im, coat=.45, bump=(9, .25, (30, 30, 2)), dirt=("#0a0605", .5)); W, H = .54, .92
+    im = ink(900, 1500, d, "tigerboard", "#1a1210"); Image.open(im).resize((384, 640), 3).save(os.path.join(OUT, "ba_board.webp"), quality=88, method=6)          # 일기토에서 드는 방패의 겉(src/render/arms.gd)
+    pm = mat("board", "#1a1210", 0, .34, img=im, coat=.45, bump=(9, .25, (30, 30, 2)), dirt=("#0a0605", .5)); W, H = .54, .92
 
     def edge(t):          # 위가 두 번 솟은 널의 테두리(0~1)
         return None

@@ -6,6 +6,7 @@ const Doll = preload("res://src/hero/doll.gd")
 const Hero = preload("res://src/hero/hero.gd")
 const Heroes = preload("res://src/hero/heroes.gd")
 const Wardrobe = preload("res://src/render/wardrobe.gd")
+const Arms = preload("res://src/render/arms.gd")
 
 var hold_t := 0.0                  # 타격 멈춤(battle.gd의 stop)
 var battle = null
@@ -66,7 +67,7 @@ const GUARD_T := 1.5
 ## 버릇에 맞는 무기와 빠르기
 func set_style(st: String) -> void:
 	style = st
-	weapon = "ji" if st == "spear" else "sword"
+	weapon = Arms.of(who) if who != "" else ("spear" if st == "spear" else ("dao" if st == "fierce" else "shield"))          # 이름 없는 장수는 버릇에 맞게
 	_speed = 1.15 if st == "fierce" else 1.0
 
 

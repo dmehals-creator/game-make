@@ -1,12 +1,14 @@
 extends Node3D
 ## 말 탄 장수 하나(일기토 duel.gd가 둘을 부린다). 말은 기병의 메시에서 탄 사람을 뺀 것(mannequin.gd의 steed), 사람은 장수 인형 그대로.
 ## duel.gd가 「어디로 얼마나 빨리」와 「무슨 몸짓을 언제」를 정하면, 여기서 말을 몰고(ride) 걸음 · 기울기 · 안장 위의 자세를 맞춘다(tick).
-## 윗몸은 늘 상대 쪽으로 튼다: 서서 싸우는 몸짓(hero.gd · heroes.gd)을 그대로 쓰되 다리는 말을 조이고 허리만 돌린다.
+## 윗몸은 늘 상대 쪽으로 튼다: 몸짓은 무기마다의 표(mounted.gd)에서 오고, 여기서는 다리로 말을 조이고 허리만 돌린다.
 
 const Doll = preload("res://src/hero/doll.gd")
 const Mannequin = preload("res://src/render/mannequin.gd")
 const Gear = preload("res://src/render/gear.gd")
 const Garb = preload("res://src/render/garb.gd")
+const Arms = preload("res://src/render/arms.gd")
+const Mounted = preload("res://src/battle/mounted.gd")
 
 const SIZE := 1.08                     # 말의 크기
 const TOP := 13.0                      # 가장 빠른 걸음(m/s)
@@ -17,7 +19,7 @@ const REAR := 1.2                      # 앞발을 들었다 내리는 시간
 ## 말을 조인 다리
 const LEGS := {"leg_r": Vector3(-1.12, 0.0, -0.50), "knee_r": Vector3(1.18, 0, 0), "leg_l": Vector3(-1.12, 0.0, 0.50), "knee_l": Vector3(1.18, 0, 0)}
 ## 고삐를 쥔 왼손
-const REIN := {"arm_l": Vector3(-0.42, 0.10, 0.20), "elbow_l": Vector3(-1.05, -0.35, 0.0)}
+const REIN := {"arm_l": Mounted.REIN_L, "elbow_l": Mounted.REIN_E}
 ## 활을 당긴 자세: 왼팔을 과녁으로 곧게, 오른손은 턱 밑. 가슴은 과녁의 오른쪽을 본다(그래서 허리를 과녁에서 80도쯤 덜 튼다)
 const DRAWN := {"arm_l": Vector3(0.0, 0.0, 1.52), "elbow_l": Vector3.ZERO, "wrist_l": Vector3.ZERO, "arm_r": Vector3(-0.35, 0.35, -1.42), "elbow_r": Vector3(-2.45, 0.0, 0.0), "wrist_r": Vector3(-0.3, 0, 0), "head": Vector3(0.0, 1.05, 0.0)}
 const REACH := {"arm_l": Vector3(-0.5, 0.0, 0.75), "elbow_l": Vector3(-0.5, 0, 0), "arm_r": Vector3(-0.7, 0.3, -0.5), "elbow_r": Vector3(-1.6, 0.0, 0.0), "wrist_r": Vector3.ZERO, "head": Vector3(0.0, 0.6, 0.0)}
@@ -49,8 +51,19 @@ var _hit_dir := 1.0
 var _shot := -1.0                      # 활: 당기기 시작한 뒤(초)
 var _cheer := false                    # 무기를 치켜든다
 var _mi: MultiMeshInstance3D
+var arm := {}                          # 쥔 무기 {kind, art, name, hanja}(arms.gd)
+var style := {}                        # 그 무기의 몸짓 묶음(mounted.gd)
+var press := 0.0                       # 무기를 맞댄 채 밀고 밀리는 만큼(−1 … +1)
+var bare := false                      # 무기를 놓치고 허리의 검을 뽑았다
+var _own := []                         # 싸움터에서 쥐던 것(끝나면 되돌린다)
 var _acts := {}
-var _st := {}
+var _block_i := 0                      # 막는 자세 가운데 지금 것
+var _jolt := 0.0                       # 날이 부딪친 울림(남은 초)
+var _lock := false                     # 무기를 맞대고 있다
+var _rise := 0.0                       # 등자를 딛고 일어선 높이
+var _flung := []                       # 손에서 튕겨 날아간 것들 {n, v, w, down}
+var _pelt: MeshInstance3D = null       # 안장에 깐 호랑이 가죽(보물 tiger_skin)
+var _t := 0.0
 var _s := 1.0                          # 인형의 크기
 var _fly := {}                         # 떨어지는 중
 var _dust := 0.0
@@ -59,15 +72,21 @@ var _horse_yaw := 0.0
 var _horse_v := 0.0
 
 
-func setup(b, w, side: int, hide: float) -> void:
+## a = 이 겨루기에서 쥘 무기(arms.gd의 held). 비면 쥐던 것 · relics = 지닌 보물(말 · 활 · 안장에 쓰인다)
+func setup(b, w, side: int, hide: float, a := {}, relics: Array = []) -> void:
 	battle = b
 	who = w
 	doll = w.doll
 	team = side
 	coat = hide
 	_s = doll.scale.y
-	_st = w._st if w != b.hero else {"guard": w._stand(), "acts": w.moves, "block": w._block()}
-	_acts = _st.acts
+	_own = [doll.arm_kind, doll.arm_art.duplicate()]
+	arm = a if not a.is_empty() else {"kind": doll.arm_kind, "art": doll.arm_art, "name": "", "hanja": ""}
+	if arm.kind != doll.arm_kind or arm.art != doll.arm_art:
+		doll.rearm(arm.kind, arm.art)
+	_take(arm.kind)
+	if "black_horse" in relics:
+		coat = 0.58                    # 먹빛 말
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
@@ -81,8 +100,17 @@ func setup(b, w, side: int, hide: float) -> void:
 	_mi.material_override = m
 	_mi.extra_cull_margin = 4.0
 	add_child(_mi)
-	bow = _make_bow()
+	bow = _make_bow("horn_bow" in relics)
 	bow.visible = false
+	if "tiger_skin" in relics:
+		_pelt = _make_pelt()
+		add_child(_pelt)
+
+
+func _take(kind: String) -> void:
+	style = Mounted.of(kind)
+	_acts = style.acts
+	_act = {}
 
 
 ## 끝났다: 인형을 다시 땅에 세운다
@@ -90,6 +118,12 @@ func free_rider() -> void:
 	if doll != null and is_instance_valid(doll):
 		_arm(false)
 		doll.transform = Transform3D(Basis().scaled(Vector3.ONE * _s), Vector3.ZERO)
+		if doll.arm_kind != _own[0] or doll.arm_art != _own[1]:
+			doll.rearm(_own[0], _own[1])
+	for f in _flung:
+		if is_instance_valid(f.n):
+			f.n.queue_free()
+	_flung = []
 	if is_instance_valid(bow):
 		bow.get_parent().queue_free()
 
@@ -154,16 +188,86 @@ func stumble(sec := 0.55) -> void:
 # ---------- 몸짓 ----------
 ## left초 뒤에 날이 닿게 휘두른다
 func swing(name: String, left: float, rate := 1.0) -> void:
-	var a: Dictionary = _acts.get(name, _acts["l1"])
+	var a: Dictionary = _acts.get(name, _acts[style.light[0]])
 	if (a.get("hits", []) as Array).is_empty():
-		a = _acts["l1"]
+		a = _acts[style.light[0]]
 	_act = {"name": name, "a": a, "p": float(a["hits"][0][0]), "left": left, "len": float(a["dur"]) / rate}
 	_guard = 0.0
 	quiet = 0.0
 
 
 func block(sec: float) -> void:
+	if _guard <= 0.0:
+		_block_i = randi() % (style.blocks as Array).size()
 	_guard = maxf(_guard, sec)
+
+
+## 가벼운 칼 · 무거운 칼 하나의 이름
+func pick(heavy: bool) -> String:
+	var all: Array = style.heavy if heavy else style.light
+	return all[randi() % all.size()]
+
+
+## 날이 부딪친 울림: 팔과 윗몸이 한 번 튕긴다
+func jolt(k := 1.0) -> void:
+	_jolt = maxf(_jolt, 0.16 * k)
+
+
+## 무기를 맞대고 민다(힘겨루기)
+func lock(on: bool) -> void:
+	_lock = on
+	press = 0.0
+	if on:
+		_act = {}
+		_guard = 0.0
+
+
+## 무기를 놓친다: 쥐던 것(방패를 든 이는 방패)이 돌며 날아가 땅에 꽂히고, 허리의 검을 뽑는다. 보물은 놓치지 않는다
+func disarm(to: Vector2) -> bool:
+	if bare or not (arm.art as Array).is_empty() or not (Arms.long(arm.kind) or arm.kind == "shield"):
+		return false
+	bare = true
+	var part: MeshInstance3D = null
+	if arm.kind == "shield":
+		part = doll.buckler
+	else:
+		for c in doll.sword_base.get_children():
+			if c is MeshInstance3D:
+				part = c
+	var was := part.global_transform
+	part.get_parent().remove_child(part)
+	battle.add_child(part)
+	part.global_transform = was
+	if arm.kind == "shield":
+		doll.buckler = null
+	_flung.append({"n": part, "v": Vector3(to.x * 3.2, 7.6, to.y * 3.2), "w": Vector3(randf_range(-2.0, 2.0), 0.0, randf_range(9.0, 13.0)), "down": false})
+	doll.rearm("sword")
+	arm = {"kind": "sword", "art": [], "name": "허리의 검", "hanja": "劍"}
+	_take("sword")
+	return true
+
+
+func _flung_tick(delta: float) -> void:
+	for f in _flung:
+		if f.down or not is_instance_valid(f.n):
+			continue
+		var n: MeshInstance3D = f.n
+		f.v = (f.v as Vector3) + Vector3(0, -15.0 * delta, 0)
+		var mid := n.global_transform * n.get_aabb().get_center()
+		var turn := Basis(Vector3.UP.cross(Vector3((f.v as Vector3).x, 0, (f.v as Vector3).z)).normalized(), float((f.w as Vector3).z) * delta)
+		n.global_transform = Transform3D(turn, mid - turn * mid) * n.global_transform
+		n.global_position += (f.v as Vector3) * delta
+		mid += (f.v as Vector3) * delta
+		var y: float = battle.ground_y(Vector2(mid.x, mid.z))
+		if mid.y < y + 0.75 and (f.v as Vector3).y < 0.0:
+			# 땅에 비스듬히 꽂힌다
+			f.down = true
+			var z := n.global_basis.z.normalized()
+			var want := Vector3((f.v as Vector3).x * 0.08, -1.0, (f.v as Vector3).z * 0.08).normalized()
+			var q := Basis(Quaternion(z, want)) if arm.kind != "shield" else Basis()
+			n.global_transform = Transform3D(q, mid - q * mid) * n.global_transform
+			battle.fx.dust(battle.gpos(Vector2(mid.x, mid.z), 0.0), 0.9, 6, 0.8)
+			Game.sfx("fall", -8.0, 1.5)
 
 
 ## 맞았다: 몸이 젖혀진다. k = 세기
@@ -197,7 +301,11 @@ func raise(on: bool) -> void:
 
 # ---------- 매 순간 ----------
 func tick(delta: float) -> void:
+	_t += delta
 	_dip = maxf(0.0, _dip - delta)
+	_jolt = maxf(0.0, _jolt - delta)
+	if not _flung.is_empty():
+		_flung_tick(delta)
 	if _rear >= 0.0:
 		_rear += delta
 		if _rear > REAR:
@@ -216,7 +324,10 @@ func tick(delta: float) -> void:
 	_bank = lerpf(_bank, clampf(_w * v * 0.030, -0.26, 0.26), 1.0 - exp(-7.0 * delta))
 	var frame := _frame(at, yaw)
 	_draw_horse(frame, gait, ph)
-	_pose(delta, frame * Mannequin.seat("idle" if gait == "idle" else gait, ph))
+	var seat := frame * Mannequin.seat("idle" if gait == "idle" else gait, ph)
+	if _pelt != null:
+		_pelt.transform = seat
+	_pose(delta, seat)
 	_dust -= delta
 	if gait == "run" and _dust <= 0.0 and battle.fx != null and not battle.crowd.quick:
 		_dust = 0.16
@@ -241,7 +352,7 @@ func _draw_horse(frame: Transform3D, g: String, u: float) -> void:
 ## 활을 들면 무기는 거둔다
 func _arm(shoot: bool) -> void:
 	bow.visible = shoot
-	for w in [doll.sword_base, doll.left_base]:
+	for w in [doll.sword_base, doll.left_base, doll.buckler]:
 		if w != null:
 			w.visible = not shoot
 
@@ -251,7 +362,8 @@ func _pose(delta: float, seat: Transform3D) -> void:
 	var to := foe - at
 	var rel := angle_difference(yaw, atan2(to.x, to.y)) if to.length() > 0.2 else 0.0
 	rel = clampf(rel, -2.5, 2.5)
-	var ready: Dictionary = _st.guard
+	var ready: Dictionary = style.guard
+	var up := 0.0
 	var pose: Dictionary
 	var rate := 22.0
 	var twist := rel * eye
@@ -284,17 +396,30 @@ func _pose(delta: float, seat: Transform3D) -> void:
 		var k := float(_act.p) - float(_act.left) / float(_act.len)
 		if k >= 1.0:
 			_act = {}
+			doll.unwind()          # 머리 위로 돌린 무기가 거꾸로 풀리지 않게
 			pose = ready.duplicate()
 		else:
 			pose = Doll.act_pose(a, clampf(k, 0.0, 1.0), ready)
+			up = _rise_of(a, clampf(k, 0.0, 1.0))
 			rate = 40.0
+	elif _lock:
+		# 맞댄 무기가 부르르 떤다. 밀리는 쪽은 젖혀지고 미는 쪽은 덮는다
+		pose = (style.lock as Dictionary).duplicate()
+		var shake := 0.016 * sin(_t * 47.0) + 0.012 * sin(_t * 31.0 + 1.3)
+		pose["torso"] = (pose["torso"] as Vector3) + Vector3(0.24 * press + shake, shake * 0.6, 0)
+		if pose.has("grip"):
+			pose["grip"] = (pose["grip"] as Vector3) + Vector3(shake * 0.5, 0.05 * press + shake * 0.6, 0.07 * press)
+		else:
+			pose["elbow_r"] = (pose["elbow_r"] as Vector3) + Vector3(0.30 * press + shake * 2.0, 0, 0)
+		up = 0.05 + 0.07 * maxf(0.0, press)
+		rate = 24.0
 	elif _guard > 0.0:
 		_guard -= delta
-		pose = (_st.block as Dictionary).duplicate()
+		pose = (style.blocks[_block_i] as Dictionary).duplicate()
 		rate = 26.0
 	elif _cheer:
-		pose = _acts["order"]["keys"][1][1].duplicate() if _acts.has("order") and not _st.guard.has("aim") else ready.duplicate()
-		if _st.guard.has("aim"):
+		pose = _acts["order"]["keys"][1][1].duplicate() if _acts.has("order") and not style.guard.has("aim") else ready.duplicate()
+		if style.guard.has("aim"):
 			pose["grip"] = Vector3(-0.22, 0.16, 0.10)
 			pose["aim"] = Vector3(1.35, 0.1, 0.0)
 			pose["torso"] = Vector3(-0.08, 0.0, 0)
@@ -306,16 +431,24 @@ func _pose(delta: float, seat: Transform3D) -> void:
 		if quiet > 0.0:
 			quiet -= delta
 			twist *= 0.45
-		if not _st.guard.has("aim"):
-			pose.merge(REIN, true)
-			pose["arm_r"] = Vector3(-0.35, 0.25, -0.30)
-			pose["elbow_r"] = Vector3(-0.75, 0.0, 0.0)
-			pose["wrist_r"] = Vector3(0.35, 0.0, 0.0)
+	if _jolt > 0.0:
+		var j := _jolt / 0.16
+		pose["torso"] = (pose.get("torso", Vector3.ZERO) as Vector3) + Vector3(-0.14, 0.05, 0.05) * j
+		if pose.has("aim"):
+			pose["aim"] = (pose["aim"] as Vector3) + Vector3(0.20, 0.06, 0.0) * j
+		else:
+			pose["arm_r"] = (pose.get("arm_r", Vector3.ZERO) as Vector3) + Vector3(-0.22, 0.0, -0.10) * j
+	_rise = lerpf(_rise, up, 1.0 - exp(-20.0 * delta))
 	# 다리는 말을 조이고, 허리는 상대 쪽으로(어깨가 모자란 만큼은 고개가 마저 돈다)
 	var out := pose.duplicate()
 	out.merge(LEGS, true)
 	out["hips"] = Vector3.ZERO
 	out["hips_y"] = 0.0
+	if _rise > 0.004:
+		# 등자를 딛고 일어선 만큼 무릎이 펴진다
+		for s in ["r", "l"]:
+			out["leg_" + s] = (LEGS["leg_" + s] as Vector3) + Vector3(_rise * 1.9, 0, 0)
+			out["knee_" + s] = (LEGS["knee_" + s] as Vector3) - Vector3(_rise * 3.0, 0, 0)
 	var tw := clampf(twist, -1.95, 1.95)
 	var t: Vector3 = pose.get("torso", Vector3.ZERO)
 	# 빨리 달릴수록 숙이고, 말이 앞발을 들면 그만큼 목 쪽으로 붙는다. 몸을 튼 채여도 숙임은 말의 앞쪽으로
@@ -332,7 +465,7 @@ func _pose(delta: float, seat: Transform3D) -> void:
 ## 인형의 엉덩이를 안장에 얹는다
 func _sit(seat: Transform3D) -> void:
 	var b := seat.basis.orthonormalized()
-	var o := seat.origin - b * Vector3(0, doll.hips_base * _s - 0.02, 0)
+	var o := seat.origin - b * Vector3(0, doll.hips_base * _s - 0.02 - _rise, 0)
 	_place(Transform3D(b, o))
 
 
@@ -343,8 +476,19 @@ func _place(t: Transform3D) -> void:
 
 
 # ---------- 떨어지기 ----------
-## 말에서 떨어진다. way = 맞은 쪽(땅의 방향). 말은 주인 없이 달아난다
-func unseat(way: Vector2) -> void:
+## 몸짓 a의 진행 k에서 안장에서 일어선 높이
+static func _rise_of(a: Dictionary, k: float) -> float:
+	var keys: Array = a["keys"]
+	k = Doll.Vigor.warp(k, a["hits"], a.get("heavy", false))
+	for i in range(1, keys.size()):
+		if k <= float(keys[i][0]):
+			var u := inverse_lerp(float(keys[i - 1][0]), float(keys[i][0]), k)
+			return lerpf(float(keys[i - 1][1].get("rise", 0.0)), float(keys[i][1].get("rise", 0.0)), smoothstep(0.0, 1.0, u))
+	return 0.0
+
+
+## 말에서 떨어진다. way = 맞은 쪽(땅의 방향). 말은 주인 없이 달아난다. far · high = 날아가는 빠르기(무기마다 다르다: duel.gd의 FELL)
+func unseat(way: Vector2, far := 1.9, high := 1.9) -> void:
 	if not mounted:
 		return
 	mounted = false
@@ -354,8 +498,9 @@ func unseat(way: Vector2) -> void:
 	_horse_at = at
 	_horse_yaw = yaw
 	_horse_v = maxf(v, 6.0)
-	var go := way.normalized() * 1.9 + dir() * v * 0.30
-	_fly = {"t": 0.0, "p": who.position, "v": Vector3(go.x, 1.9, go.y), "yaw": atan2(way.x, way.y) + PI, "from": doll.transform.basis.orthonormalized(), "land": -1.0}
+	var go := way.normalized() * far + dir() * v * 0.30
+	_lock = false
+	_fly = {"t": 0.0, "p": who.position, "v": Vector3(go.x, high, go.y), "yaw": atan2(way.x, way.y) + PI, "from": doll.transform.basis.orthonormalized(), "land": -1.0}
 
 
 const SPRAWL := {"lh": 0.0, "torso": Vector3(-0.25, 0.25, 0.0), "head": Vector3(-0.35, 0.3, 0), "arm_r": Vector3(-0.5, 0.0, -1.25), "elbow_r": Vector3(-0.5, 0, 0), "wrist_r": Vector3(0.9, 0, 0), "arm_l": Vector3(-0.35, 0.0, 1.05), "elbow_l": Vector3(-0.9, 0, 0),
@@ -417,14 +562,20 @@ func _fall_tick(delta: float) -> void:
 
 
 # ---------- 활 ----------
-## 뿔을 덧댄 짧은 활(왼손). 손아귀가 원점, 화살은 손바닥 바깥(+X, 쉬는 자세에서 팔이 뻗은 쪽)으로 난다
-func _make_bow() -> Node3D:
+## 뿔을 덧댄 짧은 활(왼손). 손아귀가 원점, 화살은 손바닥 바깥(+X, 쉬는 자세에서 팔이 뻗은 쪽)으로 난다. grand = 보물(누번의 뿔활): 더 크고 붉은 비단을 감았다
+func _make_bow(grand := false) -> Node3D:
 	var at_hand: Node3D = doll._pin("DEF-hand.L", Vector3(0.790, 1.419, -0.050))
 	var o := {"v": [], "n": [], "c": [], "p": [], "b": [], "w": [], "i": []}
 	var g := Garb.new(Mannequin.new(), o, {}, 2)
 	var none := [["root", 1.0]]
 	var k := Gear.new(g, Transform3D(), none)
-	var horn := Color(0.115, 0.070, 0.045)
+	var horn := Color(0.115, 0.070, 0.045) if not grand else Color(0.30, 0.165, 0.075)
+	if grand:
+		for z in [-0.42, -0.26, 0.26, 0.42]:
+			var x: float = {0.26: 0.010, 0.42: -0.075}[absf(z)]
+			k.bar(Vector3(x, z, 0.0), Vector3(0.030, 0.034, 0.040), Color(0.66, 0.10, 0.08), Garb.P_WRAPS)
+		for z in [-0.575, 0.575]:
+			k.bar(Vector3(-0.118, z, 0.0), Vector3(0.018, 0.060, 0.020), Color(0.86, 0.80, 0.66))
 	for sy in [1.0, -1.0]:
 		var pts := [[0.0, 0.0, 0.017, 0.013], [0.10, 0.020, 0.018, 0.011], [0.26, 0.010, 0.017, 0.010], [0.42, -0.075, 0.013, 0.008], [0.53, -0.130, 0.009, 0.007], [0.59, -0.110, 0.007, 0.006]]
 		var rs := []
@@ -439,6 +590,48 @@ func _make_bow() -> Node3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = Mannequin.solid(o)
 	mi.material_override = doll.arms_mat
-	mi.scale = Vector3.ONE * 1.12
+	mi.scale = Vector3.ONE * (1.12 if not grand else 1.34)
 	at_hand.add_child(mi)
 	return at_hand
+
+
+## 안장 밑에 깐 호랑이 가죽: 말의 등을 덮고 양옆으로 늘어진다(원점 = 안장 위)
+func _make_pelt() -> MeshInstance3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var nu := 28
+	var nv := 26
+	var gold := Color(0.80, 0.46, 0.15)
+	var pale := Color(0.90, 0.80, 0.62)
+	for j in nv + 1:
+		for i in nu + 1:
+			var u := (float(i) / nu - 0.5) * 2.0          # 옆(-1 … 1)
+			var v := float(j) / nv                        # 뒤 0 … 앞 1
+			var ragged := 1.0 + 0.10 * sin(v * 19.0) + 0.05 * sin(v * 43.0 + 1.0)
+			var a := u * 1.52 * ragged
+			var drop := maxf(0.0, absf(a) - 0.95)
+			var p := Vector3(sin(clampf(a, -1.35, 1.35)) * 0.335 + signf(a) * drop * 0.05, cos(clampf(a, -1.35, 1.35)) * 0.300 - 0.335 - drop * 0.42, lerpf(-0.44, 0.40, v))
+			var n := Vector3(sin(a), maxf(0.12, cos(a)), 0.0).normalized()
+			# 등줄기에서 갈라져 내려오는 검은 줄무늬
+			var s := sin(v * 34.0 + absf(u) * 3.2 + 0.8 * sin(absf(u) * 7.0 + v * 9.0))
+			var c := gold.lerp(pale, smoothstep(0.55, 1.0, absf(u)))
+			c = c.lerp(Color(0.07, 0.05, 0.045), smoothstep(0.28, 0.62, s) * smoothstep(1.02, 0.80, absf(u)))
+			if absf(u) < 0.045:
+				c = Color(0.09, 0.06, 0.05)
+			st.set_color(c)
+			st.set_normal(n)
+			st.add_vertex(p)
+	for j in nv:
+		for i in nu:
+			var a := j * (nu + 1) + i
+			for t in [a, a + 1, a + nu + 1, a + 1, a + nu + 2, a + nu + 1]:
+				st.add_index(t)
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
+	m.roughness = 0.80
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mi.material_override = m
+	return mi

@@ -7,6 +7,8 @@ extends RefCounted
 ##   · carry    달리다 서면 몸이 앞으로 쏠렸다 돌아오고(5), 숨 · 무게 옮기기 · 고개(8), 사람마다 쉬는 자세(12)
 ##   · bump     맞거나 치는 순간 몸이 눌렸다 늘어난다 — 부피는 그대로(1 찌그러짐과 늘어남)
 
+const Arms = preload("res://src/render/arms.gd")
+
 static var on := true            # 시험용(tests/visual/motion_view.gd의 앞 · 뒤 견주기)
 
 const LAG := {"hips": 1.25, "torso": 1.12, "head": 0.62, "elbow_r": 0.92, "wrist_r": 0.80, "arm_l": 0.85, "elbow_l": 0.66, "wrist_l": 0.6, "knee_r": 0.95, "knee_l": 0.95}
@@ -55,9 +57,10 @@ func setup(who: String, weapon: String) -> void:
 	_t = float(who.hash() % 628) * 0.01
 	if weapon == "flag" or weapon == "none":
 		return
-	_rest = (EASE["ji"] if weapon == "ji" else EASE["sword"]).duplicate()
+	var long: bool = Arms.long(weapon)
+	_rest = (EASE["ji"] if long else EASE["sword"]).duplicate()
 	_rest.merge(BELT, true)
-	if weapon != "ji":
+	if not long:
 		_rest.merge(LOW, true)
 	_rest.merge(manner.get("pose", {}), true)
 

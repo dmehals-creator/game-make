@@ -3,6 +3,7 @@ extends RefCounted
 ## 한신의 몸짓은 hero.gd의 ACTIONS(검), 항우의 몸짓은 아래(극 — 두 손으로 쥐는 긴 자루).
 
 const Wardrobe = preload("res://src/render/wardrobe.gd")
+const Arms = preload("res://src/render/arms.gd")
 
 ## 자루 무기의 몸짓은 두 손 자리로 적는다(doll.gd의 grip·aim: 가슴 기준, 미터와 라디안)
 static func _p(hips_yaw: float, torso: Vector3, grip: Vector3, pitch: float, yaw: float, hy: float, legs: Array, more := {}) -> Dictionary:
@@ -350,8 +351,13 @@ static func _yu_moves() -> Dictionary:
 	return _yu
 
 
-## 영웅의 몸짓 표(여기 없는 몸짓은 hero.gd가 검의 몸짓을 쓴다)
-static func moves(id: String) -> Dictionary:
+## 방패를 든 왼팔: 가슴 앞에 비스듬히 세운다(검의 자세에 얹는다)
+const SHIELD_ARM := {"arm_l": Vector3(-0.62, 0.10, 0.30), "elbow_l": Vector3(-1.30, -0.55, 0.0), "wrist_l": Vector3.ZERO}
+const SHIELD_UP := {"arm_l": Vector3(-1.15, -0.25, 0.20), "elbow_l": Vector3(-1.25, -0.60, 0.0), "wrist_l": Vector3.ZERO, "torso": Vector3(0.16, -0.35, 0.0)}
+
+
+## 영웅의 몸짓 표(여기 없는 몸짓은 hero.gd가 검의 몸짓을 쓴다). kind = 지금 쥔 무기의 종류
+static func moves(id: String, kind := "") -> Dictionary:
 	match id:
 		"yuji":
 			return _yu_moves()
@@ -359,7 +365,7 @@ static func moves(id: String) -> Dictionary:
 			return _ji_moves()
 		"liubang":
 			return _liu_moves()
-	return _ji_moves() if id in SPEAR else {}
+	return _ji_moves() if Arms.long(kind if kind != "" else Arms.of(id)) else {}
 
 
 # ---------- 영웅 표 ----------
@@ -382,8 +388,6 @@ const TABLE := {
 }
 
 
-## 자루 무기(극)를 드는 장수들. 나머지는 검
-const SPEAR := ["yingbu", "tianheng", "guanying", "fengjing", "libi", "luojia", "zhanghan", "zhonglimei", "xiahouying", "jibu"]
 ## 칼 대신 말과 붓으로 싸우는 사람들: 몸소 앞장서지 않는다
 const SCHOLAR := ["zhangliang", "xiaohe", "liyiji", "chenping", "lujia", "shusuntong", "fanzeng", "suihe", "kuaitong", "lizuoche"]
 const FRONT_STR := 60           # 무력이 이만하면 대장으로 나가 몸소 싸운다
@@ -407,9 +411,10 @@ static func _made(id: String) -> Dictionary:
 	if c.is_empty():
 		return TABLE["hanxin"]
 	var k := clampf((float(c["str"]) - FRONT_STR) / 40.0, 0.0, 1.0)
-	var ji := id in SPEAR
+	var kind := Arms.of(id)
+	var ji := Arms.long(kind)
 	var sk: Dictionary = load("res://src/battle/companion.gd").info(id)
-	return {"name": String(c.name), "hanja": String(c.get("hanja", "")), "weapon": "ji" if ji else "sword", "scale": lerpf(1.05, 1.17, k), "hp": roundf(lerpf(250.0, 350.0, k)),
+	return {"name": String(c.name), "hanja": String(c.get("hanja", "")), "weapon": kind, "scale": lerpf(1.05, 1.17, k), "hp": roundf(lerpf(250.0, 350.0, k)),
 		"speed": 6.2 if ji else 6.6, "trait": "command", "ult": String(sk.get("name", "일기당천")), "ult_hanja": String(sk.get("hanja", "一騎當千")), "shake": 1.2 if ji else 1.0,
 		"momentum": 0.85 if ji else 1.0, "cleave": [6, 11] if ji else [5, 9], "wall": 0.45 if ji else 0.55, "burst": ["奮", "떨쳐 내기"]}
 
@@ -445,5 +450,5 @@ static func _look(id: String) -> Dictionary:
 	if not TABLE.has(id) and id != "":
 		# 다른 장수들: 갑옷 아래의 옷과 망토는 우리 군사의 색
 		return {"cloth": Game.ours.darkened(0.14), "armor": Color(0.160, 0.138, 0.122), "trim": Color("#a98a45"), "cape": Game.ours.darkened(0.06), "hem": Game.ours.darkened(0.3), "torn": 0.5, "cap": true, "head": "crest",
-			"weapon": "ji" if id in SPEAR else "sword"}
+			"weapon": Arms.of(id)}
 	return {"cloth": Color("#8c211d"), "armor": Color(0.155, 0.130, 0.116), "trim": Game.GOLD, "cape": Color("#92221f"), "hem": Color("#6d1c22"), "torn": 0.65, "cap": true, "weapon": "sword"}
