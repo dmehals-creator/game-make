@@ -122,11 +122,15 @@ func head() -> void:
 	var nz := NAPE.z
 	g.loft(Garb.fine([Garb.hoop(1.668, nz + 0.024, 0.002, 0.002, 0.002, 1.0), Garb.hoop(1.660, nz + 0.018, 0.026, 0.014, 0.020, 1.0), Garb.hoop(1.640, nz + 0.010, 0.036, 0.018, 0.028, 1.1), Garb.hoop(1.620, nz + 0.006, 0.032, 0.017, 0.027), Garb.hoop(1.606, nz, 0.021, 0.018, 0.019, 0.8)]), 16, {"col": hair, "pat": Garb.P_HAIRS, "w": hf, "us": 0.2})
 	g.loft([Garb.hoop(1.614, nz, 0.020, 0.018, 0.018, 0.7), Garb.hoop(1.612, nz, 0.0255, 0.0235, 0.0235), Garb.hoop(1.600, nz, 0.0265, 0.0245, 0.0245), Garb.hoop(1.590, nz, 0.0250, 0.0230, 0.0230), Garb.hoop(1.588, nz, 0.019, 0.017, 0.017, 0.7)], 14, {"col": l["ribbon"], "pat": Garb.P_SILK, "w": hf, "us": 0.2})
-	pins()
+	var w: Dictionary = l.get("wear", {})
+	if w.get("high", false):          # 정수리에 높이 얹은 머리
+		g.loft(Garb.fine([Garb.hoop(1.922, -0.056, 0.002, 0.002, 0.002), Garb.hoop(1.914, -0.056, 0.030, 0.028, 0.028), Garb.hoop(1.890, -0.056, 0.050, 0.044, 0.046, 1.1), Garb.hoop(1.862, -0.054, 0.044, 0.040, 0.040), Garb.hoop(1.842, -0.050, 0.034, 0.030, 0.034, 0.8)]), 18, {"col": hair, "pat": Garb.P_HAIRS, "w": hf, "us": 0.3})
+		g.loft([Garb.hoop(1.862, -0.053, 0.040, 0.036, 0.036, 0.8), Garb.hoop(1.858, -0.053, 0.047, 0.043, 0.043), Garb.hoop(1.846, -0.052, 0.045, 0.041, 0.042), Garb.hoop(1.842, -0.051, 0.036, 0.032, 0.034, 0.8)], 16, {"col": l["ribbon"], "pat": Garb.P_SILK, "w": hf, "us": 0.2})
+	pins(bool(w.get("plain", false)))
 
 
 ## 쪽에 꽂은 옥비녀와, 걸을 때마다 흔들리는 금장식(보요)
-func pins() -> void:
+func pins(plain := false) -> void:
 	var hf := func(_p, _a, _r): return Garb.HW
 	var rod := func(a: Vector3, b: Vector3, r: float, col: Color):
 		var t := (b - a).normalized()
@@ -134,6 +138,8 @@ func pins() -> void:
 		var v := u.cross(t)
 		g.loft([[a, u * r * 0.5, v * r * 0.5, v * r * -0.5, 1.0], [a.lerp(b, 0.04), u * r, v * r, v * -r, 1.0], [a.lerp(b, 0.96), u * r, v * r, v * -r, 1.0], [b, u * r * 0.5, v * r * 0.5, v * r * -0.5, 1.0]], 7, {"col": col, "pat": Garb.P_GILT, "w": hf})
 	rod.call(Vector3(-0.092, 1.668, -0.142), Vector3(0.092, 1.628, -0.142), 0.0046, l["jade"])
+	if plain:
+		return
 	var gold := GOLD.lightened(0.12)
 	var c := Vector3(-0.098, 1.670, -0.142)
 	g.loft([Garb.hoop(c.y + 0.012, c.z, 0.001, 0.001, 0.001, 1.0, c.x), Garb.hoop(c.y + 0.006, c.z, 0.009, 0.009, 0.009, 1.1, c.x), Garb.hoop(c.y - 0.006, c.z, 0.009, 0.009, 0.009, 1.0, c.x), Garb.hoop(c.y - 0.012, c.z, 0.001, 0.001, 0.001, 0.9, c.x)], 9, {"col": l["jade"], "pat": Garb.P_GILT, "w": hf})

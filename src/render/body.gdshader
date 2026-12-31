@@ -79,6 +79,7 @@ void fragment() {
 	}
 	vec3 base = mix(bp_srgb(COLOR.rgb), team_col.rgb, COLOR.a);
 	int id = int(v_pat + 0.5);
+	if (baked && id == 40 && UV.x < 0.0) { id = 41; }          // 구운 몸(assets/bodies)의 머리채는 옛 번호 40으로 적혀 있다(40은 고운 천 P_LINEN)
 	vec3 col;
 	vec4 bm = vec4(0.0);
 	vec4 bmat = vec4(0.0);
@@ -92,7 +93,7 @@ void fragment() {
 			bn = normalize(tu * t.x + cross(NORMAL, tu) * t.y + NORMAL * sqrt(max(0.02, 1.0 - dot(t, t))));
 		}
 		col = baked_col(id, base, bm, bn, bmat);
-	} else if (id == 40) {
+	} else if (id == 41) {
 		// 빗어 올린 머리채(regalia.gd의 combed): 머리선은 한 올씩 성글게 풀린다(v_uv.y = 머리선에서 잰 길이)
 		float a = v_uv.x * 6.2831853;
 		float px = sh_px(VERTEX, PROJECTION_MATRIX[1][1], VIEWPORT_SIZE.y);
@@ -132,7 +133,7 @@ void fragment() {
 		gold *= 1.0 - gp_fade(q.xy * 120.0, 0.9, 1.9);
 		col = mix(col, cord_col * mix(0.72, 1.12, step(0.5, fract((q.x + q.y + q.z) * 230.0))), gold * 0.92);
 	}
-	if (id >= 20 && id != 40 && !FRONT_FACING) {
+	if (id >= 20 && id != 41 && !FRONT_FACING) {
 		col *= 0.42;      // 치마와 소매의 안쪽은 어둡다
 	}
 	float hairy = 0.0;
@@ -155,7 +156,7 @@ void fragment() {
 		col = mix(col, vec3(0.20, 0.130, 0.075), dust * 0.42);
 		mat = mix(mix(bmat, vec4(1.10, 0.58, 0.20, 0.0), gold), SH_CLOTH, dust * 0.7);
 		col *= mix(0.42, 1.0, bm.r);
-	} else if (id >= 20 && id != 40) {
+	} else if (id >= 20 && id != 41) {
 		float h = gp_height(id, base, v_uv, v_rest, mat, tilt);
 		if (close > 0.01) {
 			n = sh_bump(n, VERTEX, h * close);
@@ -172,9 +173,9 @@ void fragment() {
 	} else {
 		mat = mix(SH_SKIN, SH_HAIR, hairy);
 	}
-	if (id == 40 || hairy > 0.0) {
+	if (id == 41 || hairy > 0.0) {
 		// 머리카락의 빛은 공처럼 맺히지 않고 가닥을 따라 끊겨 흐른다
-		float hk = id == 40 ? 1.0 : hairy;
+		float hk = id == 41 ? 1.0 : hairy;
 		vec3 n0 = normalize(NORMAL);
 		vec3 s = hh_strand(v_rest, sh_px(VERTEX, PROJECTION_MATRIX[1][1], VIEWPORT_SIZE.y));
 		n = sh_bump(n, VERTEX, (s.x * 0.00035 + s.y * 0.0011 + s.z * 0.0016) * hk * close * smoothstep(0.12, 0.50, dot(n0, VIEW)));

@@ -139,13 +139,7 @@ func _ready() -> void:
 	var look := {"cloth": Game.ours.darkened(0.12), "armor": Color(0.16, 0.13, 0.11), "trim": Color(0.55, 0.45, 0.25),
 		"cape": CAPES[slot % CAPES.size()], "cap": true, "armored": not scholar, "head": "cap" if scholar else "crest",
 		"weapon": "ji" if cid in SPEAR else "sword"}
-	look.merge(Wardrobe.of(cid), true)
-	if scholar and Wardrobe.has(cid):
-		# 문사는 갑옷 없이 긴 옷: 빛깔은 초상대로, 띠와 소맷부리만 우리 편 빛
-		look["cloth"] = Color(String(Wardrobe.T[cid].get("robe", "#8a8a86")))
-		look["trim"] = Game.ours.darkened(0.1)
-		look["cape"] = null
-		look["long"] = true
+	Wardrobe.suit(look, cid, scholar, Game.ours.darkened(0.1))
 	if wise:
 		look["weapon"] = "flag"
 		look["glyph"] = String(char_of(cid).get("hanja", "令")).left(1)      # 책사의 깃발에는 성씨

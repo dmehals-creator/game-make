@@ -4,6 +4,7 @@ extends Node3D
 
 const Doll = preload("res://src/hero/doll.gd")
 const Hero = preload("res://src/hero/hero.gd")
+const Heroes = preload("res://src/hero/heroes.gd")
 const Wardrobe = preload("res://src/render/wardrobe.gd")
 
 var hold_t := 0.0                  # 타격 멈춤(battle.gd의 stop)
@@ -73,7 +74,7 @@ func _ready() -> void:
 	doll = Doll.new()
 	add_child(doll)
 	var l := {"cloth": cloth, "armor": Color(0.2, 0.2, 0.22), "trim": Color(0.75, 0.75, 0.72), "cape": cloth.lightened(0.15), "cap": true, "weapon": weapon}
-	l.merge(Wardrobe.of(who), true)
+	Wardrobe.suit(l, who, Heroes.scholar(who), cloth)
 	l.merge(look, true)
 	doll.build(l)
 	doll.scale = Vector3.ONE * size * (Wardrobe.size(who) if look.is_empty() else 1.0)

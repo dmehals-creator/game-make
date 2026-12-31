@@ -117,7 +117,7 @@ func build(look: Dictionary) -> void:
 		_ribbon(nape, look["hair"], 0.66, 0.040, {"off": Vector3(0, -0.010, -0.004), "back": torso, "hug": 0.020, "n": 10, "hair": true, "fall": 7.5, "airy": 0.35, "tie": look["ribbon"]})
 		for sx in [-1.0, 1.0]:
 			_ribbon(nape, look["ribbon"], 0.46 if sx < 0.0 else 0.38, 0.030, {"off": Vector3(sx * 0.020, 0.0, -0.030), "back": torso, "hug": 0.074, "n": 8, "taper": 1.3})
-		for b in [sword_base, left_base]:
+		for b in ([sword_base, left_base] if left_base != null else []):
 			_ribbon(b, Color("#a5202a"), 0.55, 0.045, {"off": Vector3(0, 0, -0.12), "n": 8, "taper": 1.5, "airy": 0.6})
 	for jn in JOINTS:
 		_cur[jn] = Vector3.ZERO

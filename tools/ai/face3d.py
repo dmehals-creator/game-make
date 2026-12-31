@@ -32,6 +32,16 @@ OWN = 0.8                                    # 저마다의 얼굴 모양을 얼
 
 _W = open(os.path.join(ROOT, "src", "render", "wardrobe.gd"), encoding="utf-8").read()          # 사람마다의 머리 빛과 수염(게임과 같은 표)
 WEAR = dict(re.findall(r'^\t"(\w+)": (\{.*\}),$', _W, re.M)); TONE = dict(re.findall(r'^const (\w+) := "(#\w+)"', _W, re.M))
+_G = json.load(open(os.path.join(ROOT, "data", "guests.json"), encoding="utf-8"))["people"]
+FROM = {w: g["portrait"] for w, g in _G.items() if g.get("portrait")}          # 기연의 초상을 함께 쓰는 사람
+CROP = {"liangsheng": (0.0, 0.0, 0.56, 1.0)}                                    # 둘이 함께 나온 초상에서 얼굴을 뜰 자리
+
+
+def portrait(w):
+    im = cv2.imread(os.path.join(PORT, FROM.get(w, w) + ".webp"))
+    if w in CROP:
+        h, k = im.shape[:2]; a, b, c, d = CROP[w]; im = im[int(b * h):int(d * h), int(a * k):int(c * k)]
+    return im
 
 
 def canon():
@@ -125,7 +135,7 @@ def edge(o, ok, M, skin, hair, bare):
     s = ((1 - soft(1, 12, d)) * (1 - top) * (1.0 if bare else .35))[..., None]; return np.clip(o * (1 - s) + np.float32(skin) * s, 0, 1)
 
 
-BARE = {"yuji"}          # 가르마를 타 이마가 드러난 사람: 그 위의 이마와 머리채는 src/render/lady.gd가 입체로 짓는다
+BARE = {"yuji"} | {w for w, t in WEAR.items() if '"lady": true' in t}          # 가르마를 타 이마가 드러난 사람: 그 위의 이마와 머리채는 src/render/lady.gd가 입체로 짓는다
 
 
 def brow(o, M):
@@ -159,15 +169,41 @@ MOUTH = {"longju": [(246, 290, 98, 180), (320, 288, 157, 180), (270, 282, 127.5,
 
 def mouth(o, w):
     """초상의 입을 뒤집지 않고 그대로 옮긴다: 얇은 판을 휘듯(thin plate spline) 짝지은 점들을 잇는다"""
-    im = cv2.imread(os.path.join(PORT, w + ".webp")).astype(np.float32) / 255; Q = np.float64(MOUTH[w]); S, T = Q[:, :2], Q[:, 2:]
-    U = lambda d2: d2 * np.log(d2 + 1e-9); n = len(Q); L = np.zeros((n + 3, n + 3)); one = np.hstack([np.ones((n, 1)), T])
+    Q = np.float64(MOUTH[w]); T = Q[:, 2:]; c = T[:, 0].min(), T[:, 0].max()
+    return laid(o, portrait(w).astype(np.float32) / 255, Q[:, :2], T, [(c[0] - 1, 179), (c[0] + 8, 169), (120, 165), (135, 165), (c[1] - 8, 168), (c[1] + 1, 179), (c[1] - 1, 200), (c[1] - 6, 226), (c[0] + 6, 226), (c[0] + 1, 200)])
+
+
+def laid(o, im, S, T, area):
+    """im의 자리 S를 얼굴 그림의 자리 T로 얇은 판을 휘듯 옮겨 area 안에 얹는다"""
+    U = lambda d2: d2 * np.log(d2 + 1e-9); n = len(S); L = np.zeros((n + 3, n + 3)); one = np.hstack([np.ones((n, 1)), T])
     L[:n, :n] = U(((T[:, None] - T[None]) ** 2).sum(-1)) + np.eye(n) * 4.0; L[:n, n:] = one; L[n:, :n] = one.T
     k = np.linalg.solve(L, np.vstack([S, np.zeros((3, 2))])); yy, xx = np.mgrid[0:N, 0:N].astype(np.float64); X = np.stack([xx.ravel(), yy.ravel()], 1)
     m = (U(((X[:, None] - T[None]) ** 2).sum(-1)) @ k[:n] + np.hstack([np.ones((len(X), 1)), X]) @ k[n:]).reshape(N, N, 2).astype(np.float32)
     a = cv2.remap(im, m[..., 0], m[..., 1], cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
-    c = T[:, 0].min(), T[:, 0].max(); h = np.zeros((N, N), np.float32)
-    cv2.fillPoly(h, [np.int32([(c[0] - 1, 179), (c[0] + 8, 169), (120, 165), (135, 165), (c[1] - 8, 168), (c[1] + 1, 179), (c[1] - 1, 200), (c[1] - 6, 226), (c[0] + 6, 226), (c[0] + 1, 200)])], 1.0)
+    h = np.zeros((N, N), np.float32); cv2.fillPoly(h, [np.int32(area)], 1.0)
     h = cv2.GaussianBlur(h, (0, 0), 1.6)[..., None]; return np.clip(o * (1 - h) + a * h, 0, 1)
+
+
+# 입술의 점(왼쪽 끝에서 오른쪽 끝으로): 윗입술의 위 · 아래, 아랫입술의 위 · 아래
+LIP = [[61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291], [78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308], [78, 95, 88, 178, 87, 14, 317, 402, 318, 324, 308], [61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291]]
+ROUND = [2, 97, 326, 98, 327, 164, 167, 393, 165, 391, 92, 322, 186, 410, 57, 287, 43, 273, 202, 422, 212, 432, 216, 436, 206, 426]          # 입 둘레(코 밑 · 볼)
+UNDER = {18: 1.0, 83: 1.0, 313: 1.0, 182: .9, 406: .9, 106: .6, 335: .6, 200: .45, 201: .45, 421: .45, 204: .5, 424: .5, 199: .1, 208: .1, 428: .1}          # 아랫입술 밑: 벌린 만큼 따라 내려가는 정도
+
+
+def gape(P):
+    """입을 벌린 정도(입 너비에 견준 두 입술의 틈)"""
+    return float(np.linalg.norm(P[13, :2] - P[14, :2]) / np.linalg.norm(P[61, :2] - P[291, :2]))
+
+
+def smile(o, im, P):
+    """이를 드러낸 입을 저절로 앉힌다: 두 입술과 그 사이를 초상에서 보이는 비율 그대로, 벌린 만큼 아랫입술을 조금 내려서"""
+    u = UV * (N - 1); l = [P[i, :2] for i in LIP]; a, b, c = (np.linalg.norm(l[k + 1] - l[k], axis=1) for k in range(3)); t = a + b + c + 1e-6
+    down = np.clip(gape(P) * np.linalg.norm(u[291] - u[61]) * .55, 0, 9.0); k = np.sin(np.linspace(0, np.pi, 11)) ** .6
+    top, low = u[LIP[0]], u[LIP[3]] + np.stack([k * 0, k * down], 1)
+    S = np.vstack([l[0], l[1][1:-1], l[2][1:-1], l[3][1:-1], P[ROUND, :2], P[list(UNDER), :2]])
+    T = np.vstack([top, (top + (low - top) * (a / t)[:, None])[1:-1], (top + (low - top) * ((a + b) / t)[:, None])[1:-1], low[1:-1], u[ROUND], u[list(UNDER)] + np.array([[0, down * v] for v in UNDER.values()])])
+    m = u[13]; ring = np.vstack([top, low[::-1]]); area = m + (ring - m) * [1.10, 1.0] + np.sign(ring - m) * [2.0, 3.0]
+    return laid(o, im, S, T, area)
 
 
 def shut(off):
@@ -188,6 +224,25 @@ def grow(o, ok, n=14):
     o[m == 0] = o[ok].mean(0); return o
 
 
+LEND = {"baosheng": "zhujia"}          # 초상에서 손이 입과 턱을 가린 사람: 닮은 수염을 지닌 사람의 입가를 빌려 살빛을 맞춘다
+
+
+def lend(o, w, skin):
+    """코 밑과 턱을 다른 사람의 다 만든 얼굴 그림에서 옮긴다"""
+    a = cv2.imread(os.path.join(DST, LEND[w] + ".webp")).astype(np.float32) / 255; d = json.load(open(OUT))["people"][LEND[w]]["skin"]
+    a = np.clip(a * (np.float32(skin) / np.float32([int(d[i:i + 2], 16) / 255 for i in (5, 3, 1)])), 0, 1)
+    h = np.zeros((N, N), np.float32); cv2.fillPoly(h, [np.int32([(96, 158), (118, 152), (138, 152), (160, 158), (196, 188), (178, 226), (128, 250), (78, 226), (60, 188)])], 1.0)
+    h = cv2.GaussianBlur(h, (0, 0), 4.0)[..., None]; return o * (1 - h) + a * h
+
+
+DONE = {"fanmu", "xiahouying", "luojia"}          # 한 줄로 웃는 입: 앞서 만든 그대로 둔다(12/30)
+
+
+def turned(P):
+    """고개를 돌린 각도(도, + = 그림의 왼쪽을 봄)"""
+    s, Ro, t = fit(P * [1, -1, -1], C); f = Ro.T @ [0, 0, 1]; return float(np.degrees(np.arctan2(-f[0], f[2])))
+
+
 def main(who):
     from mediapipe.python.solutions import face_mesh
     os.makedirs(DST, exist_ok=True); D = {"people": {}}
@@ -196,7 +251,8 @@ def main(who):
     D["tri"] = [int(v) for v in TRI.ravel()]; D["uv"] = [round(float(v), 4) for v in UV.ravel()]; D["rim"] = [int(v) for v in RIM]; D["base"] = [round(float(v), 5) for v in g(C).ravel()]
     with face_mesh.FaceMesh(static_image_mode=True, max_num_faces=1, refine_landmarks=True, min_detection_confidence=0.2) as F:
         for w in who:
-            im = cv2.imread(os.path.join(PORT, w + ".webp")); r = F.process(cv2.cvtColor(im, cv2.COLOR_BGR2RGB)); H, W = im.shape[:2]
+            im = portrait(w); r = F.process(cv2.cvtColor(im, cv2.COLOR_BGR2RGB)); H, W = im.shape[:2]
+            if not r.multi_face_landmarks: r = F.process(cv2.cvtColor(cv2.GaussianBlur(im, (0, 0), 2), cv2.COLOR_BGR2RGB))          # 획이 센 얼굴(동공)은 살짝 흐려야 찾는다
             if not r.multi_face_landmarks: print("못 찾음", w); continue
             P = np.array([[l.x * W, l.y * H, l.z * W] for l in r.multi_face_landmarks[0].landmark][:468])
             o, ok, sym, M = bake(im.astype(np.float32) / 255, P); skin, hair, far = colors(o, ok, M)
@@ -204,13 +260,16 @@ def main(who):
             o = edge(o, ok, M, skin, [int(hc[i:i + 2], 16) / 255 for i in (5, 3, 1)], "jaw" not in wear)
             if w in BARE: o = brow(o, M)
             if w in EYES: o = eyes(o, M, EYES[w])
+            open_ = w not in MOUTH and w not in DONE and gape(P) > .07
             if w in MOUTH: o = mouth(o, w)
+            elif w in LEND: o = lend(o, w, skin)
+            elif open_: o = smile(o, im.astype(np.float32) / 255, P)
             cv2.imwrite(os.path.join(DST, w + ".webp"), (grow(o, ok) * 255 + .5).astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 90])
             keep = 1 - soft(-1.0, 1.5, C[:, 1]) * (1 - soft(0.0, 2.6, RIMD))                               # 머리선 쪽 테두리는 모두 같은 자리
-            off = (sym - C) * keep[:, None] * OWN * CM * 10000; off = shut(off) if w in MOUTH else off
+            off = (sym - C) * keep[:, None] * OWN * CM * 10000; off = shut(off) if w in MOUTH or open_ else off
             off = np.clip(np.round(off), -32000, 32000).astype("<i2")          # 틀에서 벗어난 만큼(0.1mm)
             D["people"][w] = {"off": base64.b64encode(off.tobytes()).decode(), "skin": hexa(skin), "hair": hexa(hair)}
-            print("%-13s 살빛 %s 머리 %s(%.0f)" % (w, hexa(skin), hexa(hair), far))
+            print("%-13s 살빛 %s 머리 %s(%.0f) 입 %.2f%s · 고개 %.0f도" % (w, hexa(skin), hexa(hair), far, gape(P), " 벌림" if open_ else "", turned(P)))
     json.dump(D, open(OUT, "w"), ensure_ascii=False, separators=(",", ":")); print("사람", len(D["people"]), os.path.getsize(OUT) // 1024, "KB")
 
 

@@ -132,7 +132,7 @@ static func skull_r(turn: float, high: float) -> float:
 
 
 ## 이마 · 귀 위 · 목덜미에서 상투로 모이는 머리채. 두피에 칠한 것처럼 보이지 않게 두께를 주고, 굵은 가닥마다 골을 낸다.
-## 잔 가닥과 머리선의 잔털은 셰이더(body.gdshader의 무늬 40, hero_head의 hh_hair)가 그린다. tight = 머리띠를 두른 사람(띠 밑은 눌린다)
+## 잔 가닥과 머리선의 잔털은 셰이더(body.gdshader의 무늬 41, hero_head의 hh_hair)가 그린다. tight = 머리띠를 두른 사람(띠 밑은 눌린다)
 func combed(hair: Color, tight: bool) -> void:
 	const COLS := 120
 	const ROWS := 15
@@ -187,7 +187,7 @@ func combed(hair: Color, tight: bool) -> void:
 		for s in COLS + 1:
 			line.append(net[s * ROWS + r])
 		grid.append(line)
-	g.sheet(grid, {"col": hair, "pat": 40.0, "raw": true, "closed": true, "w": func(_p, _a, _r): return Garb.HW, "out": func(p: Vector3): return p - SKULL_AT,
+	g.sheet(grid, {"col": hair, "pat": 41.0, "raw": true, "closed": true, "w": func(_p, _a, _r): return Garb.HW, "out": func(p: Vector3): return p - SKULL_AT,
 		"uv": func(r, s, _p): return Vector2(float(s) / float(COLS), far[s * ROWS + r])})
 
 

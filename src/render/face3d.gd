@@ -6,11 +6,15 @@ extends RefCounted
 const TONE := Color(0.88, 0.82, 0.74)
 ## 흰 종이 그대로인 초상은 핏기를 더한다
 const TONES := {"yuji": Color(0.93, 0.825, 0.755)}
+const TONE_LADY := Color(0.92, 0.82, 0.75)
 
 ## 가르마를 타 이마가 드러난 사람: 얼굴의 위 테두리에서 머리 선까지 살을 이어 짓는다(머리채는 lady.gd)
-const BARE := ["yuji"]
-
 const Wardrobe = preload("res://src/render/wardrobe.gd")
+
+
+static func bare(id: String) -> bool:
+	return id == "yuji" or Wardrobe.lady(id)
+
 
 static var _data := {}
 static var _mesh := {}
@@ -31,7 +35,7 @@ static func has(id: String) -> bool:
 
 
 static func tone(id: String) -> Color:
-	return TONES.get(id, TONE)
+	return TONES.get(id, TONE_LADY if bare(id) else TONE)
 
 
 ## 귀 · 목 · 손의 살빛
@@ -61,11 +65,11 @@ static func mesh(id: String) -> ArrayMesh:
 	var ix := PackedInt32Array()
 	for q in d["tri"]:
 		ix.append(int(q))
-	if id in BARE:
+	if bare(id):
 		_brow(v, t, ix, d["rim"], base)
-	if not id in BARE:
+	else:
 		var top := String((Wardrobe.T.get(id, {}) as Dictionary).get("top", "bun"))
-		_mesh[id] = _melted(v, t, ix, d["rim"], top in ["cap", "guan", "helm", "band", "diadem"], top in ["bun", "band", "pony", "crown", "diadem"])
+		_mesh[id] = _melted(v, t, ix, d["rim"], top in ["cap", "guan", "helm", "band", "diadem", "drum", "kingcap", "furhat", "straw"], top in ["bun", "band", "pony", "crown", "diadem"])
 		return _mesh[id]
 	var front := ix.size()
 	# 테두리를 머리 속으로 접어 넣는다(옆에서 봐도 틈이 없게)
@@ -325,7 +329,7 @@ static func attach(skel: Skeleton3D, id: String, rest: Transform3D, hair := Colo
 	mat.set_shader_parameter("hair_col", hair)
 	mat.set_shader_parameter("jaw", 1.0 if jaw else 0.0)
 	mat.set_shader_parameter("swept", 1.0 if String((Wardrobe.T.get(id, {}) as Dictionary).get("top", "bun")) in ["bun", "crown", "pony"] else 0.0)
-	mat.set_shader_parameter("melt", 0.0 if id in BARE else 1.0)
+	mat.set_shader_parameter("melt", 0.0 if bare(id) else 1.0)
 	mi.material_override = mat
 	ba.add_child(mi)
 	return mat
