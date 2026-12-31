@@ -51,3 +51,23 @@
 - "보물 그래픽을 업그레이드 하자. 그리고 일기토를 좀 더 모든 사람들이 흥미를 느낄 수 있도록 박진감 넘치게 바꿔줘. 설전은 너무 이길 확률이 높은 것 같아. 확률 표시가 있으니 그런 것 같아. 좀 더 어렵게 바꿔줬으면 좋겠어. 그리고 초상화가 등록된 장수들은 전장에서도 초상화를 적용시켜서 모두 업데이트 시켜줘. 우리진영에 한신이 없는데도 적편에서 한신만 잡으면 된다는 소리가 들려. 초나라, 한나라, 제나라 등 각 나라는 정확히 구분이 되어야 해. 좀 더 직관적으로 구분할 수 있게끔 지도 업데이트 시켜줘. 만약 보물을 선물로 받았다면, 일기토나 설전에서도 같은 무기나 도구가 쓰이도록 업데이트 해줘. 일기토를 전부 검으로 하는 건 현실성이 없어. 창이나 검 각자 가지고 있는 무기를 일기토에 써야지" → M4-9 「저마다의 무기」(design.md 0-15절). 다음이었던 「공성과 수성의 꾀」는 M4-10으로.
 - (만드는 중에) "항우로 플레이 했는데 실제론 적이 한번도 안 쳐들어왔어. 그리고 항우 외에 부장 둘을 선택했는데 부장이 한명만 출전해. 그리고 도시를 지키는 적편의 장수들도 한 도시에 너무 몰려 있고 내가 공격하는 도시 중에 지키는 장수가 없을 때가 많아서 현실적이지 않아." → 셋 다 M4-9에.
 - (만드는 중에) "세이브는 여러개를 할 수 있게 해서 로드할 때 내가 고를 수 있게 하자." → M4-9에.
+
+## 2026-12-31 M4-9를 올리는 동안 받은 말(그림 — M4-10에서)
+- (이 판의 그림 넉 장을 붙여) "Redesign this Chu-Han Contention (초한지) character sheet so the full-body generals, officials, and portraits match the attached ink-wash & pen-and-ink portrait style (3rd/4th images), completely eliminating the plastic 3D doll look and blank expressions.
+  Requirements:
+  - Art Style: Traditional East Asian ink-wash (수묵담채) with crisp brush/dip-pen outlines, subtle watercolor washes, paper grain, and restrained mineral pigments (vermilion, indigo, ochre, jade, charcoal).
+  - Faces & Expressions: Strong eyebrows, determined/scheming/stoic gazes, realistic age lines, beards, and scars; no glossy skin, no doll eyes, no goofy grins.
+  - Silhouettes & Armor: Distinct Han/Chu lamellar armor plates, shoulder guards, flowing capes, jade belt ornaments, scholar robes, and period hats/helmets with clear faction color coding.
+  - Layout: Clean neutral Hanji background, consistent scale across characters, full-body front turnarounds and matching bust portraits, zero text/watermarks.
+  위 프롬프트로 대표적인 장수 3명만 먼저 변경해줘. 유방, 한우, 한신
+  그리고 생각해보니 영웅들은 전장 시작할 때도 거의 다 말에 타 있어야 되지 않아?" → 세 사람의 몸과 얼굴을 붓그림처럼, 들판 싸움은 말을 탄 채 시작(「한우」는 항우).
+- (첫 시트를 보고, 한신의 시트를 붙여) "Refine this Chu-Han Contention (초한지) character reference sheet while strictly preserving the attached general's identity, facial structure, beard/hair, ink-wash & dip-pen linework, and overall color palette.
+  Mandatory Fixes:
+  1. Scale & Framing: Enlarge the 4-way full-body turnaround (front, 3/4, side, back) so it occupies at least 65% of the sheet width; keep generous margins around the head and full weapon tips with zero cropping at the top or edges.
+  2. Identity Lock: Match the exact brow angle, eye spacing, nose, beard shape, and hair ornament across the bust portrait, front turnaround, 3/4, side, and back views.
+  3. Weapons & Hands: Straighten polearms/spears and sword angles consistently across all 4 views with clean hand grips and clear separation from the body silhouette.
+  4. Readability & Silhouette: Sharpen primary armor plate edges, shoulder guards, and cape folds for strong mid-to-far battlefield readability; keep ink outlines crisp without muddy grey halos.
+  5. Pipeline-Ready Layout: Clean flat off-white/Hanji background with wide spacing between the 4 stances so each sprite can be cleanly masked/cut out; no text, no watermarks, no extra portraits.
+  * 한군/지휘관(청록·흑금 계열 유지): `Keep teal-indigo under-armor, dark lamellar plates, and gold-trim accents for faction clarity.`
+  * 초군/돌격장(진홍·묵철 계열 강화): `Shift primary cape and trim to deep vermilion-crimson with dark iron plates and wider shoulder silhouette.`
+  * 참모/문무겸비(상아·먹·옥색 포인트): `Reduce heavy shoulder plates and add distinct scholar-commander collar/sash silhouette while keeping ink-wash parity.`" → 다섯 가지를 고친 시트를 두 가지 색(적어 주신 색 / 지금 게임의 색)으로 만들어 고르시게 함. 한나라의 붉은 깃발은 『사기』의 것이라 병사 · 깃발 · 지도 · 이야기가 모두 그 색에 맞춰져 있음.
