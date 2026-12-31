@@ -33,6 +33,15 @@ static func on(w: World) -> bool:
 	return w.player != HAN and not w.old
 
 
+## 그 임금으로 시작할 때부터 그의 사람이었는가(임금 자신도)
+static func own(w: World, cid: String) -> bool:
+	return on(w) and String(w.scen.chars.get(cid, {}).get("faction", "")) == w.player
+
+
+## 그런 사람을 대표하는 한마디의 차례. 적지 않은 사람은 hello → skill → enter
+const OWN_WORDS := {"fanzeng": ["enter"], "zhonglimei": ["enter"]}
+
+
 ## 그 해에 고를 수 있는 임금들(유방이 맨 앞)
 static func list(era: String) -> Array:
 	return [HAN] + Array(data().get(era, {}).get("order", []))

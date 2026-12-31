@@ -772,33 +772,20 @@ func _welcome(cid: String, ans: int) -> void:
 
 ## 이야기 한 도막이 얼굴과 함께 떴다가 저절로 사라진다(누를 것이 없다)
 func _tell(cid: String, text: String, sub: String, secs: float) -> void:
-	if m._say_node != null and is_instance_valid(m._say_node):
-		m._say_node.queue_free()
 	var pc := PanelContainer.new()
-	pc.add_theme_stylebox_override("panel", m._flat(Color(Game.PAPER, 0.98), Game.INK, 2, 14, 10))
-	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pc.add_theme_stylebox_override("panel", m._flat(Color(Game.PAPER, 0.98), Game.INK, 2, 14, 6))
 	var h: HBoxContainer = m._hbox(pc, 16)
-	h.add_child(m._face(cid, 104.0))
+	h.add_child(m._face(cid, 100.0))
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 2)
+	v.add_theme_constant_override("separation", 0)
 	h.add_child(v)
-	v.add_child(m._lbl(w().cname(cid), 22, Game.HAN, Game.font_bold))
-	v.add_child(m._lbl(text, 24, Game.INK, null, 760))
+	# 아래 띠(CHRON_H)에 들어갈 높이로: 말이 길면 줄을 늘리지 않고 옆으로 넓힌다
+	var wide := 760.0 if text.length() <= 64 else 1080.0
+	v.add_child(m._lbl(w().cname(cid), 21, Game.HAN, Game.font_bold))
+	v.add_child(m._lbl(text, 23, Game.INK, null, wide))
 	if sub != "":
-		v.add_child(m._lbl(sub, 22, Color(GREEN), Game.font_bold, 760))
-	m.add_child(pc)
-	m._say_node = pc
-	pc.modulate.a = 0.0
-	pc.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	pc.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	pc.offset_left = 24
-	pc.offset_bottom = -m.CHRON_H - 24.0
-	pc.offset_top = pc.offset_bottom
-	var tw := pc.create_tween()
-	tw.tween_property(pc, "modulate:a", 1.0, 0.15)
-	tw.tween_interval(secs)
-	tw.tween_property(pc, "modulate:a", 0.0, 0.6)
-	tw.tween_callback(pc.queue_free)
+		v.add_child(m._lbl(sub, 21, Color(GREEN), Game.font_bold, wide))
+	m._float_say(pc, secs)
 
 
 # ---------- 태수의 사연 ----------

@@ -130,6 +130,13 @@ static func ahead(w: World) -> Array:
 		if pl.act == "attack":
 			line += " — 버틸 가망 %d%%" % roundi(Hegemon.hold_odds(w, pl.to) * 100.0)
 		out.append(["lord", line, pl.to])
+	# 우리 땅으로 오는 적이 그다음(칸이 모자라면 뒤의 것은 「외 N」으로 묻힌다). 군사가 찬 땅은 아래에서 한마디로
+	for o in w.omens:
+		if int(w.provs[o.to].troops) < Raids.enough(w, o):
+			out.append(["omen", Raids.line(w, o), o.to])
+	# 이번 달 끝에 닿을 것으로 이미 정해진 군사(사건 · 원전의 물결)
+	for a in w.incoming:
+		out.append(["lord", "이번 달 끝, %s군 %s명이 %s 친다" % [w.fname(a.faction), Rules.fmt(int(a.troops)), World.eul(w.pname(a.to))], a.to])
 	for x in Guests.due(w):
 		out.append(["guest", "%s에 손님이 온다 — %s" % [w.pname(x.at), Guests.shown_name(w, x.cid)], x.at, x.cid])
 	for cid in Guests.leaving(w):
@@ -159,12 +166,9 @@ static func ahead(w: World) -> Array:
 	var tl := Lords.tilt_left(w)
 	if tl > 0:
 		out.append(["chu", "%d달 안에 %s 땅을 %d곳 아래로 — 천하가 기운다" % [tl, w.flags.tilt_name + "의", Lords.TILT], ""])
-	# 우리 땅을 노리는 적(군사를 채우면 오지 않는다)
 	for o in w.omens:
-		out.append(["omen" if int(w.provs[o.to].troops) < Raids.enough(w, o) else "ward", Raids.line(w, o), o.to])
-	# 이번 달 끝에 닿을 것으로 이미 정해진 군사(사건 · 원전의 물결)
-	for a in w.incoming:
-		out.append(["lord", "이번 달 끝, %s군 %s명이 %s 친다" % [w.fname(a.faction), Rules.fmt(int(a.troops)), World.eul(w.pname(a.to))], a.to])
+		if int(w.provs[o.to].troops) >= Raids.enough(w, o):
+			out.append(["ward", Raids.line(w, o), o.to])
 	for pid in w.provs_of(w.player):
 		var pr: Dictionary = w.provs[pid].project
 		if not pr.is_empty() and int(pr.left) == 1:

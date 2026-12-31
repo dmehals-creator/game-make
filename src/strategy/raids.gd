@@ -272,11 +272,13 @@ static func _reckon(w: World, o: Dictionary) -> int:
 
 ## 낌새 한 줄
 static func say(w: World, o: Dictionary) -> String:
+	# 달 끝에 적히고 달이 바뀐 뒤에 읽힌다. 「다음 달 끝」이라 하면 한 달 늦게 알아듣는다
+	var when := "%d월 끝에 온다" % (posmod(int(o.made), 12) + 1)
 	if not o.with.is_empty():
 		var who := "%s의 %s 군사와 %s 군사가 두 길로" % [w.fname(o.by), w.pname(o.from), w.pname(o.with[1])] if o.with[0] == o.by \
 			else "%s %s 손을 잡고" % [World.wa(w.fname(o.by)), World.i_ga(w.fname(o.with[0]))]
-		return "%s %s 노린다. 다음 달 끝에 온다." % [who, World.eul(w.pname(o.to))]
-	return "%s의 %s 군사가 %s 노린다. 다음 달 끝에 온다." % [w.fname(o.by), w.pname(o.from), World.eul(w.pname(o.to))]
+		return "%s %s 노린다. %s." % [who, World.eul(w.pname(o.to)), when]
+	return "%s의 %s 군사가 %s 노린다. %s." % [w.fname(o.by), w.pname(o.from), World.eul(w.pname(o.to)), when]
 
 
 ## 「다음 달」 줄에 쓸 짧은 글: 얼마를 채우면 오지 않는가

@@ -211,7 +211,33 @@ func _columns(base: PackedStringArray, king: String) -> int:
 						print("[창] 오른쪽 칸이 넘침: %s%s%s 노리는 곳 %s — 너비 %d(칸 %d) · 「%s」" % [pid if pid != "" else "나라", " --lord " + king if king != "" else "", " (큰 나라)" if big else "", from, sp.size.x, m.SIDE_W, _widest(m.side)])
 					w.provs[at].troops = had
 					w.omens = []
+		bad += await _floats(m, w)
 	print("[창] 오른쪽 칸 %d가지를 봄 · 넘침 %d" % [n, bad])
+	return bad
+
+
+## 잠깐 떴다 사라지는 말이 그 밑의 단추를 가로막거나(몇 초 동안 눌러도 듣지 않았다, 12/31) 열린 창의 글을 덮는가
+func _floats(m: Control, w: World) -> int:
+	var bad := 0
+	var who: String = w.factions[w.player].lord
+	for tall in [300.0, 780.0, 1000.0]:
+		for told in [true, false]:
+			var v: VBoxContainer = m._dialog("쪽지", 1120)
+			v.custom_minimum_size.y = tall
+			if told:
+				m.gv._tell(who, "그가 환하게 웃었다. ".repeat(5), "그 땅에 머문다", 3.0)
+			else:
+				m._toast_say(who, "여쭐 일이 하나 있습니다.", "태수의 사연")
+			for i in 4:
+				await get_tree().process_frame
+			var it: Control = m._say_node
+			var stops: Array = ([it] + it.find_children("*", "Control", true, false)).filter(func(c): return c.mouse_filter != Control.MOUSE_FILTER_IGNORE)
+			var over: bool = it.get_index() > m.dlg_layer.get_index() and it.get_global_rect().intersects((v.get_parent() as Control).get_global_rect())
+			if not stops.is_empty() or over or it.size.y > 176.0:
+				bad += 1
+				print("[창] 잠깐 뜨는 말이 넘침: 창 높이 %d · %s · 마우스를 막는 칸 %d · 창을 덮음 %s · 높이 %d" % [tall, "긴 말" if told else "짧은 말", stops.size(), over, it.size.y])
+			m._close_dialog()
+			it.free()
 	return bad
 
 

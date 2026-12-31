@@ -403,16 +403,20 @@ func _bust_named(cid: String, wd: float, ht: float, flip: bool = false, sub: Str
 
 
 ## 말 한마디(따옴표): 지금 말하는 줄은 붉은 막대가 선다. 녹음이 없으면 글만.
-func _quote(parent: Control, cid: String, key: String, size: int, wrap_w: float, text: String = "") -> Control:
+## tail = 이름 옆에 붙일 작은 글(BBCode)
+func _quote(parent: Control, cid: String, key: String, size: int, wrap_w: float, text: String = "", tail: String = "") -> Control:
 	var t := text if text != "" else Game.voice_text(cid, key)
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 14)
 	parent.add_child(h)
+	if t == "" and tail == "":          # 녹음도 글도 없는 사람(첩자를 잡은 항백 …): 빈 따옴표를 띄우지 않는다
+		h.visible = false
+		return h
 	var bar := ColorRect.new()
 	bar.custom_minimum_size = Vector2(5, 0)
 	bar.color = Color(Game.INK, 0.25)
 	h.add_child(bar)
-	var r := _rich("[color=#B3261E][b]%s[/b][/color]\n“%s”" % [w.cname(cid), _esc(t)], size, wrap_w - 19.0)
+	var r := _rich("[color=#B3261E][b]%s[/b][/color]%s\n“%s”" % [w.cname(cid), tail, _esc(t)], size, wrap_w - 19.0)
 	h.add_child(r)
 	bar.set_meta("who", cid)
 	bar.set_meta("key", key)
@@ -527,18 +531,42 @@ func _ack(cid: String) -> void:
 
 ## 얼굴과 말이 함께 뜨는 알림
 func _toast_say(cid: String, text: String, sub: String = "") -> void:
+	_float_say(_say_panel(cid, text, sub), 2.6)
+
+
+## 잠깐 떴다 사라지는 말. 누를 것이 아니므로 마우스는 뚫고 지나간다(칸 하나라도 마우스를 받으면 그 밑의 단추가 몇 초 동안 눌리지 않는다)
+func _float_say(pc: Control, secs: float) -> void:
 	if _say_node != null and is_instance_valid(_say_node):
 		_say_node.queue_free()
-	var pc := _say_panel(cid, text, sub)
+	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for c in pc.find_children("*", "Control", true, false):
+		(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(pc)
-	pc.position = Vector2(24, size.y - CHRON_H - 160)
 	_say_node = pc
+	_say_low = false
+	_say_tuck()
 	var tw := pc.create_tween()
 	pc.modulate.a = 0.0
-	tw.tween_property(pc, "modulate:a", 1.0, 0.12)
-	tw.tween_interval(2.6)
-	tw.tween_property(pc, "modulate:a", 0.0, 0.5)
+	tw.tween_property(pc, "modulate:a", 1.0, 0.15)
+	tw.tween_interval(secs)
+	tw.tween_property(pc, "modulate:a", 0.0, 0.6)
 	tw.tween_callback(pc.queue_free)
+
+
+## 지도 위 왼쪽 아래에 뜨고, 창이 열리면 아래 띠로 내려간다. 창이 띠까지 내려올 만큼 크면 창 밑에 깔린다(고를 글을 덮지 않게)
+var _say_low := false
+func _say_tuck() -> void:
+	if _say_node == null or not is_instance_valid(_say_node):
+		return
+	_say_low = _say_low or _dlg != null
+	var h := _say_node.size.y
+	_say_node.position = Vector2(24, size.y - h - 3.0 if _say_low else size.y - CHRON_H - 24.0 - h)
+	if _dlg == null or _say_node.get_index() < dlg_layer.get_index():
+		return
+	for box in _dlg.find_children("*", "PanelContainer", true, false):
+		if (box as Control).get_global_rect().intersects(_say_node.get_global_rect()):
+			move_child(_say_node, dlg_layer.get_index())
+			return
 
 
 ## small = 아래 띠(CHRON_H) 안에 두 줄이 다 들어가게 조금 작은 글씨로
@@ -670,6 +698,7 @@ func _guide() -> void:
 ## 창이 열려 있거나 땅을 고르는 중, 다른 사람이 말하는 중에는 길잡이를 잠깐 숨긴다
 func _process(delta: float) -> void:
 	view.can_pan = _dlg == null and phase == "orders"
+	_say_tuck()
 	if is_instance_valid(_talk) and (_dlg != null or phase != "orders"):
 		_talk.leave()
 	if not is_instance_valid(_guide_node):
@@ -1145,7 +1174,7 @@ func _monthly_line(pid: String) -> String:
 	if tr > 0:
 		t += " · 병사 [color=#B3261E][b]+%s[/b][/color]" % Rules.fmt(tr)
 	elif Rules.count(p, "barracks") > 0:
-		t += " · [color=#9A6B12]병영이 쉰다(민심 20 아래)[/color]"
+		t += " · [color=#9A6B12]병영이 쉰다(%s)[/color]" % ("민심 20 아래" if float(p.support) < 20.0 else "들어올 사람이 없다")
 	var farms := Rules.count(p, "farm")
 	if farms > 0:
 		var extra := int(farms * Rules.farm_unit(w, pid) * Rules.HARVEST_X)
@@ -1454,6 +1483,8 @@ func _build_preview(pid: String, kind: String) -> String:
 			var t := "병사 %s → [b]%s[/b]/달 · 훈련 +%d/달" % [Rules.fmt(now), Rules.fmt(now + add), int(Rules.BARRACKS_TRAIN)]
 			if float(p.support) < 20.0:
 				t += " [color=#9A6B12](민심 20 아래에서는 병사가 모이지 않는다)[/color]"
+			elif Rules.manpower(w, w.player) <= 0.02:
+				t += " [color=#9A6B12](지금은 들어올 사람이 없다 — 군사가 인구에 넘친다)[/color]"
 			return t
 		"wall":
 			return "성벽 %d → [b]%d[/b] · 그 뒤 매달 +%d 고침 · 지킬 때 강하다" % [int(p.wall), mini(100, int(p.wall + Rules.WALL_ADD)), int(Rules.WALL_FIX)]
@@ -2476,7 +2507,8 @@ var _just_said := ""
 
 ## 그 사람을 대표하는 한마디
 func _sig(cid: String) -> String:
-	for k in ["join2", "join", "hello", "enter"]:
+	# 처음부터 그 임금의 사람이면 「이 손을 빌려 주마」 같은 합류 말이 아니라 제 말을
+	for k in (Lords.OWN_WORDS.get(cid, ["hello", "skill", "enter", "join"]) if Lords.own(w, cid) else ["join2", "join", "hello", "enter"]):
 		if Game.voice_text(cid, k) != "":
 			return k
 	return ""

@@ -444,7 +444,10 @@ class Stage extends Control:
 		# 마지막 한마디는 아래 칸에 크게
 		var h: HBoxContainer = m._hbox(foot, 18)
 		var key := String(_res.get("key", ""))
-		var q: Control = m._quote(h, mt.cid, key, 27, 840, String(_res.get("say", "")))
+		# 결과 한 줄은 이름 옆에: 단추 밑에 두면 두 줄이 되어 창이 화면을 넘쳤다
+		var sub := String(_res.get("sub", ""))
+		var q: Control = m._quote(h, mt.cid, key, 27, 840, String(_res.get("say", "")),
+			"   [color=%s][b][font_size=21]%s[/font_size][/b][/color]" % ["#2F6F62" if win else "#6B645B", m._esc(sub)] if sub != "" else "")
 		q.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		if key != "":
 			Game.voice(mt.cid, key, 3)
@@ -463,10 +466,6 @@ class Stage extends Control:
 		_bar.add_theme_stylebox_override("background", m._flat(Color(Game.INK4, 0.3), Game.INK4, 0, 0, 0))
 		_bar.add_theme_stylebox_override("fill", m._flat(Game.HAN if win else Game.INK3, Game.HAN, 0, 0, 0))
 		bv.add_child(_bar)
-		var sub := String(_res.get("sub", ""))
-		if sub != "":
-			var sl: Label = m._lbl(sub, 20, Color("#2F6F62") if win else Game.INK3, Game.font_bold, 270, HORIZONTAL_ALIGNMENT_CENTER)
-			bv.add_child(sl)
 		ok.call_deferred("grab_focus")
 		if win:
 			m._stamp_on(pic, "登用")
