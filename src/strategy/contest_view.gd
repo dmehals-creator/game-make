@@ -1,10 +1,13 @@
 class_name ContestView
 extends RefCounted
-## 겨루는 창: 손님 창(guests_view.gd의 dlg_guest) 아래에 붙는 한 칸(나설 사람 · 방향)과,
-## 단추를 누르면 그 창 안에서 벌어지는 설전 · 맡긴 일기토(Stage, 여덟 초쯤 · 누르면 넘어간다 · 끝나면 저절로 닫힌다).
-## 셈은 contest.gd, 말은 data/contest.json. 「말을 몰고 나간다」는 싸움 화면(duel.gd)을 빌린다(_ride · back).
+## 겨루는 창: 손님 창(guests_view.gd의 dlg_guest) 아래에 붙는 한 칸(나설 사람 · 단추)과, 단추를 누르면 그 창 안에서 벌어지는 겨루기.
+##   맡긴다            Stage. 여덟 초쯤 · 누르면 넘어간다 · 끝나면 저절로 닫힌다(설전 · 일기토)
+##   말로 겨룬다        Debate(M4-9). 상대의 말과 낯빛을 읽고 셋 가운데 하나로 받아친다. 여섯 마디, 1분쯤. 지닌 보물을 꺼내 들 수 있다
+##   말을 몰고 나간다    싸움 화면(duel.gd)을 빌린다(_ride · back)
+## 이길 몫은 숫자로 보이지 않는다(운영자: "확률 표시가 있으니 그런 것 같아"). 셈은 contest.gd, 말은 data/contest.json · data/debate.json
 
 const Heroes = preload("res://src/hero/heroes.gd")
+const RelicArt = preload("res://src/ui/relic_art.gd")
 const RED := "#B3261E"
 const GRAY := "#6B645B"
 const GREEN := "#2F6F62"
@@ -43,9 +46,9 @@ func closing() -> bool:
 	return _stage != null and is_instance_valid(_stage) and _stage.step == "end"
 
 
-## 사진과 시험: 그 방향으로 겨루어 곧바로 끝까지
+## 사진과 시험: 겨루어 곧바로 끝까지. way가 "talk"면 직접 하는 설전
 func demo(way: String) -> void:
-	_start(way)
+	_start(way == "talk")
 	_stage.t = 0.0
 	_stage.skip()
 
@@ -92,14 +95,14 @@ func _fill(list: Array) -> void:
 	if kind == "duel":
 		said = "[b]%s 겨루어 이기면 우리 사람이 된다.[/b] [color=%s]무력이 높은 사람을 내보내자.[/color]" % [World.wa(c.name), GRAY]
 	else:
-		said = "[b]말로 마음을 얻으면 우리 사람이 된다.[/b] "
+		said = "[b]말로 마음을 얻으면 우리 사람이 된다.[/b] %s %s. " % [World.i_ga(wd.cname(by)), Contest.weigh(wd, by, cid, kind)]
 		if good != "":
-			said += "[color=%s]책사 %s — “[b]%s[/b]%s 말하십시오.”[/color]" % [GREEN, wd.cname(Court.holder(wd, "advisor")), Contest.data().ways[good].name, "로" if good != "志" else "으로"]
+			said += "[color=%s]책사 %s — “[b]%s[/b]에 약한 사람입니다.”[/color]" % [GREEN, wd.cname(Court.holder(wd, "advisor")), Contest.data().ways[good].name]
 		else:
-			var r := String(Guests.info(cid).get("rumor", ""))
-			said += "[color=%s]무엇에 마음이 움직일까%s[/color]" % [GRAY, " — " + r if r != "" else ". 책사가 있으면 귀띔해 준다."]
-	if int(c.get("tries", 0)) > 0:
-		said += " [color=%s](지난번보다 마음이 누그러졌다)[/color]" % GREEN
+			said += "[color=%s]책사가 있으면 그 사람의 속을 귀띔해 준다.[/color]" % GRAY
+	var tries := int(c.get("tries", 0))
+	if tries > 0:
+		said += " [color=%s](%s)[/color]" % [RED if tries >= Contest.LAST - 1 else GREEN, "이번에도 얻지 못하면 다른 임금에게 간다" if tries >= Contest.LAST - 1 else "지난번보다 마음이 누그러졌다"]
 	var hl: RichTextLabel = m._rich(said, 22, 1060 if how != "free" else 920)
 	hl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(hl)
@@ -119,18 +122,20 @@ func _fill(list: Array) -> void:
 	line.add_child(gap)
 	var first: Button = null
 	if kind == "duel":
-		var p := Contest.odds(wd, by, cid, kind)
-		first = _big("맡긴다", "이길 몫 %s" % m._pct(p), 250, func() -> void: _start(""))
+		first = _big("맡긴다", Contest.weigh(wd, by, cid, kind), 250, func() -> void: _start(false))
 		line.add_child(first)
 		if Heroes.can_front(by):
 			line.add_child(_big("말을 몰고 나간다", "직접 본다 · 방향과 꾀를 고른다", 300, func() -> void: _ride()))
 	else:
-		for y in Contest.WAYS:
-			var way: String = y
-			var b := _way(way, good, func() -> void: _start(way))
+		var bag := Contest.tools(wd, by)          # 지닌 보물은 설전에서 꺼내 들 수 있다
+		first = _big("말로 겨룬다", "말과 낯빛을 읽고 받아친다" if bag.is_empty() else "지닌 %s 꺼내 들 수 있다" % World.eul(String(Encounters.relic(bag[0]).name)) if bag.size() == 1 else "지닌 보물 %d가지를 꺼낼 수 있다" % bag.size(), 300, func() -> void: _start(true))
+		first.set_meta("way", "talk")
+		var all := _big("맡긴다", "%s의 말재주에" % wd.cname(by), 230, func() -> void: _start(false))
+		all.set_meta("way", "auto")
+		for b in [first, all]:
 			line.add_child(b)
-			if first == null or way == good or way == on_way:
-				first = b
+		if on_way == "auto":
+			first = all
 	first.call_deferred("grab_focus")
 
 
@@ -180,30 +185,15 @@ func _big(title: String, sub: String, wide: float, cb: Callable) -> Button:
 	return b
 
 
-## 방향 단추: 큰 글자 · 이름 · 이길 몫(책사가 마음을 읽었을 때만 방향마다 다르게 보인다)
-func _way(way: String, good: String, cb: Callable) -> Button:
-	var wd := w()
-	var d: Dictionary = Contest.data().ways[way]
-	var p := Contest.odds(wd, by, cid, kind, way if good != "" else "")
-	var b := _big(d.name, "이길 몫 %s" % m._pct(p) if good != "" else "말재주 %s" % m._pct(p), 178, cb)
-	b.tooltip_text = "%s — %s" % [d.name, d.does]
-	b.set_meta("way", way)
-	var g: Label = m._lbl(way, 34, Game.HAN if way == good else Game.INK3, Game.font_title)
-	g.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	g.position = Vector2(12, 4)
-	b.add_child(g)
-	if way == good:
-		b.add_theme_stylebox_override("normal", m._flat(Color(Game.PAPER, 0.8), Game.HAN, 3, 6, 4))
-	return b
-
-
 # ---------- 창 안에서 겨루기 ----------
-func _start(way: String) -> void:
+## talk = 직접 하는 설전, 아니면 맡긴 겨루기
+func _start(talk: bool) -> void:
 	var wd := w()
-	var mt := Contest.Match.new(wd, cid, by, kind, way, wd.rng.randi())
+	var live_talk := talk and kind == "debate"
+	var mt: Contest.Match = Contest.Talk.new(wd, cid, by, wd.rng.randi(), World.level) if live_talk else Contest.Match.new(wd, cid, by, kind, Contest.read(wd, cid) if kind == "debate" else "", wd.rng.randi())
 	var v := _box.get_parent() as VBoxContainer
 	v.custom_minimum_size.y = v.size.y          # 판이 벌어지는 동안 창이 줄었다 늘었다 하지 않게
-	var st := Stage.new()
+	var st: Stage = Debate.new() if live_talk else Stage.new()
 	st.m = m
 	st.mt = mt
 	st.pic = _pic
@@ -266,24 +256,7 @@ class Stage extends Control:
 		lines.custom_minimum_size = Vector2(custom_minimum_size.x - 256.0, 0)
 		lines.add_theme_constant_override("separation", 9)
 		add_child(lines)
-		if mt.kind == "debate":
-			var h: HBoxContainer = m._hbox(foot, 10)
-			h.name = "Ways"
-			var l: Label = m._lbl("말을 바꾼다", 21, Game.INK3)
-			l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			h.add_child(l)
-			for y in Contest.WAYS:
-				var way: String = y
-				var b: Button = m._btn("%s %s" % [way, Contest.data().ways[way].name], func() -> void: _turn(way), 132)
-				b.focus_mode = Control.FOCUS_NONE
-				h.add_child(b)
-				ways[way] = b
-			var tip: Label = m._lbl("누르면 끝까지 넘긴다", 20, Game.INK4)
-			tip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			h.add_child(tip)
-			_light()
-		else:
-			foot.add_child(m._lbl("누르면 끝까지 넘긴다", 20, Game.INK4))
+		foot.add_child(m._lbl("누르면 끝까지 넘긴다", 20, Game.INK4))
 		grab_focus()
 		Game.voice_stop()
 		Game.sfx("horn" if mt.kind == "duel" else "drum_1", -10.0)
@@ -297,27 +270,8 @@ class Stage extends Control:
 		if is_instance_valid(bust):
 			_bust_at = bust.position
 
-	## 도중에 방향을 바꾼다
-	func _turn(way: String) -> void:
-		if step == "talk":
-			mt.way = way
-			_light()
-
-	func _light() -> void:
-		for y in ways:
-			var on: bool = y == mt.way
-			for st in ["normal", "hover", "pressed"]:
-				ways[y].add_theme_stylebox_override(st, m._flat(Game.HAN if on else Color(Game.PAPER, 0.5), Game.GOLD if st == "hover" else (Game.HAN if on else Game.INK4), 2, 8, 4))
-			for col in ["font_color", "font_hover_color", "font_pressed_color"]:
-				ways[y].add_theme_color_override(col, Game.PAPER if on else Game.INK2)
-
 	func _input(e: InputEvent) -> void:
-		var go: bool = e.is_action_pressed("ui_accept") or e.is_action_pressed("ui_cancel")
-		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-			go = true
-			for y in ways:
-				if is_instance_valid(ways[y]) and ways[y].get_global_rect().has_point(e.position):
-					go = false
+		var go: bool = e.is_action_pressed("ui_accept") or e.is_action_pressed("ui_cancel") or (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT)
 		if go and step == "talk":
 			get_viewport().set_input_as_handled()
 			skip()
@@ -336,6 +290,17 @@ class Stage extends Control:
 
 	func _process(delta: float) -> void:
 		t += delta
+		_shake(delta)
+		if step == "talk":
+			_talk(delta)
+		elif step == "end":
+			if is_instance_valid(_bar):
+				_bar.value = clampf(t / STAY, 0.0, 1.0)
+			if t >= STAY:
+				close()
+		queue_redraw()
+
+	func _shake(delta: float) -> void:
 		shown = move_toward(shown, mt.g if _hit else shown, delta * 1.5)
 		for i in 2:
 			_jolt[i] = move_toward(_jolt[i], 0.0, delta * 2.6)
@@ -343,21 +308,16 @@ class Stage extends Control:
 			bust.position = _bust_at + Vector2(sin(t * 60.0) * 7.0 * _jolt[0], 0)
 		if is_instance_valid(pic) and step == "talk":
 			pic.position = _pic_at + Vector2(sin(t * 60.0) * 8.0 * _jolt[1], 0)
-		if step == "talk":
-			if not _hit and t >= HIT:
-				_land()
-			elif _hit and t >= (BEAT if lines.get_child_count() > 0 else 0.0):
-				if mt.over != 0:
-					_end()
-				else:
-					t = 0.0
-					_say(true)
-		elif step == "end":
-			if is_instance_valid(_bar):
-				_bar.value = clampf(t / STAY, 0.0, 1.0)
-			if t >= STAY:
-				close()
-		queue_redraw()
+
+	func _talk(_delta: float) -> void:
+		if not _hit and t >= HIT:
+			_land()
+		elif _hit and t >= (BEAT if lines.get_child_count() > 0 else 0.0):
+			if mt.over != 0:
+				_end()
+			else:
+				t = 0.0
+				_say(true)
 
 	## 한 합: 이긴 쪽의 말 한 줄
 	func _say(live: bool) -> void:
@@ -372,8 +332,9 @@ class Stage extends Control:
 			text = Contest.fill(_draw_line(end if end != "" else ("us" if _won else "them"), d.blows[end if end != "" else ("us" if _won else "them")]), wd.cname(mt.by), wd.cname(mt.cid))
 			seal = "攻" if _won else "守"
 		elif _won:
-			text = _draw_line(mt.way, d.ours[mt.way])
-			seal = mt.way
+			var way: String = mt.way if mt.way != "" and mt.rng.randf() < 0.5 else Contest.WAYS[mt.rng.randi() % 3]
+			text = _draw_line(way, d.ours[way])
+			seal = way
 		else:
 			var k := Guests.kind(mt.cid)
 			text = _draw_line("them", d.theirs.get(k, d.theirs["꾀"]))
@@ -422,9 +383,9 @@ class Stage extends Control:
 		_hit = true
 		_jolt[1 if _won else 0] = 1.0
 		if mt.kind == "debate":
-			var pool: Array = Contest.data().marks[mt.mood()]
+			var pool: Array = Contest.data().marks["hear" if _won else "shun"]
 			mood.text = "%s — %s" % [m.w.cname(mt.cid), pool[mt.n % pool.size()]]
-			mood.add_theme_color_override("font_color", {"hear": Color("#2F6F62"), "shun": Game.HAN}.get(mt.mood(), Game.INK3))
+			mood.add_theme_color_override("font_color", Color("#2F6F62") if _won else Game.HAN)
 			mood.reset_size()
 			mood.position.x = custom_minimum_size.x - mood.size.x          # 저울의 오른쪽 끝에 맞춘다(그 사람의 초상을 넘지 않게)
 
@@ -500,8 +461,339 @@ class Stage extends Control:
 		var g := "衡"
 		draw_string(f, Vector2(x - 10.0, y + 8.0), g, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Game.INK)
 		draw_string(Game.font_bold, Vector2(4, 26), m.w.cname(mt.by), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Game.HAN)
-		var pc: String = "이길 몫 %s" % m._pct(minf(mt.chance(), 0.99)) if mt.over == 0 else ("이겼다" if mt.over > 0 else "졌다")
-		draw_string(Game.font_bold, Vector2(4 + wide * 0.5 - 100.0, 26), pc, HORIZONTAL_ALIGNMENT_CENTER, 200, 20, Game.INK3)
+		var pc := "이겼다" if mt.over > 0 else "졌다" if mt.over < 0 else "몰아친다" if shown > 0.35 else "밀린다" if shown < -0.35 else "팽팽하다"
+		if mood.text == "":          # 낯빛을 적는 동안에는 비켜 준다
+			draw_string(Game.font_bold, Vector2(4 + wide * 0.5 - 100.0, 26), pc, HORIZONTAL_ALIGNMENT_CENTER, 200, 20, Game.INK3)
+
+
+# ---------- 직접: 말로 겨룬다 ----------
+## 위에 마음의 저울과 남은 말, 가운데 상대의 말 · 낯빛 · 대답할 틈, 아래에 답 셋과 지닌 보물
+class Debate extends Stage:
+	const RULE := "[color=#6B645B]따지는 말에는[/color] [b]뜻[/b][color=#6B645B]으로  ·  잇속을 재는 말에는[/color] [b]이치[/b][color=#6B645B]로  ·  뜻을 세우는 말에는[/color] [b]실속[/b][color=#6B645B]으로[/color]"
+	const NAMES := {"理": "이치로", "利": "실속으로", "志": "뜻으로"}
+	const INNER := {"理": "앞뒤를 따지고 있었다", "利": "잇속을 재고 있었다", "志": "뜻을 세우고 있었다"}
+	const HEART := ["돌아앉았다", "듣고 있다", "솔깃하다", "마음이 기운다", "거의 다 열렸다"]
+
+	var tk: Contest.Talk
+	var sub := "ask"                   # ask 묻는 중 · told 대답한 뒤
+	var left := 0.0                    # 대답할 틈
+	var stay := 2.0
+	var _col: VBoxContainer
+	var _said: Label
+	var _face: RichTextLabel
+	var _time: ProgressBar
+	var _told: VBoxContainer
+	var _stamp: Label
+	var _rule: Control
+	var _ans := {}                     # {갈래나 tool:보물: 단추}
+	var _txt := {}                     # {갈래: 글}
+	var _last := "理"
+	var _was := 0.0                    # 방금 움직이기 전의 저울(움직인 만큼을 밝게)
+	var _tick := 99
+
+	func begin() -> void:
+		tk = mt
+		_hit = true
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var wd: World = m.w
+		var W := custom_minimum_size.x
+		bust = m._bust(mt.by, 236, 307, true)
+		bust.position = Vector2(0, 78)
+		add_child(bust)
+		var nm: Label = m._lbl(wd.cname(mt.by), 34, Game.INK, Game.font_brush, 236, HORIZONTAL_ALIGNMENT_CENTER)
+		nm.position = Vector2(0, 386)
+		add_child(nm)
+		mood = m._lbl("", 22, Game.INK3)
+		add_child(mood)
+		_col = VBoxContainer.new()
+		_col.position = Vector2(256, 82)
+		_col.custom_minimum_size = Vector2(W - 256.0, 0)
+		_col.add_theme_constant_override("separation", 10)
+		add_child(_col)
+		var pc := PanelContainer.new()
+		pc.add_theme_stylebox_override("panel", m._flat(Color(Game.PAPER, 0.96), Game.INK, 2, 18, 12))
+		_col.add_child(pc)
+		_said = m._lbl("", 31, Game.INK, Game.font_bold, W - 256.0 - 40.0)
+		_said.custom_minimum_size.y = 176          # 네 줄까지. 말마다 칸이 오르내리지 않게
+		_said.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		pc.add_child(_said)
+		_face = m._rich("", 22, W - 256.0)
+		_col.add_child(_face)
+		_time = ProgressBar.new()
+		_time.show_percentage = false
+		_time.max_value = 1.0
+		_time.custom_minimum_size = Vector2(W - 256.0, 9)
+		_time.add_theme_stylebox_override("background", m._flat(Color(Game.INK, 0.13), Game.INK4, 0, 0, 0))
+		_col.add_child(_time)
+		_told = VBoxContainer.new()
+		_told.add_theme_constant_override("separation", 8)
+		_col.add_child(_told)
+		_stamp = m._lbl("", 128, Game.HAN, Game.font_title)
+		_stamp.add_theme_constant_override("outline_size", 14)
+		_stamp.add_theme_color_override("font_outline_color", Color(Game.PAPER, 0.8))
+		_stamp.visible = false
+		_stamp.z_index = 3
+		add_child(_stamp)
+		_buttons()
+		Game.voice_stop()
+		Game.sfx("drum_1", -10.0)
+		shown = tk.g
+		_was = tk.g
+		_next()
+
+	## 아래 칸: 규칙 한 줄과 답 셋, 지닌 보물
+	func _buttons() -> void:
+		foot.custom_minimum_size.y = 0
+		foot.alignment = BoxContainer.ALIGNMENT_BEGIN
+		_rule = m._rich(RULE, 21, 1180)
+		foot.add_child(_rule)
+		var h: HBoxContainer = m._hbox(foot, 10)
+		var bag := Contest.tools(m.w, mt.by)
+		var wide := (1180.0 - 10.0 * (2 + bag.size()) - 146.0 * bag.size()) / 3.0
+		var i := 0
+		for y in Contest.WAYS:
+			var way: String = y
+			i += 1
+			var b := _slot(wide, func() -> void: _give(way))
+			var v: VBoxContainer = b.get_meta("box")
+			var top := HBoxContainer.new()
+			top.add_theme_constant_override("separation", 8)
+			top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			v.add_child(top)
+			var s: Label = m._lbl(way, 27, Game.PAPER, Game.font_title)
+			s.add_theme_stylebox_override("normal", m._flat(Game.HAN, Game.HAN, 0, 6, 0))
+			top.add_child(s)
+			var n: Label = m._lbl(NAMES[way], 25, Game.INK, Game.font_bold)
+			n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			top.add_child(n)
+			top.add_child(m._lbl(str(i), 19, Game.INK4))
+			var l: Label = m._lbl("", 22, Game.INK2, null, wide - 26.0)
+			l.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			v.add_child(l)
+			_txt[way] = l
+			for c in [s, n, l] + top.get_children():
+				c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			h.add_child(b)
+			_ans[way] = b
+		for r in bag:
+			var id: String = "tool:" + r
+			var d: Dictionary = Contest.talk().tools[r]
+			i += 1
+			var b := _slot(146.0, func() -> void: _give(id))
+			var v: VBoxContainer = b.get_meta("box")
+			v.alignment = BoxContainer.ALIGNMENT_CENTER
+			var a: Control = RelicArt.make(Encounters.relic(r).get("pic", ""), 74.0, false)
+			a.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			v.add_child(a)
+			var l: Label = m._lbl(d.do, 20, Color("#7A3B6B"), Game.font_bold, 126, HORIZONTAL_ALIGNMENT_CENTER)
+			l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			v.add_child(l)
+			b.tooltip_text = "%s — %s" % [Encounters.relic(r).get("name", ""), "이 겨루기가 끝날 때까지 상대의 속이 보인다" if d.get("eye", false) else "한 번, 반드시 통한다"]
+			h.add_child(b)
+			_ans[id] = b
+
+	func _slot(wide: float, cb: Callable) -> Button:
+		var b: Button = m._btn("", cb, wide)
+		b.custom_minimum_size.y = 172
+		var v := VBoxContainer.new()
+		v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 12)
+		v.offset_top = 8
+		v.offset_bottom = -6
+		v.add_theme_constant_override("separation", 4)
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(v)
+		b.set_meta("box", v)
+		return b
+
+	## 상대가 입을 연다
+	func _next() -> void:
+		sub = "ask"
+		t = 0.0
+		tk.next()
+		left = tk.secs() + (4.0 if tk.n == 0 else 0.0)          # 첫 마디는 규칙을 읽을 틈까지
+		_tick = 99
+		_was = tk.g
+		_said.text = "“%s”" % tk.now.say
+		_said.add_theme_color_override("font_color", Game.INK)
+		for c in _told.get_children():
+			c.queue_free()
+		_stamp.visible = false
+		_show_face()
+		for y in _txt:
+			_txt[y].text = tk.now.a[y]
+		for y in _ans:
+			_ans[y].disabled = false
+			_ans[y].modulate.a = 1.0
+		_said.modulate.a = 0.0
+		var tw := create_tween()
+		tw.tween_property(_said, "modulate:a", 1.0, 0.2)
+		Game.sfx("drum_0", -12.0, 1.1)
+		if _ans.has(_last):
+			_ans[_last].call_deferred("grab_focus")
+
+	func _show_face() -> void:
+		var by: String = tk.now.by
+		var who := ""
+		if tk.now.read and by != mt.by:
+			who = "책사 %s의 귀띔 — " % m.w.cname(by)
+		_face.text = "[color=%s]%s%s[/color]" % ["#2F6F62" if tk.now.read else "#6B645B", who, tk.now.face + "."]
+
+	func _give(gave: String) -> void:
+		if step != "talk" or sub != "ask" or t < 0.12:
+			return
+		_was = tk.g
+		var r := tk.give(gave)
+		if r.how == "open":
+			_ans[gave].queue_free()
+			_ans.erase(gave)
+			_show_face()
+			_face.pivot_offset = _face.size * 0.5
+			_flash(gave.trim_prefix("tool:"))
+			left = tk.secs()
+			Game.sfx("gong", -12.0, 1.3)
+			_ans[_last].call_deferred("grab_focus")
+			return
+		if gave in Contest.WAYS:
+			_last = gave
+		sub = "told"
+		t = 0.0
+		stay = 1.5 + 0.03 * (String(r.say).length() + String(r.back).length())
+		for y in _ans:
+			_ans[y].disabled = true
+			_ans[y].modulate.a = 1.0 if y == gave else 0.45
+		_said.add_theme_color_override("font_color", Game.INK3)
+		if r.say != "":
+			_told.add_child(m._lbl(r.say, 25, Game.HAN, Game.font_bold, _col.custom_minimum_size.x))
+		var inner := ""
+		if tk.now.word != tk.now.real:          # 겉말과 속이 달랐다: 무엇이었는지 알려 준다
+			inner = "   [color=#7A3B6B](속으로는 %s)[/color]" % INNER[tk.now.real]
+		_told.add_child(m._rich("[b]“%s”[/b]%s" % [m._esc(r.back), inner], 24, _col.custom_minimum_size.x))
+		var good: bool = r.how == "hit"
+		_jolt[1 if good else 0] = 1.0 if r.how != "same" else 0.3
+		_mark({"hit": "通", "same": "平", "miss": "塞", "late": "塞"}[r.how], good)
+		if gave.begins_with("tool:"):
+			_flash(gave.trim_prefix("tool:"))
+			_ans[gave].queue_free()
+			_ans.erase(gave)
+		Game.sfx("drum_1" if good else "drum_0", -5.0 if good else -8.0, 1.0 if good else 0.7)
+		if good and tk.over > 0:
+			Game.sfx("clang", -14.0)
+
+	## 큰 도장 하나가 찍힌다: 통함 · 비김 · 막힘
+	func _mark(g: String, good: bool) -> void:
+		_stamp.text = g
+		_stamp.add_theme_color_override("font_color", Game.HAN if good else Game.INK)
+		_stamp.reset_size()
+		# 그 사람의 초상 위에 찍힌다(글을 가리지 않게)
+		_stamp.position = Vector2(custom_minimum_size.x + 292.0, 356.0)
+		_stamp.pivot_offset = _stamp.size * 0.5
+		_stamp.rotation = -0.14 if good else 0.1
+		_stamp.scale = Vector2(2.1, 2.1)
+		_stamp.modulate.a = 0.0
+		_stamp.visible = true
+		var tw := create_tween().set_parallel()
+		tw.tween_property(_stamp, "scale", Vector2.ONE, 0.17).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_property(_stamp, "modulate:a", 0.88, 0.12)
+
+	## 꺼내 든 보물이 크게 떠올랐다 사라진다
+	func _flash(r: String) -> void:
+		var a: Control = RelicArt.make(Encounters.relic(r).get("pic", ""), 230.0)
+		a.position = Vector2(4, 116)
+		a.size = Vector2(230, 230)
+		a.pivot_offset = Vector2(115, 115)
+		a.scale = Vector2(0.5, 0.5)
+		a.z_index = 4
+		add_child(a)
+		var tw := a.create_tween()
+		tw.tween_property(a, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_interval(1.3)
+		tw.tween_property(a, "modulate:a", 0.0, 0.3)
+		tw.tween_callback(a.queue_free)
+
+	func _input(e: InputEvent) -> void:
+		if step != "talk":
+			return
+		if sub == "told":
+			var go: bool = e.is_action_pressed("ui_accept") or e.is_action_pressed("ui_cancel") or (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT)
+			if go:
+				get_viewport().set_input_as_handled()
+				if t > 0.3:
+					t = 99.0
+		elif e is InputEventKey and e.pressed and not e.echo and e.keycode >= KEY_1 and e.keycode <= KEY_9:
+			var ks := _ans.keys()
+			var i: int = e.keycode - KEY_1
+			if i < ks.size():
+				get_viewport().set_input_as_handled()
+				_give(ks[i])
+
+	func _talk(delta: float) -> void:
+		if sub == "ask":
+			left -= delta
+			var f := clampf(left / tk.secs(), 0.0, 1.0)
+			_time.value = f
+			_time.add_theme_stylebox_override("fill", m._flat(Game.HAN if left < 4.0 else Game.INK2, Game.HAN, 0, 0, 0))
+			if left < 4.0 and ceili(left) < _tick:
+				_tick = ceili(left)
+				Game.sfx("ui_move", -8.0, 0.7)
+			if left <= 0.0:
+				_give("")
+		elif t >= stay:
+			if tk.over != 0:
+				shown = tk.g
+				_end()
+			else:
+				_next()
+
+	## 남은 말을 그 사람에게 맡긴다(시험과 사진)
+	func skip() -> void:
+		if step != "talk":
+			return
+		while tk.over == 0:
+			if sub != "ask":
+				tk.next()
+			sub = "told"
+			tk.give(tk.wise())
+		shown = tk.g
+		_end()
+
+	func _end() -> void:
+		_stamp.visible = false
+		_time.visible = false
+		foot.alignment = BoxContainer.ALIGNMENT_CENTER
+		super()
+		for c in _told.get_children():
+			c.queue_free()
+		_said.text = "여섯 마디 가운데 %d마디가 통했다." % tk.log.filter(func(x): return x.how == "hit").size() if tk.over < 0 and tk.n >= Contest.Talk.SPAN else ("%d마디 만에 마음을 다 열었다." % tk.n if tk.over > 0 else "%d마디 만에 돌아앉았다." % tk.n)
+		_face.text = ""
+
+	## 마음의 저울: 붉은 붓이 오른쪽 끝의 「心」에 닿으면 이긴다. 오른쪽 위의 점은 남은 말
+	func _draw() -> void:
+		var wide := custom_minimum_size.x - 34.0
+		var y := 52.0
+		var x := 4.0 + wide * clampf((shown + 1.0) * 0.5, 0.0, 1.0)
+		var x0 := 4.0 + wide * clampf((_was + 1.0) * 0.5, 0.0, 1.0)
+		draw_line(Vector2(4, y), Vector2(4 + wide, y), Color(Game.INK, 0.16), 15.0)
+		for i in 5:
+			var o := (i - 2) * 2.7
+			var k := 1.0 - absf(i - 2) * 0.28
+			draw_line(Vector2(4, y + o), Vector2(maxf(4.0, x - 5.0 * absf(i - 2)), y + o), Color(Game.HAN, 0.88 * k), 3.2)
+		if sub == "told" and absf(x - x0) > 2.0:          # 방금 움직인 만큼
+			draw_line(Vector2(minf(x, x0), y), Vector2(maxf(x, x0), y), Color(Game.GOLD if x > x0 else Game.INK, 0.55), 15.0)
+		var full := tk.heart >= 1.0
+		draw_circle(Vector2(4 + wide + 6.0, y), 21.0, Game.HAN if full else Game.PAPER)
+		draw_arc(Vector2(4 + wide + 6.0, y), 21.0, 0.0, TAU, 32, Game.HAN if full else Game.INK, 2.5, true)
+		draw_string(Game.font_title, Vector2(4 + wide - 7.0, y + 10.0), "心", HORIZONTAL_ALIGNMENT_LEFT, -1, 27, Game.PAPER if full else Game.INK)
+		var h := clampi(int(tk.heart * 5.0), 0, 4)
+		draw_string(Game.font_bold, Vector2(4, 28), "%s의 마음 — %s" % [m.w.cname(mt.cid), HEART[h] if tk.over == 0 else ("열렸다" if tk.over > 0 else "닫혔다")], HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Game.INK)
+		var rest := Contest.Talk.SPAN - tk.n
+		var rx := custom_minimum_size.x - 8.0 - 20.0 * Contest.Talk.SPAN
+		draw_string(Game.font_bold, Vector2(rx - 84.0, 28), "마지막 말" if rest == 1 and tk.over == 0 else "남은 말", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Game.HAN if rest == 1 else Game.INK3)
+		for i in Contest.Talk.SPAN:
+			var c := Vector2(rx + 14.0 + 20.0 * i, 21.0)
+			if i < rest:
+				draw_circle(c, 6.5, Game.INK2)
+			else:
+				draw_arc(c, 6.0, 0.0, TAU, 20, Game.INK4, 1.6, true)
 
 
 # ---------- 직접: 말을 몰고 나간다 ----------

@@ -1,6 +1,7 @@
 extends SceneTree
 ## 겨루어 얻는 사람(contest.gd): 이길 몫이 셈대로 나오는지 · 다섯 합 안에 끝나는지 · 사람마다 말과 듣는 방향이 있는지 ·
-## 나설 사람과 한 달에 한 번 · 지고 다시 오기 · 재야에게 찾아가기 · 저장.
+## 나설 사람과 한 달에 한 번 · 지고 다시 오기 · 세 번 지면 다른 나라로 · 재야에게 찾아가기 · 저장.
+## 직접 하는 설전(Talk · data/debate.json): 말마다 답 셋 · 읽는 만큼 이기는지(잘 읽으면 이기고 아무렇게나 답하면 지는지) · 보물 · 같은 말을 되풀이하지 않는지.
 ##   godot --headless --path . --script tests/contest_check.gd      문제가 없으면 종료 코드 0
 
 const ROUND := 4000
@@ -11,8 +12,10 @@ var seen := 0
 
 func _init() -> void:
 	_lines()
+	_asks()
 	for id in World.SCENARIOS:
 		_match(id)
+		_talk(id)
 		_door(id)
 		_free(id)
 	_lords()
@@ -98,26 +101,110 @@ func _match(id: String) -> void:
 				hi = maxi(hi, m.n)
 			_ok(absf(float(won) / ROUND - want) < 0.03, "%s 對 %s(%s): 셈 %.2f · 해 봄 %.2f" % [x[1], x[0], way, want, float(won) / ROUND])
 			_ok(lo >= 3 and hi <= 5, "%s 對 %s: 합 %d~%d" % [x[1], x[0], lo, hi])
-	# 도중에 방향을 바꾸면 그만큼 달라진다: 싫어하는 말로 열었다가 잘 듣는 말로
-	var c: String = _guests(w, "debate")[0]
-	var h := Contest.hear(w, c)
-	var by := ""
-	for x in Contest.seconds(w, c, "debate"):          # 싫어하는 말로는 반반에 가장 가까운 사람
-		if by == "" or absf(Contest.odds(w, x, c, "debate", h[1]) - 0.4) < absf(Contest.odds(w, by, c, "debate", h[1]) - 0.4):
-			by = x
-	var rate := [0, 0]
-	for i in ROUND:
-		for turn in 2:
-			var m := Contest.Match.new(w, c, by, "debate", h[1], i)
-			while m.over == 0:
-				m.strike()
-				if turn == 1:
-					m.way = h[0]
-			rate[turn] += 1 if m.over > 0 else 0
-	_ok(rate[1] > rate[0] + ROUND / 10, "%s: 방향을 바꾸어도 나아지지 않음 %s 對 %s %s" % [id, by, c, str(rate)])
+	# 맡긴 설전은 너무 쉽지 않다(운영자: "이길 확률이 너무 높다"): 가장 나은 사람을 내보내도 반반 안팎, 이름난 상대에게는 그 아래
+	var sum := 0.0
+	var gs := _guests(w, "debate")
+	for c in gs:
+		var p := Contest.odds(w, Contest.seconds(w, c, "debate")[0], c, "debate")
+		sum += p
+		_ok(p < 0.86, "%s: %s에게 맡긴 설전이 너무 쉬움 %.2f" % [id, c, p])
+	print("[겨루기] %s: 맡긴 설전 평균 %.2f" % [id, sum / gs.size()])
+	_ok(sum / gs.size() > 0.4 and sum / gs.size() < 0.68, "%s: 맡긴 설전의 이길 몫 평균 %.2f" % [id, sum / gs.size()])
 
 
-## 문 앞의 손님: 나설 사람 · 한 달에 한 번 · 이기면 공, 지면 석 달 뒤 · 두 번 지면 그냥 든다
+## 설전의 말: 갈래마다 넉넉히 · 답 셋이 다 있고 단추에 들어가는 길이 · 이름을 적은 사람이 정말 있는지 · 보물
+func _asks() -> void:
+	var d := Contest.talk()
+	var ids := {}
+	var w := _new("hanzhong")
+	var x := _new("xingyang")
+	for a in d.asks:
+		_ok(not ids.has(a.id), "말의 이름이 겹침 %s" % a.id)
+		ids[a.id] = true
+		_ok(a.way in Contest.WAYS and String(a.say).length() in range(12, 58), "%s: 말이 이상함(%d자)" % [a.id, String(a.say).length()])
+		for y in Contest.WAYS:
+			_ok(String(a.get(y, "")).length() in range(6, 54), "%s: %s의 답이 없거나 너무 김(%d자)" % [a.id, y, String(a.get(y, "")).length()])
+		for c in a.get("who", []):
+			_ok(w.chars.has(c) or x.chars.has(c), "%s: 없는 사람의 첫마디 %s" % [a.id, c])
+			for v in [w, x]:
+				if v.chars.has(c) and Guests.ask(c).is_empty():
+					_ok(Contest.kind(v, c) in ["debate", ""] or v.chars[c].faction != "", "%s: %s는 설전을 하지 않는 사람" % [a.id, c])
+	for f in ["han", "chu"]:
+		for y in Contest.WAYS:
+			_ok(d.asks.filter(func(a): return a.way == y and not a.has("who") and not f in a.get("not", [])).size() >= 12, "%s의 말이 모자람" % y)
+	for k in Contest.WAYS:
+		_ok(d.face[k].size() >= 3 and d.hit[k].size() >= 3 and d.miss[k].size() >= 3, "%s의 낯빛이나 대꾸가 모자람" % k)
+		_ok(Contest.ANSWER[k] != k and Contest.ANSWER.values().has(k), "통하는 답이 고리를 이루지 않음")
+	for r in d.tools:
+		_ok(not Encounters.relic(r).is_empty() and String(d.tools[r].say).length() < 62 and (d.tools[r].get("eye", false) or d.tools[r].way in Contest.WAYS), "보물 %s의 말이 이상함" % r)
+
+
+## 직접 하는 설전: 속까지 다 읽으면(전지) 거의 이기고, 보이는 것만으로 잘 고르면 대체로, 가끔 잘못 읽으면 반반, 아무렇게나 답하면 진다
+func _talk(id: String) -> void:
+	var w := _new(id)
+	Court.appoint(w, "advisor", "xiaohe")
+	var gs := _guests(w, "debate")
+	gs.sort_custom(func(a, b): return Contest.might(w, a, "debate") > Contest.might(w, b, "debate"))
+	var picks := gs.slice(0, 14)          # 말재주가 높은 상대들: 이름난 사람이 여기에 든다
+	var tally := {"all": 0.0, "wise": 0.0, "man": 0.0, "blind": 0.0, "weak": 0.0}
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 11
+	const N := 60
+	for c in picks:
+		var list := Contest.seconds(w, c, "debate")
+		for how in tally:
+			var by: String = list[0] if how != "weak" else list[mini(6, list.size() - 1)]
+			for i in N:
+				var tk := Contest.Talk.new(w, c, by, i * 131 + 7)
+				while tk.over == 0:
+					tk.next()
+					if how == "all":
+						tk.give(Contest.ANSWER[tk.now.real])
+					elif how == "blind" or (how in ["man", "weak"] and dice.randf() < 0.22):
+						tk.give(Contest.WAYS[dice.randi() % 3])
+					else:
+						tk.give(tk.wise())
+				_ok(tk.n <= Contest.Talk.SPAN and tk.heart >= 0.0 and tk.heart <= 1.0, "%s: 설전이 여섯 마디를 넘음" % c)
+				tally[how] += 1.0 if tk.over > 0 else 0.0
+	for how in tally:
+		tally[how] /= float(picks.size() * N)
+	print("[겨루기] %s: 직접 하는 설전 — 속을 다 앎 %.2f · 보이는 대로 잘 읽음 %.2f · 가끔 잘못 읽음 %.2f · 아무렇게나 %.2f · 말재주가 낮은 사람 %.2f" % [id, tally.all, tally.wise, tally.man, tally.blind, tally.weak])
+	_ok(tally.all > 0.9, "%s: 속을 다 알아도 짐 %.2f" % [id, tally.all])
+	_ok(tally.wise > 0.6 and tally.wise < 0.95, "%s: 잘 읽었을 때 %.2f" % [id, tally.wise])
+	_ok(tally.man > 0.35 and tally.man < 0.8, "%s: 가끔 잘못 읽을 때 %.2f" % [id, tally.man])
+	_ok(tally.blind < 0.2, "%s: 아무렇게나 답해도 이김 %.2f" % [id, tally.blind])
+	_ok(tally.weak < tally.man - 0.08, "%s: 누가 나서든 같음 %.2f · %.2f" % [id, tally.weak, tally.man])
+	# 보물: 한 번씩, 반드시 통한다. 병서는 속을 보여 주고 말을 쓰지 않는다. 말문이 막히면 깎인다
+	var c: String = picks[0]
+	var by: String = Contest.seconds(w, c, "debate")[0]
+	w.chars[by]["relics"] = ["strategy_book", "counting_rods"]
+	if Contest.tools(w, by).size() == 2:
+		var tk := Contest.Talk.new(w, c, by, 5)
+		tk.next()
+		var h0 := tk.heart
+		_ok(tk.give("tool:strategy_book").how == "open" and tk.n == 0 and tk.now.read and tk.heart == h0, "%s: 병서가 말 한마디를 씀" % id)
+		_ok(tk.give("tool:counting_rods").how == "hit" and tk.heart > h0 and tk.n == 1, "%s: 산가지가 통하지 않음" % id)
+		for i in 3:
+			if tk.over == 0:
+				_ok(tk.next().read, "%s: 병서를 폈는데 속이 보이지 않음" % id)
+				h0 = tk.heart
+				_ok(tk.give("").how == "late" and tk.heart < h0, "%s: 말문이 막혔는데 그대로" % id)
+	else:
+		_ok(false, "%s: 지닌 보물을 설전에서 꺼내지 못함 %s" % [id, Encounters.relics_of(w, by)])
+	# 같은 말을 되풀이하지 않는다(이어지는 다섯 판), 저장해도 남는다
+	w.flags.erase("talked")
+	var said := []
+	for i in 5:
+		var tk := Contest.Talk.new(w, picks[i], by, i * 977 + 3)
+		while tk.over == 0:
+			var a: Dictionary = tk.next()
+			_ok(not a.id in said.slice(-9), "%s: 같은 말을 곧 또 함 %s" % [id, a.id])
+			said.append(a.id)
+			tk.give(tk.wise())
+	_ok(World.from_dict(bytes_to_var(var_to_bytes(w.to_dict()))).flags.get("talked", []).size() > 6, "%s: 한 말이 저장되지 않음" % id)
+
+
+## 문 앞의 손님: 나설 사람 · 한 달에 한 번 · 이기면 공, 지면 석 달 뒤 · 세 번 지면 다른 임금에게 간다
 func _door(id: String) -> void:
 	for k in ["duel", "debate"]:
 		var w := _new(id)
@@ -133,6 +220,7 @@ func _door(id: String) -> void:
 			_ok(Contest.read(w, c) == "", "%s: 책사가 없는데 마음을 읽음" % id)
 			Court.appoint(w, "advisor", "xiaohe")
 			_ok(Contest.plan(w, c).way == Contest.hear(w, c)[0], "%s: 책사가 읽은 말로 나서지 않음" % id)
+			_ok(Contest.weigh(w, list[0], c, k) != "" and Contest.weigh(w, list[-1], c, k) == "말재주가 한 수 아래다", "%s: 견준 말이 이상함" % id)
 		# 진다 → 돌아갔다가 석 달 뒤, 조금 누그러져서
 		var before := Contest.odds(w, p.by, c, k)
 		var r := Guests.welcome(w, c, -1, {"kind": k, "by": p.by, "way": "", "win": false})
@@ -142,12 +230,15 @@ func _door(id: String) -> void:
 		# 저장해도 남는다
 		var w2 := World.from_dict(bytes_to_var(var_to_bytes(w.to_dict())))
 		_ok(int(w2.chars[c].get("tries", 0)) == 1 and int(w2.chars[p.by].get("bout", 0)) == w.now(), "%s: 저장하면 겨룬 자취가 사라짐" % id)
-		# 두 번째도 진다 → 세 번째는 그냥 든다
+		# 두 번째 · 세 번째도 진다 → 더 기다리지 않고 다른 임금에게 간다
 		_knock(w, c)
 		Guests.welcome(w, c, -1, {"kind": k, "by": list[1], "way": "", "win": false})
-		_ok(Contest.kind(w, c) == "", "%s: 두 번 겨루고도 또 겨룸" % id)
+		_ok(Contest.kind(w, c) == k and Contest.after(w, c).contains("석 달"), "%s: 두 번 진 사람이 다시 오지 않음" % id)
 		_knock(w, c)
-		_ok(Guests.welcome(w, c, -1, Contest.auto(w, c)).joined, "%s: 세 번 찾아온 사람이 들지 않음" % id)
+		Guests.welcome(w, c, -1, {"kind": k, "by": list[2], "way": "", "win": false})
+		var ch: Dictionary = w.chars[c]
+		_ok(ch.status == "active" and ch.faction != w.player and w.alive(ch.faction) and w.owner(ch.at) == ch.faction and not ch.has("back"), "%s: 세 번 진 사람이 다른 나라로 가지 않음 %s" % [id, str([ch.status, ch.faction, ch.at])])
+		_ok(Contest.after(w, c).contains("에게 갔다") and w.chronicle.any(func(e): return String(e.text).contains("더 기다리지 않고")), "%s: 다른 임금에게 간 말이 없음" % id)
 		# 이긴다 → 공이 쌓이고 우리 사람이 된다
 		w = _new(id)
 		_knock(w, c)

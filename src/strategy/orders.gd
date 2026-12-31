@@ -392,8 +392,6 @@ static func recruit_chance(w: World, cid: String, target: String) -> float:
 	var k := contest(w, cid, target)
 	if k != "":
 		return 0.02 if w.is_lord(cid) and w.chars_of(w.player).size() > 1 else Contest.odds(w, cid, target, k, Contest.read(w, target))
-	if int(w.chars[target].get("tries", 0)) >= Contest.LAST and w.chars[target].status == "free":
-		return 1.0
 	var c: Dictionary = w.chars[cid]
 	var t: Dictionary = w.chars[target]
 	var lord: Dictionary = w.chars[w.lord(w.player)]
@@ -461,7 +459,7 @@ static func recruit(w: World, cid: String, target: String, bout := {}) -> Dictio
 			"%s %s 설득했다. %s %s에 들었다." % [World.i_ga(w.cname(cid)), World.eul(t.name), World.i_ga(t.name), w.us()], "good")
 		w.on_join(target)
 		return {"ok": true, "msg": "등용했다", "joined": target}
-	w.say(Contest.line(w, target, bout) if k != "" else "%s %s 설득했으나 거절당했다." % [World.i_ga(w.cname(cid)), World.eul(t.name)], "")
+	w.say(Contest.line(w, target, bout) + (" %s." % Contest.after(w, target, true) if int(t.get("tries", 0)) >= Contest.LAST else "") if k != "" else "%s %s 설득했으나 거절당했다." % [World.i_ga(w.cname(cid)), World.eul(t.name)], "")
 	return {"ok": true, "msg": "거절당했다"}
 
 

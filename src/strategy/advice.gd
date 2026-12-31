@@ -336,7 +336,8 @@ static func _people(w: World, out: Array) -> void:
 		var c: Dictionary = w.chars[t]
 		var top := maxi(maxi(int(c["str"]), int(c["int"])), int(c.pol))
 		_add(out, "people", 40.0 + float(b[1]) * 44.0 + (top - 70.0) * 0.5, "%s 우리 사람으로 만드십시오" % World.eul(c.name),
-			"%s 가면 가능성이 %s입니다%s" % [World.i_ga(w.cname(b[0])), _pc(b[1]), " · 벗의 말은 통합니다" if Orders.is_bond(b[0], t) else ""],
+			"%s 나서면 %s" % [World.i_ga(w.cname(b[0])), Contest.weigh_said(w, b[0], t, Orders.contest(w, b[0], t))] if Orders.contest(w, b[0], t) != "" else
+				"%s 가면 가능성이 %s입니다%s" % [World.i_ga(w.cname(b[0])), _pc(b[1]), " · 벗의 말은 통합니다" if Orders.is_bond(b[0], t) else ""],
 			"%s 보내 %s 등용한다" % [World.eul(w.cname(b[0])), World.eul(c.name)], {"do": "recruit", "by": b[0], "who": t})
 	var gaps := Court.empty_seats(w)
 	var idle := w.chars_of(w.player).filter(func(x): return Court.seat_of(w, x) == "" and gaps.any(func(s): return Court.can_sit(w, s, x) == "" and Court.gain(w.chars[x], s) > 0.0))
@@ -940,6 +941,10 @@ static func on_recruit(w: World, by: String) -> Dictionary:
 	var t: String = best[0]
 	if wit(w) < KEEN:
 		return _say("%s 불러 보시지요." % World.eul(w.cname(t)))
+	# 겨루어 얻는 사람: 숫자 대신 두 사람을 견준 말로
+	var k := Orders.contest(w, best[1], t)
+	if k != "":
+		return _say("%s에게는 %s 보내십시오." % [w.cname(t), World.eul(w.cname(best[1]))], "%s 겨루어 얻을 사람입니다. %s" % ["말로" if k == "debate" else "창으로", Contest.weigh_said(w, best[1], t, k)])
 	if by != "" and best[1] != by and w.chars.has(by) and not w.chars[by].acted and Orders.recruit_chance(w, by, t) + 0.05 < float(best[2]):
 		return _say("%s 보내십시오." % World.eul(w.cname(best[1])), "%s 마음을 열 가능성이 %s입니다%s" % [World.i_ga(w.cname(t)), _pc(best[2]), " · 둘은 벗입니다" if Orders.is_bond(best[1], t) else ""])
 	var c: Dictionary = w.chars[t]

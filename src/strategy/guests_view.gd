@@ -406,7 +406,7 @@ func first_line(cid: String) -> String:
 var _hushed := []                 # 창 없이 맞이한 손님: [인물, 있는 곳]
 
 
-const HUSH := 0.75                # 이만큼 이길 만하면 책사가 알아서 내보낸다
+const HUSH := 0.55                # 이만큼 이길 만하면 책사가 알아서 내보낸다
 ## 이달에 다른 창(고를 사건 · 새 동료 · 접지 못한 소식)이 이미 있으면, 덜 이름난 손님은 창 없이 맞이해
 ## 다른 창이 다 닫힌 뒤 쪽지로 알린다(누르는 수를 늘리지 않게). 이름난 사람과 물음이 있는 사람은 늘 제 창에서.
 func hush() -> void:
@@ -445,7 +445,7 @@ func tell_hushed() -> void:
 	Game.sfx("drum_1", -8.0)
 	var sub := "%s에 손님으로 와 %s에 들었다" % [w().pname(x[1]), w().us()]
 	if not x[4].is_empty():
-		sub = Contest.line(w(), x[0], x[4]) + (" " + sub if x[3] else " 석 달 뒤에 다시 온다.")
+		sub = Contest.line(w(), x[0], x[4]) + " " + (sub if x[3] else Contest.after(w(), x[0]) + ".")
 	_tell(x[0], x[2], sub, 7.0)
 
 
@@ -735,7 +735,7 @@ func settle_bout(cid: String, how: String, b: Dictionary) -> Dictionary:
 	m._chron_mark = wd.chronicle.size()
 	m.refresh()
 	var key := "join" if b.win and Game.voice_text(cid, "join") != "" else ""
-	var sub := "다음 달에 다시 찾아갈 수 있다" if how == "free" else "석 달 뒤에 다시 온다"
+	var sub := "" if b.win else Contest.after(wd, cid, how == "free")
 	if b.win:
 		var at := String(wd.chars[cid].at)
 		sub = "%s 태수를 맡았다" % wd.pname(at) if wd.provs.has(at) and wd.provs[at].governor == cid else ("%s에 머문다" % wd.pname(at) if wd.provs.has(at) else "")

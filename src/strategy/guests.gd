@@ -422,12 +422,13 @@ static func welcome(w: World, cid: String, ans := -1, bout := {}) -> Dictionary:
 			return {"joined": false, "say": said}
 	if not bout.is_empty():
 		Contest.settle(w, cid, bout)
-		w.say(Contest.line(w, cid, bout) + ("" if bout.win else " 석 달 뒤에 다시 온다고 한다."), "good" if bout.win else "")
+		w.say(Contest.line(w, cid, bout) + ("" if bout.win else " %s." % Contest.after(w, cid)), "good" if bout.win else "")
 		said = Contest.word(cid, bout.kind, bout.win)
 		if not bout.win:
-			c["back"] = w.now() + AGAIN
-			c["known"] = true
-			c.erase("called")
+			if c.status != "active":          # 세 번째에도 못 얻었으면 다른 임금에게 갔다
+				c["back"] = w.now() + AGAIN
+				c["known"] = true
+				c.erase("called")
 			return {"joined": false, "say": said}
 	c.faction = w.player
 	c.status = "active"

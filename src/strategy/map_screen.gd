@@ -4617,11 +4617,14 @@ func demo(kind: String, pid: String) -> void:
 			w.chars[cid]["tries"] = int(Game.arg_value("--tries", "0"))
 			_news_month = Game.has_arg("--fold") and Guests.ask(cid).is_empty()
 			gv.dlg_guest(door)
-			var go := Game.arg_value("--way", "").replace("duel", "")
+			var go := Game.arg_value("--way", "")
 			if Game.has_arg("--ended"):        # 겨룬 뒤의 창
 				gv.con.demo(go)
-			elif Game.has_arg("--way"):        # 겨루는 장면(--way 理|利|志|duel): 2.2초 뒤에 그 단추를 누른 것으로
-				get_tree().create_timer(2.2).timeout.connect(func() -> void: gv.con._start(go))
+			elif Game.has_arg("--way"):        # 겨루는 장면(--way talk 직접 하는 설전 · auto 맡긴 겨루기): 2.2초 뒤에 그 단추를 누른 것으로
+				get_tree().create_timer(2.2).timeout.connect(func() -> void:
+					gv.con._start(go == "talk")
+					if Game.has_arg("--say"):          # --say 理|利|志|tool:보물 : 이어서 그렇게 받아친 것으로
+						get_tree().create_timer(0.8).timeout.connect(func() -> void: gv.con._stage._give(Game.arg_value("--say", "理"))))
 		"tale":
 			var gov := Rules.valid_governor(w, at)
 			for x in Guests.data().tales:
