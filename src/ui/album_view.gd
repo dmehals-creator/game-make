@@ -187,8 +187,8 @@ func _box(bg: Color, border: Color, bw: int) -> StyleBoxFlat:
 
 
 ## 글이 든 납작한 칸
-func _chip(parent: Control, text: String, wd: float, on: bool, tip: String, sz: int = 19) -> Button:
-	var b := _cell(Vector2(wd, 36), on, tip)
+func _chip(parent: Control, text: String, wd: float, on: bool, tip: String, sz: int = 19, ht := 36.0) -> Button:
+	var b := _cell(Vector2(wd, ht), on, tip)
 	b.text = text
 	b.clip_text = true
 	b.add_theme_font_size_override("font_size", sz)
@@ -277,20 +277,25 @@ func _relics(p: Control) -> void:
 	_head(p, "보물", all.filter(func(x): return Album.has("relics", x)).size(), all.size(), "기연에서 얻는다")
 	var fl := _flow(p, 8)
 	var cw := minf(97.0, floorf((PAGE - 8.0 * (all.size() - 1)) / maxf(1.0, all.size())))
+	var tight := cw < 68.0          # 칸이 좁으면 그림만 두고, 이름은 손을 댄 칸의 것을 맨 아래 줄이 읽어 준다
+	var ch := 98.0 if not tight else 66.0
 	for id in all:
 		var on := Album.has("relics", id)
 		var r: Dictionary = data[id]
-		var b := _cell(Vector2(cw, 98), on, ("[b]%s[/b] — %s" % [r.name, r.desc]) if on else "아직 손에 넣지 못한 보물. 천하 어딘가의 기연에 있다.")
+		var b := _cell(Vector2(cw, ch), on, ("[b]%s[/b] — %s" % [r.name, r.desc]) if on else "아직 손에 넣지 못한 보물. 천하 어딘가의 기연에 있다.")
 		if on:
 			var a: Control = RelicArt.make(r.pic, 56.0, false)
-			a.position = Vector2(cw * 0.5 - 28.0, 3)
+			a.position = Vector2(cw * 0.5 - 28.0, 3 if not tight else 5)
 			a.size = Vector2(56, 56)
 			b.add_child(a)
+			if tight:
+				fl.add_child(b)
+				continue
 		# 이름이 길면 두 줄로
 		var n := _lbl(r.name if on else "？", 15 if on else 30, Game.INK if on else Game.INK4, Game.font_bold)
 		n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		n.add_theme_constant_override("line_spacing", -5)
-		n.position = Vector2(4, 57 if on else 29)
+		n.position = Vector2(4, 57 if on else (29 if not tight else 13))
 		n.size = Vector2(cw - 8.0, 40)
 		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		n.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -365,7 +370,7 @@ func _ways_small(p: Control, evs: Array) -> void:
 			known = known or on
 			marks += "●" if on else "○"
 			tip += ("  ·  " if tip != "" else "") + ("[color=#B3261E]●[/color] [b]%s[/b] %s" if on else "○ [b]%s[/b] %s") % [e.choices[i].label, String(e.choices[i].get("hint", "")).replace("{spy_from}", "보낸")]
-		_chip(fl, "%s %s" % [marks, e.title] if known else "%s ？" % "○".repeat(e.choices.size()), 275, known, tip if known else "아직 이르지 못한 갈림길. 이야기가 흘러가면 만난다.", 17)
+		_chip(fl, "%s %s" % [marks, e.title] if known else "%s ？" % "○".repeat(e.choices.size()), 275, known, tip if known else "아직 이르지 못한 갈림길. 이야기가 흘러가면 만난다.", 17, 36.0 if evs.size() < 25 else 33.0)
 
 
 func _meets(p: Control) -> void:

@@ -524,6 +524,17 @@ func relic_perk(who: String, perk: String) -> bool:
 	return false
 
 
+## 무기가 되는 보물(칼 · 창 · 철퇴)의 베는 힘. 둘을 지녀도 센 것 하나만
+const ARM_CUT := {"sword": 1.15, "spear": 1.15, "hammer": 1.18}
+
+func arm_cut(who: String) -> float:
+	var k := 1.0
+	for perk in ARM_CUT:
+		if relic_perk(who, perk):
+			k = maxf(k, ARM_CUT[perk])
+	return k
+
+
 ## 함께 나온 사람 가운데 누구든 그런 보물을 지녔는가
 func any_perk(perk: String) -> bool:
 	for who in cfg.get("relics", {}):
@@ -544,11 +555,12 @@ func _relic_names() -> Array:
 ## 지도에서 쌓은 공과 지닌 보물에 따라 영웅이 세진다(BattleCalc.HERO_PERKS · data/encounters.json)
 func _apply_perks() -> void:
 	perk_momentum = float(hero.info.momentum)
-	if relic_perk("hero", "sword"):
-		perk_cut = 1.15
+	perk_cut = arm_cut("hero")
 	if relic_perk("hero", "horse"):
 		hero.speed_k = 1.12
 	if relic_perk("hero", "salve"):
+		hero.max_hp *= 1.15
+	if relic_perk("hero", "shield"):
 		hero.max_hp *= 1.15
 	if any_perk("volley"):
 		perk_volley *= 0.75
@@ -2598,13 +2610,13 @@ func _spawn_allies() -> void:
 		var a := Companion.new()
 		a.battle = self
 		a.setup(String(id), allies.size())
-		if relic_perk(String(id), "sword"):
-			a.power *= 1.15
+		a.power *= arm_cut(String(id))
 		if relic_perk(String(id), "horse"):
 			a.speed_k = 1.12
-		if relic_perk(String(id), "salve"):
-			a.max_hp *= 1.15
-			a.hp = a.max_hp
+		for x in ["salve", "shield"]:
+			if relic_perk(String(id), x):
+				a.max_hp *= 1.15
+				a.hp = a.max_hp
 		if a.wise and any_perk("wit"):
 			a.fill_k = 1.2
 		add_child(a)

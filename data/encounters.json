@@ -1,45 +1,65 @@
 {
   "_설명": "기연(뜻밖의 만남)과 보물. 규칙은 src/strategy/encounters.gd. 우리 땅에 '奇' 표시로 석 달 머물다 사라진다(놓쳐도 손해 없음, 할 일을 쓰지 않음). 고르기마다 시험하는 능력(stat)과 어려움(need), 잘됐을 때(ok)·안 됐을 때(no). 효과: stat·loyalty·treasure(나라의 곳간 — 누구에게 줄지는 gifts.gd) · prov(그 땅) · gold·grain·troops·chu·flag · all_loyalty · reveal(숨은 사람) · later(몇 달 뒤). 글의 {who}는 간 사람, {place}는 땅. 글은 모두 새로 썼고 근거는 docs/history.md 15절.",
   "treasures": {
-    "strategy_book": {"name": "낡은 죽간 병서", "glyph": "書", "pic": "scroll", "stats": {"int": 6}, "perk": "plot", "desc": "끈이 세 번 끊어지도록 읽은 병서. 직접 싸울 때 비책을 한 번 더 쓴다.",
+    "strategy_book": {"name": "낡은 죽간 병서", "glyph": "書", "pic": "strategy_book", "stats": {"int": 6}, "perk": "plot", "desc": "끈이 세 번 끊어지도록 읽은 병서. 직접 싸울 때 비책을 한 번 더 쓴다.",
       "fit": "int", "glad": "끈이 세 번 끊어졌다면 네 번째는 제가 끊겠습니다.",
       "own": {"zhangliang": "다리 위의 그 노인이 웃고 계시겠습니다. 남은 데는 제가 마저 읽겠습니다.", "hanxin": "밥을 빌어먹던 때에도 책만은 빌려 읽었습니다. 이것은 돌려드리지 않아도 되겠지요."}},
-    "night_sword": {"name": "밤에 우는 검", "glyph": "劍", "pic": "sword", "stats": {"str": 6}, "perk": "sword", "desc": "사흘 밤낮을 두드려 벼린 칼. 직접 싸울 때 베는 힘 +15%.",
+    "night_sword": {"name": "밤에 우는 검", "glyph": "劍", "pic": "night_sword", "stats": {"str": 6}, "perk": "sword", "desc": "사흘 밤낮을 두드려 벼린 칼. 직접 싸울 때 베는 힘 +15%.",
       "fit": "str", "glad": "칼이 우는 것은 쓰일 데를 찾는 소리입니다. 오늘 밤은 조용하겠군요.",
       "own": {"hanxin": "칼을 차고도 뽑지 않던 날이 있었습니다. 이 칼이 운다면, 이제 뽑을 때라는 뜻이겠지요."}},
-    "black_horse": {"name": "먹빛 말", "glyph": "馬", "pic": "horse", "stats": {"str": 4, "cha": 2}, "perk": "horse", "desc": "주인을 스스로 고른 말. 직접 싸울 때 더 빨리 달린다(+12%).",
+    "black_horse": {"name": "먹빛 말", "glyph": "馬", "pic": "black_horse", "stats": {"str": 4, "cha": 2}, "perk": "horse", "desc": "주인을 스스로 고른 말. 직접 싸울 때 더 빨리 달린다(+12%).",
       "fit": "str", "glad": "좋은 말은 사람보다 먼저 싸움을 압니다. 제 몫의 콩을 나누어 먹이겠습니다.",
       "own": {"xiahouying": "고삐를 쥐어 보면 압니다. 이놈은 수레를 끌 말이 아니라 싸움을 끌 말입니다.", "qiaoyao": "말 천 마리를 쳐 보았지만 이런 털빛은 처음입니다. 이름을 지어도 되겠습니까?"}},
-    "mohist_plan": {"name": "묵가의 쇠뇌 그림", "glyph": "弩", "pic": "bow", "stats": {"int": 3, "pol": 2}, "perk": "volley", "desc": "여러 살을 잇달아 거는 쇠뇌의 짜임새. 직접 싸울 때 일제사격이 잦아진다.",
+    "mohist_plan": {"name": "묵가의 쇠뇌 그림", "glyph": "弩", "pic": "mohist_plan", "stats": {"int": 3, "pol": 2}, "perk": "volley", "desc": "여러 살을 잇달아 거는 쇠뇌의 짜임새. 직접 싸울 때 일제사격이 잦아진다.",
       "fit": "int", "glad": "한 틀이 살 열을 문다…. 장인들을 불러 주십시오. 오늘 밤에 시작하겠습니다.",
       "own": {"zhuoshi": "나무 걸쇠를 쇠로 바꾸면 살이 더 멀리 갑니다. 풀무부터 세우겠습니다.", "kongshi": "나무 걸쇠를 쇠로 바꾸면 살이 더 멀리 갑니다. 풀무부터 세우겠습니다."}},
-    "salve": {"name": "떠돌이 의원의 고약", "glyph": "藥", "pic": "gourd", "stats": {"cha": 2}, "perk": "salve", "desc": "칼 상처에 바르면 이튿날 말을 탄다. 직접 싸울 때 체력 +15%.",
+    "salve": {"name": "떠돌이 의원의 고약", "glyph": "藥", "pic": "salve", "stats": {"cha": 2}, "perk": "salve", "desc": "칼 상처에 바르면 이튿날 말을 탄다. 직접 싸울 때 체력 +15%.",
       "fit": "cha", "glad": "제 상처보다 군사들 상처에 먼저 쓰겠습니다.",
       "own": {"fankuai": "고기를 썰다 벤 데에도 듣습니까? 하하, 아껴 바르겠습니다!", "yangqing": "약재가 셋, 넷…. 하나는 저도 모르겠습니다. 며칠만 주십시오."}},
-    "wall_books": {"name": "벽 속의 책", "glyph": "籍", "pic": "scroll", "stats": {"pol": 7}, "perk": "", "desc": "불길을 피해 벽 속에 숨겼던 옛 법률과 노래. 태수로 있으면 고을이 더 잘 다스려진다.",
+    "wall_books": {"name": "벽 속의 책", "glyph": "籍", "pic": "wall_books", "stats": {"pol": 7}, "perk": "", "desc": "불길을 피해 벽 속에 숨겼던 옛 법률과 노래. 태수로 있으면 고을이 더 잘 다스려진다.",
       "fit": "pol", "glad": "불에 타지 않은 법이라니. 한 줄도 버리지 않겠습니다.",
       "own": {"xiaohe": "함양에 들던 날 다들 금을 실을 때 저는 책을 실었습니다. 그때 빠진 것이 여기 있었군요.", "fusheng": "벽 속에 책을 감춘 사람이 저 말고 또 있었군요. 그 사람도 살아 있으면 좋겠습니다."}},
-    "tiger_skin": {"name": "흰 호랑이 가죽", "glyph": "虎", "pic": "hide", "stats": {"str": 3, "cha": 4}, "perk": "awe", "desc": "이 가죽을 두른 사람이 나서면 적이 움찔한다. 직접 싸울 때 적의 첫 사기가 낮다.",
+    "tiger_skin": {"name": "흰 호랑이 가죽", "glyph": "虎", "pic": "tiger_skin", "stats": {"str": 3, "cha": 4}, "perk": "awe", "desc": "이 가죽을 두른 사람이 나서면 적이 움찔한다. 직접 싸울 때 적의 첫 사기가 낮다.",
       "fit": "str", "glad": "이것을 두르고 물러서면 호랑이가 웃겠지요. 물러서지 않겠습니다.",
       "own": {"yingbu": "호랑이는 제 가죽을 누가 두르는지 가립니다. 이놈은 눈이 있군요."}},
-    "rice_ball": {"name": "식지 않는 주먹밥", "glyph": "飯", "pic": "rice", "stats": {"cha": 5}, "perk": "breath", "desc": "빨래터의 그 밥을 싸던 잎. 직접 싸울 때 부대 곁에서 숨을 고르면 두 배로 빨리 낫는다.",
+    "rice_ball": {"name": "식지 않는 주먹밥", "glyph": "飯", "pic": "rice_ball", "stats": {"cha": 5}, "perk": "breath", "desc": "빨래터의 그 밥을 싸던 잎. 직접 싸울 때 부대 곁에서 숨을 고르면 두 배로 빨리 낫는다.",
       "fit": "cha", "glad": "아직 따뜻하군요. 군사들과 한 알씩 나누어 먹겠습니다.",
       "own": {"hanxin": "…이 밥 냄새를 압니다. 빨래터의 그 밥입니다. 천금으로 갚겠다 했는데, 빚이 또 늘었군요."}},
-    "handan_shoes": {"name": "한단의 신", "glyph": "履", "pic": "shoes", "stats": {"cha": 4, "int": 2}, "perk": "horse", "desc": "제 걸음을 잃지 않은 사람에게만 맞는 신. 직접 싸울 때 더 빨리 달린다(+12%).",
+    "handan_shoes": {"name": "한단의 신", "glyph": "履", "pic": "handan_shoes", "stats": {"cha": 4, "int": 2}, "perk": "horse", "desc": "제 걸음을 잃지 않은 사람에게만 맞는 신. 직접 싸울 때 더 빨리 달린다(+12%).",
       "fit": "cha", "glad": "남의 걸음을 흉내 내지 말라는 뜻으로 신겠습니다.",
       "own": {"zhanger": "조나라 길은 눈을 감고도 걷지요. 한단에 다시 들어갈 때 이것을 신겠습니다.", "qiji": "춤추는 사람에게 신이 무엇인지 아시는군요."}},
-    "counting_rods": {"name": "도주공의 산가지", "glyph": "算", "pic": "rods", "stats": {"pol": 6, "cha": 2}, "perk": "", "desc": "천금을 세 번 모아 세 번 나눠 준 사람의 셈대. 태수로 있으면 고을이 더 잘 다스려진다.",
+    "counting_rods": {"name": "도주공의 산가지", "glyph": "算", "pic": "counting_rods", "stats": {"pol": 6, "cha": 2}, "perk": "", "desc": "천금을 세 번 모아 세 번 나눠 준 사람의 셈대. 태수로 있으면 고을이 더 잘 다스려진다.",
       "fit": "pol", "glad": "천금을 세 번 흩은 사람의 셈이라면, 나누는 법부터 배우겠습니다.",
       "own": {"zhangcang": "한 벌에 반 푼씩 닳은 자리가 있군요. 이만큼 센 사람이라면 저와 말이 통했을 겁니다.", "shishi": "수레 수백 대를 굴려도 셈은 이 여섯 치에서 나옵니다. 잘 알아보셨습니다.", "daojian": "남들이 꺼리는 것을 사고, 남들이 찾을 때 판다. 이 산가지가 그렇게 말하는군요."}},
-    "horn_bow": {"name": "누번의 뿔활", "glyph": "弓", "pic": "horn", "stats": {"str": 5}, "perk": "arrow", "desc": "소뿔을 덧대어 짧고 센 활. 직접 싸울 때 우리 쇠뇌대의 살이 더 매섭다(+15%).",
+    "horn_bow": {"name": "누번의 뿔활", "glyph": "弓", "pic": "horn_bow", "stats": {"str": 5}, "perk": "arrow", "desc": "소뿔을 덧대어 짧고 센 활. 직접 싸울 때 우리 쇠뇌대의 살이 더 매섭다(+15%).",
       "fit": "str", "glad": "짧고 세군요. 해를 등지지 않고도 맞히겠습니다.",
       "own": {"guanying": "누번의 활에는 여러 번 맞아 보았습니다. 이제 제 쪽에서 당길 차례군요."}},
-    "white_silk": {"name": "직실의 흰 비단", "glyph": "帛", "pic": "silk", "stats": {"cha": 5, "pol": 2}, "perk": "cheer", "desc": "이름 없는 여인이 밤새 짠 비단. 깃발에 매고 나서면 우리 군의 첫 사기가 높다.",
+    "white_silk": {"name": "직실의 흰 비단", "glyph": "帛", "pic": "white_silk", "stats": {"cha": 5, "pol": 2}, "perk": "cheer", "desc": "이름 없는 여인이 밤새 짠 비단. 깃발에 매고 나서면 우리 군의 첫 사기가 높다.",
       "fit": "cha", "glad": "깃대에 매겠습니다. 멀리서도 우리 깃발인 줄 알 것입니다.",
       "own": {"guanying": "저는 비단을 팔던 사람입니다. 이만한 것은 평생 한 번 보았지요. 이것은 팔지 않겠습니다."}},
-    "yellow_stone": {"name": "누런 돌", "glyph": "石", "pic": "stone", "stats": {"int": 3, "gi": 4}, "perk": "wit", "desc": "곡성산 아래에서 기다리던 돌. 직접 싸울 때 책사들의 기운이 더 빨리 찬다(+20%).",
+    "yellow_stone": {"name": "누런 돌", "glyph": "石", "pic": "yellow_stone", "stats": {"int": 3, "gi": 4}, "perk": "wit", "desc": "곡성산 아래에서 기다리던 돌. 직접 싸울 때 책사들의 기운이 더 빨리 찬다(+20%).",
       "fit": "int", "glad": "말이 없는 스승이군요. 막힐 때마다 마주 앉겠습니다.",
-      "own": {"zhangliang": "열세 해 뒤에 곡성산에서 만나자던 분이… 이 돌이셨군요. 향을 피우겠습니다."}}
+      "own": {"zhangliang": "열세 해 뒤에 곡성산에서 만나자던 분이… 이 돌이셨군요. 향을 피우겠습니다."}},
+    "bolang_hammer": {"name": "박랑사의 철퇴", "glyph": "椎", "pic": "bolang_hammer", "stats": {"str": 7}, "perk": "hammer",
+      "desc": "시황제의 수레를 노리고 던졌던 백스무 근의 쇠. 직접 싸울 때 베는 힘 +18%.",
+      "fit": "str", "glad": "자루가 닳은 것을 보니 던지기 전에 오래 쥐고 있었군요. 저는 오래 쥐고 있지 않겠습니다.",
+      "own": {"zhangliang": "…이 쇠를 다시 볼 줄은 몰랐습니다. 그날 빗나간 것은 철퇴가 아니라 제 나이였지요.", "fankuai": "고기 두드리는 망치보다 조금 크군요. 하하! 손에 붙습니다!", "huanchu": "강바닥의 돌보다 무겁고, 제 마음보다는 가볍군요. 주십시오."}},
+    "fuchai_spear": {"name": "오왕 부차의 창", "glyph": "矛", "pic": "fuchai_spear", "stats": {"str": 5, "cha": 2}, "perk": "spear",
+      "desc": "이백예순 해를 물 밑에 있고도 녹슬지 않은 청동 창. 직접 싸울 때 베는 힘 +15%.",
+      "fit": "str", "glad": "임금의 창이라지만 쥐어 보니 병사의 창입니다. 앞줄에서 쓰겠습니다.",
+      "own": {"wurui": "오나라 물을 먹고 자란 사람은 오나라 쇠의 빛을 압니다. 제집에 돌아온 셈이군요.", "guanying": "말 위에서 쓰기에 이보다 고른 창을 못 보았습니다. 값은 묻지 않겠습니다.", "huanchu": "우리 강에서 나온 창이군요. 강이 돌려준 것은 함부로 쓰지 않습니다."}},
+    "ba_shield": {"name": "파 사람의 널방패", "glyph": "楯", "pic": "ba_shield", "stats": {"str": 4, "gi": 3}, "perk": "shield",
+      "desc": "흰 호랑이를 그린 한 길 널. 창을 쉰 번 받고도 뚫리지 않았다. 직접 싸울 때 체력 +15%.",
+      "fit": "str", "glad": "이만한 널이면 제 뒤에 셋은 더 숨길 수 있습니다. 앞은 제가 서지요.",
+      "own": {"fanmu": "우리 골짜기의 호랑이군요. 이놈이 앞에 서면 파 사람은 노래를 부릅니다.", "fankuai": "홍문에 들어갈 때 이런 것이 있었으면 문지기를 셋은 더 넘어뜨렸을 텐데요!"}},
+    "jade_jue": {"name": "홍문의 옥결", "glyph": "玦", "pic": "jade_jue", "stats": {"int": 4, "gi": 3}, "perk": "",
+      "desc": "한 군데가 끊긴 옥고리. 결(玦)은 결단하라는 뜻이다. 홍문의 밤에 세 번 울렸다.",
+      "fit": "int", "glad": "결단하라는 소리지요. 들을 줄 아는 분 곁에서 울리겠습니다.",
+      "own": {"fanzeng": "…이것이 왜 여기 있소. 세 번을 들었건만. 이번에는 알아듣는 이에게 들겠소.", "zhangliang": "그날 이 소리를 저도 들었습니다. 들은 사람은 많았으나 알아들은 사람은 몇 없었지요.", "xiangbo": "…그날은 못 들은 척했습니다. 오늘은 그러지 않겠습니다."}},
+    "six_seals": {"name": "여섯 나라의 도장", "glyph": "印", "pic": "six_seals", "stats": {"int": 2, "cha": 5}, "perk": "",
+      "desc": "소진이 혀 하나로 모아 찼던 여섯 정승의 도장. 나라는 없어지고 도장만 남았다.",
+      "fit": "cha", "glad": "도장 여섯보다 말 한마디가 먼저였겠지요. 그 말을 찾아보겠습니다.",
+      "own": {"liyiji": "술 한 동이와 이 상자면 성 일흔 개도 받아 오지! 허허, 먼저 술부터.", "lujia": "낙양에 밭 두 뙈기만 있었어도 이 도장은 없었다지요. 저는 밭이 있는데도 떠돕니다.", "kuaitong": "여섯을 묶는 말과 여섯을 푸는 말은 같은 입에서 나옵니다. 조심해서 쥐겠습니다."}}
   },
   "gifts": {
     "plain": [
@@ -360,6 +380,36 @@
         {"label": "돌에 글을 새겨 세상에 알린다",
          "ok": {"text": "사람들이 돌을 보러 모여들었다. 한왕의 책사는 신선에게 배웠다는 말이 초의 진영까지 번졌다.", "effects": [{"chu": -10}, {"prov": "support", "delta": 10}]}}
       ]
-    }
+    },
+    {"id": "bolang", "title": "빗나간 철퇴", "person": "e_wellman", "key": "meet_bolang", "name": "모래 캐는 노인", "glyph": "椎", "at": ["xingyang", "chenggao", "waihuang", "xiuwu", "dingtao", "chen"], "weight": 3, "sign": "박랑사 모래밭에서 사람 머리보다 큰 쇳덩이가 드러났다고 한다. 장정 넷이 들지 못한다.", "text": "바람에 모래가 밀려나고, 자루 달린 쇳덩이가 반쯤 드러나 있다. 백스무 근이다.\n\n“시황제의 수레를 노리고 던진 것이오. 곁수레를 맞혔지. 던진 사람은 끝내 못 잡았소. 열흘을 뒤졌는데도.”",
+      "choices": [
+        {"label": "모래에서 뽑아 어깨에 멘다", "stat": "str", "need": 86, "ok": {"text": "모래가 무너지고 쇳덩이가 들렸다. 구경하던 이들이 한 걸음씩 물러섰다. 노인이 허리를 굽힌다. “이번에는 빗나가지 마시오.”", "effects": [{"treasure": "bolang_hammer"}]}, "no": {"text": "무릎까지 들었다가 놓쳤다. 모래가 도로 덮었다. 그래도 팔에는 힘이 남았다.", "effects": [{"stat": "str", "n": 1}]}},
+        {"label": "던진 사람의 이야기를 끝까지 듣는다", "stat": "cha", "need": 84, "ok": {"text": "해가 질 때까지 들었다. 그 사람은 노인의 조카였다. 이튿날, 마을 장정 여덟이 철퇴를 떠메고 군영으로 왔다. “이제 던질 사람에게 있어야지요.”", "effects": [{"treasure": "bolang_hammer"}, {"prov": "support", "delta": 4}]}, "no": {"text": "노인은 이야기를 하다 말고 입을 다물었다. 아직도 뒤쫓는 이가 있다고 믿는 눈치였다.", "effects": [{"prov": "support", "delta": 3}]}},
+        {"label": "녹여서 보습을 만들어 준다", "stat": "pol", "need": 80, "ok": {"text": "백스무 근이 보습 마흔 개가 되었다. 밭 가는 소리가 모래밭까지 들린다.", "effects": [{"prov": "support", "delta": 14}]}, "no": {"text": "쇠가 질겨 절반만 녹았다. 그래도 보습 스무 개다.", "effects": [{"prov": "support", "delta": 6}]}}
+      ]},
+    {"id": "fuchai", "title": "강이 돌려준 창", "person": "e_ferryman", "key": "meet_fuchai", "name": "강가의 늙은 어부", "glyph": "矛", "at": ["kuaiji", "xiapi", "lu", "pengcheng", "jiangling", "chen"], "weight": 3, "sign": "강에서 그물을 걷던 어부가 글자를 새긴 창을 건졌는데, 녹 하나 슬지 않았다고 한다.", "text": "어부가 거적을 걷는다. 마름모무늬가 고기비늘처럼 빛난다. 이백예순 해를 물 밑에 있었는데 날이 살아 있다.\n\n“앞의 넉 자는 알아보겠소. 오나라 임금 부차. 그다음 넉 자는 까막눈이라… 읽어 주시려오?”",
+      "choices": [
+        {"label": "나머지 넉 자를 읽어 준다", "stat": "int", "need": 82, "ok": {"text": "“‘손수 지어 쓰는 창’이라 적혀 있습니다.” 어부가 한참 웃었다. “손수 쓰던 것이면 어부가 덮고 잘 물건은 아니구려.” 창을 두 손으로 내민다.", "effects": [{"treasure": "fuchai_spear"}]}, "no": {"text": "‘쓸 용(用)’ 자 하나만 알아보았다. 어부는 창을 도로 거적에 말고, 강 이야기만 실컷 들려주었다.", "effects": [{"stat": "int", "n": 1}]}},
+        {"label": "그물 값을 넉넉히 치르고 산다", "cost": 300, "ok": {"text": "어부는 새 그물과 새 배를 샀다. 배 이름을 ‘부차’라 지었다고 한다. 창은 군영으로 왔다.", "effects": [{"treasure": "fuchai_spear"}]}},
+        {"label": "강가에 사당을 지어 모시게 한다", "stat": "pol", "need": 78, "ok": {"text": "물길을 오가는 사람들이 사당에 술을 붓고 간다. 옛 임금을 버리지 않는 이들이라는 말이 강을 따라 퍼졌다.", "effects": [{"prov": "support", "delta": 14}]}, "no": {"text": "물이 불어 사당의 절반이 잠겼다. 그래도 술을 붓는 이는 있다.", "effects": [{"prov": "support", "delta": 6}]}}
+      ]},
+    {"id": "banshun", "title": "호랑이를 그린 널", "person": "e_hunter", "key": "meet_banshun", "name": "판순의 방패장이", "glyph": "楯", "at": ["jiangzhou", "chengdu", "nanzheng", "jiangling"], "weight": 3, "sign": "파 땅의 판순 사람들이, 창을 쉰 번 찔러도 뚫리지 않는 널방패를 걸고 내기를 한다고 한다.", "text": "북소리에 맞춰 춤추던 사람들이 멈춘다. 한 길이 넘는 널 한가운데에서 흰 호랑이가 이를 드러내고 있다.\n\n“뚫으면 그쪽 것, 못 뚫으면 우리 술값. 셋까지 셉니다.”",
+      "choices": [
+        {"label": "창을 들어 호랑이의 이마를 찌른다", "stat": "str", "need": 84, "ok": {"text": "창날이 두 눈썹 사이에 박혔다. 춤이 다시 시작되었다. “뚫은 사람이 들어야 호랑이가 성을 내지 않습니다.”", "effects": [{"treasure": "ba_shield"}]}, "no": {"text": "창끝이 미끄러졌다. 사람들이 배를 잡고 웃는다. 술값을 내고 어깨동무를 했다.", "effects": [{"prov": "train", "delta": 6}]}},
+        {"label": "북채를 빼앗아 함께 춤춘다", "stat": "cha", "need": 82, "ok": {"text": "새벽까지 췄다. 방패장이가 널을 등에 지워 준다. “파 사람은 앞줄이 노래하고 뒷줄이 춤춥니다. 함께 춤춘 분이 앞에 서십시오.”", "effects": [{"treasure": "ba_shield"}, {"troops": 700}]}, "no": {"text": "발이 꼬여 넘어졌다. 그래도 잔은 돌았다.", "effects": [{"prov": "support", "delta": 6}]}},
+        {"label": "널 짜는 법을 병사들에게 배우게 한다", "stat": "pol", "need": 78, "ok": {"text": "결을 엇갈려 세 겹을 붙이고 소가죽으로 감싼다. 방패 이백 장이 군영에 섰다.", "effects": [{"prov": "train", "delta": 12}, {"prov": "wall", "delta": 5}]}, "no": {"text": "아교가 덜 말라 절반은 벌어졌다.", "effects": [{"prov": "train", "delta": 5}]}}
+      ]},
+    {"id": "hongmen", "title": "세 번 울린 옥", "person": "e_musician", "key": "meet_hongmen", "name": "눈먼 악사", "glyph": "玦", "at": ["xianyang", "yueyang", "feiqiu", "haozhi", "luoyang", "pengcheng"], "not": ["chu"], "weight": 3, "sign": "홍문의 잔치에서 축을 탔다는 눈먼 악사가, 그날 들은 소리를 알아맞힐 사람을 찾는다.", "text": "악사가 소매에서 옥을 꺼내 손톱으로 퉁긴다. 한 군데가 끊긴 고리에서 맑은 소리가 난다.\n\n“범 노인이 이것을 세 번 들었지요. 눈이 없는 저도 알아들은 소리를, 항왕은 못 본 척하더이다. 그대는 알아듣겠습니까?”",
+      "choices": [
+        {"label": "무슨 소리였는지 맞혀 본다", "stat": "int", "need": 84, "ok": {"text": "“끊으라는 소리입니다.” 악사의 손이 멎었다. “결(玦)은 결(決)이지요. 알아듣는 이에게 드리려고 여태 지니고 다녔습니다.”", "effects": [{"treasure": "jade_jue"}]}, "no": {"text": "“배가 고프다는 소리입니까?” 악사가 웃다가 줄을 놓쳤다. 그날 밤 이야기만은 끝까지 들려주었다.", "effects": [{"stat": "int", "n": 1}]}},
+        {"label": "옥은 두고 그날의 노래를 청한다", "stat": "cha", "need": 80, "ok": {"text": "노래가 끝나자 군영이 조용했다. 망설이던 이들이 이튿날 가장 먼저 일어나 있었다.", "effects": [{"all_loyalty": 3}, {"prov": "train", "delta": 6}]}, "no": {"text": "바람이 불어 뒷줄은 절반밖에 듣지 못했다.", "effects": [{"prov": "train", "delta": 5}]}},
+        {"label": "홍문에서 본 사람들을 묻는다", "ok": {"text": "“보지는 못했습니다. 발소리만 압니다.” 누가 먼저 일어났고 누가 끝까지 앉아 있었는지, 발소리 하나하나를 일러 준다. 초의 진영에 말이 돌았다.", "effects": [{"chu": -8}]}}
+      ]},
+    {"id": "suqin", "title": "여섯 도장의 솥받침", "person": "e_granny", "key": "meet_suqin", "name": "낙양의 할머니", "glyph": "印", "scen": "xingyang", "at": ["luoyang", "chenggao", "xingyang", "xiuwu", "handan"], "weight": 3, "sign": "낙양 남문 안 어느 부엌에서, 여섯 나라의 도장이 든 상자를 솥받침으로 쓴다는 말이 돈다.", "text": "할머니가 솥을 들어 올리자 그을린 옻칠 상자가 나온다.\n\n“우리 집안 할머니가 그 소진의 형수였다우. 빈털터리로 돌아왔을 때 밥을 안 지어 주었다지. 도장 여섯을 차고 다시 오니 기어 나가 절을 했고. 그 뒤로 이 집에서는 누가 와도 밥부터 짓는다오.”",
+      "choices": [
+        {"label": "차려 준 밥을 남김없이 먹는다", "stat": "cha", "need": 82, "ok": {"text": "세 그릇을 비웠다. 할머니가 앞치마로 상자를 닦아 내민다. “밥값을 물었으면 안 주려 했지.”", "effects": [{"treasure": "six_seals"}]}, "no": {"text": "두 그릇에서 숟가락이 멎었다. 할머니가 혀를 찼다. “그 사람도 그만큼은 먹었을 텐데.” 이웃들이 웃으며 떡을 싸 주었다.", "effects": [{"prov": "support", "delta": 6}]}},
+        {"label": "도장 여섯의 주인을 차례로 맞힌다", "stat": "int", "need": 84, "ok": {"text": "제, 초, 연, 한, 조, 위. 할머니가 손뼉을 쳤다. “다 맞힌 사람은 처음이우. 솥받침은 새로 구해야겠네.”", "effects": [{"treasure": "six_seals"}]}, "no": {"text": "한(韓)과 위(魏)를 바꾸어 말했다. “그 사람은 그걸 틀리면 목이 달아났다우.”", "effects": [{"stat": "int", "n": 1}]}},
+        {"label": "쌀 열 섬과 새 솥받침을 보낸다", "cost": 120, "ok": {"text": "낙양 사람들이 그 부엌에 모여 밥을 지었다. 밥 냄새가 성문까지 갔다.", "effects": [{"prov": "support", "delta": 14}]}}
+      ]}
   ]
 }

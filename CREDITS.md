@@ -5,7 +5,7 @@
 | 에셋 | 만든 이 | 출처 | 라이선스 | 바꾼 점 |
 | --- | --- | --- | --- | --- |
 | Noto Serif KR (가변 글꼴, `assets/fonts/NotoSerifKR-VF.ttf`) | Google | https://github.com/google/fonts/tree/main/ofl/notoserifkr | SIL Open Font License 1.1 (`assets/fonts/OFL-NotoSerifKR.txt`) | 파일 이름만 바꿈. 글꼴은 그대로 |
-| Noto Serif CJK KR (가변 글꼴)에서 글자 열둘(濰·眜·賨·嬃·它·朐·筴·緤·荼·邛·邴·齮)만 떼어 낸 것 (`assets/fonts/NotoSerifCJK-extra-VF.ttf`) | Adobe · Google | https://github.com/notofonts/noto-cjk/tree/main/Serif | SIL Open Font License 1.1 (`assets/fonts/OFL-NotoSerifCJK.txt`) | 본 글꼴에 없는 한자 열둘만 남김 |
+| Noto Serif CJK KR (가변 글꼴)에서 글자 열셋(濰·眜·賨·嬃·它·朐·筴·緤·荼·邛·邴·齮·鈹)만 떼어 낸 것 (`assets/fonts/NotoSerifCJK-extra-VF.ttf`) | Adobe · Google | https://github.com/notofonts/noto-cjk/tree/main/Serif | SIL Open Font License 1.1 (`assets/fonts/OFL-NotoSerifCJK.txt`) | 본 글꼴에 없는 한자 열셋만 남김 |
 | 나눔손글씨 붓 (Nanum Brush Script, `assets/fonts/NanumBrushScript-Regular.ttf`) | NAVER (NHN Corporation) | https://github.com/google/fonts/tree/main/ofl/nanumbrushscript | SIL Open Font License 1.1 (`assets/fonts/OFL-NanumBrushScript.txt`) | 없음 |
 | Universal Animation Library [Standard] (`assets/models/ual/UAL1_Standard.glb`) — 사람 마네킹과 동작 | Quaternius | https://opengameart.org/content/universal-animation-library | CC0 1.0 (`assets/models/ual/License.txt`) | 파일 이름만 바꿈. 게임 안에서는 머리와 손발, 뼈대와 동작만 씀 — 옷 · 갑옷 · 투구와 관 · 무기 · 방패 · 망토는 모두 코드로 새로 지어 입히고(`src/render/garb.gd` · `regalia.gd` · `lady.gd` · `gear.gd` · `cape.gd`), 병사용은 다각형을 줄이고 동작을 그림으로 구워 씀(`mannequin.gd`) |
 | Universal Animation Library 2 [Standard] (`assets/models/ual/UAL2_Standard.glb`) — 방패 들기·베기·날아가기 동작 | Quaternius | https://opengameart.org/content/universal-animation-library-2 | CC0 1.0 | 파일 이름만 바꿈. 뼈 이름을 첫 묶음에 맞춰 동작만 씀 |

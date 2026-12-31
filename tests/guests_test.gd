@@ -105,6 +105,7 @@ func _join(w: World, cid: String, deep: int) -> void:
 func _everyone(scen: String) -> void:
 	var n := 0
 	var met := 0
+	var lost := 0
 	var base := World.new_game(scen, 3)
 	for cid in base.chars:
 		if base.chars[cid].status == "active" and base.chars[cid].faction != "chu":
@@ -137,9 +138,12 @@ func _everyone(scen: String) -> void:
 				w.year += 1
 		if came:
 			met += 1
+		elif int(w.chars[cid].get("tries", 0)) >= Contest.LAST:
+			lost += 1          # 뜻은 채웠으나 맡긴 겨루기에서 세 번 모두 져 다른 임금에게 갔다(contest.gd)
 		else:
 			_err("%s %s(%s): 뜻을 채워도 오지 않음 — %s" % [scen, cid, w.cname(cid), str(Guests.dots(w, cid, Guests.spot(w, cid)))])
-	print("[%s] 소문 · 군중 · 벗으로 올 사람 %d명 가운데 %d명이 옴 · 모두 %d명" % [scen, n, met, base.chars.size()])
+	_want(lost <= n / 5, "%s: 겨루기에 져서 놓치는 사람이 너무 많음 %d명" % [scen, lost])
+	print("[%s] 소문 · 군중 · 벗으로 올 사람 %d명 가운데 %d명이 옴 · 세 번 져서 놓침 %d명 · 모두 %d명" % [scen, n, met, lost, base.chars.size()])
 
 
 ## 206년 첫 달: 무엇을 짓느냐로 다음 달 손님이 달라지고, 주창은 손을 쓰지 않아도 첫 손님으로 온다

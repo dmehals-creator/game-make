@@ -322,7 +322,7 @@ class Talk extends Match:
 	func next() -> Dictionary:
 		var d := Contest.talk()
 		var h := Contest.hear(w, cid)
-		var own: Array = d.asks.filter(func(a): return a.has("who") and cid in a.who) if n == 0 else []
+		var own: Array = d.asks.filter(func(a): return a.has("who") and cid in a.who and _fits(a)) if n == 0 else []
 		var real := ""
 		var word := ""
 		var a := {}
@@ -346,10 +346,14 @@ class Talk extends Match:
 		now = {"id": a.id, "say": a.say, "a": a, "word": word, "real": real, "read": read, "by": reader(), "face": pool[rng.randi() % pool.size()]}
 		return now
 
+	## 그 나라 사람 앞에서 할 수 있는 말인가(not = 그 나라에는 하지 않는다 · for = 그 나라에만 한다)
+	func _fits(a: Dictionary) -> bool:
+		return not w.player in a.get("not", []) and (not a.has("for") or w.player in a.get("for"))
+
 	## 요즘 하지 않은 말 하나(w.flags.talked에 적어 둔다)
 	func _pick(word: String) -> Dictionary:
 		var said: Array = w.flags.get("talked", [])
-		var all: Array = Contest.talk().asks.filter(func(a): return a.way == word and not a.has("who") and not w.player in a.get("not", []))
+		var all: Array = Contest.talk().asks.filter(func(a): return a.way == word and not a.has("who") and _fits(a))
 		var fresh := all.filter(func(a): return not a.id in said)
 		if fresh.is_empty():
 			fresh = all.filter(func(a): return said.is_empty() or a.id != said[-1])

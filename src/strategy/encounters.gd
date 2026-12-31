@@ -142,6 +142,8 @@ static func _arrive(w: World) -> void:
 			continue
 		if m.get("scen", w.scen_id) != w.scen_id or _owned(w, m) or m.get("han_only", false) and Lords.on(w):
 			continue
+		if w.player in m.get("not", []):          # 그 나라에는 맞지 않는 이야기(항우 앞의 홍문)
+			continue
 		var gone: String = m.get("gone", "")          # 그 나라가 무너진 뒤에만
 		if gone != "" and w.factions.has(gone) and w.factions[gone].alive:
 			continue

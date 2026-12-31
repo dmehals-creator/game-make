@@ -549,7 +549,9 @@ class Debate extends Stage:
 		foot.add_child(_rule)
 		var h: HBoxContainer = m._hbox(foot, 10)
 		var bag := Contest.tools(m.w, mt.by)
-		var wide := (1180.0 - 10.0 * (2 + bag.size()) - 146.0 * bag.size()) / 3.0
+		var slim := 146.0 if bag.size() < 2 else 126.0
+		var wide := (1180.0 - 10.0 * (2 + bag.size()) - slim * bag.size()) / 3.0
+		_tall = 172.0 if bag.size() < 2 else 206.0          # 보물이 둘이면 답의 칸이 좁아져 다섯 줄까지 간다
 		var i := 0
 		for y in Contest.WAYS:
 			var way: String = y
@@ -579,22 +581,24 @@ class Debate extends Stage:
 			var id: String = "tool:" + r
 			var d: Dictionary = Contest.talk().tools[r]
 			i += 1
-			var b := _slot(146.0, func() -> void: _give(id))
+			var b := _slot(slim, func() -> void: _give(id))
 			var v: VBoxContainer = b.get_meta("box")
 			v.alignment = BoxContainer.ALIGNMENT_CENTER
 			var a: Control = RelicArt.make(Encounters.relic(r).get("pic", ""), 74.0, false)
 			a.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			v.add_child(a)
-			var l: Label = m._lbl(d.do, 20, Color("#7A3B6B"), Game.font_bold, 126, HORIZONTAL_ALIGNMENT_CENTER)
+			var l: Label = m._lbl(d.do, 20, Color("#7A3B6B"), Game.font_bold, slim - 20.0, HORIZONTAL_ALIGNMENT_CENTER)
 			l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			v.add_child(l)
 			b.tooltip_text = "%s — %s" % [Encounters.relic(r).get("name", ""), "이 겨루기가 끝날 때까지 상대의 속이 보인다" if d.get("eye", false) else "한 번, 반드시 통한다"]
 			h.add_child(b)
 			_ans[id] = b
 
+	var _tall := 172.0
+
 	func _slot(wide: float, cb: Callable) -> Button:
 		var b: Button = m._btn("", cb, wide)
-		b.custom_minimum_size.y = 172
+		b.custom_minimum_size.y = _tall
 		var v := VBoxContainer.new()
 		v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 12)
 		v.offset_top = 8
