@@ -56,6 +56,7 @@ var cine_cam := false
 var _cut_k := -1.0
 var cine_pos := Vector3.ZERO
 var cine_look := Vector3.ZERO
+var cine_fov := 0.0              # 볼거리의 시야각(0 = CAM_FOV). 일기토가 바짝 당기고 넓게 벌린다
 var fixed_cam := PackedFloat64Array()
 
 var phase := ""
@@ -1652,7 +1653,7 @@ func _update_camera(delta: float) -> void:
 		pos = _off_wall(pos)
 	pos.y = maxf(pos.y, Battlefield.ground_at(pos.x, pos.z) + 0.8)      # 언덕 속으로 들어가지 않게
 	# 카메라에 바짝 붙은 깃발과 막사는 싸울 때만 성기게 비운다(볼거리 장면에서는 앞을 채우는 그림이 된다)
-	var nk := 0.12 if cine_cam or fixed_cam.size() >= 6 else 1.0
+	var nk := 0.12 if cine_cam and not (duel != null and duel.on) or fixed_cam.size() >= 6 else 1.0          # 일기토에서도 앞을 가리는 깃발을 비운다
 	if not is_equal_approx(nk, _cut_k):
 		_cut_k = nk
 		RenderingServer.global_shader_parameter_set("near_k", nk)
@@ -1705,7 +1706,7 @@ func _kick_tick(real: float) -> void:
 	_kick = _kick.limit_length(0.7)
 	cam.global_position += _kick
 	_punch = 0.0 if _punch < 0.02 else _punch * pow(0.0002, real)
-	cam.fov = CAM_FOV - _punch
+	cam.fov = (cine_fov if cine_cam and cine_fov > 0.0 else CAM_FOV) - _punch
 
 
 ## 그림 품질(멈춤 화면·'알아서')이 바뀌거나 창 크기가 바뀔 때

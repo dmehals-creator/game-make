@@ -37,6 +37,12 @@ uniform float halo_k = 1.0;                          // 해무리의 세기
 uniform vec4 dust : source_color = vec4(0.70, 0.56, 0.37, 0.0);      // 대치선에 깔린 흙먼지(a = 세기)
 uniform float sepia = 0.16;                         // 황토빛으로 물들이는 정도(붉은색은 남긴다)
 uniform float vignette = 0.42;                      // 가장자리의 그늘
+// 일기토(duel.gd)
+uniform float sil = 0.0;                            // 마지막 한 합: 가까운 두 사람은 먹 그림자, 나머지는 빈 종이
+uniform float sil_far = 12.0;                       // 이보다 가까운 몸만 그림자로
+uniform vec3 sil_sun = vec3(0.5, 0.42, 0.24);       // 그 뒤의 붉은 해(가운데 x · y, 반지름 — 화면 높이 = 1)
+uniform float rush = 0.0;                           // 마주 달릴 때 가운데로 빨려드는 먹빛 속도선
+uniform float hot = 0.0;                            // 가장자리에 도는 붉은 기운(+ 우리가 몰렸을 때)
 
 void vertex() {
 	POSITION = vec4(VERTEX.xy, 1.0, 1.0);
@@ -191,6 +197,34 @@ void fragment() {
 	vec2 c = uv - 0.5;
 	float rimk = clamp(dot(c, c) * 2.0, 0.0, 1.0);
 	outc *= mix(vec3(1.0), vec3(1.0) - vec3(0.86, 0.96, 1.10) * vignette, rimk * rimk * 0.55 + rimk * 0.45);
+	float wide = VIEWPORT_SIZE.x / VIEWPORT_SIZE.y;
+	if (rush > 0.001) {
+		vec2 q = (uv - vec2(0.5, 0.46)) * vec2(wide, 1.0);
+		float an = atan(q.y, q.x);
+		float tick = floor(TIME * 20.0);
+		float ln = vnoise(vec2(an * 34.0 + tick * 5.3, tick * 1.7)) * 0.7 + vnoise(vec2(an * 90.0 - tick * 3.1, 4.0)) * 0.3;
+		float far_out = smoothstep(0.40, 1.0, length(q) + vnoise(vec2(an * 12.0, tick)) * 0.18);
+		outc = mix(outc, ink.rgb, smoothstep(0.60, 0.82, ln) * far_out * rush * 0.72);
+	}
+	if (hot > 0.001) {
+		outc = mix(outc, outc * vec3(1.05, 0.42, 0.34), smoothstep(0.24, 1.0, rimk) * hot);
+	}
+	if (sil > 0.001) {
+		// 몸(사람 · 말 · 무기)은 먹, 나머지는 물 먹은 종이와 번진 해
+		float fig = max(step(0.66, rough) * step(rough, 0.955), step(0.66, rb) * step(rb, 0.955)) * (1.0 - step(sil_far, z));
+		vec2 q = (uv - sil_sun.xy) * vec2(wide, 1.0);
+		float wob2 = (vnoise(uv * 42.0) - 0.5) * 0.018 + (vnoise(uv * 160.0) - 0.5) * 0.007;
+		float sd = length(q) / sil_sun.z + wob2;
+		vec3 bg = paper.rgb * (0.985 - 0.05 * vnoise(uv * vec2(5.0, 9.0)) - 0.03 * vnoise(uv * 70.0));
+		bg = mix(bg, vec3(0.72, 0.13, 0.09) * mix(1.16, 0.94, smoothstep(0.0, 1.0, sd)) * (0.94 + 0.12 * vnoise(uv * vec2(24.0, 90.0))), 1.0 - smoothstep(0.985, 1.02, sd));
+		bg = mix(bg, vec3(0.80, 0.42, 0.33), exp(-max(sd - 1.0, 0.0) * 5.5) * 0.30 * step(1.0, sd));
+		// 땅은 마른 붓으로 쓸고 간 한 줄
+		vec3 nrm = normalize(texture(nr_tex, uv).xyz * 2.0 - 1.0);
+		float gnd = step(0.001, d0) * (1.0 - fig) * smoothstep(0.55, 0.85, (mat3(INV_VIEW_MATRIX) * nrm).y);
+		float dry = vnoise(vec2(uv.x * 9.0, uv.y * 150.0)) * 0.6 + vnoise(vec2(uv.x * 30.0, uv.y * 420.0)) * 0.4;
+		bg = mix(bg, ink.rgb, gnd * smoothstep(0.50, 0.72, dry) * 0.34 * (1.0 - smoothstep(sil_far, sil_far * 2.6, z)));
+		outc = mix(outc, mix(bg, vec3(0.055, 0.048, 0.045), fig), sil);
+	}
 	// 번쩍임(큰 기술, 붉은 깃발)
 	outc = mix(outc, paper.rgb, flash);
 	ALBEDO = outc;

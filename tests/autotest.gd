@@ -104,9 +104,10 @@ func _physics_process(delta: float) -> void:
 		var far := 0.0
 		for g in battle.duel.log.gaps:
 			far = maxf(far, g[1])
-		note("일기토 끝: %s · %d합 · %.1f초 · 꾀 %d번 · 칼이 닿은 거리 %.1fm까지%s · 전세 %d · 체력 %d · 마당 %s" % ["이김" if battle.duel.win else "짐", battle.duel.bout.n, battle.duel.log.sec, battle.duel.log.tricks, far, "" if far < 3.0 else "(멀다)", int(battle.war.army.tide), int(h.hp), " ".join(battle.duel.log.beats)])
+		note("일기토 끝: %s · %d합 · %.1f초 · 부딪친 날 %d번 · 고리 %s · 꾀 %d번 · 칼이 닿은 거리 %.1fm까지%s · 전세 %d · 체력 %d · 마당 %s" % ["이김" if battle.duel.win else "짐", battle.duel.bout.n, battle.duel.log.sec, battle.duel.log.clangs, "/".join(battle.duel.log.cues), battle.duel.log.tricks, far, "" if far < 3.0 else "(멀다)", int(battle.war.army.tide), int(h.hp), " ".join(battle.duel.log.beats)])
 		if Game.has_arg("--duel-log"):
 			print(battle.duel.log.gaps)
+			print(battle.duel.log.times)
 		if Game.has_arg("--duel-only"):
 			Game.quit(0)
 			set_physics_process(false)
@@ -195,8 +196,13 @@ func _duel(h, _delta: float) -> void:
 	if _shots_dir != "":
 		var u := float(d.mv.get("t", 0.0))
 		var m := String(d.mv.get("name", "")) if d.step == "fight" else ""
-		var at := {"d0_ask": not d.on and d.ask.get("t", 0.0) > 0.5, "d1_ring": d.step == "ring" and d.t > 1.5, "d2_pass": m == "pass" and u > float(d.mv.hit), "d3_run": m == "run" and d.mv.set and u > float(d.mv.blows[1]),
-			"d4_whirl": m == "whirl" and u > 3.0, "d5_trick": m in ["bow", "horse", "taunt", "lure"] and u > 2.2, "d6_last": d.step == "last" and d.t > 2.4, "d7_proxy": d.proxy != null and d.step == "fight" and d.t > 2.0}
+		var hit := float(d.mv.get("hit", 0.0))
+		var plan: Array = d._blow.get("plan", [])
+		var at := {"d0_ask": not d.on and d.ask.get("t", 0.0) > 0.5, "d1_ring": d.step == "ring" and d.t > 1.5, "d1_shout": d.step == "ring" and d.t > d.SPLIT + 0.75, "d2_pass": m == "pass" and u > hit, "d2_past": m == "pass" and u > hit + 0.42,
+			"d3_run": m == "run" and d.mv.set and u > float(d.mv.blows[mini(1, d.mv.blows.size() - 1)]), "d4_trade": m == "whirl" and plan.any(func(s): return s.hit and not s.get("last", false)) and d._blow.left > 0.2, "d4_whirl": m == "whirl" and int(d.mv.i) > 1 and d._blow.is_empty(),
+			"d5_trick": m in ["bow", "horse", "taunt", "lure"] and u > 2.2, "d7_lock": m == "lock" and not d.sync.is_empty() and float(d.sync.t) > 0.62, "d7_locked": m == "lock" and u > 1.75, "d7_proxy": d.proxy != null and d.step == "fight" and d.t > 2.0,
+			"d8_eyes": d.on and d.show != null and d.show.brink > 1.1, "d9_c1": m == "cross" and u > hit * 0.18, "d9_c2": m == "cross" and u > hit * 0.47, "d9_c3": m == "cross" and u > hit - 0.14, "d9_sil": d.on and d._sil > 0.0 and d._sil < 0.45 and m == "cross", "d9_drop": d.on and (d.sad[0]._flung + d.sad[1]._flung).size() > 0,
+			"dz_fall": d.step == "last" and d.t > 0.45, "dz_last": d.step == "last" and d.t > 2.4}
 		var only := Game.arg_value("--shots-of", "")          # 이 이름들만(쉼표로), 다 찍으면 끝
 		for w in at:
 			if at[w] and not _shot_marks.has(w) and (only == "" or w in only.split(",")):
@@ -223,7 +229,11 @@ func _duel(h, _delta: float) -> void:
 	if h.bot == null:
 		return
 	var tl: Dictionary = d.tell()
-	if not tl.is_empty() and how != "mash" and d.bout.n != _duel_n:
+	if not tl.is_empty() and tl.sync < 8.0:
+		# 고리가 겹칠 때 누른다: --duel-sync perfect(기본, 봇의 솜씨만큼) · none
+		if how != "mash" and tl.sync <= 0.02 and Game.arg_value("--duel-sync", "perfect") == "perfect" and _duel_rng.randf() < float(Game.arg_value("--duel-skill", "0.8")):
+			press = ["light"]
+	elif not tl.is_empty() and how != "mash" and d.bout.n != _duel_n:
 		_duel_n = d.bout.n
 		if _duel_rng.randf() < float(Game.arg_value("--duel-skill", "0.8")):
 			# 숨이 차면 막고, 고르면 몰아친다. 틈이 보이면 꾀를 부린다

@@ -4,6 +4,7 @@ extends RefCounted
 ## 나라 칸과 명부의 작은 단추. 천하 지도 화면(map_screen.gd)이 부른다. 할 일을 쓰지 않는다.
 
 const RelicArt = preload("res://src/ui/relic_art.gd")
+const Bout = preload("res://src/battle/bout.gd")
 const COL := Color("#7A3B6B")
 const GREEN := "#2F6F62"
 const GRAY := "#6B645B"
@@ -152,6 +153,19 @@ func rows(parent: Control, cid: String, wide: float) -> void:
 		parent.add_child(m._btn("보물을 건넨다 (곳간에 %d)" % wd.vault.size(), func() -> void: dlg("", cid), wide))
 
 
+## 일기토와 설전에서 이 보물이 하는 일. 들판의 싸움에서 하는 일은 보물의 풀이(desc)에 있다
+const HOLD := {"night_sword": "손에 쥐고 나선다", "fuchai_spear": "손에 쥐고 나선다", "bolang_hammer": "손에 쥐고 나선다", "ba_shield": "들고 나선다", "black_horse": "타고 나선다", "tiger_skin": "안장에 깔고 나선다", "white_silk": "두르고 나선다", "horn_bow": "돌아서며 당긴다"}
+
+
+static func uses(rid: String) -> String:
+	var g: Dictionary = Bout.GEAR.get(rid, {})
+	var t: Dictionary = Contest.talk().tools.get(rid, {})
+	var how := [HOLD.get(rid, ""), g.get("say", "")].filter(func(s): return s != "")
+	var duel := "쓰이지 않는다" if how.is_empty() else " · ".join(PackedStringArray(how))
+	var talk := "쓰이지 않는다" if t.is_empty() else (String(t.do) + (" · 그 뒤로 속마음이 보인다" if t.get("eye", false) else " · 한 판에 한 번, 어떤 말에도 통한다"))
+	return "[b][color=%s]일기토[/color][/b] %s      [b][color=%s]설전[/color][/b] %s" % [RED, duel, GREEN, talk]
+
+
 # ---------- 한 장에 보는 창 ----------
 ## rid = 고른 보물(비우면 곳간의 첫째), who = 먼저 비출 사람
 func dlg(rid := "", who := "") -> void:
@@ -194,12 +208,13 @@ func dlg(rid := "", who := "") -> void:
 		fl.add_child(_card(x[0], x[1], x[0] == rid, who))
 	# 고른 보물
 	v.add_child(m._rich("[b][color=#7A3B6B]%s[/color][/b] · %s — %s" % [r.name, Gifts.stats_text(r.stats), r.desc], 22, 1160))
+	v.add_child(m._rich(uses(rid), 21, 1160))
 	var first: Button = null
 	if at != "":
 		first = _back(v, rid, at)
 	else:
 		v.add_child(m._rich("[color=%s][b]%s %d부터 어울린다[/b][/color] — 충성 +%d, 능력이 반 더 붙는다. 그 밖의 사람은 충성 +%d. [color=%s]知는 이 물건을 알아보는 사람(+%d)[/color]" % [RED, Encounters.STAT_NAMES[r.fit], Gifts.SUIT, Gifts.FIT, Gifts.PLAIN, GRAY, Gifts.KNOW], 21, 1160))
-		first = _people(v, rid, who)
+		first = _people(v, rid, who, 418.0 - 156.0 * maxi(0, ceili(list.size() / 8.0) - 2))          # 보물이 세 줄이면 사람의 칸을 줄인다(창이 화면을 넘지 않게)
 	var foot: HBoxContainer = m._hbox(v, 14)
 	foot.alignment = BoxContainer.ALIGNMENT_END
 	var shut: Button = m._btn("닫기", m._close_dialog, 200)
@@ -250,7 +265,7 @@ func _back(parent: Control, rid: String, at: String) -> Button:
 	return b
 
 
-func _people(parent: Control, rid: String, who: String) -> Button:
+func _people(parent: Control, rid: String, who: String, tall := 418.0) -> Button:
 	var wd := w()
 	var all := Gifts.ranked(wd, rid)
 	if who in all:
@@ -260,7 +275,7 @@ func _people(parent: Control, rid: String, who: String) -> Button:
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sc.follow_focus = true
-	sc.custom_minimum_size.y = minf(418.0, 84.0 * ceili((all.size() + full.size()) / 2.0) + 4.0)
+	sc.custom_minimum_size.y = minf(tall, 84.0 * ceili((all.size() + full.size()) / 2.0) + 4.0)
 	parent.add_child(sc)
 	var g := GridContainer.new()
 	g.columns = 2

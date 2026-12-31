@@ -16,6 +16,7 @@ const STRIDE := 7.2                    # 달릴 때 한 바퀴에 나아가는 �
 const PACE := 1.9                      # 걸을 때
 const FALL_G := 13.0
 const REAR := 1.2                      # 앞발을 들었다 내리는 시간
+const SILK := {"col": Color(0.88, 0.86, 0.80), "line": Color(0.66, 0.62, 0.52), "lining": Color(0.50, 0.47, 0.41)}          # 직실의 흰 비단(cape.gdshader의 색)
 ## 말을 조인 다리
 const LEGS := {"leg_r": Vector3(-1.12, 0.0, -0.50), "knee_r": Vector3(1.18, 0, 0), "leg_l": Vector3(-1.12, 0.0, 0.50), "knee_l": Vector3(1.18, 0, 0)}
 ## 고삐를 쥔 왼손
@@ -63,6 +64,7 @@ var _lock := false                     # 무기를 맞대고 있다
 var _rise := 0.0                       # 등자를 딛고 일어선 높이
 var _flung := []                       # 손에서 튕겨 날아간 것들 {n, v, w, down}
 var _pelt: MeshInstance3D = null       # 안장에 깐 호랑이 가죽(보물 tiger_skin)
+var _silk := {}                        # 흰 비단을 두르기 앞의 제 망토 색(보물 white_silk)
 var _t := 0.0
 var _s := 1.0                          # 인형의 크기
 var _fly := {}                         # 떨어지는 중
@@ -102,6 +104,11 @@ func setup(b, w, side: int, hide: float, a := {}, relics: Array = []) -> void:
 	add_child(_mi)
 	bow = _make_bow("horn_bow" in relics)
 	bow.visible = false
+	if "white_silk" in relics and doll.cape is Doll.Cape:
+		_silk = {}                     # 직실의 흰 비단을 두르고 나선다(끝나면 제 망토로)
+		for k in SILK:
+			_silk[k] = doll.cape.mat.get_shader_parameter(k)
+			doll.cape.mat.set_shader_parameter(k, SILK[k])
 	if "tiger_skin" in relics:
 		_pelt = _make_pelt()
 		add_child(_pelt)
@@ -120,6 +127,9 @@ func free_rider() -> void:
 		doll.transform = Transform3D(Basis().scaled(Vector3.ONE * _s), Vector3.ZERO)
 		if doll.arm_kind != _own[0] or doll.arm_art != _own[1]:
 			doll.rearm(_own[0], _own[1])
+		if doll.cape is Doll.Cape:
+			for k in _silk:
+				doll.cape.mat.set_shader_parameter(k, _silk[k])
 	for f in _flung:
 		if is_instance_valid(f.n):
 			f.n.queue_free()
@@ -174,6 +184,17 @@ func ride(goal: Vector2, gv: Vector2, grip: float, delta: float, face := NAN, ca
 	at += side * clampf(off.dot(side) * 1.7, -1.5, 1.5) * clampf(v / 5.0, 0.0, 1.0) * delta
 
 
+## 말을 세워 상대 곁에 붙인다(힘겨루기): 게걸음으로 다가서며 face 쪽으로 머리를 돌린다
+func brace(goal: Vector2, face: float, delta: float) -> void:
+	if not mounted:
+		return
+	v = move_toward(v, 0.0, 16.0 * delta)
+	at += dir() * v * delta
+	at = at.lerp(goal, 1.0 - exp(-6.0 * delta))
+	_w = lerpf(_w, clampf(angle_difference(yaw, face) * 6.0, -3.4, 3.4), 1.0 - exp(-10.0 * delta))
+	yaw = wrapf(yaw + _w * delta, -PI, PI)
+
+
 ## 앞발을 들고 일어선다
 func rear() -> void:
 	if mounted and _rear < 0.0:
@@ -197,6 +218,9 @@ func swing(name: String, left: float, rate := 1.0) -> void:
 
 
 func block(sec: float) -> void:
+	if not _act.is_empty() and float(_act.left) < -0.06:
+		_act = {}                      # 이미 휘두른 칼은 거두고 막는다
+		doll.unwind()
 	if _guard <= 0.0:
 		_block_i = randi() % (style.blocks as Array).size()
 	_guard = maxf(_guard, sec)
@@ -240,7 +264,7 @@ func disarm(to: Vector2) -> bool:
 	part.global_transform = was
 	if arm.kind == "shield":
 		doll.buckler = null
-	_flung.append({"n": part, "v": Vector3(to.x * 3.2, 7.6, to.y * 3.2), "w": Vector3(randf_range(-2.0, 2.0), 0.0, randf_range(9.0, 13.0)), "down": false})
+	_flung.append({"n": part, "v": Vector3(to.x * 5.6, 7.6, to.y * 5.6), "w": Vector3(randf_range(-2.0, 2.0), 0.0, randf_range(9.0, 13.0)), "down": false, "flat": arm.kind == "shield"})
 	doll.rearm("sword")
 	arm = {"kind": "sword", "art": [], "name": "허리의 검", "hanja": "劍"}
 	_take("sword")
@@ -259,12 +283,16 @@ func _flung_tick(delta: float) -> void:
 		n.global_position += (f.v as Vector3) * delta
 		mid += (f.v as Vector3) * delta
 		var y: float = battle.ground_y(Vector2(mid.x, mid.z))
-		if mid.y < y + 0.75 and (f.v as Vector3).y < 0.0:
-			# 땅에 비스듬히 꽂힌다
+		if mid.y < y + (0.08 if f.flat else 0.75) and (f.v as Vector3).y < 0.0:
+			# 긴 무기는 땅에 비스듬히 꽂히고, 방패는 바닥에 눕는다(가장 얇은 쪽이 위로)
 			f.down = true
 			var z := n.global_basis.z.normalized()
 			var want := Vector3((f.v as Vector3).x * 0.08, -1.0, (f.v as Vector3).z * 0.08).normalized()
-			var q := Basis(Quaternion(z, want)) if arm.kind != "shield" else Basis()
+			if f.flat:
+				var box := n.get_aabb().size
+				z = n.global_basis[box.min_axis_index()].normalized()
+				want = Vector3(0.06, 1.0 if z.y >= 0.0 else -1.0, 0.04).normalized()
+			var q := Basis(Quaternion(z, want))
 			n.global_transform = Transform3D(q, mid - q * mid) * n.global_transform
 			battle.fx.dust(battle.gpos(Vector2(mid.x, mid.z), 0.0), 0.9, 6, 0.8)
 			Game.sfx("fall", -8.0, 1.5)
@@ -453,7 +481,7 @@ func _pose(delta: float, seat: Transform3D) -> void:
 	var t: Vector3 = pose.get("torso", Vector3.ZERO)
 	# 빨리 달릴수록 숙이고, 말이 앞발을 들면 그만큼 목 쪽으로 붙는다. 몸을 튼 채여도 숙임은 말의 앞쪽으로
 	var tip := asin(clampf(-(seat.basis.orthonormalized().y).dot(Vector3(dir().x, 0.0, dir().y)), -1.0, 1.0))
-	var lean := 0.10 + 0.13 * clampf(v / 11.0, 0.0, 1.0) + maxf(0.0, tip) * 0.85
+	var lean := 0.10 + 0.13 * clampf(v / 11.0, 0.0, 1.0) + maxf(0.0, tip) * 1.12
 	out["torso"] = (Basis(Vector3.RIGHT, lean) * Basis.from_euler(Vector3(t.x, t.y + tw, t.z))).get_euler()
 	out["head"] = (pose.get("head", Vector3.ZERO) as Vector3) + Vector3(-lean * 0.5, clampf(rel * eye - tw, -0.9, 0.9) * (0.0 if _shot >= 0.0 else 1.0), 0.0)
 	_sit(seat)
@@ -519,7 +547,10 @@ func _fall_tick(delta: float) -> void:
 		_horse_at += Vector2(sin(_horse_yaw), cos(_horse_yaw)) * _horse_v * delta
 		ph = fposmod(ph + delta * maxf(_horse_v / STRIDE, 0.85), 1.0)
 		_bank = lerpf(_bank, 0.0, 1.0 - exp(-4.0 * delta))
-		_draw_horse(_frame(_horse_at, _horse_yaw), "run", ph)
+		var f := _frame(_horse_at, _horse_yaw)
+		_draw_horse(f, "run", ph)
+		if _pelt != null:
+			_pelt.transform = f * Mannequin.seat("run", ph)
 	_fly.t = float(_fly.t) + delta
 	var p: Vector3 = _fly.p
 	var vel: Vector3 = _fly.v
@@ -595,14 +626,14 @@ func _make_bow(grand := false) -> Node3D:
 	return at_hand
 
 
-## 안장 밑에 깐 호랑이 가죽: 말의 등을 덮고 양옆으로 늘어진다(원점 = 안장 위)
+## 안장 밑에 깐 흰 호랑이 가죽: 말의 등을 덮고 양옆으로 늘어진다(원점 = 안장 위)
 func _make_pelt() -> MeshInstance3D:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var nu := 28
 	var nv := 26
-	var gold := Color(0.80, 0.46, 0.15)
-	var pale := Color(0.90, 0.80, 0.62)
+	var gold := Color(0.70, 0.68, 0.62)              # 흰 호랑이: 뼛빛 바탕에 먹 줄무늬
+	var pale := Color(0.78, 0.76, 0.71)
 	for j in nv + 1:
 		for i in nu + 1:
 			var u := (float(i) / nu - 0.5) * 2.0          # 옆(-1 … 1)

@@ -1,9 +1,10 @@
 extends Node3D
 ## 일기토: 처음부터 끝까지 말 위에서, 저절로 겨룬다(12/30 운영자: "말에 탄채로 계속 싸워야지 … 방향을 설정하면 자동 공격과 방어").
-## 사람이 하는 일은 방향(공격 · 방어)과 꾀를 고르는 것뿐이다. 이길 몫은 무력이 정한다 — 셈은 bout.gd, 말 탄 사람의 몸짓은 saddle.gd,
-## 여기서는 부르고 받기 · 판의 흐름(스쳐 지나기 pass · 맴돌기 whirl · 쫓으며 나란히 run · 갈라서기 part · 꾀 넷) · 카메라 · 화면을 맡는다.
-## 싸움터(crowd · army)는 그동안 멈춘다: battle.gd의 _physics_process가 on이면 tick만 부른다. 설계 design.md 0-13절 「가」, 근거 history.md 30절.
-## 흐름: (field_tick: 부른다 · 받는다 · 거절) → ring 군사들이 물러서고 말에 오른다 → fight 마당을 이어 간다 → last 마지막 한 칼 → 끝(_settle)
+## 사람이 하는 일은 방향(공격 · 방어)과 꾀를 고르는 것, 그리고 고리가 겹칠 때 한 번 누르는 것뿐이다(누르지 않아도 손해는 없다). 이길 몫은 무력이 정한다.
+## 셈은 bout.gd, 말 탄 사람과 무기의 몸짓은 saddle.gd · mounted.gd, 카메라는 duel_cam.gd, 화면은 duel_show.gd. 여기서는 부르고 받기와 판의 흐름을 맡는다.
+## 싸움터(crowd · army)는 그동안 멈춘다: battle.gd의 _physics_process가 on이면 tick만 부른다. 설계 design.md 0-13절 「가」 · 0-15절, 근거 history.md 30 · 35절.
+## 흐름: (field_tick: 부른다 · 받는다 · 거절) → ring 두 얼굴이 맞선 화면이 갈라져 열리고 적장이 외친다 → fight 마당을 이어 간다 → last 끝맺음 → 끝(_settle)
+## 마당: pass 마주 달려 스치기 · whirl 맴돌며 주고받기 · run 쫓으며 나란히 · part 갈라서기 · lock 무기를 맞대고 힘겨루기 · cross 마지막 한 합 · 꾀 넷
 
 const Officer = preload("res://src/battle/officer.gd")
 const Companion = preload("res://src/battle/companion.gd")
@@ -14,11 +15,28 @@ const Mannequin = preload("res://src/render/mannequin.gd")
 const Heroes = preload("res://src/hero/heroes.gd")
 const Bout = preload("res://src/battle/bout.gd")
 const Saddle = preload("res://src/battle/saddle.gd")
+const Arms = preload("res://src/render/arms.gd")
+const Mounted = preload("res://src/battle/mounted.gd")
+const Cam = preload("res://src/battle/duel_cam.gd")
+const Show = preload("res://src/battle/duel_show.gd")
 
 const ASK_SEC := 11.0
 const NEAR_CALL := 17.0            # 적장의 부대에 이만큼 다가가면 이름을 부를 수 있다
 const LANE := 0.85                 # 스쳐 지나고 나란히 달릴 때 가운데에서 비키는 거리
-const LEAD := 0.62                 # 날이 닿기 이만큼 전에 한 합의 끝을 정한다(몸짓이 그에 맞게 시작된다)
+const LEAD := 0.60                 # 날이 닿기 이만큼 전에 한 합의 끝을 정한다(몸짓이 그에 맞게 시작된다). 주고받는 칼이 있으면 그만큼 더 일찍
+const WIND := 0.28                 # 칼 하나를 휘두르기 시작해 닿기까지
+const RING := 3.45                 # 대치 화면부터 달려 나가기까지
+const SPLIT := 2.15                # 두 얼굴이 맞선 화면이 갈라져 열리는 때
+const HIT_PERFECT := 0.085         # 고리에 딱 맞춘 것으로 치는 틈(초)
+const HIT_GOOD := 0.20             # 기합이 실린 것으로 치는 틈
+const DROPS := 0.55                # 저울이 이만큼 기울면 밀린 쪽이 긴 무기를 놓친다(한 사람에 한 번, 보물은 놓치지 않는다)
+## 주고받을 때 칼 하나에 걸리는 시간 · 날이 부딪는 소리의 높이 · 떨어질 때 날아가는 빠르기(앞 · 위): 무기를 쓰는 법마다 다르다(mounted.gd의 WAY)
+const GAP := {"cut": 0.34, "twin": 0.30, "shield": 0.36, "thrust": 0.34, "hook": 0.39, "chop": 0.44}
+const FELL := {"cut": [1.9, 1.9], "twin": [1.7, 1.8], "shield": [2.6, 1.7], "thrust": [3.4, 1.6], "hook": [2.4, 1.3], "chop": [2.8, 2.6]}
+const TONE := {"sword": 1.0, "dao": 0.95, "twin": 1.25, "shield": 0.80, "spear": 1.10, "pi": 1.08, "ge": 0.95, "ji": 0.92, "axe": 0.76, "hammer": 0.64, "fork": 1.15}
+## 앞발을 든 적장의 외침: 쥔 무기마다 다르다
+const SHOUT := {"sword": "이 칼을 받아 보아라!", "dao": "고리칼 맛을 보여 주마!", "twin": "두 칼을 다 볼 수 있겠느냐!", "shield": "네 무기로 이 방패를 뚫겠느냐!", "ji": "이 극에 걸리면 말에서 내려야 할 것이다!", "spear": "창끝에서 눈을 떼지 마라!",
+	"pi": "이 긴 날이 네 목에 먼저 닿는다!", "ge": "목을 걸어 당겨 주마!", "axe": "쪼개 주마!", "hammer": "머리를 조심해라!", "fork": "물고기처럼 꿰어 주마!", "yuji": "두 칼을 다 볼 수 있겠어요?"}
 const LAST := 4.3                  # 마지막 한 칼부터 끝까지
 ## 부르면 나오는 몫(성격마다). 신중한 장수는 전세가 크게 기울어야 나온다
 const COMES := {"fierce": 1.0, "spear": 0.65, "guard": 0.12}
@@ -44,7 +62,17 @@ var cry := {}                      # 마지막 붓글씨 {text, sub, t}
 var sad := []                      # 말 탄 두 사람(saddle.gd): 0 우리 · 1 적장
 var mv := {}                       # 지금 마당 {name, t, len, blows, i, …}
 var wish := ""                     # 부리려는 꾀(다음 틈에)
-var log := {"sec": 0.0, "beats": [], "tricks": 0, "gaps": []}          # gaps: 날이 닿을 때마다 [마당, 두 사람 사이](시험)
+var log := {"sec": 0.0, "beats": [], "tricks": 0, "gaps": [], "times": [], "n": 0, "clangs": 0, "cues": []}          # gaps: 날이 닿을 때마다 [마당, 두 사람 사이] · n 화면에 닿은 합 · clangs 부딪친 날(시험)
+var cam = null                     # 카메라(duel_cam.gd)
+var show = null                    # 화면(duel_show.gd)
+var sync := {}                     # 고리 {t, at 겹치는 때, how "" → perfect · good · miss · none, done 누른 때}
+var locks := 0                     # 힘겨루기를 한 수
+var crosses := 0                   # 마지막 한 합을 겨룬 수
+var _surge := 1.0                  # 이번 합에 실린 기합
+var _told := {}                    # 제 몫을 알린 보물
+var _sil := 0.0                    # 먹 그림자 장면(남은 초, 실제 시간)
+var _sil_k := 0.0
+var _beat_t := 0.0                 # 마지막 한 합을 앞둔 북소리
 var _c := Vector2.ZERO             # 겨루는 자리의 가운데
 var _r := 17.0                     # 둘러선 군사까지의 거리
 var _a := Vector2(0, -1)           # 우리 → 적장
@@ -125,9 +153,13 @@ func our_side(who) -> Dictionary:
 	# 매복은 꾀 많은 이가 미리 숨겨 둔다: 지략이 높거나 곁에 책사가 있을 때
 	if wit >= 75.0 or battle.allies.any(func(a): return a.wise and a.up()):
 		can.append("lure")
-	var s := Bout.side(id, who.title if who != null else battle.hero_name, float(c.get("str", 78)), wit, "spear", tired(b), can)
-	s["aim"] = 0.15 if battle.relic_perk("hero" if who == null else id, "arrow") else 0.0          # 누번의 뿔활
-	return s
+	var rel := our_relics(who)
+	return Bout.side(id, who.title if who != null else battle.hero_name, float(c.get("str", 78)), wit, "spear", tired(b), can, Arms.held(id, rel).kind, rel)
+
+
+## 우리 쪽에서 나선 사람이 지닌 보물
+func our_relics(who) -> Array:
+	return Array(battle.cfg.get("relics", {}).get("hero" if who == null else who.cid, []))
 
 
 func foe_side() -> Dictionary:
@@ -139,7 +171,7 @@ func foe_side() -> Dictionary:
 	if war.temper == "guard" or wit >= 72.0:
 		can.append("lure")
 	# 한 번 겨루고 다시 온 무장은 조금 누그러져 있다(contest.gd의 SOFT)
-	return Bout.side(battle.foe_id, foe_name(), float(c.get("str", 72)), wit, war.temper, float(battle.cfg.get("trial", {}).get("soft", 0.0)), can)
+	return Bout.side(battle.foe_id, foe_name(), float(c.get("str", 72)), wit, war.temper, float(battle.cfg.get("trial", {}).get("soft", 0.0)), can, Arms.of(battle.foe_id))
 
 
 # ---------- 싸움터에서: 부르고 받기 ----------
@@ -315,22 +347,26 @@ func begin(who) -> void:
 	if _odds.has(k):
 		bout.lean(_odds[k])
 	_ring_up()
+	var rel := our_relics(proxy)
 	for i in 2:
 		var s = Saddle.new()
 		add_child(s)
 		var who2 = us() if i == 0 else foe
-		s.setup(battle, who2, i, 0.12 if i == 0 else 0.62)
+		# 받은 보물이 무기면 그것을, 아니면 제 무기를 쥔다. 우리가 먹빛 말을 타면 적장의 말은 밤빛으로
+		s.setup(battle, who2, i, 0.12 if i == 0 else (0.30 if "black_horse" in rel else 0.62), Arms.held(sad_id(i), rel if i == 0 else []), rel if i == 0 else [])
 		s.put(_c + _a * (_r - 6.2) * (-1.0 if i == 0 else 1.0), atan2(_a.x, _a.y) + (0.0 if i == 0 else PI))
 		sad.append(s)
 	battle.cine_cam = true
 	battle.hud.banners.clear()
 	battle.hud.faces.hide_speech()
-	battle.hud.ink_wipe(0.9)
 	Game.music("chase", -6.0)
 	Game.sfx("drum", 0.0, 0.7)
 	step = "ring"
 	t = 0.0
 	war.stats["duel"] = 0
+	cam = Cam.new(self)
+	show = Show.new()
+	show.setup(self)
 
 
 ## 자리: 영웅의 조금 앞, 막힌 곳 · 강 · 언덕을 비켜서
@@ -473,6 +509,7 @@ func tick(delta: float) -> void:
 	t += delta
 	log.sec += delta
 	_crowd_tick(delta)
+	_cue_tick(delta)
 	_keys_tick(delta)
 	cry["t"] = float(cry.get("t", 0.0)) + delta
 	_hint.t = float(_hint.t) + delta
@@ -494,7 +531,8 @@ func tick(delta: float) -> void:
 	gauge = move_toward(gauge, float(_save.get("gauge", 0.0)), delta * 1.3)
 	for i in 2:
 		var d = sad[i].doll
-		battle.fx.trail(30 + i, d.sword_base.global_position, d.sword_tip.global_position, sad[i].swinging(), delta, sad[i]._act.get("name", "").begins_with("h"), 0.35)
+		var big: bool = not sad[i]._act.is_empty() and sad[i]._act.a.get("heavy", false)
+		battle.fx.trail(30 + i, d.sword_base.global_position, d.sword_tip.global_position, sad[i].swinging(), delta, big, 0.35)
 		if d.left_tip != null:
 			battle.fx.trail(32 + i, d.left_base.global_position, d.left_tip.global_position, sad[i].swinging(), delta, false, 0.35)
 	# 말발굽 소리
@@ -502,36 +540,93 @@ func tick(delta: float) -> void:
 	if _gallop <= 0.0 and maxf(sad[0].v, sad[1].v) > 5.0:
 		_gallop = 3.1
 		Game.sfx("gallop", -5.0)
-	_camera(delta)
+	cam.tick(delta)
+	_ink(delta)
 
 
-func _ring_tick(_delta: float) -> void:
+## 화면 전체에 얹는 먹: 달릴 때의 속도선 · 엇갈리는 순간의 그림자 · 몰렸을 때의 붉은 기운(ink_post.gdshader)
+func _ink(delta: float) -> void:
+	var m: ShaderMaterial = battle.post_mat
+	if m == null:
+		return
+	var real := delta / maxf(Engine.time_scale, 0.05)
+	var n := String(mv.get("name", "")) if step == "fight" else ""
+	var u := float(mv.get("t", 0.0))
+	var rush := 0.0
+	if n in ["pass", "cross"]:
+		rush = smoothstep(0.35, 1.0, u / float(mv.hit)) * (1.0 - smoothstep(0.0, 0.25, u - float(mv.hit))) * (0.95 if n == "cross" else 0.75)
+	elif n in ["run", "horse", "bow"]:
+		rush = 0.26 * clampf((sad[0].v - 5.0) / 3.0, 0.0, 1.0)
+	m.set_shader_parameter("rush", rush)
+	m.set_shader_parameter("hot", clampf((-gauge - 0.45) * 1.1, 0.0, 0.5) * (0.75 + 0.25 * sin(log.sec * 6.0)) if step == "fight" else 0.0)
+	_sil = maxf(0.0, _sil - real)
+	_sil_k = move_toward(_sil_k, 1.0 if _sil > 0.0 else 0.0, real * (30.0 if _sil > 0.0 else 5.5))
+	m.set_shader_parameter("sil", _sil_k)
+	if _sil_k > 0.0:
+		var mid: Vector3 = contact()
+		if not battle.cam.is_position_behind(mid):
+			var S: Vector2 = battle.cam.get_viewport().get_visible_rect().size
+			var c: Vector2 = battle.cam.unproject_position(mid) / S
+			m.set_shader_parameter("sil_sun", Vector3(clampf(c.x, 0.3, 0.7), clampf(c.y - 0.03, 0.25, 0.55), 0.27))
+		var far := 0.0
+		for x in sad:
+			far = maxf(far, battle.cam.global_position.distance_to(x.chest()))
+		m.set_shader_parameter("sil_far", far + 1.8)
+
+
+## 화면이 먹 그림자뿐인 동안(글과 표를 걷는다)
+func dark() -> bool:
+	return _sil_k > 0.05
+
+
+## 두 사람의 무기가 맞닿는 자리
+func contact() -> Vector3:
+	return (sad[0].chest() as Vector3).lerp(sad[1].chest(), 0.5) + Vector3(0, 0.12, 0)
+
+
+func _ring_tick(delta: float) -> void:
 	for i in 2:
 		sad[i].quiet = 0.3
-	if t >= 1.15 and t - _delta < 1.15:
+	if _when_t(SPLIT + 0.06, delta):
 		sad[1].rear()
+		sad[1].raise(true)
 		Game.sfx("roar", -5.0)
-		speak(battle.foe_id, foe_name(), "간다!", 1.3)
-	if t >= 2.5 or t > 0.8 and skip():
+		Game.sfx("officer_shout", 0.0)
+		speak(battle.foe_id, foe_name(), SHOUT.get(battle.foe_id, SHOUT[sad[1].arm.kind]), 1.7)
+	if _when_t(SPLIT + 1.0, delta):
+		sad[1].raise(false)
+	if t >= RING or t > 0.8 and skip():
+		sad[1].raise(false)
+		show.brink = -1.0
 		step = "fight"
 		t = 0.0
+		_save["gauge"] = bout.gauge          # 나서기만 해도 기세를 얻는 보물이 있다
+		for r in ["tiger_skin", "white_silk"]:
+			_gear(r)
 		_open("pass")
 		if proxy == null:
 			battle.say(battle.hero_id, "b_duel", 5, 0.2)
 
 
-## 방향과 꾀: 공격 · 방어는 누르는 대로 이어지고, 꾀는 한 번 누르면 다음 틈에 부린다
+## 방향과 꾀: 공격 · 방어는 누르는 대로 이어지고, 꾀는 한 번 누르면 다음 틈에 부린다. 고리가 떠 있는 동안에는 무엇을 누르든 고리에 맞춘 것이다
 func _keys_tick(delta: float) -> void:
 	for i in 3:
 		_press[i] = maxf(0.0, _press[i] - delta * 3.0)
 	if bout == null or step == "last":
 		return
 	var h = battle.hero
-	if h._pressed("light") or Input.is_action_just_pressed("cmd_charge"):
+	var at: bool = h._pressed("light") or Input.is_action_just_pressed("cmd_charge")
+	var gd: bool = h._pressed("guard") or Input.is_action_just_pressed("cmd_hold")
+	var wt: bool = h._pressed("heavy") or Input.is_action_just_pressed("cmd_follow")
+	if not sync.is_empty() and sync.how == "":
+		if at or gd or wt or skip():
+			_cue_press()
+		return
+	if at:
 		steer(Bout.ATTACK)
-	elif h._pressed("guard") or Input.is_action_just_pressed("cmd_hold"):
+	elif gd:
 		steer(Bout.GUARD)
-	elif h._pressed("heavy") or Input.is_action_just_pressed("cmd_follow"):
+	elif wt:
 		steer(Bout.TRICK)
 
 
@@ -543,7 +638,7 @@ func steer(d: int) -> void:
 		bout.us.dir = d
 		return
 	if wish != "" or bout.us.left <= 0:
-		_say_hint("꾀는 한 판에 두 번뿐이다" if bout.us.left <= 0 else "틈을 보고 있다", false)
+		_say_hint("남은 꾀가 없다" if bout.us.left <= 0 else "틈을 보고 있다", false)
 		return
 	var c: Dictionary = bout.best(bout.us, bout.them)
 	if c.is_empty():
@@ -552,15 +647,70 @@ func steer(d: int) -> void:
 	Game.sfx("ui_ok", -3.0)
 
 
-## 화면과 봇이 읽는다: 두 사람의 방향과 숨, 지금 쓸 만한 꾀
+## 화면과 봇이 읽는다: 두 사람의 방향과 숨, 지금 쓸 만한 꾀, 고리가 겹치기까지 남은 초(고리가 없으면 9)
 func tell() -> Dictionary:
 	if bout == null or step != "fight":
 		return {}
-	return {"ours": bout.us.dir, "theirs": bout.them.dir, "breath": bout.us.breath, "their_breath": bout.them.breath, "left": bout.us.left, "wish": wish, "chance": bout.chance()}
+	return {"ours": bout.us.dir, "theirs": bout.them.dir, "breath": bout.us.breath, "their_breath": bout.them.breath, "left": bout.us.left, "wish": wish, "chance": bout.chance(),
+		"sync": float(sync.at) - float(sync.t) if not sync.is_empty() and sync.how == "" else 9.0}
+
+
+# ---------- 고리: 겹칠 때 누르면 그 한 합에 기합이 실린다 ----------
+func _cue(sec: float) -> void:
+	sync = {"t": 0.0, "at": sec, "how": ""}
+	_surge = 1.0
+	_gear("jade_jue")
+	Game.sfx("ui_move", -2.0, 0.7)
+
+
+func _cue_tick(delta: float) -> void:
+	if sync.is_empty():
+		return
+	sync.t = float(sync.t) + delta
+	if sync.how == "" and float(sync.t) > float(sync.at) + HIT_GOOD * float(bout.us.wide):
+		sync.how = "none"          # 누르지 않았다: 손해는 없다
+		log.cues.append("none")
+	if sync.how == "none" or float(sync.t) > float(sync.get("done", 1e9)) + 0.9:
+		sync = {}
+
+
+func _cue_press() -> void:
+	var off := absf(float(sync.t) - float(sync.at)) / float(bout.us.wide)
+	sync.how = "perfect" if off <= HIT_PERFECT else ("good" if off <= HIT_GOOD else "miss")
+	sync["done"] = sync.t
+	log.cues.append(sync.how)
+	_surge = Bout.SURGE.get(sync.how, 1.0)
+	if sync.how == "miss":
+		Game.sfx("ui_move", -4.0, 0.6)
+		return
+	Game.sfx("drum", 2.0, 0.8 if sync.how == "perfect" else 1.0)
+	Game.sfx("officer_shout", -4.0, 1.1)
+	Game.add_shake(0.35)
+
+
+## 보물이 제 몫을 했다: 한 겨루기에 한 번 알린다
+func _gear(id: String) -> void:
+	if id in bout.us.relics and not _told.has(id):
+		_told[id] = true
+		show.pop(id)
 
 
 # ---------- 마당 ----------
-const AFTER := {"pass": "whirl", "whirl": "run", "run": "part", "part": "pass", "bow": "run", "horse": "run", "taunt": "pass", "lure": "run"}
+const AFTER := {"pass": "whirl", "whirl": "run", "run": "part", "part": "pass", "lock": "run", "cross": "whirl", "bow": "run", "horse": "run", "taunt": "pass", "lure": "run"}
+
+
+## 이어질 마당. 다음 합에 끝날 수 있으면 갈라섰다가 마지막 한 합으로 간다(한 판에 두 번까지)
+func _follow() -> String:
+	var n := String(mv.name)
+	if bout.brink() and crosses < 2:
+		return "cross" if n == "taunt" or n == "part" else "part"
+	if n == "whirl" and (locks == 0 and bout.n >= 3 or locks == 1 and bout.n >= 9):
+		return "lock"
+	if n == "pass" and _dice.randf() < 0.35:
+		return "run"
+	if n == "run" and _dice.randf() < 0.45:
+		return "whirl"          # 갈라서지 않고 다시 엉겨 붙는다
+	return AFTER[n]
 
 
 static func _right(d: Vector2) -> Vector2:
@@ -575,23 +725,32 @@ func _open(name: String, x := -1) -> void:
 	if x < 0:
 		x = int(mv.get("lost", 0))          # 앞 합에서 밀린 쪽이 말머리를 돌려 달아난다
 	log.beats.append(name)
+	log.times.append(snappedf(log.sec, 0.1))
 	_was = []
 	var old := String(mv.get("name", ""))
-	mv = {"name": name, "t": 0.0, "len": 3.0, "blows": [], "i": 0, "x": x, "grip": 3.2, "lost": x, "from": old, "cut": true}
+	mv = {"name": name, "t": 0.0, "len": 3.0, "blows": [], "trade": [], "i": 0, "x": x, "grip": 3.2, "lost": x, "from": old}
+	_surge = 1.0
 	for s in sad:
 		s.eye = 1.0
 	match name:
-		"pass":
+		"pass", "cross":
 			var d := gap.length()
 			mv.a = gap / d if d > 0.5 else _a
 			mv.m = (p + q) * 0.5
 			mv.l = d * 0.5
-			mv.hit = maxf(0.95, 1.5 * float(mv.l) / 11.0)
+			mv.hit = maxf(0.95, 1.5 * float(mv.l) / 11.0) if name == "pass" else maxf(1.7, 2.1 * float(mv.l) / 11.0)
 			mv.blows = [mv.hit]
+			mv.trade = [0]
 			mv.len = float(mv.hit) + 0.62
 			mv.grip = 5.0
 			for s in sad:
 				s.eye = 0.75
+			if name == "cross":
+				crosses += 1
+				mv.lead = 0.17          # 두 사람 다 온 힘으로 휘두르고, 어느 쪽인지는 엇갈리는 순간에
+				_gear("night_sword")
+			elif _gear_far():
+				_gear("fuchai_spear")
 		"whirl":
 			mv.m = ((p + q) * 0.5).lerp(_c, 0.4)
 			mv.phi = atan2(p.y - q.y, p.x - q.x)
@@ -608,7 +767,20 @@ func _open(name: String, x := -1) -> void:
 			mv.spd = sad[x].v
 			mv.len = 99.0
 			mv.set = false                # 나란히 섰나
-			mv.n = 4 if name == "run" and old != "horse" else 2
+			mv.n = 3 if name == "run" and old != "horse" else 2
+			if name == "run":
+				_gear("black_horse")
+		"lock":
+			# 말머리를 반대로 두고 곁에 붙어 무기를 맞댄다
+			locks += 1
+			mv.ax = gap.normalized() if gap.length() > 0.3 else _right(sad[0].dir())
+			mv.turn = 1.0 if _right(mv.ax).dot(sad[0].dir()) >= 0.0 else -1.0
+			mv.m = (p + q) * 0.5
+			mv.lead = 0.34
+			mv.blows = [2.16]
+			mv.trade = [0]
+			mv.len = 2.85
+			mv.press = 0.0
 		"part", "taunt":
 			var mid := (p + q) * 0.5 - _c
 			var f: Vector2 = sad[0].dir()
@@ -621,6 +793,14 @@ func _open(name: String, x := -1) -> void:
 			mv.sec = 1.75
 			mv.len = 2.45 if name == "part" else 3.6
 			mv.grip = 3.6
+			mv.final = name == "part" and bout.brink() and crosses < 2
+			if mv.final:
+				# 북이 멎고, 두 사람의 눈매
+				Game.music_fade(0.5)
+				Game.sfx("gong", -3.0, 0.7)
+				show.brink = 0.0
+				wish = ""
+				mv.len = 2.6
 		"lure":
 			mv.p0 = [p, q]
 			mv.v0 = [sad[0].dir() * maxf(sad[0].v, 5.0), sad[1].dir() * maxf(sad[1].v, 5.0)]
@@ -650,7 +830,7 @@ static func _curve(p0: Vector2, v0: Vector2, p1: Vector2, v1: Vector2, sec: floa
 func _spots(delta: float) -> Array:
 	var u: float = mv.t
 	match mv.name:
-		"pass":
+		"pass", "cross":
 			var h: float = mv.hit
 			var l: float = mv.l
 			var s := l * pow(clampf(u / h, 0.0, 1.0), 1.5) if u < h else l + (1.5 * l / h) * (1.0 - exp(-(u - h) * 1.1)) / 1.1
@@ -667,6 +847,11 @@ func _spots(delta: float) -> Array:
 			var o := Vector2(cos(float(mv.phi) + 0.8), sin(float(mv.phi) + 0.8)) * 1.0
 			_meet(2.9, 3.0)
 			return [mv.m + o, mv.m - o]
+		"lock":
+			mv.ax = (mv.ax as Vector2).rotated(0.20 * float(mv.turn) * delta)
+			mv.m = (mv.m as Vector2).lerp(_c, 1.0 - exp(-0.5 * delta))
+			var push: Vector2 = (mv.ax as Vector2) * float(mv.press) * 0.22
+			return [mv.m - (mv.ax as Vector2) * 0.80 + push, mv.m + (mv.ax as Vector2) * 0.80 + push]
 		"run", "bow", "horse":
 			return _track(delta)
 		"part", "taunt":
@@ -704,13 +889,19 @@ func _meet(near: float, late: float) -> void:
 	if mv.set or (sad[0].at as Vector2).distance_to(sad[1].at) > near and float(mv.t) < late:
 		return
 	mv.set = true
-	var t0: float = float(mv.t) + LEAD + 0.05
 	if mv.name == "horse":
-		mv.hit = t0
-		mv.len = t0 + 0.9
+		mv.hit = float(mv.t) + LEAD + 0.05
+		mv.len = float(mv.hit) + 0.9
 		return
+	# 한 합마다 먼저 주고받는 칼(trade)이 몇 번 있고, 그만큼 일찍 시작한다
+	var at := float(mv.t) + 0.05
 	for k in int(mv.n):
-		mv.blows.append(t0 + k * 1.15)
+		var m := (1 + _dice.randi() % 2) if mv.name == "whirl" else _dice.randi() % 2
+		if _gap() > 0.42:
+			m = mini(m, 1)          # 무거운 무기는 한 번이면 된다
+		mv.trade.append(m)
+		at += _lead(m) + (0.0 if k == 0 else 0.40)
+		mv.blows.append(at)
 	mv.len = float(mv.blows[-1]) + 0.35
 
 
@@ -744,6 +935,10 @@ func _fight(delta: float) -> void:
 	mv.t = float(mv.t) + delta
 	var g := _spots(delta)
 	for i in 2:
+		if mv.name == "lock":
+			var side := _right(mv.ax) * float(mv.turn) * (1.0 if i == 0 else -1.0)
+			sad[i].brace(g[i], atan2(side.x, side.y), delta)
+			continue
 		var gv: Vector2 = ((g[i] as Vector2) - (_was[i] as Vector2)) / maxf(delta, 0.0001) if _was.size() == 2 else sad[i].dir() * sad[i].v
 		var to: Vector2 = sad[1 - i].at - sad[i].at
 		sad[i].ride(g[i], gv, mv.grip, delta, atan2(to.x, to.y), mv.get("cap", Saddle.TOP))
@@ -755,86 +950,165 @@ func _fight(delta: float) -> void:
 	_blow_tick(delta)
 	if step != "fight":
 		return
-	# 꾀를 부릴 틈: 칼이 오가는 사이가 아니고, 마주 달리는 중도 아닐 때
-	var free: bool = _blow.is_empty() and not mv.name in Bout.TRICKS and (mv.name != "pass" or mv.t > float(mv.hit) + 0.25) and mv.t > 0.35
+	# 꾀를 부릴 틈: 칼이 오가는 사이가 아니고, 마주 달리거나 무기를 맞댄 중도 아닐 때
+	var free: bool = _blow.is_empty() and not mv.name in Bout.TRICKS and not mv.name in ["lock", "cross"] and not mv.get("final", false) and (mv.name != "pass" or mv.t > float(mv.hit) + 0.25) and mv.t > 0.35
 	_save["plot_t"] = float(_save.get("plot_t", 0.0)) + delta if bout.them.plot != "" else 0.0
 	if free and wish != "":
 		var id := wish
 		wish = ""
+		for r in ["yellow_stone", "strategy_book"]:
+			_gear(r)
 		_open(id, 0)
 	elif free and bout.them.plot != "" and float(_save.plot_t) > 1.3:
 		_open(bout.them.plot, 1)
 	elif mv.t >= float(mv.len) and _blow.is_empty():
-		var nx: String = AFTER[mv.name]
-		if mv.name == "pass" and _dice.randf() < 0.35:
-			nx = "run"
-		_open(nx, int(mv.x) if mv.name in ["bow", "lure", "horse"] else -1)
-	if t > 0.8 and skip():
+		_open(_follow(), int(mv.x) if mv.name in ["bow", "lure", "horse"] else -1)
+	if t > 0.8 and skip() and sync.is_empty():
 		_rush()
 
 
 ## 넘기기: 남은 판을 속으로 겨루고 바로 마지막 한 칼로
 func _rush() -> void:
 	battle.hud.ink_wipe(0.6)
+	log.n = bout.n
 	_finish(bout.play_out())
 
 
 # ---------- 한 합 ----------
-func _names(s, heavy: bool) -> String:
-	var all := ["h1", "l3"] if heavy else ["l1", "l2", "l3"]
-	return all[randi() % all.size()]
+## 주고받는 칼 하나에 걸리는 시간: 둘 가운데 느린 무기를 따른다
+func _gap() -> float:
+	return maxf(GAP[Mounted.way(sad[0].arm.kind)], GAP[Mounted.way(sad[1].arm.kind)])
+
+
+## 주고받는 칼이 m번 있는 합은 날이 닿기 이만큼 전에 시작한다
+func _lead(m: int) -> float:
+	return float(mv.get("lead", LEAD + m * _gap()))
+
+
+## 부딪는 소리의 높이(두 무기의 가운데)
+func _tone() -> float:
+	return sqrt(float(TONE[sad[0].arm.kind]) * float(TONE[sad[1].arm.kind])) * randf_range(0.94, 1.07)
 
 
 func _blow_tick(delta: float) -> void:
 	if _blow.is_empty():
-		if int(mv.i) < (mv.blows as Array).size() and mv.t >= float(mv.blows[mv.i]) - LEAD:
-			_cast(float(mv.blows[mv.i]) - mv.t)
+		if int(mv.i) < (mv.blows as Array).size() and mv.t >= float(mv.blows[mv.i]) - _lead(mv.trade[mv.i]):
+			_cast(float(mv.blows[mv.i]) - mv.t, mv.trade[mv.i])
 			mv.i = int(mv.i) + 1
 		return
 	_blow.left = float(_blow.left) - delta
-	if _blow.clash > 0.0 and _blow.left <= _blow.clash:
-		# 먼저 한 번 날이 맞부딪친다
-		_blow.clash = -1.0
-		_spark(0.5, 0.5)
-		Game.sfx("clang", -4.0, randf_range(0.95, 1.2))
-		battle.cam_hit(Vector2(randf_range(-1, 1), randf_range(-1, 1)).normalized(), 5.0)
-	if _blow.left <= 0.0:
-		_land()
+	for s in _blow.plan:
+		if not s.go and _blow.left <= float(s.at) + WIND:
+			s.go = true
+			_stroke(s)
+		if not s.hit and _blow.left <= float(s.at):
+			s.hit = true
+			_clang(s)
+	if _blow.left > 0.0:
+		return
+	if _blow.has("wait"):
+		# 마지막 한 합: 날이 부딪고 → 엇갈려 지나친 순간이 먹 그림자로 멎고 → 누가 베였는지는 그다음에 보인다
+		for k in [["hit", 0.0], ["dark", 0.10]]:
+			if not _blow.has(k[0]) and _blow.left <= -float(k[1]):
+				_blow[k[0]] = true
+				_crossed(k[0])
+		if _blow.left > -float(_blow.wait):
+			return
+	_land()
 
 
-## 한 합의 끝을 정하고, 그에 맞는 몸짓을 시작한다
-func _cast(left: float) -> void:
-	var r: Dictionary = bout.strike()
+## 한 합의 끝을 정하고 몸짓을 짠다: 번갈아 치고 막다가(plan) 이긴 쪽의 날이 마지막에 닿는다. m = 먼저 주고받는 칼의 수
+func _cast(left: float, m: int) -> void:
+	var r: Dictionary = bout.strike(String(mv.name), _surge)
+	_surge = 1.0
 	var w := 0 if r.won else 1
 	var a = sad[w]
 	var b = sad[1 - w]
-	var dw: int = r.dirs[w]
-	var dl: int = r.dirs[1 - w]
-	var clash := 0.0
+	var aw: bool = r.dirs[w] == Bout.ATTACK
+	var al: bool = r.dirs[1 - w] == Bout.ATTACK
+	_blow = {"left": left, "w": w, "end": r.end, "size": r.size, "dirs": r.dirs, "edge": r.edge, "guarded": not al, "rose": r.rose, "plan": []}
+	if mv.name == "cross":
+		_blow["wait"] = 0.30          # 두 사람 다 이미 휘두르고 있다
+		return
+	if mv.name == "lock":
+		for s in sad:
+			s.lock(false)
+		a.swing(a.pick(true) if r.end else a.pick(false), left, 0.95)
+		return
+	var gap := _gap()
+	var base := 0.14
 	if r.end:
-		a.swing(_names(a, true), left, 0.8)
-		b.swing(_names(b, false), left - 0.16, 1.1)
-		clash = 0.16
-	elif dl == Bout.ATTACK and dw != Bout.ATTACK:
+		a.swing(a.style.last, left, 0.9)
+		b.swing(b.pick(false), left - 0.18, 1.1)
+		_blow.plan.append({"at": 0.18, "by": 1 - w, "go": true, "hit": false, "meet": true})
+		base = 0.30
+	elif al and not aw:
 		# 막고 되친다
-		b.swing(_names(b, false), left - 0.30, 1.0)
-		a.block(left - 0.24)
-		clash = 0.30
-		_blow["riposte"] = true
-	elif dl == Bout.ATTACK:
-		b.swing(_names(b, false), left - 0.13, 1.0)
-		a.swing(_names(a, r.size > 0.2), left, 0.95)
-		clash = 0.13
+		_blow.plan.append({"at": 0.32, "by": 1 - w, "go": false, "hit": false})
+		_blow.plan.append({"at": 0.0, "by": w, "go": false, "hit": true, "last": true, "heavy": false})
+		base = 0.32
+	elif al:
+		# 서로 몰아친다: 한 뼘 먼저 닿은 날이 상대의 날을 젖힌다
+		b.swing(b.pick(false), left - 0.13, 1.0)
+		_blow.plan.append({"at": 0.13, "by": 1 - w, "go": true, "hit": false, "meet": true})
+		_blow.plan.append({"at": 0.0, "by": w, "go": false, "hit": true, "last": true, "heavy": r.size > 0.2 and m == 0})
 	else:
-		b.block(left + 0.1)
-		a.swing(_names(a, r.size > 0.2), left, 0.95)
-	_blow = {"left": left, "w": w, "end": r.end, "size": r.size, "dirs": r.dirs, "edge": r.edge, "clash": clash, "guarded": dl != Bout.ATTACK, "riposte": dl == Bout.ATTACK and dw != Bout.ATTACK, "swung": false}
+		# 막은 무기 위로 밀어붙인다
+		_blow.plan.append({"at": 0.0, "by": w, "go": false, "hit": true, "last": true, "heavy": r.size > 0.2 and m == 0})
+	for k in range(1, m + 1):
+		# 몰아치는 쪽만 치고, 둘 다 몰아치면 번갈아 친다
+		var by := (1 - w if k % 2 == 1 else w) if aw == al else (w if aw else 1 - w)
+		_blow.plan.append({"at": base + k * gap, "by": by, "go": false, "hit": false})
+
+
+## 주고받는 칼 하나: 치는 쪽이 휘두르고 받는 쪽이 막는다
+func _stroke(s: Dictionary) -> void:
+	var a = sad[s.by]
+	var b = sad[1 - int(s.by)]
+	var left: float = float(_blow.left) - float(s.at)
+	if s.get("last", false):
+		if s.heavy:
+			a.swing(a.pick(true), maxf(left, 0.10), 1.25)
+		else:
+			a.swing(a.pick(false), maxf(left, 0.10), 1.0)
+		if _blow.guarded:
+			b.block(left + 0.12)
+		return
+	a.swing(a.pick(false), maxf(left, 0.10), 1.15)
+	if not s.get("meet", false):
+		b.block(left + 0.14)
+
+
+## 날이 부딪쳤다(아직 아무도 밀리지 않았다)
+func _clang(s: Dictionary) -> void:
+	log.clangs += 1
+	_spark(0.42 if s.by == 0 else 0.58, randf())
+	Game.sfx("clang" if randf() < 0.75 else "block", -3.0, _tone())
+	Game.sfx(Mounted.SWING[Mounted.way(sad[s.by].arm.kind)], -10.0)
+	for x in sad:
+		x.jolt(1.0)
+	battle.cam_hit(Vector2(randf_range(-1, 1), randf_range(-1, 1)).normalized(), 5.5, 0.8)
+	Game.add_shake(0.16)
 
 
 func _spark(k: float, y := 0.0) -> void:
-	var at: Vector3 = (sad[0].chest() as Vector3).lerp(sad[1].chest(), k) + Vector3(0, 0.1 + y * 0.2, 0)
+	var at: Vector3 = (sad[0].chest() as Vector3).lerp(sad[1].chest(), k) + Vector3(0, 0.1 + y * 0.25, 0)
 	battle.fx.splash(at, Vector3.UP, false)
 	battle.fx.splash(at, Vector3(randf_range(-1, 1), 0.3, randf_range(-1, 1)), false)
+
+
+## 마지막 한 합의 엇갈림. dark = 두 사람이 서로를 지나친 순간: 온 화면이 먹 그림자와 붉은 해뿐이다
+func _crossed(what: String) -> void:
+	if what == "hit":
+		Game.sfx("swing_heavy", 1.0, 0.8)
+		Game.sfx("clang", 2.0, _tone() * 0.8)
+		_spark(0.5)
+		_spark(0.5, 0.6)
+		Game.add_shake(0.5)
+		return
+	_sil = 0.70
+	Game.slowmo(0.035, 0.70)
+	Game.sfx("gong", -1.0, 0.75)
 
 
 func _land() -> void:
@@ -844,33 +1118,85 @@ func _land() -> void:
 	var l = sad[1 - int(b.w)]
 	mv.lost = 1 - int(b.w)
 	_save["gauge"] = bout.gauge
-	log.gaps.append([mv.name, snappedf((l.at - a.at).length(), 0.1)])
+	log.n = bout.n
+	if mv.name != "cross":
+		log.gaps.append([mv.name, snappedf((l.at - a.at).length(), 0.1)])
 	var way: Vector2 = (l.at - a.at).normalized()
+	show.hurt[1 - int(b.w)] = 0.4
 	if b.end:
 		_finish(b.w == 0)
 		return
 	var big: bool = b.size > 0.2
-	battle.cam_hit(way, 9.0 if big else 5.0, 2.0 if big else 0.0)
-	Game.add_shake(0.42 if big else 0.22)
+	battle.cam_hit(way, 9.0 if big else 6.0, 2.4 if big else 1.0)
+	Game.add_shake(0.45 if big else 0.24)
 	if b.guarded:
-		# 막은 칼 위로 밀어붙였다
+		# 막은 무기 위로 밀어붙였다
 		_spark(0.72)
-		Game.sfx("clang", 0.0 if big else -4.0, 0.9)
+		Game.sfx("clang", 0.0 if big else -3.0, _tone() * 0.9)
+		l.jolt(1.4)
 		l.flinch(0.18, 0.5)
 	else:
 		battle.fx.splash(l.chest(), Vector3(way.x, 0.4, way.y), true, big)
-		Game.sfx("hit_heavy" if big else "hit", -1.0)
+		Game.sfx("hit_heavy" if big else "hit", -1.0, float(TONE[a.arm.kind]))
 		Game.sfx("swing", -6.0)
 		l.flinch(0.34 if big else 0.24, 1.0)
-		if big and mv.name == "pass":
+		if big and mv.name in ["pass", "cross", "lock"]:
 			l.stumble()
-	if mv.name == "pass":
-		Game.slowmo(0.30, 0.45)
-		battle.fx.dust(battle.gpos(mv.m, 0.0), 2.6, 12, 1.3)
+	match String(mv.name):
+		"pass":
+			Game.slowmo(0.30, 0.45)
+			battle.fx.dust(battle.gpos(mv.m, 0.0), 2.6, 12, 1.3)
+		"lock":
+			l.stumble(0.7)
+			Game.sfx("roar", -9.0, 1.05)
+		"cross":
+			# 끝나지 않았다: 버텨 냈다
+			Game.music("chase", -6.0)
+			battle.hud.banners.clear()
+			if l == sad[0]:
+				battle.hud.banner("버텨 냈다!", "%s 안장에서 떨어지지 않았다" % World.i_ga(our_name()), true, 1.9)
+			else:
+				battle.hud.banner("베었다!", "그러나 %s 아직 말 위에 있다" % World.i_ga(foe_name()), true, 1.9)
+			_hurrah(b.w, 0.5)
+			Game.sfx("roar", -5.0)
 	battle.stop(0.045, [us(), foe], PackedInt32Array(), big)
 	_hurrah(b.w, 0.22 if big else 0.10)
 	if big:
 		Game.sfx("roar", -11.0, 1.1)
+	if b.w == 0:
+		_gear("bolang_hammer")
+	elif bout.us.dir == Bout.GUARD or b.dirs[0] == Bout.GUARD:
+		_gear("ba_shield")
+	if bout.us.dir == Bout.GUARD and float(bout.us.breath) < 0.9:
+		_gear("rice_ball")
+	if b.rose:
+		_gear("salve")
+	_drop(l, way)
+	if bout.brink() and crosses < 2 and mv.name != "cross":
+		# 다음 합에 끝날 수 있다: 이 마당은 여기까지
+		(mv.blows as Array).resize(mv.i)
+		mv.len = minf(float(mv.len), float(mv.t) + 0.55)
+
+
+## 크게 밀린 쪽이 쥔 것을 놓친다: 긴 무기나 방패가 돌며 날아가 땅에 꽂히고, 허리의 검을 뽑는다(이길 몫은 그대로 — 이미 저울에 담겼다)
+func _drop(l, way: Vector2) -> void:
+	var i := 0 if l == sad[0] else 1
+	if absf(bout.gauge) < DROPS or (bout.gauge > 0.0) == (i == 0):
+		return
+	var nm := String(l.arm.name) if l.arm.kind != "shield" else "방패"
+	if not l.disarm((way + _right(way) * 0.8).normalized()):
+		return
+	Game.slowmo(0.30, 0.7)
+	Game.sfx("clang", 3.0, 1.35)
+	_hurrah(1 - i, 0.5)
+	Game.sfx("roar", -5.0)
+	battle.hud.banners.clear()
+	battle.hud.banner("%s 날아갔다!" % World.i_ga(nm), ("%s 허리의 검을 뽑는다" if nm != "방패" else "%s 칼 한 자루로 버틴다") % World.i_ga(side_name(i)), i == 1, 1.9)
+
+
+## 부차의 창처럼 마주 달릴 때 먼저 닿는 보물
+func _gear_far() -> bool:
+	return float(bout.us.far) > 0.0
 
 
 # ---------- 꾀 ----------
@@ -887,8 +1213,21 @@ func _script(delta: float) -> void:
 	var a = sad[x]
 	var b = sad[1 - x]
 	match mv.name:
+		"lock":
+			_lock_script(delta)
+		"cross":
+			var h := float(mv.hit)
+			if _when(h - 1.22, delta):
+				_cue(0.86)
+			if _when(h - 0.42, delta):
+				# 두 사람 다 온 힘을 실어 휘두른다
+				for s in sad:
+					s.swing(s.style.last if s.style.acts[s.style.last].get("heavy", false) else s.pick(true), 0.42, 1.0)
+			_drums(delta)
 		"part":
-			if _when(1.6, delta):
+			if mv.final:
+				_drums(delta)
+			elif _when(1.6, delta):
 				_hurrah(0, 0.2)
 				_hurrah(1, 0.2)
 				Game.sfx("roar", -9.0)
@@ -900,6 +1239,8 @@ func _script(delta: float) -> void:
 				a.draw_bow()
 			if _when(2.12, delta):
 				var r: Dictionary = bout.play("bow", x == 0)
+				if x == 0:
+					_gear("horn_bow")
 				var from: Vector3 = a.loose()
 				Game.sfx("bow", 2.0)
 				Game.slowmo(0.35, 0.5)
@@ -907,7 +1248,7 @@ func _script(delta: float) -> void:
 				mv.len = 3.35
 		"horse":
 			if mv.set and _when(float(mv.hit) - 0.55, delta):
-				a.swing("l3", 0.55, 0.85)
+				a.swing(a.pick(false), 0.55, 0.85)
 				_say_hint("%s 말을 노린다" % World.i_ga(side_name(x)), x == 0)
 			if mv.set and _when(mv.hit, delta):
 				var r: Dictionary = bout.play("horse", x == 0)
@@ -920,7 +1261,7 @@ func _script(delta: float) -> void:
 					Game.sfx("hit_heavy", 1.0, 0.8)
 				else:
 					_spark(0.7)
-					b.swing("l2", 0.02, 1.0)
+					b.swing(b.pick(false), 0.10, 1.0)
 					Game.sfx("clang", 0.0, 0.9)
 					a.flinch(0.4)
 				_result(r)
@@ -935,6 +1276,8 @@ func _script(delta: float) -> void:
 				if r.ok:
 					b.rear()
 					Game.sfx("officer_shout", 1.0, 0.8)
+				elif x == 1:
+					_gear("handan_shoes")
 				_result(r)
 		"lure":
 			if _when(0.1, delta):
@@ -942,6 +1285,8 @@ func _script(delta: float) -> void:
 				_say_hint("%s 제 군사 쪽으로 달아난다" % World.i_ga(side_name(x)), x == 0)
 			if _when(1.45, delta):
 				var r: Dictionary = bout.play("lure", x == 0)
+				if x == 0:
+					_gear("mohist_plan")
 				mv["res"] = r
 				if not r.ok:
 					mv["halt"] = true
@@ -959,6 +1304,44 @@ func _script(delta: float) -> void:
 				_result(r2)
 
 
+## 힘겨루기: 무기가 맞물려 부르르 떨고, 고리가 겹칠 때 누르면 밀어붙인다
+func _lock_script(delta: float) -> void:
+	var u := float(mv.t)
+	if _when(0.14, delta):
+		for s in sad:
+			s.swing(s.pick(false), 0.32, 1.0)
+	if _when(0.46, delta):
+		for s in sad:
+			s.lock(true)
+		log.clangs += 1
+		_spark(0.5, 0.4)
+		_spark(0.5, 0.8)
+		Game.sfx("clang", 2.0, _tone() * 0.9)
+		Game.sfx("officer_shout", -6.0, 0.95)
+		Game.add_shake(0.5)
+		_cue(0.90)
+	if u > 0.46 and not _blow.has("w"):
+		var sway := sin((u - 0.46) * 5.6) * 0.42
+		var shove: float = {"perfect": 0.85, "good": 0.45}.get(sync.get("how", ""), 0.0)
+		mv.press = lerpf(mv.press, clampf(sway + shove, -1.0, 1.0), 1.0 - exp(-9.0 * delta))
+		sad[0].press = mv.press
+		sad[1].press = -float(mv.press)
+		if fposmod(u, 0.13) < delta:
+			battle.fx.splash(contact() + Vector3(0, 0.1, 0), Vector3(randf_range(-1, 1), 0.6, randf_range(-1, 1)), false)
+			Game.sfx("clang", -17.0, randf_range(1.5, 1.8))
+		Game.add_shake(0.05)
+
+
+## 마지막 한 합을 앞둔 북: 점점 빨라진다
+func _drums(delta: float) -> void:
+	_beat_t -= delta
+	if _beat_t > 0.0:
+		return
+	var k := clampf(float(mv.t) / float(mv.len), 0.0, 1.0)
+	_beat_t = 0.72 if mv.name == "part" else lerpf(0.52, 0.17, k)
+	Game.sfx("drum", -4.0 if mv.name == "part" else -2.0, 0.62)
+
+
 ## 화살 하나. 맞으면 몸에 박히고, 쳐 내면 튕겨 나간다
 func _shoot(from: Vector3, b, r: Dictionary) -> void:
 	var m := MeshInstance3D.new()
@@ -972,7 +1355,7 @@ func _shoot(from: Vector3, b, r: Dictionary) -> void:
 	var sec := clampf(from.distance_to(b.chest()) / 34.0, 0.12, 0.4)
 	_bolts.append({"m": m, "from": from, "to": b, "t": 0.0, "sec": sec, "r": r, "v": Vector3.INF})
 	if not r.ok:
-		b.swing("l1", sec, 1.2)
+		b.swing(b.pick(false), sec, 1.2)
 
 
 func _bolt_tick(delta: float) -> void:
@@ -1075,6 +1458,9 @@ func _finish(w: bool) -> void:
 	wish = ""
 	_save["gauge"] = 1.0 if w else -1.0
 	cry = {"t": 0.0, "text": "%s 對 %s" % [our_name(), foe_name()], "sub": ""}
+	sync = {}
+	show.brink = -1.0
+	var crossed: bool = mv.get("name", "") == "cross" and mv.t > float(mv.hit)
 	for q in _bolts:
 		q.m.queue_free()
 	_bolts = []
@@ -1087,9 +1473,13 @@ func _finish(w: bool) -> void:
 	_save["pb"] = b.at
 	_save["da"] = a.dir()
 	_save["va"] = maxf(a.v, 6.0)
+	if crossed:
+		Game.music("chase", -6.0)
+	else:
+		_sil = 0.30          # 그림자는 마지막 한 합에서 이미 보았다
 	Game.slowmo(0.16, 1.15)
 	Game.sfx("gong", 0.0, 0.8)
-	Game.sfx("hit_heavy", 2.0, 0.8)
+	Game.sfx("hit_heavy", 2.0, 0.8 * float(TONE[a.arm.kind]))
 	Game.sfx("swing_heavy", 0.0, 0.7)
 	Game.add_shake(1.0)
 	battle.fx.splash(b.chest(), Vector3(way.x, 0.5, way.y), true, true)
@@ -1099,7 +1489,9 @@ func _finish(w: bool) -> void:
 		b.flinch(1.0, 1.5)          # 항우는 말에서 떨어지지 않는다: 말머리를 돌린다
 		b.stumble(0.8)
 	else:
-		b.unseat(way + a.dir() * 0.4)
+		# 무기마다 떨어지는 꼴이 다르다: 창은 꿰어 뒤로 날리고, 극은 걸어 제 쪽으로 끌어내리고, 도끼는 높이 튕긴다
+		var w2 := Mounted.way(a.arm.kind)
+		b.unseat(-way * 0.6 + a.dir() * 0.9 if w2 == "hook" else way + a.dir() * 0.4, FELL[w2][0], FELL[w2][1])
 
 
 func _last(delta: float) -> void:
@@ -1182,6 +1574,12 @@ func _settle() -> void:
 		s.free_rider()
 		s.queue_free()
 	sad = []
+	show.queue_free()
+	show = null
+	cam = null
+	battle.cine_fov = 0.0
+	for k in ["rush", "hot", "sil"]:
+		battle.post_mat.set_shader_parameter(k, 0.0)
 	for p in _save.get("pins", []):
 		if is_instance_valid(p):
 			p.get_parent().queue_free()          # 몸에 박힌 화살
@@ -1248,339 +1646,14 @@ func _settle() -> void:
 	proxy = null
 
 
-# ---------- 카메라 ----------
-## 마당마다 어디서 볼지(방향 · 거리 · 높이 · 겨냥)를 정하고 그 값을 부드럽게 따라간다. 자리는 늘 두 사람을 따라 움직이니 말이 달려도 뒤처지지 않는다
-var _cy := 0.0
-var _cd := 15.0
-var _ch := 4.0
-var _lo := Vector2.ZERO                # 두 사람의 가운데에서 비켜 겨누는 만큼
-var _lh := 1.5
-var _cut := true                       # 다음 순간 바로 옮긴다
-
-
-## 떨어지는 이를 볼 자리의 방향: 두 말이 달려 나가는 쪽과 이긴 이의 등 뒤를 비키고, 되도록 옆에서, 둘러선 군사들 안에서
-func _clear_side(fall: Vector2, way: Vector2, da: Vector2, db: Vector2) -> float:
-	var best := 1e9
-	var out := 0.0
-	for k in 16:
-		var o := Vector2.RIGHT.rotated(k * TAU / 16.0)
-		var bad := 1.4 * maxf(0.0, o.dot(da)) + 1.6 * maxf(0.0, o.dot(db)) + 0.5 * absf(o.dot(way)) + 0.9 * maxf(0.0, -o.dot(way))
-		bad += 0.5 * maxf(0.0, (fall + o * 5.2).distance_to(_c) - (_r - 1.6))
-		if bad < best:
-			best = bad
-			out = atan2(o.x, o.y)
-	return out
-
-
-func _camera(delta: float) -> void:
-	var p: Vector2 = sad[0].at
-	var q: Vector2 = sad[1].at
-	var mid := (p + q) * 0.5
-	var sep := p.distance_to(q)
-	var yaw := _cy
-	var dist := 7.0
-	var hi := 2.0
-	var look := mid
-	var lh := 1.5
-	var rate := 3.6
-	var name := String(mv.get("name", ""))
-	var u := float(mv.get("t", 0.0))
-	var x := int(mv.get("x", 0))
-	var wide := (sep * 0.5 + 2.2) / 0.98
-	match step:
-		"ring":
-			# 둥글게 물러난 군사들 위에서, 마주 선 두 사람을 한눈에
-			_cut = true
-			var n := _right(_a)
-			yaw = atan2(n.x, n.y) + 0.24 - 0.08 * t
-			dist = wide + 3.0 - 0.6 * t
-			hi = 4.6 - 0.8 * t
-			look = _c
-			lh = 1.7
-			rate = 30.0
-		"fight":
-			match name:
-				"pass":
-					# 우리 장수의 등 뒤 오른쪽: 적장이 마주 달려와 오른쪽을 스친다
-					var a: Vector2 = mv.a
-					var o := -a * 0.88 + _right(a) * 0.50
-					yaw = atan2(o.x, o.y)
-					look = (p + a * 2.6).lerp(mv.m, smoothstep(0.55, 1.0, u / float(mv.hit)))
-					dist = lerpf(6.6, 5.7, clampf(u / float(mv.hit), 0.0, 1.0))
-					hi = 2.35
-					lh = 1.75
-					rate = 7.0
-				"whirl":
-					yaw = _cy + 0.30 * delta * 3.6
-					dist = maxf(6.2, wide)
-					hi = 2.3
-					rate = 3.6
-				"run", "horse":
-					var e: Vector2 = (mid - _c).normalized() if mid.distance_to(_c) > 0.5 else sad[x].dir()
-					var o := _right(e) * float(mv.way) * 0.86 - e * 0.52
-					yaw = atan2(o.x, o.y)
-					dist = maxf(6.0 if name == "run" else 5.4, wide * 1.05)
-					hi = 2.0 if name == "run" else 1.35
-					lh = 1.75 if name == "run" or not mv.set or u < float(mv.hit) - 0.1 else 2.2
-					rate = 4.2
-				"bow":
-					var a = sad[x]
-					var b = sad[1 - x]
-					var e: Vector2 = ((a.at as Vector2) - _c).normalized()
-					var o := _right(e) * float(mv.way) * 0.94 - e * 0.36
-					yaw = atan2(o.x, o.y)
-					look = (a.at as Vector2).lerp(b.at, 0.16 if u < 2.12 else 0.55)
-					dist = 5.4 if u < 2.12 else 6.4
-					hi = 1.9
-					lh = 1.8 if u < 2.12 else 2.3
-					rate = 4.6
-				"part":
-					# 벌어지는 동안은 옆에서, 말머리를 돌리면 우리 장수의 등 뒤로
-					var ax: Vector2 = ((mv.p1[1] as Vector2) - (mv.p1[0] as Vector2)).normalized()
-					var n := _right(ax)
-					var o := (n if n.dot(Vector2(sin(_cy), cos(_cy))) >= 0.0 else -n) if u < 1.15 else -ax * 0.88 + n * 0.50
-					yaw = atan2(o.x, o.y)
-					look = mid if u < 1.15 else p + ax * 2.6
-					dist = maxf(6.5, wide) if u < 1.15 else 6.6
-					hi = 2.6
-					lh = 1.7
-					rate = 3.4
-					_cd = maxf(_cd, wide) if u < 1.15 else _cd          # 벌어지는 두 사람을 놓치지 않게
-					if _when(1.15, delta):
-						_cut = true
-				"taunt":
-					# 욕하는 이의 얼굴 → 성난 이의 말
-					var ax: Vector2 = ((sad[1].at as Vector2) - (sad[0].at as Vector2)).normalized()
-					if u < 1.15:
-						var n := _right(ax)
-						yaw = atan2(n.x, n.y)
-						dist = maxf(6.5, wide)
-						hi = 2.8
-						rate = 3.0
-					else:
-						var i := x if u < 2.45 else 1 - x
-						var to: Vector2 = ((sad[1 - i].at as Vector2) - (sad[i].at as Vector2)).normalized()
-						var o := to.rotated(0.62 if i == 0 else -0.62)
-						yaw = atan2(o.x, o.y)
-						look = sad[i].at
-						dist = 4.6 if u < 2.45 else 6.4
-						hi = 1.7
-						lh = 2.0 if u < 2.45 else 2.5
-						if _when(1.15, delta) or _when(2.45, delta):
-							_cut = true
-				"lure":
-					var a = sad[x]
-					var b = sad[1 - x]
-					var way: Vector2 = a.dir()
-					var o := way * 0.9 + _right(way) * 0.45 * (1.0 if _right(way).dot(_c - (a.at as Vector2)) > 0.0 else -1.0)
-					if u < 1.4:
-						yaw = atan2(o.x, o.y)
-						look = (a.at as Vector2).lerp(b.at, 0.3)
-						dist = 6.4
-						hi = 2.0
-						rate = 4.0
-					else:
-						# 살이 쏟아지는 쪽을 옆에서
-						var f: Vector2 = ((b.at as Vector2) - (mv.edge as Vector2)).normalized()
-						var n := _right(f) * (1.0 if _right(f).dot(_c - (b.at as Vector2)) >= 0.0 else -1.0)
-						yaw = atan2(n.x + f.x * 0.35, n.y + f.y * 0.35)
-						look = b.at
-						dist = 7.0
-						hi = 2.2
-						lh = 2.4
-						rate = 5.0
-						if _when(1.4, delta):
-							_cut = true
-		"last":
-			var a = sad[0 if win else 1]
-			var b = sad[1 if win else 0]
-			var fall: Vector2 = b.at
-			if not b.mounted:
-				fall = Vector2(b.who.position.x, b.who.position.z) if not b._fly.has("pivot") else Vector2(b._fly.pivot.x, b._fly.pivot.z)
-			if t < (1.0 if b.mounted else 1.3):
-				# 떨어지는 몸을 낮은 옆자리에서
-				if not _save.has("side"):
-					_save["side"] = _clear_side(fall, _save.way, _save.da, b.dir())
-				yaw = _save.side
-				look = fall.lerp(a.at, 0.10)
-				dist = 5.2
-				hi = 1.15
-				lh = 1.25
-				rate = 6.0
-			elif b.mounted:
-				# 말머리를 돌려 가는 항우를, 이긴 사람의 등 뒤에서
-				var o: Vector2 = ((a.at as Vector2) - fall).normalized().rotated(0.5)
-				yaw = atan2(o.x, o.y)
-				look = (a.at as Vector2).lerp(fall, 0.30)
-				dist = 6.6
-				hi = 2.1
-				lh = 2.2
-				rate = 4.0
-				_cut = _cut or _when_t(1.0, delta)
-			else:
-				# 쓰러진 이의 곁에서 올려다본, 이긴 사람. 둘러선 군사들 안에 설 수 있는 쪽을 처음에 고른다
-				look = fall.lerp(a.at, 0.52)
-				dist = maxf(5.4, fall.distance_to(a.at) * 0.5 + 3.6)
-				var ax: Vector2 = (fall - (a.at as Vector2)).normalized()
-				if not _save.has("turn"):
-					var best := 1e9
-					for w in [1.2, -1.2, 1.6, -1.6, 0.8, -0.8]:
-						var over := maxf(0.0, (look + ax.rotated(w) * dist).distance_to(_c) - (_r - 1.6))
-						if over < best - 0.05:
-							best = over
-							_save["turn"] = w
-				var o := ax.rotated(_save.turn)
-				yaw = atan2(o.x, o.y)
-				hi = 0.95
-				lh = 1.9
-				rate = 2.6
-	if _cut:
-		_cy = yaw
-		_cd = dist
-		_ch = hi
-		_lo = look - mid
-		_lh = lh
-		_cut = false
-	else:
-		var k := 1.0 - exp(-rate * delta)
-		_cy = lerp_angle(_cy, yaw, k)
-		_cd = lerpf(_cd, dist, k)
-		_ch = lerpf(_ch, hi, k)
-		_lo = _lo.lerp(look - mid, k)
-		_lh = lerpf(_lh, lh, k)
-	var at := mid + _lo
-	var pos := at + Vector2(sin(_cy), cos(_cy)) * _cd
-	if step != "ring":
-		pos = _c + (pos - _c).limit_length(_r - 1.4)          # 둘러선 군사들 안에서
-		for s in sad:
-			# 말이 화면을 가리지 않게 비켜선다
-			var d: Vector2 = pos - (s.at if s.mounted else s._horse_at)
-			if d.length() < 3.1:
-				pos += d.normalized() * (3.1 - d.length()) if d.length() > 0.05 else Vector2.ZERO
-	battle.cine_pos = battle.gpos(pos, _ch)
-	battle.cine_look = battle.gpos(at, _lh)
-	battle._cine_snap = true
-	# 둘러선 군사는 흐리게, 두 사람만 또렷하게
-	var far := maxf(pos.distance_to(p), pos.distance_to(q)) + 3.0
-	battle.lens(0.0 if step == "ring" or far > 15.0 else far)
-
-
-# ---------- 화면(hud.gd의 _draw_hud가 부른다) ----------
+# ---------- 화면(hud.gd의 _draw_hud가 부른다. 그리는 것은 duel_show.gd) ----------
 const GOOD := Color("#2c5e50")
 const BAD := Color("#a31f12")
 
 
-func draw(hud, S: Vector2) -> void:
-	var ink := Game.INK
-	var cv = hud.canvas
-	var into := clampf(t / 0.4, 0.0, 1.0) if step == "ring" else 1.0
-	var w := 1040.0
-	var x := S.x * 0.5 - w * 0.5
-	hud._panel(Rect2(x, 26, w, 116), into)
-	hud._t(Vector2(x, 66), "일기토", 34, Color(Game.HAN, into), Game.font_brush, HORIZONTAL_ALIGNMENT_CENTER, w)
-	for i in 2:
-		var s: Dictionary = bout.us if i == 0 else bout.them
-		var col: Color = (battle.our_color() if i == 0 else battle.enemy_color()).darkened(0.12)
-		var left := i == 0
-		_stamp(hud, Vector2(S.x * 0.5 - 106.0 if left else S.x * 0.5 + 62.0, 34), 44.0, s, left, into)
-		# 이름과 무력(다치거나 지쳐 깎이면 지금 것을 붉게)
-		var nx := x + 22.0 if left else x + w - 22.0
-		var nw := Game.font_bold.get_string_size(s.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x
-		hud._t(Vector2(nx if left else nx - nw, 66), s.name, 32, Color(col if left else ink, into), Game.font_bold)
-		var cutdown: bool = roundi(s.might) < roundi(s.base)
-		var txt := "무력 %d" % roundi(s.base)
-		var now := "→ %d" % roundi(s.might)
-		var tw := Game.font_bold.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
-		var mw := Game.font_bold.get_string_size(now, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
-		var full := tw + (8.0 + mw if cutdown else 0.0)
-		var px := nx + nw + 16.0 if left else nx - nw - 16.0 - full
-		hud._t(Vector2(px, 65), txt, 22, Color(Game.INK3 if cutdown else ink, into), Game.font_bold)
-		if cutdown:
-			hud._t(Vector2(px + tw + 8.0, 66), now, 24, Color(BAD, into), Game.font_bold)
-		# 숨: 몰아치면 줄고 막으면 는다
-		var bw := 330.0
-		var bx := x + 22.0 if left else x + w - 22.0 - bw
-		var out: bool = Bout.winded(s)
-		hud._t(Vector2(bx if left else bx + bw - 22.0, 129), "숨", 20, Color(BAD if out else ink, into), Game.font_bold)
-		var br := Rect2(bx + (30.0 if left else 0.0), 115, bw - 30.0, 13)
-		cv.draw_rect(br, Color(0.27, 0.25, 0.24, 0.55 * into))
-		var fill := br.size.x * float(s.breath)
-		var bc := BAD if out else GOOD.lightened(0.12)
-		if out:
-			bc = bc.lightened(0.25 * (0.5 + 0.5 * sin(log.sec * 9.0)))
-		cv.draw_rect(Rect2(br.position + Vector2(0.0 if left else br.size.x - fill, 0), Vector2(fill, br.size.y)), Color(bc, into))
-		cv.draw_rect(br, Color(ink, 0.8 * into), false, 1.5)
-	# 기세의 저울
-	var r := Rect2(x + 22, 82, w - 44, 24)
-	cv.draw_rect(r, Color(battle.enemy_color().darkened(0.35), into))
-	cv.draw_rect(Rect2(r.position, Vector2(r.size.x * (gauge + 1.0) * 0.5, r.size.y)), Color(battle.our_color(), into))
-	cv.draw_rect(Rect2(r.position.x + r.size.x * 0.5 - 1.5, r.position.y - 5, 3, r.size.y + 10), Color(Game.PAPER, into))
-	var gx := r.position.x + r.size.x * (gauge + 1.0) * 0.5
-	cv.draw_rect(Rect2(gx - 3, r.position.y - 3, 6, r.size.y + 6), Color(Game.PAPER, into))
-	cv.draw_rect(r, Color(ink, into), false, 2.0)
-	if step == "last":
-		var a := clampf(float(cry.t) / 0.15, 0.0, 1.0)
-		hud._brush(Vector2(0, S.y * 0.32), cry.text, 120, Color(Game.HAN if win else ink, a), HORIZONTAL_ALIGNMENT_CENTER, S.x, 16)
-		if cry.sub != "":
-			hud._swash(Vector2(S.x * 0.5, S.y * 0.32 + 66.0), 760.0, 66.0, 1.0, (t - 1.0) / 0.3)
-			hud._t(Vector2(0, S.y * 0.32 + 78.0), cry.sub, 36, ink, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, S.x, 8)
-		return
-	hud._t(Vector2(x, 131), "이길 몫 %d%%" % clampi(roundi(100.0 * bout.chance()), 1, 99), 24, Color(ink, into), Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, w)
-	if step == "fight" and hud.banners.is_empty():
-		_plates(hud, S)
-	_buttons(hud, S, into)
-
-
-## 방향을 새긴 도장과 그 이름: 공격은 붉게, 방어는 옥빛, 꾀는 먹빛
-func _stamp(hud, at: Vector2, size: float, s: Dictionary, left: bool, a: float) -> void:
-	var c := _hue(s)
-	hud.canvas.draw_rect(Rect2(at, Vector2(size, size)), Color(c, a))
-	hud.canvas.draw_rect(Rect2(at + Vector2(3, 3), Vector2(size - 6, size - 6)), Color(Game.PAPER, 0.85 * a), false, 1.5)
-	hud._brush(at + Vector2(0, size * 0.80), _glyph(s), int(size * 0.76), Color(Game.PAPER, a), HORIZONTAL_ALIGNMENT_CENTER, size)
-	var word: String = "성남" if s.rage > 0 else Bout.WORD[Bout.TRICK if _sly(s) else int(s.dir)]
-	hud._t(at + Vector2(-88.0 if left else size + 8.0, 32), word, 24, Color(c, a), Game.font_bold, HORIZONTAL_ALIGNMENT_RIGHT if left else HORIZONTAL_ALIGNMENT_LEFT, 80.0)
-
-
-## 지금 꾀를 부리고 있거나 부리려 한다
-func _sly(s: Dictionary) -> bool:
-	return s.plot != "" or s.dir == Bout.TRICK or s == bout.us and wish != "" or mv.get("name", "") in Bout.TRICKS and int(mv.x) == (0 if s == bout.us else 1)
-
-
-func _hue(s: Dictionary) -> Color:
-	if _sly(s):
-		return Color("#3a3350")
-	return BAD if s.dir == Bout.ATTACK else GOOD
-
-
-func _glyph(s: Dictionary) -> String:
-	if s.rage > 0:
-		return "怒"
-	return Bout.GLYPH[Bout.TRICK if _sly(s) else int(s.dir)]
-
-
-## 말 위의 두 사람 머리 위: 이름과 방향, 둥근 획은 남은 숨
-func _plates(hud, _S: Vector2) -> void:
-	var at := []
-	for i in 2:
-		var head: Vector3 = sad[i].doll.global_transform * Vector3(0, 2.05, 0)
-		if battle.cam.is_position_behind(head):
-			return
-		at.append(battle.cam.unproject_position(head) + Vector2(0, -34))
-	var dx: float = at[1].x - at[0].x
-	if absf(dx) < 150.0 and absf(at[1].y - at[0].y) < 70.0:
-		var m := (150.0 - absf(dx)) * 0.5 * (1.0 if dx >= 0.0 else -1.0)
-		at[0].x -= m
-		at[1].x += m
-	for i in 2:
-		var s: Dictionary = bout.us if i == 0 else bout.them
-		var c := _hue(s)
-		var o: Vector2 = at[i]
-		o.y = maxf(o.y, 214.0)
-		hud.canvas.draw_circle(o, 25.0, Color(Game.INK, 0.78))
-		hud.canvas.draw_circle(o, 20.0, c)
-		hud._brush(o + Vector2(-20, 11), _glyph(s), 30, Game.PAPER, HORIZONTAL_ALIGNMENT_CENTER, 40.0)
-		hud.canvas.draw_arc(o, 25.0, -PI * 0.5, -PI * 0.5 + TAU * float(s.breath), 40, Color("#e0644e") if Bout.winded(s) else Color("#8fd0b4"), 5.0, true)
-		hud._t(o + Vector2(-100, -32), s.name, 22, battle.our_color().darkened(0.1) if i == 0 else Game.INK, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, 200.0, 7)
+func draw(_hud, S: Vector2) -> void:
+	if show != null and is_instance_valid(show):
+		show.draw_fight(S)
 
 
 ## 지금 무엇을 하면 좋은지 한 줄로
@@ -1604,55 +1677,7 @@ func advice() -> Array:
 	return ["", Game.INK]
 
 
-## 아래의 단추 셋: 공격 · 방어 · 꾀. 고른 방향은 붉은 테두리
-func _buttons(hud, S: Vector2, into: float) -> void:
-	var cv = hud.canvas
-	var ink := Game.INK
-	var c: Dictionary = bout.best(bout.us, bout.them)
-	var none: bool = c.is_empty() or bout.us.left <= 0
-	var rows := [
-		[Game.button_name("light"), "공격", "크게 몰아친다 · 숨이 찬다", bout.us.dir == Bout.ATTACK],
-		[Game.button_name("guard"), "방어", "막으며 숨을 고른다", bout.us.dir == Bout.GUARD],
-		[Game.button_name("heavy"), "꾀", "틈을 보고 있다" if wish != "" else ("남은 꾀가 없다" if none else c.name), wish != ""],
-	]
-	var widths := [330.0, 300.0, 430.0]
-	var gap := 14.0
-	var x: float = (S.x - widths[0] - widths[1] - widths[2] - gap * 2.0) * 0.5
-	var y := S.y - 106.0
-	var adv := advice()
-	if adv[0] != "" and step == "fight":
-		var aw := Game.font_bold.get_string_size(adv[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x + 90.0
-		hud._swash(Vector2(S.x * 0.5, y - 36.0), aw, 50.0, 1.0, 1.0)
-		hud._t(Vector2(0, y - 26.0), adv[0], 28, adv[1], Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, S.x, 6)
-	for i in 3:
-		var e: Array = rows[i]
-		var dead := i == 2 and none and wish == ""
-		var r := Rect2(x, y, widths[i], 86.0)
-		hud._panel(r, into)
-		if e[3]:
-			cv.draw_rect(r, Color([BAD, GOOD, Color("#3a3350")][i], 0.13 * into))
-			cv.draw_rect(r.grow(1.0), Color([BAD, GOOD, Color("#3a3350")][i], into), false, 5.0)
-		if _press[i] > 0.0:
-			cv.draw_rect(r, Color(Game.PAPER, 0.75 * _press[i]))
-		var key := String(e[0])
-		var kw := maxf(46.0, Game.font_bold.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x + 20.0)
-		cv.draw_rect(Rect2(x + 14, y + 13, kw, 38), Color(ink if not dead else Game.INK3, into))
-		hud._t(Vector2(x + 14, y + 41), key, 24, Color(Game.PAPER, into), Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, kw)
-		hud._t(Vector2(x + 26 + kw, y + 43), e[1], 30, Color(ink if not dead else Game.INK3, into), Game.font_bold)
-		hud._fit(Vector2(x + 16, y + 74), e[2], 20, Color(ink if not dead else Game.INK3, into), widths[i] - 32.0)
-		if i == 2 and not none:
-			hud._t(Vector2(x, y + 43), "%d%%" % roundi(100.0 * float(c.odds)), 30, Color(BAD, into), Game.font_bold, HORIZONTAL_ALIGNMENT_RIGHT, widths[i] - 16.0)
-			for k in 2:
-				var o := Vector2(x + widths[i] - 108.0 - k * 22.0, y + 32.0)
-				cv.draw_circle(o, 8.0, Color(ink, into))
-				if k >= bout.us.left:
-					cv.draw_circle(o, 5.5, Color(Game.PAPER, into))
-		x += widths[i] + gap
-	hud._panel(Rect2(S.x - 190.0, S.y - 62.0, 160.0, 40.0), into)
-	hud._t(Vector2(S.x - 190.0, S.y - 35.0), "%s  넘기기" % Game.button_name("dodge"), 20, Color(ink, into), Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, 160.0)
-
-
-## 싸움터 위의 안내: 적장이 부른다 / 이름을 부를 수 있다. 나설 사람마다 이길 몫을 보인다
+## 싸움터 위의 안내: 적장이 부른다 / 이름을 부를 수 있다. 나설 사람마다 형세를 말로 보인다(숫자는 보이지 않는다)
 func draw_ask(hud, S: Vector2) -> void:
 	if ask.is_empty() and not can_call:
 		return
@@ -1684,9 +1709,8 @@ func draw_ask(hud, S: Vector2) -> void:
 	else:
 		var f := card(battle.foe_id)
 		hud._t(Vector2(x + 18, yy + 32), "%s %s" % [World.i_ga(foe_name()), "나왔다" if ask.get("ours", false) else "부른다"], 28, BAD, Game.font_bold)
-		hud._t(Vector2(x, yy + 32), "무력 %d" % int(f.get("str", 72)), 26, Game.INK, Game.font_bold, HORIZONTAL_ALIGNMENT_RIGHT, w - 18.0)
+		hud._t(Vector2(x, yy + 32), "무력 %d · %s" % [int(f.get("str", 72)), Arms.kind_name(Arms.of(battle.foe_id))], 24, Game.INK, Game.font_bold, HORIZONTAL_ALIGNMENT_RIGHT, w - 18.0)
 		hud._t(Vector2(x + 18, yy + 62), "그냥 두면 %s" % ("%s 나선다" % World.i_ga(battle.hero_name) if ask.get("ours", false) else "거절한다"), 20, Game.INK3, Game.font_bold)
-		hud._t(Vector2(x, yy + 62), "이길 몫", 20, Game.INK3, Game.font_bold, HORIZONTAL_ALIGNMENT_RIGHT, w - 18.0)
 		hud.canvas.draw_rect(Rect2(x + 18, yy + 72, (w - 36.0) * (1.0 - float(ask.t) / ASK_SEC), 4), Game.HAN)
 		yy += 82.0
 	for r in rows:
@@ -1700,6 +1724,6 @@ func draw_ask(hud, S: Vector2) -> void:
 			var o := float(r[3])
 			hud._t(Vector2(x + 30 + kw, yy + 20), r[1], 24, Game.INK, Game.font_bold)
 			var hurt: bool = roundi(s.might) < roundi(s.base)
-			hud._t(Vector2(x + 30 + kw, yy + 44), "무력 %d%s" % [roundi(s.base), " → %d (다쳤다)" % roundi(s.might) if hurt else ""], 19, BAD if hurt else Game.INK3, Game.font_bold)
-			hud._t(Vector2(x, yy + 38), "%d%%" % roundi(o * 100.0), 36, GOOD if o >= 0.6 else (Game.INK if o >= 0.4 else BAD), Game.font_bold, HORIZONTAL_ALIGNMENT_RIGHT, w - 18.0)
+			hud._t(Vector2(x + 30 + kw, yy + 44), "무력 %d%s · %s" % [roundi(s.base), " → %d (다쳤다)" % roundi(s.might) if hurt else "", Arms.kind_name(s.arm)], 19, BAD if hurt else Game.INK3, Game.font_bold)
+			hud._t(Vector2(x, yy + 34), Show.hope(o), 25, Show.shade(o), Game.font_bold, HORIZONTAL_ALIGNMENT_RIGHT, w - 18.0)
 		yy += rh

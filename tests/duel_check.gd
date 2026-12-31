@@ -17,10 +17,13 @@ func _ok(c: bool, what: String) -> void:
 
 
 ## how: fixed 늘 공격 · guard 늘 방어 · read 숨을 보고 바꾼다 · 뒤에 "+꾀"가 붙으면 권하는 꾀를 두 번 쓴다
-func _run(a: Array, b: Array, how: String, foe_tricks: bool, times := TIMES, level := 1) -> Dictionary:
+## more: arms 두 사람의 무기 · relics 우리가 지닌 보물 · surge 힘겨루기와 마지막 한 합마다 고리에 맞춰 누른 기합
+func _run(a: Array, b: Array, how: String, foe_tricks: bool, times := TIMES, level := 1, more := {}) -> Dictionary:
 	var out := {"win": 0, "n": 0, "clean_loss": 0, "loss": 0, "foe_hit": 0, "ours": 0}
+	var arms: Array = more.get("arms", ["sword", "sword"])
+	var surge: float = Bout.SURGE.get(more.get("surge", ""), 1.0)
 	for q in times:
-		var bt = Bout.new(Bout.side(a[3], "우리", a[0], a[1], "spear", 0.0, ALL if "꾀" in how else []), Bout.side(b[3], "적장", b[0], b[1], b[2], 0.0, ALL if foe_tricks else []), level)
+		var bt = Bout.new(Bout.side(a[3], "우리", a[0], a[1], "spear", 0.0, ALL if "꾀" in how else [], arms[0], more.get("relics", [])), Bout.side(b[3], "적장", b[0], b[1], b[2], 0.0, ALL if foe_tricks else [], arms[1]), level)
 		bt.rng.seed = q * 7919 + 13
 		if not foe_tricks:
 			bt.them.left = 0
@@ -42,7 +45,12 @@ func _run(a: Array, b: Array, how: String, foe_tricks: bool, times := TIMES, lev
 				var c: Dictionary = bt.best(bt.us, bt.them)
 				if not c.is_empty():
 					out.ours += 1 if bt.play(c.id, true).ok else 0
-			bt.strike()
+			if bt.brink():
+				bt.strike("cross", surge)
+			elif bt.n in [3, 9]:
+				bt.strike("lock", surge)
+			else:
+				bt.strike()
 		out.n += bt.n
 		if bt.over > 0:
 			out.win += 1
@@ -93,6 +101,24 @@ func _initialize() -> void:
 	_ok(good > even + 0.05 and good < 0.70, "맞수, 숨을 보고 바꿈: 이김 %.3f · %.1f합" % [r.w, r.len])
 	r = _run([80, 60, "spear", ""], [80, 60, "spear", ""], "read+꾀", true)
 	_ok(r.w > good + 0.04 and r.w < 0.85, "맞수, 숨도 보고 꾀도 씀(상대도 꾀): 이김 %.3f · %.1f합" % [r.w, r.len])
+	# 무기의 맛: 무엇을 쥐든 온 판의 이길 몫은 거의 그대로다(맛은 마당마다 다르고, 한 바퀴를 돌면 비긴다)
+	for w in [["spear", "sword"], ["sword", "spear"], ["ji", "dao"], ["axe", "sword"], ["shield", "spear"]]:
+		r = _run([80, 60, "spear", ""], [80, 60, "spear", ""], "fixed", false, TIMES, 1, {"arms": w})
+		_ok(absf(r.w - even) < 0.06, "맞수, 무기 %s 대 %s: 이김 %.3f(칼 대 칼 %.3f) · %.1f합" % [w[0], w[1], r.w, even, r.len])
+	# 기합: 고리에 늘 딱 맞춰 누르면 맞수를 조금 더 이기지만, 힘의 차이를 뒤집지는 못한다
+	r = _run([80, 60, "spear", ""], [80, 60, "spear", ""], "read", false, TIMES, 1, {"surge": "perfect"})
+	_ok(r.w > good + 0.04 and r.w < good + 0.24, "맞수, 고리에 늘 딱 맞춤: 이김 %.3f(누르지 않으면 %.3f)" % [r.w, good])
+	r = _run([80, 98, "guard", ""], [93, 32, "fierce", ""], "read", false, TIMES, 1, {"surge": "perfect"})
+	_ok(r.w < 0.09, "아흔 못 되는 이(80 대 93), 고리에 늘 딱 맞춤: 이김 %.3f" % r.w)
+	# 보물: 저마다 조금씩 거든다
+	var top := 0.0
+	for id in Bout.GEAR:
+		var g: Dictionary = _run([80, 60, "spear", ""], [80, 60, "spear", ""], "read+꾀", true, TIMES, 1, {"relics": [id], "arms": [{"night_sword": "sword", "fuchai_spear": "spear", "bolang_hammer": "hammer", "ba_shield": "shield"}.get(id, "sword"), "sword"]})
+		top = maxf(top, g.w)
+		print("[일기토 셈]   보물 %s: 이김 %.3f" % [id, g.w])
+	_ok(top < 0.80, "보물 하나로 맞수를 이기는 몫의 꼭대기 %.3f" % top)
+	r = _run([80, 98, "guard", ""], [93, 32, "fierce", ""], "read", false, TIMES, 1, {"surge": "perfect", "relics": ["salve", "tiger_skin"]})
+	_ok(r.w < 0.12, "아흔 못 되는 이(80 대 93), 보물 둘에 고리까지: 이김 %.3f" % r.w)
 	r = _run([80, 60, "spear", ""], [74, 46, "fierce", ""], "fixed", true)
 	for t in ["fierce", "spear", "guard"]:
 		print("[일기토 셈] 맞수 %s: 늘 공격 %.3f · 늘 방어 %.3f · 숨을 봄 %.3f" % [t, _run([80, 60, "spear", ""], [80, 60, t, ""], "fixed", false).w, _run([80, 60, "spear", ""], [80, 60, t, ""], "guard", false).w, _run([80, 60, "spear", ""], [80, 60, t, ""], "read", false).w])

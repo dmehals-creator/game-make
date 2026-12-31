@@ -8,6 +8,7 @@ uniform float tail = 0.0;     // 0 → 1 지나간 만큼(오른쪽부터 사라
 uniform vec2 px = vec2(1920.0, 380.0);
 uniform float seed = 0.0;
 uniform float rag = 0.0;      // 1 = 오른쪽 끝도 갈라진 짧은 붓질
+uniform float mirror = 0.0;   // 1 = 왼쪽 끝이 갈라진다(오른쪽에서 들어온 붓질)
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vnoise(vec2 p) {
@@ -16,7 +17,8 @@ float vnoise(vec2 p) {
 }
 
 void fragment() {
-	vec2 p = UV * px;
+	vec2 at = vec2(mix(UV.x, 1.0 - UV.x, mirror), UV.y);
+	vec2 p = at * px;
 	// 위아래 가장자리: 붓털 자국
 	float w = vnoise(vec2(p.x * 0.004 + seed, 3.0)) * 16.0 + vnoise(vec2(p.x * 0.03, 7.0 + seed)) * 6.0;
 	float w2 = vnoise(vec2(p.x * 0.004 + seed, 13.0)) * 16.0 + vnoise(vec2(p.x * 0.03, 17.0 + seed)) * 6.0;
@@ -24,7 +26,7 @@ void fragment() {
 	float a = smoothstep(0.0, 2.0, d);
 	// 들어오고 나가는 끝: 마른 붓처럼 갈라진 결
 	float hair = vnoise(vec2(p.y * 0.13, seed)) * 0.13 + vnoise(vec2(p.y * 0.5, seed + 5.0)) * 0.05;
-	float x = 1.0 - UV.x;
+	float x = 1.0 - at.x;
 	a *= smoothstep(0.0, 0.02, head * 1.22 - x - hair);
 	a *= smoothstep(0.0, 0.02, x + hair - tail * 1.22 + 0.001);
 	a *= mix(1.0, smoothstep(0.0, 0.015, x - hair * 0.35), rag);
