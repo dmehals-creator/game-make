@@ -23,6 +23,7 @@ const Heroes = preload("res://src/hero/heroes.gd")
 const Story = preload("res://src/battle/story.gd")
 const Duo = preload("res://src/battle/duo.gd")
 const Triumph = preload("res://src/battle/triumph.gd")
+const Calls = preload("res://src/core/calls.gd")
 
 var field: Node3D
 var crowd: Node3D
@@ -388,7 +389,11 @@ func say(who: String, key: String, rank: int = 1, wait: float = 0.0) -> void:
 	if rank <= 2 and time - float(_said.get(who + key, -99.0)) < SAY_AGAIN:
 		return
 	_said[who + key] = time
-	var t := Game.voice(who, key, rank)
+	# 이름을 부르는 말은 그 사람이 앞장설 때만(calls.gd)
+	var c := Calls.fit(who, key, [hero_id])
+	who = c.who
+	key = c.key
+	var t: String = c.text if c.text != "" else Game.voice(who, key, rank)
 	if t == "" and who == hero_id:
 		t = _plain_word(who, key, rank)
 	if t == "":
@@ -1301,7 +1306,8 @@ func _officer_enter(name: String, side: String, tip: String) -> void:
 		key = enter_word
 	enter_word = ""
 	hud.foe_face.set_who(foe_id if Portrait.has_pic(foe_id) else "")
-	var line := Game.voice(who, key, 5)
+	var c := Calls.fit(who, key, [hero_id])
+	var line: String = c.text if c.text != "" else Game.voice(c.who, c.key, 5)
 	var sec := maxf(2.6, Game.voice_len() + 0.5 if Game.voice_who == who else 0.0)
 	# 싸움 한가운데에서는 띠가 눈앞을 오래 가리지 않게 짧게, 그동안 싸움은 거의 멈춘다(말은 이어서 들린다)
 	var mid: bool = phase == "hold"

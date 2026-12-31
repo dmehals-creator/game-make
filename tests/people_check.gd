@@ -3,6 +3,8 @@
 ## 끝나면 종료 코드 0(문제 없음) 또는 1.
 extends SceneTree
 
+const Calls = preload("res://src/core/calls.gd")
+
 var bad := 0
 
 
@@ -44,6 +46,7 @@ func _init() -> void:
 			if f.ends_with(".ogg") and not voices.get(who, {}).get("lines", {}).has(f.get_basename()):
 				_no("대사 표에 없는 녹음 %s/%s" % [who, f])
 	print("목소리 %d줄 · %.0f초 · 가장 긴 줄 %s %.1f초" % [n, sec, longest[0], longest[1]])
+	_calls(voices)
 	var faces := _json("res://data/portraits.json")
 	var alt := 0
 	for id in faces:
@@ -120,6 +123,38 @@ func _init() -> void:
 	print("막사의 말 %d 확인" % (talks as Array).size())
 	print("시나리오 사람 %d명 · 기연 %d 확인 · 문제 %d" % [ids.size(), (enc.get("meets", []) as Array).size(), bad])
 	quit(1 if bad > 0 else 0)
+
+
+## 싸움에서 상대나 동료의 이름을 부르는 말은 그 사람이 없을 때의 말도 있어야 한다(src/core/calls.gd)
+func _calls(voices: Dictionary) -> void:
+	var called := RegEx.create_from_string("한신|유방|한왕|대장군|대왕|패왕|항우|폐하|장량|팽월|영포")
+	var fight := RegEx.create_from_string("^(enter|fall|taunt|m_|duo|x_chase|chase|w_)")
+	# 저를 밝히는 말, 제 임금을 부르는 말, 옛 벗을 말하는 말, 묻혀 있는 이야기 싸움의 말
+	const OWN := ["xiangyu/enter", "caojiu/fall", "zhonglimei/fall_liubang", "xiangbo/enter", "yingbu/enter"]
+	var n := 0
+	for who in voices:
+		for key in voices[who].lines:
+			var k: String = who + "/" + key
+			var t: String = voices[who].lines[key]
+			if fight.search(key) == null or called.search(t) == null or k in OWN:
+				continue
+			n += 1
+			if not Calls.TO.has(k):
+				_no("없는 사람을 부를 수 있는 말 %s 「%s」 — calls.gd에 적을 것" % [k, t])
+	for k in Calls.TO:
+		var e: Array = Calls.TO[k]
+		var who := String(k).get_slice("/", 0)
+		if not voices.get(who, {}).get("lines", {}).has(String(k).get_slice("/", 1)):
+			_no("calls.gd의 %s는 대사 표에 없음" % k)
+		var c := Calls.fit(who, String(k).get_slice("/", 1), [])
+		var t: String = c.text if c.text != "" else String(voices.get(c.who, {}).get("lines", {}).get(c.key, ""))
+		if t == "":
+			_no("calls.gd의 %s는 바꿀 말이 없음" % k)
+		if c.who == who and called.search(t) != null and not String(e[1]) in OWN and not (who + "/" + String(c.key)) in OWN:
+			_no("바꾼 말도 사람을 부름 %s 「%s」" % [k, t])
+		if Calls.fit(who, String(k).get_slice("/", 1), [e[0]]).key != String(k).get_slice("/", 1):
+			_no("그 사람이 있는데 말이 바뀜 %s" % k)
+	print("이름을 부르는 말 %d줄, 모두 그 사람이 있을 때만" % n)
 
 
 func _json(p: String) -> Dictionary:

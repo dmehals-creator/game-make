@@ -19,6 +19,7 @@ const RelicArt = preload("res://src/ui/relic_art.gd")
 const Weather = preload("res://src/battle/weather.gd")
 const Wits = preload("res://src/battle/wits.gd")
 const Heroes = preload("res://src/hero/heroes.gd")
+const Calls = preload("res://src/core/calls.gd")
 
 const TOP_H := 84.0
 const SIDE_W := 520.0
@@ -3896,8 +3897,6 @@ func _dlg_battle_report(r: Dictionary) -> void:
 	# 말하는 사람: 이기면 진 적장, 지면 이긴 적장
 	var foe: String = r.get("def_leader" if mine_att else "att_leader", "")
 	var foe_key := "fall" if good else "enter"
-	if good and Game.voice_text(foe, "fall_liubang") != "" and not "hanxin" in r.get("ours", []):
-		foe_key = "fall_liubang"          # 한신에게 하던 마지막 말은 한신이 싸운 싸움에서만
 	if foe != "" and w.chars.has(foe):
 		row.add_child(_bust_named(foe, 300, 390, false, w.fname(r.get("def_faction" if mine_att else "att_faction", ""))))
 	v.add_child(_lbl(("이겼다" if good else "졌다") + " — " + w.pname(r.get("to", "")), 60, Game.HAN if good else Game.INK, Game.font_brush))
@@ -3922,8 +3921,10 @@ func _dlg_battle_report(r: Dictionary) -> void:
 	if good and foe == "xiangyu" and w.chars.has(foe) and w.chars[foe].status == "active":
 		foe_key = "" if r.get("king", 0) > 0 else "xy_home"
 	if foe != "" and foe_key != "" and Game.voice_text(foe, foe_key) != "" and good:
-		_quote(v, foe, foe_key, 26, 660)
-		_say_all([[foe, foe_key]], 0.6)
+		var c := Calls.fit(foe, foe_key, r.get("ours", []))          # 한신에게 하던 마지막 말은 한신이 싸운 싸움에서만
+		_quote(v, foe, c.key, 26, 660, c.text)
+		if c.text == "":
+			_say_all([[foe, c.key]], 0.6)
 	var fates := HFlowContainer.new()
 	fates.add_theme_constant_override("h_separation", 22)
 	fates.add_theme_constant_override("v_separation", 10)
@@ -3974,8 +3975,10 @@ func _dlg_defend(i: int) -> void:
 			said["xy_come"] = w.now()
 			w.chu_army["said"] = said
 	if foe != "" and Game.voice_text(foe, foe_word) != "":
-		_quote(v, foe, foe_word, 28, 940)
-		_say_all([[foe, foe_word]], 0.5)
+		var c := Calls.fit(foe, foe_word, w.chars_at(to, w.player))
+		_quote(v, foe, c.key, 28, 940, c.text)
+		if c.text == "":
+			_say_all([[foe, c.key]], 0.5)
 	var lname := w.cname(a.get("leader", "")) if a.get("leader", "") != "" else w.fname(a.faction) + "군"
 	var src := (" " + w.pname(a.from) + "에서") if a.get("from", "") != "" else ""
 	v.add_child(_rich("[b]%s[/b]의 %s — 병사 [b]%s[/b](훈련 %d).%s [b][color=#B3261E]%s[/color][/b] 친다." % [w.fname(a.faction), lname, Rules.fmt(int(a.troops)), int(a.train), src, World.eul(w.pname(to))], 28, 920))
@@ -4039,7 +4042,7 @@ func _dlg_defend(i: int) -> void:
 	Game.sfx("drum_2", -6.0)
 
 
-## 적장의 첫마디: 우리 쪽에 누가 있느냐에 따라(그냥 "enter"는 한신에게 하는 말인 사람이 있다)
+## 적장의 첫마디: 우리 쪽에 누가 있느냐에 따라(그냥 "enter"는 한신에게 하는 말인 사람이 있다 — 아무도 없으면 calls.gd가 부르지 않는 말로 바꾼다)
 func _enter_word(foe: String, ours: Array) -> String:
 	for hid in ["hanxin", "liubang"]:
 		if hid in ours:
@@ -4047,7 +4050,7 @@ func _enter_word(foe: String, ours: Array) -> String:
 				return "enter_" + hid
 			if hid == "hanxin":
 				return "enter"
-	return "enter_liubang" if foe != "xiangyu" and Game.voice_text(foe, "enter_liubang") != "" else "enter"
+	return "enter"
 
 
 ## 전투 장면이 끝난 뒤 main이 부른다. result = {win, ally_left, enemy_left}(우리 쪽 기준). 비어 있으면 맡긴다.
