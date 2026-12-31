@@ -143,6 +143,7 @@ func _ready() -> void:
 		"cape": CAPES[slot % CAPES.size()], "cap": true, "armored": not scholar, "head": "cap" if scholar else "crest",
 		"weapon": arm.kind, "arts": arm.art}
 	Wardrobe.suit(look, cid, scholar, Game.ours.darkened(0.1))
+	Heroes.paint(look, cid, Game.ours.darkened(0.12))
 	if wise:
 		look["weapon"] = "flag"
 		look["glyph"] = String(char_of(cid).get("hanja", "令")).left(1)      # 책사의 깃발에는 성씨

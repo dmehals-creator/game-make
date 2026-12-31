@@ -1265,7 +1265,7 @@ func spawn_champion(name: String, side: String, st: String, at: Vector2, hp: flo
 	officer.position = gpos(at, 0.0)
 	officer.yaw = atan2(hero.pos2().x - at.x, hero.pos2().y - at.y)
 	if mounts() and not crowd.walls:
-		officer.saddle_up(0.58 if more.get("face", false) and foe_id == "xiangyu" else 0.30)
+		officer.saddle_up(coat_of(foe_id if more.get("face", false) else "", -1))
 	officer.title = "%s %s" % [enemy_name, name]
 	var keep := foe_id
 	if not more.get("face", false):
@@ -1297,7 +1297,7 @@ func _spawn_officer() -> void:
 	officer.position = gpos(p, 0.0)
 	officer.yaw = atan2(hero.pos2().x - p.x, hero.pos2().y - p.y)
 	if mounts() and not crowd.walls:
-		officer.saddle_up(0.58 if foe_id == "xiangyu" else 0.30)
+		officer.saddle_up(coat_of(foe_id, -1))
 	var s: int = crowd.add_squad(Crowd.ZHAO, 1, p + Vector2(0, -3.0), officer.yaw, 4, 3, 80.0, 5.0)
 	crowd.sq_mode[s] = Crowd.M_ADVANCE
 	crowd.sq_goal[s] = hero.pos2()
@@ -2640,14 +2640,25 @@ func may_ride(p: Vector2, on: bool) -> bool:
 
 
 const COATS := [0.12, 0.93, 0.80, 0.30]          # 털빛(난수 칸): 우리 쪽 넷
+const RAVEN := 0.58                              # 검은 말: 항우의 추(騅)와 먹빛 말 보물
+
+
+## 이 사람이 타는 말의 털빛. 들판과 일기토가 같은 말을 쓴다. k = 우리 쪽 몇째(0 영웅 · 1부터 부장) · -1 적장. 먹빛 말 보물은 saddle.gd가 덮어쓴다
+func coat_of(who: String, k: int) -> float:
+	if who == "xiangyu":
+		return RAVEN
+	if k >= 0:
+		return COATS[0 if k == 0 else 1 + (k - 1) % 3]
+	return 0.30 if hero_id == "xiangyu" or "black_horse" in Array(cfg.get("relics", {}).get("hero", [])) else 0.62          # 적장은 우리 영웅과 다른 빛의 말로
+
 
 func _saddle_all() -> void:
 	if not mounts():
 		return
-	hero.saddle_up(0.58 if relic_perk(hero_id, "horse") or hero_id == "xiangyu" else COATS[0], Array(cfg.get("relics", {}).get("hero", [])))          # 항우의 추(騅)는 검은 털
+	hero.saddle_up(coat_of(hero_id, 0), Array(cfg.get("relics", {}).get("hero", [])))
 	for k in allies.size():
 		var a = allies[k]
-		a.saddle_up(COATS[1 + k % 3], Array(cfg.get("relics", {}).get(a.cid, [])))
+		a.saddle_up(coat_of(a.cid, k + 1), Array(cfg.get("relics", {}).get(a.cid, [])))
 		a.place(hero.pos2() + BESIDE[k] * 1.35, hero.yaw)
 		crowd.ally_pos[k] = a.pos2()
 

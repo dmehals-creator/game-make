@@ -76,6 +76,7 @@ func _ready() -> void:
 	add_child(doll)
 	var l := {"cloth": cloth, "armor": Color(0.2, 0.2, 0.22), "trim": Color(0.75, 0.75, 0.72), "cape": cloth.lightened(0.15), "cap": true, "weapon": weapon}
 	Wardrobe.suit(l, who, Heroes.scholar(who), cloth)
+	Heroes.paint(l, who, cloth)
 	l.merge(look, true)
 	doll.build(l)
 	doll.scale = Vector3.ONE * size * (Wardrobe.size(who) if look.is_empty() else 1.0)

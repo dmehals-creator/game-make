@@ -356,8 +356,8 @@ func begin(who) -> void:
 		var s = Saddle.new()
 		add_child(s)
 		var who2 = us() if i == 0 else foe
-		# 받은 보물이 무기면 그것을, 아니면 제 무기를 쥔다. 우리가 먹빛 말을 타면 적장의 말은 밤빛으로
-		s.setup(battle, who2, i, 0.12 if i == 0 else (0.30 if "black_horse" in rel else 0.62), Arms.held(sad_id(i), rel if i == 0 else []), rel if i == 0 else [])
+		# 받은 보물이 무기면 그것을, 아니면 제 무기를 쥔다. 말은 들판에서 타던 말
+		s.setup(battle, who2, i, battle.coat_of(sad_id(i), (0 if proxy == null else battle.allies.find(proxy) + 1) if i == 0 else -1), Arms.held(sad_id(i), rel if i == 0 else []), rel if i == 0 else [])
 		s.put(_c + _a * (_r - 6.2) * (-1.0 if i == 0 else 1.0), atan2(_a.x, _a.y) + (0.0 if i == 0 else PI))
 		sad.append(s)
 	battle.cine_cam = true

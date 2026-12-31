@@ -437,6 +437,22 @@ static func look(id: String) -> Dictionary:
 	return l
 
 
+## 몸을 따로 빚어 붓으로 칠한 사람(유방 · 항우 · 한신)은 부장으로 서든 적으로 나오든 그 몸 그대로다(12/31, M4-10).
+## l = 그 자리의 차림(무기와 깃발은 그대로 둔다) · side = 그 편의 빛. 몸의 색은 구워져 있으므로, 제 나라가 아닌 편에 섰으면 망토만 그 편의 빛으로 물들인다
+static func paint(l: Dictionary, id: String, side: Color) -> void:
+	if id == "" or not ResourceLoader.exists("res://assets/bodies/%s.res" % id):
+		return
+	var own := look(id)
+	var off := 1.0 if side.s < 0.34 else absf(fposmod((own["hem"] as Color).h - side.h + 0.5, 1.0) - 0.5)          # 먹빛 · 잿빛 나라는 늘 다른 편으로 본다
+	if off > 0.07:
+		own["cape"] = side.darkened(0.12)
+		own.erase("lining")
+	for k in ["weapon", "arts", "glyph", "flag"]:
+		if l.has(k):
+			own[k] = l[k]
+	l.merge(own, true)
+
+
 static func _look(id: String) -> Dictionary:
 	if id == "xiangyu":
 		return {"cloth": Color("#1f4c57"), "armor": Color(0.150, 0.145, 0.146), "trim": Color("#a57c3a"), "cape": Color("#1d1a1b"), "lining": Color("#1c4450"), "torn": 1.0, "cap": true, "weapon": "ji",

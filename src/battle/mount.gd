@@ -48,6 +48,12 @@ func rides() -> bool:
 
 
 # ---------- 몰기 ----------
+## 탄 사람이 한꺼번에 먼 데로 옮겨졌으면(장면이 바뀜 · 시험) 말도 그 자리로
+func keep_up() -> void:
+	if mode == ON and at.distance_to(who.pos2()) > 4.0:
+		at = who.pos2()
+
+
 ## 말이 실제로 갈 빠르기. want = 가고 싶은 쪽과 빠르기(0이면 선다) · spur = 박차(구르기 단추): 도는 것도 달리는 것도 한순간 빨라진다
 func steer(want: Vector2, delta: float, spur := false) -> Vector2:
 	var sp := want.length()

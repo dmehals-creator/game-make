@@ -258,6 +258,7 @@ func _horse_tick(delta: float) -> bool:
 		if horse.tumble(delta):
 			state = "idle"
 		return true
+	horse.keep_up()
 	if horse.mode == horse.ON and not battle.may_ride(pos2(), true):
 		act = {}
 		spin = 0.0
