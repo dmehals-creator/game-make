@@ -1143,8 +1143,9 @@ func _check_ahead(w: World, seed_value: int, list: Array, works: Dictionary) -> 
 				elif a[2] != "" and not w.is_mine(a[2]) and not w.flags.has("flooded_" + a[2]):
 					_err(seed_value, "'다음 달'과 다름: %s" % a[1])
 			"guest":
-				# 왔다가 겨루어 지고 돌아간 사람(석 달 뒤에 다시)도 온 것이다
-				if w.chars[a[3]].faction != w.player and int(w.chars[a[3]].get("back", Plots.NEVER)) <= w.now() and not w.guests.here.any(func(x): return x.cid == a[3]):
+				# 왔다가 겨루어 지고 돌아간 사람(석 달 뒤에 다시)도, 세 번째로 져서 다른 임금에게 간 사람도 온 것이다
+				var gone := int(w.chars[a[3]].get("tries", 0)) >= Contest.LAST
+				if not gone and w.chars[a[3]].faction != w.player and int(w.chars[a[3]].get("back", Plots.NEVER)) <= w.now() and not w.guests.here.any(func(x): return x.cid == a[3]):
 					_err(seed_value, "'다음 달'과 다름: %s" % a[1])
 			"meet":
 				for m in w.meets:

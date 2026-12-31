@@ -943,6 +943,8 @@ func _fight(h, delta: float) -> Array:
 	var dist := to.length()
 	var move := Vector2.ZERO
 	if dist > 2.3:
+		if battle.crowd.walls:          # 성안: 계단 옆면에 대고 걷지 않고 발치로 돌아간다(12/31 적장을 15m 앞에 두고 끝나지 않던 판)
+			to = battle.Battlefield.Bulwark.way(p, target, true) - p
 		move = _to_input(to.normalized(), h.cam_yaw)
 	# 동료의 필살기나 책사의 꾀 바로 뒤라면 가까이에 적이 없어도 이어 쓴다(협공)
 	var link: bool = battle.war != null and h.momentum >= 100.0 and battle.time - battle._ally_at < 2.2 and battle.time - battle._ally_at > 0.5

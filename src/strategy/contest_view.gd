@@ -171,7 +171,7 @@ func _who(x: String, on: bool, list: Array) -> Button:
 
 
 func _big(title: String, sub: String, wide: float, cb: Callable) -> Button:
-	var b: Button = m._btn("", cb, wide)
+	var b: Button = m._laid(m._btn("", cb, wide))
 	b.custom_minimum_size.y = 118
 	var v := VBoxContainer.new()
 	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 6)
@@ -597,7 +597,7 @@ class Debate extends Stage:
 	var _tall := 172.0
 
 	func _slot(wide: float, cb: Callable) -> Button:
-		var b: Button = m._btn("", cb, wide)
+		var b: Button = m._laid(m._btn("", cb, wide))
 		b.custom_minimum_size.y = _tall
 		var v := VBoxContainer.new()
 		v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 12)

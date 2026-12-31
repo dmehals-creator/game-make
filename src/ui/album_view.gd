@@ -163,7 +163,7 @@ func _cell(sz: Vector2, on: bool, tip: String, press: Callable = Callable()) -> 
 	var bg := Color(Game.PAPER.darkened(0.02), 1.0) if on else Color(Game.INK, 0.045)
 	var bd := Color(Game.INK, 0.75) if on else Color(Game.INK, 0.18)
 	b.add_theme_stylebox_override("normal", _box(bg, bd, 1))
-	b.add_theme_stylebox_override("hover", _box(bg.lerp(Game.GOLD, 0.22), Game.GOLD, 2))
+	b.add_theme_stylebox_override("hover", _box(bg.lerp(Game.GOLD, 0.22) if on else Color("#fff7e2"), Game.GOLD, 2))          # 빈칸의 흐린 이름은 바탕이 밝아져야 읽힌다
 	b.add_theme_stylebox_override("pressed", _box(bg.lerp(Game.GOLD, 0.35), Game.GOLD, 2))
 	b.add_theme_stylebox_override("hover_pressed", _box(bg.lerp(Game.GOLD, 0.35), Game.GOLD, 2))
 	b.add_theme_stylebox_override("focus", _box(Color(0, 0, 0, 0), Game.HAN, 3))

@@ -66,6 +66,8 @@ func _process(delta: float) -> bool:
 		rng.seed = int(_arg("--seed", "1"))
 		m = load(ProjectSettings.get_setting("application/run/main_scene")).instantiate()
 		root.add_child(m)
+		if _arg("--walk") != "":          # 그래픽 카드가 없는 곳에서는 그리는 데 시간을 다 쓴다: 사진을 찍을 때만 그린다(--fixed-fps와 함께 쓸 것)
+			RenderingServer.render_loop_enabled = false
 	if m == null:
 		return false
 	t += delta
@@ -306,6 +308,14 @@ func _snap(what: String) -> void:
 	if dir == "" or DisplayServer.get_name() == "headless":
 		return
 	snaps += 1
+	var maps := root.find_children("*", "SubViewport", true, false).filter(func(v): return v.render_target_update_mode != SubViewport.UPDATE_ONCE)
+	for v in maps:                  # 지도의 입체는 따로 된 화면에 그린다: 거칠게(글과 단추는 그대로), 찍을 때 한 번만
+		v.scaling_3d_scale = 0.3
+		v.msaa_3d = Viewport.MSAA_DISABLED
+		v.render_target_update_mode = SubViewport.UPDATE_ONCE
+	RenderingServer.force_draw(false, 1.0 / 30.0)          # 평소에는 그리지 않고(위의 _process) 찍을 때만 그린다
+	for v in maps:
+		v.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	var im := root.get_texture().get_image()
 	im.resize(960, 540, Image.INTERPOLATE_LANCZOS)
 	im.save_jpg("%s/%03d.jpg" % [dir, snaps], 0.86)

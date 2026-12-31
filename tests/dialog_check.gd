@@ -110,6 +110,7 @@ func run() -> void:
 			for hole in _holes(m):
 				bad += 1
 				print("[창] 채우지 않은 빈칸: %s — %s" % [tag, hole])
+			bad += _told_dim(m, tag)
 			if m._dlg == null:
 				# 팽월의 유격은 창이 아니라 지도에서 땅을 고르는 것: 고를 땅이 떠 있으면 열린 것으로 친다
 				if c[0] == "raid" and not m.view.targets.is_empty():
@@ -276,8 +277,50 @@ func _throne() -> int:
 			if low > 1064.0:
 				bad += 1
 				print("[창] 화면을 넘침: 임금 고르기 — %s%s %d" % [f, " (하던 이야기)" if kept else "", low])
+			bad += _told_dim(lv, "임금 고르기")
 	print("[창] 임금 고르기의 맨 아래 단추: 가장 낮은 것 %d(화면 1080) · 본 것 %d" % [said.max(), said.size()])
 	return bad
+
+
+## 마우스를 올린 단추(켜진 단추는 눌린 모습)의 글이 읽히는가. 지도의 단추는 가리키면 바탕이 먹빛으로 바뀌는데,
+## 단추 위에 따로 얹은 글(이름 아래 작은 글씨 · 설전의 답)은 색이 따라 바뀌지 않아 먹 위의 먹이 되던 것(12/31)
+var dimmed := {}
+func _told_dim(m: Control, tag: String) -> int:
+	var fresh := 0
+	for dim in _dim(m):
+		if not dimmed.has(dim):
+			dimmed[dim] = tag
+			fresh += 1
+			print("[창] 가리키면 글이 안 읽힘: %s — %s" % [tag, dim])
+	return fresh
+
+
+func _dim(m: Control) -> Array:
+	var out := []
+	for b in m.find_children("*", "Button", true, false):
+		if b.disabled or not b.is_visible_in_tree():
+			continue
+		for st in (["pressed", "hover_pressed"] if b.toggle_mode and b.button_pressed else ["normal", "hover"]):
+			var sb: StyleBox = b.get_theme_stylebox(st)
+			if not sb is StyleBoxFlat:
+				continue
+			var bg := Game.PAPER.lerp(Color(sb.bg_color, 1.0), sb.bg_color.a)
+			for l in b.find_children("*", "Label", true, false) + b.find_children("*", "RichTextLabel", true, false):
+				if String(l.text).strip_edges() == "" or not l.is_visible_in_tree() or l.has_theme_stylebox_override("normal"):
+					continue
+				var up: Node = l.get_parent()          # 제 바탕을 가진 도장은 단추의 바탕과 상관없다
+				while up != b and not up is PanelContainer:
+					up = up.get_parent()
+				if up != b:
+					continue
+				var c: Color = l.get_theme_color("font_color" if l is Label else "default_color") * l.modulate
+				var on := bg.lerp(Color(c, 1.0), c.a)
+				var a1 := on.srgb_to_linear().get_luminance()
+				var a2 := bg.srgb_to_linear().get_luminance()
+				var k := (maxf(a1, a2) + 0.05) / (minf(a1, a2) + 0.05)
+				if k < 2.0 and String(l.text).length() > 1:          # 한 글자는 빈자리를 알리는 흐린 도장
+					out.append("「%s」 %s %.1f" % [String(l.text).left(14), st, k])
+	return out
 
 
 ## 처음 화면의 기록첩: 다 채운 것·조금 채운 것이 화면 안에 드는가
@@ -297,6 +340,15 @@ func _album() -> int:
 		if pc.size.x > 1904.0 or pc.size.y > 1064.0:
 			bad += 1
 			print("[창] 화면을 넘침: 기록첩")
+		bad += _told_dim(main.screens.root, "기록첩")
+	for how in ["show_title", "show_eras", "show_select", "show_saves", "show_settings"] + main.screens.BATTLES.keys():          # 처음 화면 · 해 고르기 · 열전 · 저장 · 설정 · 열전의 싸움
+		if String(how).begins_with("show_"):
+			main.screens.call(how)
+		else:
+			main.screens.show_battles(how)
+		for i in 4:
+			await get_tree().process_frame
+		bad += _told_dim(main.screens.root, how)
 	return bad
 
 
@@ -315,6 +367,7 @@ func _results() -> int:
 			if pc.size.x > 1904.0 or pc.size.y > main.screens.RESULT_MOST:
 				bad += 1
 				print("[창] 화면을 넘침: 싸움 결과 — %s" % said[-1])
+			bad += _told_dim(main.screens.root, "싸움 결과")
 	print("[창] 싸움 결과의 세로 길이: " + " · ".join(PackedStringArray(said)))
 	return bad
 

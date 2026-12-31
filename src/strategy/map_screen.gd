@@ -307,10 +307,19 @@ func _btn(text: String, cb: Callable, min_w: float = 0.0, why: String = "") -> B
 	return b
 
 
+## 글을 따로 얹은 단추: 가리키면 밝은 종이로. 지도의 단추는 가리키면 바탕이 먹빛으로 바뀌고 글은 종이빛이 되는데,
+## 얹은 글은 색이 따라 바뀌지 않아 먹 위의 먹이 되어 안 읽혔다(tests/dialog_check.gd가 지킨다)
+static func _laid(b: Button) -> Button:
+	b.add_theme_stylebox_override("hover", _flat(Color("#fff7e2"), Game.HAN, 3, 16, 7))
+	b.add_theme_stylebox_override("pressed", _flat(Color("#ecd9b8"), Game.HAN, 3, 16, 7))
+	b.add_theme_stylebox_override("hover_pressed", _flat(Color("#ecd9b8"), Game.HAN, 3, 16, 7))
+	return b
+
+
 ## 명령 단추: 이름 아래 작은 글씨 한 줄. 할 수 있으면 드는 것을, 할 수 없으면 그 까닭을 그대로 적는다
 ## (12/27 운영자: "징병이 될 때가 있고 안될 때가 있는데 차이점이 뭐지?")
 func _order_btn(title: String, cb: Callable, min_w: float, why: String, cost: String, brief: String = "") -> Button:
-	var b := _btn("", cb, min_w, why)
+	var b := _laid(_btn("", cb, min_w, why))
 	b.custom_minimum_size.y = 62
 	var v := VBoxContainer.new()
 	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -3164,11 +3173,11 @@ func _roster_cell(cid: String, cb: Callable) -> Button:
 	elif grp == "foe":
 		var fc := Color(w.factions[c.faction].color) if w.factions.has(c.faction) else Game.INK2
 		bg = fc.lerp(Game.PAPER, 0.35)
-		fg = Game.over(bg)
+		fg = Game.INK if bg.srgb_to_linear().get_luminance() > 0.19 else Game.PAPER          # 작은 이름이라 더 잘 읽히는 쪽으로
 		border = fc
 	elif grp == "gone":
 		bg = Color(Game.INK4, 0.5)
-		fg = Game.PAPER
+		fg = Game.INK3
 		border = Game.INK4
 	elif c.status == "away":
 		bg = Game.HAN.lerp(Game.PAPER, 0.45)

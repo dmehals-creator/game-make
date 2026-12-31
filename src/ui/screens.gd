@@ -66,6 +66,13 @@ func clear() -> void:
 
 
 # ---------- 모양 ----------
+## 글을 따로 얹은 칸: 손을 대도 글자가 읽히게 종이빛을 지킨다(그냥 두면 바탕만 먹빛으로 바뀌어 안 읽힌다)
+func _paper(card: Button) -> void:
+	card.add_theme_stylebox_override("hover", _sb(Color(Game.PAPER.lerp(Game.GOLD, 0.10), 0.97), Game.HAN, 4))
+	for st in ["pressed", "hover_pressed"]:
+		card.add_theme_stylebox_override(st, _sb(Color(Game.PAPER.lerp(Game.GOLD, 0.18), 0.97), Game.HAN, 4))
+
+
 func _sb(bg: Color, border: Color, w: int) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = bg
@@ -304,10 +311,7 @@ func _era_card(e: Dictionary, kept: Dictionary) -> Button:
 		off.set_border_width_all(2)
 		card.add_theme_stylebox_override("disabled", off)
 	else:
-		# 손을 대도 글자가 읽히게 종이빛을 지킨다
-		card.add_theme_stylebox_override("hover", _sb(Color(Game.PAPER.lerp(Game.GOLD, 0.10), 0.97), Game.HAN, 4))
-		card.add_theme_stylebox_override("pressed", _sb(Color(Game.PAPER.lerp(Game.GOLD, 0.18), 0.97), Game.HAN, 4))
-		card.add_theme_stylebox_override("hover_pressed", _sb(Color(Game.PAPER.lerp(Game.GOLD, 0.18), 0.97), Game.HAN, 4))
+		_paper(card)
 		card.add_theme_stylebox_override("normal", _sb(Color(Game.PAPER, 0.95), Game.INK, 2))
 	var inner := VBoxContainer.new()
 	inner.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -444,6 +448,7 @@ func show_select() -> void:
 		card.focus_mode = Control.FOCUS_ALL
 		card.disabled = not h.open
 		card.text = ""
+		_paper(card)
 		if not h.open:
 			var off := StyleBoxFlat.new()
 			off.bg_color = Color(Game.PAPER, 0.86)
@@ -577,6 +582,7 @@ func show_battles(who: String) -> void:
 		var card := Button.new()
 		card.custom_minimum_size = Vector2(1200, 262)
 		card.focus_mode = Control.FOCUS_ALL
+		_paper(card)
 		var inner := HBoxContainer.new()
 		inner.set_anchors_preset(Control.PRESET_FULL_RECT)
 		inner.offset_left = 34.0
