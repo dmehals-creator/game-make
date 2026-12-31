@@ -26,6 +26,7 @@ var most_in := 0.0
 var near := PackedFloat32Array()
 var idle := PackedFloat32Array()
 var chase := 0.0
+var seen: Array[String] = []          # 적장이 혼자 남은 동안의 자리들(어긋났을 때 까닭을 찾으려고)
 var bad := 0
 var done := false
 
@@ -108,13 +109,21 @@ func _last_man(b) -> void:
 	var all := 0
 	var close := 0
 	var still := 0
+	var reach := NEAR if not c.walls or Bulwark.zone(o) == 2 else 20.0          # 벽 위와 문길은 좁아 둘레에 다 설 수 없다
 	for i in c.count:
 		if c.team[i] == 0 and c.alive(i):
 			all += 1
-			if c.pos[i].distance_to(o) < NEAR:
+			if c.pos[i].distance_to(o) < reach:
 				close += 1
 			elif c.state[i] == c.S_IDLE:
 				still += 1
+	if near.size() % 6 == 2:
+		var where := {}          # 층(0 밖 · 1 벽 · 2 마당)과 맡은 일마다 몇 사람
+		for i in c.count:
+			if c.team[i] == 0 and c.alive(i):
+				var k := "%d층 일%d" % [Bulwark.zone(c.pos[i]) if c.walls else 0, c.job[i]]
+				where[k] = int(where.get(k, 0)) + 1
+		seen.append("적장 %.0f,%.0f(%d층 · %s) 영웅 %.0f,%.0f · %s" % [o.x, o.y, Bulwark.zone(o) if c.walls else 0, b.officer.state, b.hero.pos2().x, b.hero.pos2().y, where])
 	near.append(float(close) / maxf(1.0, all))
 	idle.append(float(still) / maxf(1.0, all))
 
@@ -137,5 +146,7 @@ func _end(b) -> void:
 		_say(_mean(near) >= NEAR_LEAST and _mean(idle) <= IDLE_MOST, "적장이 혼자 남은 %.0f초 동안 둘레에 모인 군사 %d%% · 멀리서 가만히 선 군사 %d%%" % [near.size() * 0.5, roundi(_mean(near) * 100.0), roundi(_mean(idle) * 100.0)])
 	else:
 		print("[할 일] 적장은 곧 쓰러졌다(%.0f초)" % (near.size() * 0.5))
+	if bad > 0:
+		print("[할 일] 살펴볼 것: ", " / ".join(seen))
 	print("[할 일] %s · %s · 어긋남 %d" % ["통과" if bad == 0 else "실패", b.phase, bad])
 	quit(1 if bad > 0 else 0)

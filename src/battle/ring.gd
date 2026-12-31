@@ -14,12 +14,13 @@ const LANE := 2.9                      # 영웅과 카메라 쪽으로 튼 길�
 const SHARE := 0.26                    # 병사들이 깎을 수 있는 몫
 const NIP := 0.012                     # 한 번 찌를 때 깎는 몫
 const RUN := 3.7
+const PARAPET := 13.5                  # 벽 위는 좁다: 적장에게서 이만큼까지만 올라서고, 나머지는 벽 아래로 몰려든다
 
 var battle
 var crowd
 var c := Vector2.INF                   # 원의 가운데(적장을 따라간다)
 var on := false
-var spot := {}                         # 병사 → [반지름, 각]
+var spot := {}                         # 병사 → [반지름, 각, 층]
 var dealt := 0.0                       # 병사들이 깎은 몫
 var _new_t := 0.0
 var _go_t := 1.4
@@ -58,7 +59,8 @@ func tick(delta: float, o) -> void:
 		if _go.has(i):
 			continue
 		var s: Array = spot[i]
-		crowd.job_at[i] = _make_way(c + Vector2.from_angle(s[1]) * float(s[0]))
+		var seat := _make_way(c + Vector2.from_angle(s[1]) * float(s[0]))
+		crowd.job_at[i] = seat if not crowd.walls else Battlefield.Bulwark.way(crowd.pos[i], seat, false, crowd.rnd[i])          # 층이 다르면 계단과 문길로
 		crowd.job_yaw[i] = Crowd.yaw_of(p - crowd.pos[i])
 		crowd.job_v[i] = RUN
 	_strike(delta, o, p)
@@ -88,16 +90,17 @@ func _make_way(q: Vector2) -> Vector2:
 	return q + Vector2(_lane.y, -_lane.x) * (want - off)
 
 
-## 이 자리에 설 수 있나(성안에서는 적장과 같은 층, 벽과 집을 비켜)
-func _free(q: Vector2) -> bool:
+## 이 자리에 설 수 있나(z = 성에서 설 층: 0 성 밖 · 1 벽 위 · 2 마당). 벽과 집을 비켜
+func _free(q: Vector2, z: int) -> bool:
 	if crowd.walls:
 		var B := Battlefield.Bulwark
-		var z: int = B.zone(c)
 		if B.zone(q) != z:
+			return false
+		if z == 0 and q.y < -78.0:
 			return false
 		if z == 2 and (absf(q.x) > 33.0 or q.y > -95.6 or q.y < -110.2):
 			return false
-		if z == 1 and (q.y < -90.4 or q.y > -85.0):
+		if z == 1 and (q.y < -89.9 or q.y > -85.2 or absf(q.x) < 17.6 or (q.x > 0.0) != (c.x > 0.0)):
 			return false
 	elif absf(q.x) > 60.0 or q.y > 15.0 or q.y < -99.0:
 		return false
@@ -107,45 +110,75 @@ func _free(q: Vector2) -> bool:
 	return true
 
 
-## 누가 몇째 겹의 어디에 설까: 가까운 사람부터 안쪽 겹에, 한 겹 안에서는 각의 차례대로(서로 가로지르지 않고 양쪽으로 감싸 돈다)
+## 누가 몇째 겹의 어디에 설까: 가까운 사람부터 안쪽 겹에, 한 겹 안에서는 각의 차례대로(서로 가로지르지 않고 양쪽으로 감싸 돈다).
+## 성에서는 적장이 선 층의 자리부터 채우고(마당의 군사는 계단으로 벽에 오르고, 문이 열렸으면 문길로 드나든다), 자리가 모자란 사람은 제 층에서 가장 가까이.
+## 적장이 문길 안에 있으면 층을 넘지 않고 양쪽에서 막는다. (12/31: 같은 층의 군사만 불러, 적장이 벽 위에 있으면 마당의 군사가 모두 서 있기만 했다)
 func _gather(first: float) -> void:
-	var men := [[], [], []]
-	var walls: bool = crowd.walls
-	var z: int = Battlefield.Bulwark.zone(c) if walls else 0
+	var men: Array[int] = []
 	for i in crowd.count:
 		if crowd.team[i] != Crowd.HAN or not crowd.alive(i) or crowd.state[i] == Crowd.S_ROUT:
 			continue
 		if crowd.job[i] != Crowd.J_NONE and crowd.job[i] != Crowd.J_RING or crowd.tgt[i] != -1 and crowd.job[i] == Crowd.J_NONE:
 			continue
-		if walls and Battlefield.Bulwark.zone(crowd.pos[i]) != z:
-			continue
-		# 이미 선 사람은 제 겹을 지키고, 새로 온 사람은 온 거리만큼 뒤에
-		var key: float = float(spot[i][0]) - 0.7 if spot.has(i) else maxf(first, crowd.pos[i].distance_to(c))
-		men[[0, 0, 0, 1, 2][crowd.kind[i]]].append([key, i])
-	var r := first
-	for cls in 3:
-		var list: Array = men[cls]
-		list.sort_custom(func(a, b): return a[0] < b[0])
-		var k := 0
-		while k < list.size() and r < 34.0:
-			var n := int(TAU * r / float(GAP[cls]))
-			var seats: Array[float] = []
-			for q in n:
-				var a := TAU * (q + 0.5 * (int(r / STEP) % 2)) / n
-				if _free(c + Vector2.from_angle(a) * r):
-					seats.append(a)
-			var some := list.slice(k, k + seats.size())
-			k += seats.size()
-			if not some.is_empty():
-				_seat(some, seats, r)
-			r += STEP if cls < 2 else 2.4
+		men.append(i)
+	var was := spot
+	spot = {}
+	if not crowd.walls:
+		_fill(men, first, 0, 34.0, was)
+	else:
+		var B := Battlefield.Bulwark
+		var z: int = B.zone(c)
+		if z != 0 or c.y > -78.0:
+			_fill(men.filter(func(i): return _can_reach(crowd.pos[i], z)), first, z, PARAPET if z == 1 else 34.0, was)
+		for own in 3:
+			_fill(men.filter(func(i): return not spot.has(i) and B.zone(crowd.pos[i]) == own), first, own, 34.0, was)
+	for i in was:
+		if not spot.has(i):
+			_drop(i)
 	if not _told and spot.size() >= 24:
 		_told = true
 		battle.hud.note("우리 군사가 적장을 에워쌌다", true)
 		Game.sfx("roar", -5.0, 1.05)
 
 
-func _seat(some: Array, seats: Array[float], r: float) -> void:
+## 그 층까지 걸어갈 길이 있나: 마당 ↔ 벽 위는 계단, 성 밖 ↔ 마당은 열린 문(사다리는 route.gd가 줄을 세운다)
+func _can_reach(p: Vector2, z: int) -> bool:
+	var B := Battlefield.Bulwark
+	var a: int = B.zone(p)
+	return a == z or a + z == 3 or a + z == 2 and a != 1 and B.gate
+
+
+## 한 층의 자리를 채운다. was = 앞서 앉은 자리
+func _fill(who: Array, first: float, z: int, far: float, was: Dictionary) -> void:
+	var men := [[], [], []]
+	for i in who:
+		# 이미 선 사람은 제 겹을 지키고, 새로 온 사람은 온 거리만큼 뒤에. 다른 층에서 오는 사람은 돌아오는 길만큼 더
+		var key: float = maxf(first, crowd.pos[i].distance_to(c))
+		if was.has(i) and int(was[i][2]) == z:
+			key = float(was[i][0]) - 0.7
+		elif crowd.walls and Battlefield.Bulwark.zone(crowd.pos[i]) != z:
+			key += 14.0
+		men[[0, 0, 0, 1, 2][crowd.kind[i]]].append([key, i])
+	var r := first
+	for cls in (3 if z != 1 else 2):          # 말은 벽에 오르지 않는다
+		var list: Array = men[cls]
+		list.sort_custom(func(a, b): return a[0] < b[0])
+		var k := 0
+		while k < list.size() and r < far:
+			var n := int(TAU * r / float(GAP[cls]))
+			var seats: Array[float] = []
+			for q in n:
+				var a := TAU * (q + 0.5 * (int(r / STEP) % 2)) / n
+				if _free(c + Vector2.from_angle(a) * r, z):
+					seats.append(a)
+			var some := list.slice(k, k + seats.size())
+			k += seats.size()
+			if not some.is_empty():
+				_seat(some, seats, r, z)
+			r += STEP if cls < 2 else 2.4
+
+
+func _seat(some: Array, seats: Array[float], r: float, z: int) -> void:
 	var mid := Vector2.ZERO
 	for e in some:
 		mid += (crowd.pos[e[1]] - c).normalized()
@@ -159,7 +192,7 @@ func _seat(some: Array, seats: Array[float], r: float) -> void:
 	for k in who.size():
 		var i: int = who[k][1]
 		var s := k if who.size() == where.size() else roundi(float(k) * (where.size() - 1) / maxi(1, who.size() - 1))
-		spot[i] = [r, where[s][1]]
+		spot[i] = [r, where[s][1], z]
 		crowd.job[i] = Crowd.J_RING
 
 
@@ -176,7 +209,7 @@ func _strike(delta: float, o, p: Vector2) -> void:
 				break
 			var i: int = spot.keys()[randi() % spot.size()]
 			var q: Vector2 = crowd.pos[i]
-			if _go.has(i) or crowd.kind[i] >= 3 or crowd.tgt[i] != -1 or crowd.state[i] > Crowd.S_WALK or q.distance_to(p) > 9.0:
+			if _go.has(i) or crowd.kind[i] >= 3 or crowd.tgt[i] != -1 or crowd.state[i] > Crowd.S_WALK or q.distance_to(p) > 9.0 or Battlefield.Bulwark.sheer(q, p):
 				continue
 			# 영웅의 맞은편과 옆에서 먼저
 			var d: float = q.distance_to(p) + (4.0 if (q - p).normalized().dot(_lane) > 0.55 else 0.0) + randf() * 2.0
@@ -250,7 +283,7 @@ func swept(o, rng: float, half: float) -> void:
 	for j in crowd.query(o.pos2(), rng, Crowd.HAN):
 		var v: Vector2 = crowd.pos[j] - o.pos2()
 		var l := maxf(v.length(), 0.2)
-		if half < 179.0 and f.dot(v / l) < cos(deg_to_rad(half + 8.0)):
+		if half < 179.0 and f.dot(v / l) < cos(deg_to_rad(half + 8.0)) or Battlefield.Bulwark.sheer(crowd.pos[j], o.pos2()):
 			continue
 		_go.erase(j)
 		crowd.killer = "적장"
