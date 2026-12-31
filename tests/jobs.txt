@@ -41,6 +41,7 @@ long_old;300;한 판;이어지는 이야기;--fixed-fps 30 --script tests/long_r
 press_pad_tour;240;단추 길|어긋남;맞음;--fixed-fps 30 --script tests/press.gd -- --route pad_tour
 press_pad_tale;240;단추 길|어긋남;맞음;--fixed-fps 30 --script tests/press.gd -- --route pad_tale
 press_key_tale;240;단추 길|어긋남;맞음;--fixed-fps 30 --script tests/press.gd -- --route key_tale
+press_mouse_lords;240;단추 길|어긋남;맞음;--fixed-fps 30 --script tests/press.gd -- --route mouse_lords
 press_pad_era;240;단추 길|어긋남;맞음;--fixed-fps 30 --script tests/press.gd -- --route pad_era
 press_pad_map;240;단추 길|어긋남;맞음;--fixed-fps 30 --script tests/press.gd -- --route pad_map
 press_map_wide;240;단추 길|어긋남;맞음;--fixed-fps 30 --script tests/press.gd -- --route map_wide

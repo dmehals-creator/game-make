@@ -144,9 +144,11 @@ static func line(w: World, cid: String, rid: String) -> String:
 	var r := Encounters.relic(rid)
 	if own(cid, rid):
 		return r.own[cid]
+	var g: Dictionary = Encounters.data().gifts
+	if w.is_lord(cid):                  # 임금이 스스로 지닐 때는 받는 사람의 말이 아니다
+		return g.king[absi(hash(cid + rid)) % g.king.size()]
 	if suits(w, cid, rid):
 		return r.get("glad", "")
-	var g: Dictionary = Encounters.data().gifts
 	var pool: Array = g.sharp if int(w.chars[cid].amb) >= 55 else g.plain
 	return pool[absi(hash(cid + rid)) % pool.size()]
 

@@ -50,7 +50,7 @@ var fired: Dictionary = {}
 var queue: Array = []
 ## 적이 우리 땅을 치러 온 싸움(달을 넘길 때 생김, 직접 싸우거나 맡김)
 var incoming: Array = []
-var omens: Array = []            # 우리 땅을 노리는 적의 낌새(raids.gd): [{by, from, to, with, need, made}]
+var omens: Array = []            # 우리 땅을 노리는 적의 낌새(raids.gd): [{by, from, to, with, need, made, ask}]
 var vault: Array = []            # 곳간의 보물(아직 임자를 정하지 않은 것 — gifts.gd)
 ## 항우가 이끄는 초군: {} 또는 {at, troops, train, chars, months}. 형양 시나리오는 처음부터 있고 상태가 더 많다(hegemon.gd)
 var chu_army: Dictionary = {}

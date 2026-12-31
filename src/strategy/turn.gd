@@ -85,6 +85,7 @@ static func finish_month(w: World) -> void:
 	Guests.reseat(w)
 	_returns(w)
 	Court.sync(w)
+	Raids.pledge(w)
 
 
 ## 자리를 비운 사람이 약속한 달에 돌아온다. 돌아오는 장면(away_done 사건)이 따로 있으면 그 사건이 맡는다

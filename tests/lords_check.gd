@@ -217,6 +217,8 @@ func _tide_data() -> void:
 		for cid in [t.get("leader", "")] + t.get("lieuts", []) + t.get("named", {}).keys() + t.get("who", {}).keys():
 			_ok(cid == "" or w.chars.has(cid) or v.chars.has(cid), "%s: 없는 사람 %s" % [tag, cid])
 		_whole(w, String(t.get("text", "")), tag)
+		var told := Lords._word(w, t)
+		_ok(told == String(t.get("text", "")) or t.has("named"), "%s: 글이 바뀜 「%s」" % [tag, told.left(50)])
 		if t.has("omen"):
 			_whole(w, String(t.omen), tag)
 		for ef in t.get("effects", []):
@@ -322,10 +324,13 @@ func _fork(w: World, o: Dictionary, tag: String) -> void:
 	_ok(need >= 0 and need <= 40000, "%s: 군사 %d이면 오지 않는다니" % [tag, need])
 	var line := Raids.line(w, o)
 	_ok(line.contains("오지 못한다") == (int(w.provs[o.to].troops) >= need), "%s: 「%s」 · 필요한 군사 %d · 지금 %d" % [tag, line, need, int(w.provs[o.to].troops)])
-	for fill in [true, false]:
+	for fill in [true, true, false]:
 		var v := World.from_dict(JSON.parse_string(JSON.stringify(w.to_dict())))
 		if fill:
 			v.provs[o.to].troops = maxi(int(v.provs[o.to].troops), need)
+			if held_n % 2 == 1:          # 채운 뒤에 적이 세 배로 불어나도, 한 번 알려 준 수는 지킨다
+				v.provs[o.from].troops = int(v.provs[o.from].troops) * 3
+				_ok(Raids.enough(v, v.omens.filter(func(x): return x.by == o.by and x.to == o.to)[0]) <= need, tag + ": 알려 준 수가 그달에 늘었음")
 		elif int(v.provs[o.to].troops) >= need:
 			continue
 		v.incoming.clear()

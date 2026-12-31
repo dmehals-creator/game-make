@@ -16,6 +16,8 @@ var _side: VBoxContainer
 var _cards := {}
 var _kept := {}                     # {임금: 하던 이야기}
 var _at := ""
+var _next: Button                   # 오른쪽 칸의 첫 단추(이어 하기 · 이야기를 시작한다)
+var _soft := false                  # 지금의 누름은 고르기만 한다(마우스로 다른 임금을 눌렀다)
 
 
 func _ready() -> void:
@@ -42,6 +44,7 @@ func _ready() -> void:
 		hd.add_child(l)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 30)
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(row)
 	var grid := GridContainer.new()
 	grid.columns = 5
@@ -58,7 +61,6 @@ func _ready() -> void:
 	sb.set_border_width_all(2)
 	sb.set_content_margin_all(22)
 	pc.add_theme_stylebox_override("panel", sb)
-	pc.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	row.add_child(pc)
 	_side = VBoxContainer.new()
 	_side.add_theme_constant_override("separation", 8)
@@ -119,23 +121,35 @@ func _card(f: String) -> Button:
 	nr.add_child(ui._label(d.name, 34, Game.INK, Game.font_brush))
 	box.add_child(ui._label("하던 이야기" if _kept.has(f) else stars(int(d.hard)), 17 if _kept.has(f) else 16, Game.HAN if _kept.has(f) else Game.INK3, Game.font_bold))
 	ui._ghost(box)
+	# 마우스가 지나가기만 해서는 바꾸지 않는다: 오른쪽 단추로 가는 길에 다른 임금으로 바뀌면 안 된다
 	b.focus_entered.connect(func() -> void:
 		if _at != f:
+			_soft = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 			Game.sfx("ui_move", -10.0)
 			show_lord(f))
-	b.mouse_entered.connect(func() -> void: b.grab_focus())
 	b.pressed.connect(func() -> void:
-		Game.sfx("ui_ok", -4.0)
-		_go(f))
+		if not _soft:
+			Game.sfx("ui_ok", -4.0)
+			_go(f))
+	b.button_up.connect(func() -> void: _soft = false)
 	return b
 
 
-## 카드를 한 번 더 누르면 바로: 하던 이야기가 있으면 이어 하기, 없으면 새로
+## 고른 임금의 카드를 누르면: 하던 이야기가 없으면 바로 시작하고, 있으면 오른쪽의 「이어 하기 · 처음부터」로 옮겨 간다
 func _go(f: String) -> void:
 	if _kept.has(f):
-		resumed.emit(Lords.slot(era, f))
+		_next.grab_focus()
 	else:
 		chosen.emit(Lords.slot(era, f))
+
+
+## 오른쪽 단추에서 물러나면 그 임금의 카드로(카드에서 물러나면 시대 고르기 — main.gd)
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		var o := get_viewport().gui_get_focus_owner()
+		if o != null and _side.is_ancestor_of(o):
+			_cards[_at].grab_focus()
+			get_viewport().set_input_as_handled()
 
 
 static func stars(n: int) -> String:
@@ -199,7 +213,8 @@ func show_lord(f: String) -> void:
 	var map := MiniLand.new()
 	map.era = era
 	map.who = f
-	map.custom_minimum_size = Vector2(wd, 300)
+	map.custom_minimum_size = Vector2(wd, 170)          # 글이 긴 임금이면 지도가 낮아진다(아래의 「돌아가기」가 밀려나지 않게)
+	map.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_side.add_child(map)
 	for x in [["좋은 점", d.good, Color(Game.CHU)], ["어려운 점", d.bad, Game.HAN]]:
 		_pair(x[0], x[1], x[2], wd)
@@ -218,6 +233,15 @@ func show_lord(f: String) -> void:
 			_side.add_child(ui._label("하던 이야기는 예전 지도로 이어집니다. 새 지도는 「처음부터」에서 열립니다.", 19, Game.HAN, Game.font_bold, HORIZONTAL_ALIGNMENT_LEFT, wd))
 	else:
 		bs.add_child(ui._button("%s의 이야기를 시작한다" % d.name, func() -> void: chosen.emit(slot), wd))
+	# 방향 단추: 왼쪽은 그 임금의 카드로, 위아래로는 다른 임금에게 새지 않는다
+	var row := bs.get_children()
+	_next = row[0]
+	for k in row.size():
+		var self_at := NodePath(".")
+		row[k].focus_neighbor_left = row[k].get_path_to(_cards[f] if k == 0 else row[k - 1])
+		row[k].focus_neighbor_right = self_at if k == row.size() - 1 else row[k].get_path_to(row[k + 1])
+		row[k].focus_neighbor_top = self_at
+		row[k].focus_neighbor_bottom = self_at
 	if f == Lords.HAN:
 		var bag: Dictionary = Game.settings.bags.get(era, {})
 		if not bag.is_empty() and not _kept.has(f):

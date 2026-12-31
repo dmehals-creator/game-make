@@ -190,7 +190,7 @@ static func ripen(w: World, by: String) -> Dictionary:
 			continue
 		var with: Array = o.with if not o.with.is_empty() and o.with[1] != from and able(w, o.with[0], o.with[1], o.to, FAR_MIN) else []
 		var a := force(w, by, from, o.to, with)
-		if ratio(w, a) <= float(o.need):
+		if int(w.provs[o.to].troops) >= int(o.get("ask", 1 << 30)) or ratio(w, a) <= float(o.need):
 			w.say("%s 노리던 %s군이 우리 군사를 보고 돌아섰다." % [World.eul(w.pname(o.to)), w.fname(by)], "luck")
 			w.stats["warded"] = int(w.stats.get("warded", 0)) + 1
 			w.flags["_struck"] = w.now() - 1
@@ -228,8 +228,23 @@ static func part(w: World, a: Dictionary, n: int) -> int:
 	return n - m
 
 
-## 이만큼 군사가 있으면 오지 않는다(그 땅의 지금 장수와 성벽으로). 셈이 끝나면 그대로 되돌린다
+## 이만큼 군사가 있으면 오지 않는다. 한 번 알려 준 수(ask)는 지킨다: 채운 뒤에 적이 불어나도 더 부르지 않고, 줄면 줄여 준다
 static func enough(w: World, o: Dictionary) -> int:
+	var n := _reckon(w, o)
+	if n < int(o.get("ask", n + 1)):
+		o["ask"] = n
+	return int(o.ask)
+
+
+## 달이 열릴 때: 우리에게 알려 줄 수를 지금의 천하로 새로 센다
+static func pledge(w: World) -> void:
+	for o in w.omens:
+		o.erase("ask")
+		enough(w, o)
+
+
+## 그 땅의 지금 장수와 성벽으로 센 수. 셈이 끝나면 그대로 되돌린다
+static func _reckon(w: World, o: Dictionary) -> int:
 	if not able(w, o.by, o.from, o.to):
 		return 0
 	var with: Array = o.with if not o.with.is_empty() and able(w, o.with[0], o.with[1], o.to, FAR_MIN) else []

@@ -377,7 +377,7 @@ static func _word(w: World, t: Dictionary) -> String:
 			if t.has("join"):
 				return "%s %s에 들었다." % [World.i_ga(w.fname(t.join)), w.fname(t.by)]
 			return ""
-	return tongue(w, String(t.get("text", "")))
+	return String(t.get("text", ""))          # 이 글의 「한」은 진짜 한나라다: 우리말로 바꾸지 않는다(tongue는 유방의 판에 맞춘 글에만)
 
 
 ## 때가 온 물결이 지금 일어날 수 있는가
@@ -423,7 +423,7 @@ static func _flow(w: World, t: Dictionary) -> void:
 			# 우리 땅이면 저절로 바뀌지 않는다: 이번 달 끝에 군사가 온다
 			var k := {"faction": by, "to": t.to, "troops": int(t.get("troops", 14000)), "train": float(t.get("train", 62)), "leader": t.get("leader", ""),
 				"lieuts": t.get("lieuts", []), "road": _road_to(w, by, t.to), "story": t.get("omen", ""), "tide": t.id}
-			w.say(tongue(w, String(t.get("omen", "%s군이 %s 노린다." % [w.fname(by), World.eul(w.pname(t.to))]))), "warn")
+			w.say(String(t.get("omen", "%s군이 %s 노린다." % [w.fname(by), World.eul(w.pname(t.to))])), "warn")
 			_muster(w, by, t.to, int(k.troops))
 			Events.strike(w, k)
 			return

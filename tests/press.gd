@@ -12,9 +12,13 @@ const ROUTES := {
 	"pad_tale": {"sec": 12.5, "keys": "0.8:?focus~천하,1:pad_down,1.3:?focus~열전,1.4:pad_a,2:?mode=select,2.2:pad_a,2.8:?focus~정형,3:pad_down,3.3:?focus~유수,3.5:pad_a,4.6:?story=weishui,4.6:?phase=intro,"
 		+ "5.4:pad_a,5.9:pad_a,6.4:pad_a,6.7:pad_a,6.9:?phase=council,7.4:pad_a,7.8:?phase=hold,8.4:pad_lb,8.7:?view=true,8.8:pad_rb,9:?unit=좌군,9.1:pad_down,9.4:?orders~0,9.5:pad_b,9.7:?unit=-,9.8:pad_lb,10.1:?view=false,"
 		+ "10.4:pad_start,10.8:?paused=true,11:pad_down,11.4:pad_start,11.9:?paused=false"},
-	# 게임패드: 처음 화면 → 천하 → 해를 고르고 → 지도 → 처음 화면에서 이어 하기 / 해를 다시 고르면 이을지 처음부터 할지 묻는다
-	"pad_era": {"sec": 13.8, "args": ["--seed", "3"], "keys": "0.8:?focus~천하,1:pad_a,1.6:?mode=eras,1.7:?focus~한중,1.8:pad_right,2.1:?focus~형양,2.3:pad_b,2.9:?mode=title,3:pad_a,3.6:pad_right,3.9:?focus~형양,4:pad_a,5:?mode=prologue,5.2:pad_start,7.4:?mode=map,"
-		+ "7.6:to_title,8.4:?mode=title,8.5:?focus~이어 하기 — 형양,8.7:pad_up,9:?focus~천하,9.1:pad_a,9.7:?focus~형양,9.8:pad_a,10.3:?focus~이어 하기,10.4:pad_down,10.7:?focus~처음부터,10.8:pad_b,11.4:?mode=eras,11.5:pad_a,11.9:pad_a,13.2:?mode=map"},
+	# 게임패드: 처음 화면 → 천하 → 해를 고르고 → 임금을 고르고 → 지도 → 처음 화면에서 이어 하기 / 하던 이야기가 있는 임금이면 오른쪽의 「이어 하기 · 처음부터」로 옮겨 간다
+	"pad_era": {"sec": 18.8, "args": ["--seed", "3"], "keys": "0.8:?focus~천하,1:pad_a,1.6:?mode=eras,1.7:?focus~한중,1.8:pad_right,2.1:?focus~형양,2.3:pad_b,2.9:?mode=title,3:pad_a,3.6:pad_right,3.9:?focus~형양,4:pad_a,"
+		+ "4.6:?focus~유방,4.7:pad_right,5:?focus~항우,5.1:pad_b,5.7:?focus~한중,5.8:pad_right,6.1:?focus~형양,6.2:pad_a,6.8:?focus~유방,6.9:pad_a,7.9:?mode=prologue,8.1:pad_start,10.3:?mode=map,10.4:?lord=han,"
+		+ "10.5:to_title,11.3:?mode=title,11.4:?focus~이어 하기 — 형양,11.6:pad_up,11.9:?focus~천하,12:pad_a,12.6:?focus~형양,12.7:pad_a,13.3:?focus~하던 이야기,13.4:pad_a,13.7:?focus~이어 하기,13.8:pad_right,14.1:?focus~처음부터,"
+		+ "14.2:pad_down,14.5:?focus~처음부터,14.6:pad_b,14.9:?focus~유방,15:pad_b,15.6:?focus~형양,15.7:pad_a,16.3:?focus~하던 이야기,16.4:pad_a,16.7:pad_a,18.2:?mode=map"},
+	# 마우스: 임금의 카드는 처음 누르면 고르기만 하고, 오른쪽의 단추(또는 한 번 더 누르기)로 시작한다
+	"mouse_lords": {"sec": 6.0, "args": ["--jump", "eras", "--lords", "--era", "hanzhong", "--seed", "3"], "keys": "1:?focus~유방,1.1:tap장한,1.6:?mode=eras,1.7:?focus~장한,1.8:tap영포,2.3:?mode=eras,2.4:?focus~영포,2.5:tap영포의 이야기를 시작한다,5.4:?mode=map,5.5:?lord=jiujiang"},
 	# 키보드: 처음 화면 → 열전 → 뒤로 → 항우 → 거록
 	"key_tale": {"sec": 6.0, "keys": "0.8:?focus~천하,1:down,1.3:?focus~열전,1.4:ok,2:?mode=select,2.2:ok,2.8:?focus~정형,3:esc,3.5:?mode=select,3.6:right,3.9:ok,5.4:?story=julu"},
 	# 게임패드: 천하 지도 — 창을 넘기고, 땅을 고르고, 창을 열고 닫고, 달을 넘긴다
@@ -206,6 +210,7 @@ func _state() -> Dictionary:
 	var mu = m.get("map_ui")
 	if mu != null and is_instance_valid(mu):
 		d["land"] = mu.sel
+		d["lord"] = mu.w.player
 		d["dlg"] = mu._dlg != null
 		d["pick"] = mu.pick_mode
 		d["look"] = roundi(mu.view.goal_t.x)

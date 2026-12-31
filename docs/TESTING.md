@@ -6,7 +6,7 @@
 https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip → 처음 한 번 `godot --headless --path . --editor --quit`(자원 가져오기).
 
 ## 시험 목록 한꺼번에(12/29)
-`tools/run_jobs.sh <godot> [tests/jobs.txt] [동시에=4] [이름 고르기]` — 자동 빌드(CI)와 같은 목록(창 · 단추 · 그림자극 · 지도 모의 · 왕복 · 공성 · 일기토 82가지, 넷씩 약 19분). 하나만 보려면 `… tests/jobs.txt 4 '^press_'`. 기록은 `build/tests/<이름>.log`. 새 시험을 만들면 `tests/jobs.txt`에 한 줄.
+`tools/run_jobs.sh <godot> [tests/jobs.txt] [동시에=4] [이름 고르기]` — 자동 빌드(CI)와 같은 목록(창 · 단추 · 그림자극 · 지도 모의 · 왕복 · 공성 · 일기토 · 임금마다의 판 100가지, 넷씩 약 18분). 하나만 보려면 `… tests/jobs.txt 4 '^press_'`. 기록은 `build/tests/<이름>.log`. 새 시험을 만들면 `tests/jobs.txt`에 한 줄.
 
 ## 봇 한 판
 `godot --headless --path . --fixed-fps 60 -- --autotest --seed 1`(약 40초, 이기면 종료 코드 0). 30판: `tools/bot_runs.sh <godot> 30 4`(약 10분).
@@ -70,6 +70,12 @@ https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2
 
 ## 알갱이 효과(먼지·불티·꽃잎)를 새로 만들면
 재질에 `billboard_keep_scale = true`를 꼭 켜고(끄면 태어나지 않은 알갱이가 새까만 조각으로 보임) `xvfb-run … --fixed-fps 30 --script tests/visual/puff_view.gd -- --out 폴더`(약 30초, 새까만 점이 있으면 종료 코드 1).
+
+## 다른 임금 · 겨루기 · 보물 · 침입(12/31, M4-8)
+- 규칙: `--script tests/lords_check.gd`(임금마다의 자리 · 고르는 글과 하는 일의 숫자 · 물결 · 화친 · 기욺 · 낌새 · 약탈, 13초) · `contest_check.gd` · `gifts_check.gd`. 모의: `strategy_sim.gd -- --bot smart --lord all|yong,wei --months 30 [--scenario xingyang]`. 창: `--dialogs --lord all`.
+- 보기: `--jump map --lord 세력`(임금 고르는 화면은 `--jump eras --lords --era hanzhong --lord yong`), 노리는 적 `--omen 땅[,땅]`, 쪽지 `--map-dlg note`, 손님 창 `--map-dlg guest --join 사람 [--how free] [--by 나설 사람] [--advisor 책사] [--tries N] [--way 理|利|志|duel] [--ended]`, 보물 창 `--map-dlg gifts --vault 보물,… --sel 보물 --who 사람`, 두 길로 온 싸움 `--campaign defend --with "초의 수양 군사:6000"`, 말을 몰고 나가는 일기토 `--jump trial --join 사람 [--hero 나설 사람]`(왕복은 `--autotest --trip --trial 사람`).
+- 누르는 수: `--fixed-fps 30 --script tests/long_run.gd -- --jump map --no3d --seed 2 --calm --each --stop 24`(꼭 눌러야 하는 것만 누르는 사람. `--each`는 누른 것마다 한 줄, `--stop`은 몇 달에서 멈출지). 소식 창이 열린 까닭은 `--why`.
+- 임금마다 이기는 수는 씨앗에 따라 크게 흔들림(세 판이면 0~3) — 힘을 고칠 때는 열두 판쯤으로 견줄 것(12/31, 장이가 3/3 → 3/12).
 
 ## 창 시험에서 한 갈래만
 - `-- --autotest --dialogs --only guest,rumors,tale [--scenario xingyang]`: 고른 창만(12/30). `--album-only`는 기록첩만.

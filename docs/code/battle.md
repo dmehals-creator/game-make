@@ -60,6 +60,11 @@
 - 부르고 받기: 적이 부르거나(`_asks`) 우리가 가까이에서 부름(록온 단추, 성문 앞에서는 `siege.taunt()`). 받을 때 **나설 사람마다의 이길 몫**을 보임: 힘만 본 표가 아니라 적의 꾀까지 넣어 속으로 `GUESS`판 겨루어 본 몫(`_weigh`가 셀 사람을 정하고 `_rehearse`가 싸움이 열리자마자 한 그림에 세 판씩 셈, 겨루는 첫머리의 수는 `bout.lean`으로 맞춤, 넘기기도 같은 `play_out`), 동료 단추로 대신 내보냄(책사는 못 나감). 거절하면 우리 사기가 조금 내림(유방만은 아무 일 없음). 싸움 하나에 한 번. 지도에서 맡긴 싸움은 `BattleCalc.bout()`이 같은 표로.
 - 옵션: `--duel ask|never|yes`, `--leader 이름`(적장), 봇 `--duel-bot read|mash|ally|refuse`(mash = 아무것도 안 누름), `--duel-only`(일기토만 보고 끝), `--duel-log`. 사진은 `--shots 폴더 --shots-of d0_ask,d1_ring,d2_pass,d3_run,d4_whirl,d5_trick,d6_last`.
 
+### 지도에서 온 일기토와 앞장서는 장수(12/31, M4-8)
+- `cfg.trial`: 찾아온 무장과 겨루는 짧은 싸움터(부대 없이 일기토만). 끝나면 `end_trial`이 지도로 돌려보냄. 겨루는 힘과 이길 몫은 지도의 셈(`Contest`)과 같아야 함(`contest_check`).
+- 이름난 영웅이 아닌 대장도 몸소 싸울 수 있음(`heroes.gd` `can_front` — 무력 60부터). 무기는 검이나 극, 몸짓은 그 무기의 것, 필살기의 이름은 그 사람의 것.
+- 두 길로 온 적(`cfg.with`)은 `war.gd`가 마지막 물결에 붙임 — 오는 쪽과 수는 그대로이고 글만 다름.
+
 ## 살아 움직이는 몸(12/29, M4-4) `src/hero/vigor.gd`
 디즈니 12법칙을 자세 표 **위에 덧붙이기만** 하는 층: `warp`(예비 동작에 머물다 맞는 순간 가장 빠르게) · `swell`(과장) · `LAG`(몸통 → 팔 → 손) · `carry`(멈추면 쏠렸다 돌아옴, 숨, 사람마다 쉬는 자세 `MANNER`·`EASE`) · `bump`(눌렸다 늘어남, 부피는 그대로). 맞는 때와 닿는 거리는 건드리지 않음 → 난이도가 바뀌지 않음. 병사의 것은 `soldier.gdshader`의 `lively`. 앞뒤 견주기는 `tests/visual/motion_view.gd`(`Vigor.on = false`가 옛 움직임).
 

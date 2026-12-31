@@ -29,7 +29,7 @@ const KINDS_XY := [
 	["none"], ["court"], ["court", "--seat", "chancellor"], ["attack"], ["move"], ["scheme"], ["scheme", "--kind", "beacon"], ["scheme", "--kind", "song"], ["scheme", "--kind", "bait"], ["scheme", "--kind", "discord"], ["scheme", "--kind", "flood"],
 	["recruit", "--join", "longju,xiangbo,jibu,weibao"], ["reward"], ["trade"], ["chronicle"], ["menu"], ["defend"], ["defend", "--by-lord"], ["build"], ["facility"], ["join"], ["found"], ["report"], ["roster"],
 	["guest", "--join", "zhaoping"], ["guest", "--join", "chenying", "--fold", "--map-months", "4"],
-	["guest", "--join", "lujia", "--how", "free"], ["guest", "--join", "chenying", "--way", "利", "--ended"], ["gifts", "--vault", "counting_rods,salve", "--relics", "hanxin:strategy_book,hanxin:night_sword,hanxin:black_horse"], ["gifts", "--vault", "counting_rods", "--who", "guanying"], ["rumors"], ["raze"], ["roster", "--tab", "제후"], ["tale"],
+	["guest", "--join", "lujia", "--how", "free"], ["guest", "--join", "yuansheng", "--way", "利", "--ended"], ["gifts", "--vault", "counting_rods,salve", "--relics", "hanxin:strategy_book,hanxin:night_sword,hanxin:black_horse"], ["gifts", "--vault", "counting_rods", "--who", "guanying"], ["rumors"], ["raze"], ["roster", "--tab", "제후"], ["tale"],
 	["mind"], ["mind", "--rich"], ["lords"], ["lords", "--rich"], ["fief", "--join", "hanxin", "--rich"], ["fief", "--join", "pengyue", "--rich"], ["fief", "--join", "yingbu", "--rich"], ["finale", "--rich"], ["raid", "--rich"],
 	["special", "--special", "anyi"], ["special", "--special", "jingxing"], ["special", "--special", "lixia"], ["special", "--special", "weishui"], ["special", "--special", "sishui"],
 	["end", "--map-months", "34"], ["end", "--map-months", "34", "--how", "defeat"], ["end", "--map-months", "34", "--how", "timeout"],
@@ -123,6 +123,8 @@ func run() -> void:
 			if pc.size.x > scr.x - 16.0 or pc.size.y > scr.y - 16.0:
 				bad += 1
 				print("[창] 화면을 넘침: %s — %d×%d(화면 %d×%d)" % [tag, pc.size.x, pc.size.y, scr.x, scr.y])
+	if k == 0 and kings != "":
+		bad += await _throne()
 	if k == 0 and kings == "":
 		bad += await _roster_scroll(base)
 		bad += await _album()
@@ -168,6 +170,32 @@ func _holes(root: Control) -> Array:
 		if t.contains("{") or t.contains("}") or t.contains("%s") or t.contains("%d"):
 			out.append(t.left(60))
 	return out
+
+
+## 임금 고르는 화면: 누구에게 손을 대고 있어도(하던 이야기가 있어도) 아래의 「돌아가기」까지 화면 안에 드는가
+func _throne() -> int:
+	var bad := 0
+	var said := []
+	for kept in [false, true]:
+		main.screens.show_lords(scen)
+		await get_tree().process_frame
+		var lv: Control = main.screens.root.get_children()[-1]
+		for f in Lords.list(scen):
+			lv._kept.clear()
+			if kept:
+				lv._kept[f] = {"date": "기원전 205년 12월", "at": 1, "old": f == Lords.HAN}
+			lv.show_lord(f)
+			for i in 4:
+				await get_tree().process_frame
+			var low := 0.0
+			for b in lv.find_children("*", "Button", true, false):
+				low = maxf(low, b.global_position.y + b.size.y)
+			said.append(int(low))
+			if low > 1064.0:
+				bad += 1
+				print("[창] 화면을 넘침: 임금 고르기 — %s%s %d" % [f, " (하던 이야기)" if kept else "", low])
+	print("[창] 임금 고르기의 맨 아래 단추: 가장 낮은 것 %d(화면 1080) · 본 것 %d" % [said.max(), said.size()])
+	return bad
 
 
 ## 처음 화면의 기록첩: 다 채운 것·조금 채운 것이 화면 안에 드는가

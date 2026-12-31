@@ -735,7 +735,8 @@ func _squeeze(areas: Array) -> void:
 			return
 		for f in areas:
 			var sc: ScrollContainer = f.get_parent()
-			sc.set_meta("most", maxf(72.0, sc.custom_minimum_size.y - ceilf(over / areas.size())))
+			var h := sc.custom_minimum_size.y          # 한 줄짜리 칸은 그대로 둔다(늘리지 않는다)
+			sc.set_meta("most", maxf(minf(h, 72.0), h - ceilf(over / areas.size())))
 			sc.custom_minimum_size.y = sc.get_meta("most")
 
 

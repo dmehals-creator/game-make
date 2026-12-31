@@ -175,8 +175,8 @@ static func succeed(w: World, kind: String, cid: String, target: String, name: S
 			var got := mini(1500, int(w.factions[fid].grain))
 			w.factions[fid].grain = int(w.factions[fid].grain) - got
 			w.factions[w.player].grain = w.grain() + got
-			w.say("계략 「%s」 — %s %s 가는 곡식 수레를 덮쳤다. (곡식 +%s) 두 달 동안 그 땅의 적이 굶주리고, 쳐들어오지 못한다." % [name,
-				World.i_ga(w.cname(cid)), World.ro(w.pname(target)), Rules.fmt(got)], "good")
+			w.say("계략 「%s」 — %s %s 가는 곡식 수레를 덮쳤다.%s 두 달 동안 그 땅의 적이 굶주리고, 쳐들어오지 못한다." % [name,
+				World.i_ga(w.cname(cid)), World.ro(w.pname(target)), " (곡식 +%s)" % Rules.fmt(got) if got > 0 else ""], "good")
 		"song":
 			w.schemes.append({"kind": "song", "target": target, "left": 2, "by": cid})
 			var p: Dictionary = w.provs[target]

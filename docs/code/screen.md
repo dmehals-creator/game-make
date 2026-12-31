@@ -28,6 +28,11 @@
 ## 효과음
 `tools/mix_sfx.py`(CC0 녹음을 섞음, 묶음은 CREDITS.md) → `assets/audio/sfx/`. 같은 이름에 `_1`·`_2`…를 붙이면 `Game.sfx(이름)`이 섞어 냄. 전장 소음은 `Game.din(0~1)`(싸움이 커질수록 커짐), 패드 떨림은 `Game.add_shake`, 칼 가는 쪽으로 화면이 밀리는 것은 `battle.gd`의 `cam_hit(방향, 세기, 당김)`.
 
+## 임금 고르기(12/31, M4-8) `src/ui/lords_view.gd`
+해를 고른 다음의 화면(`Screens.show_lords`, 사진 `--jump eras --lords --era hanzhong --lord chu`). 마우스가 **지나가기만 해서는 고른 임금이 바뀌지 않음**(오른쪽 단추로 가는 길에 바뀌던 흠). 첫 누름은 고르기, 두 번째 누름이나 오른쪽 단추가 시작. 하던 이야기가 있는 임금의 카드를 누르면 「이어 하기 · 처음부터」로 옮겨 가고, 물러나기(B · Esc)는 단추 → 카드 → 시대 고르기. 가운데의 작은 지도가 남는 높이를 채우므로 글이 길어도 「돌아가기」가 밀려나지 않음(`dialog_check`의 `_throne`이 잼).
+
+다른 임금의 판에서는 녹음한 말의 글자막을 `Game.retold`(`Lords.retell`)가 그 임금에게 맞게 바꾸어 담. 소리는 유방의 판 그대로라, 글이 바뀐 말은 소리를 내지 않음.
+
 ## 기록첩 `src/core/album.gd`
 기록첩 `src/core/album.gd`(정적 함수만, `user://album.cfg` — 판을 넘어 남는 사람·갈림길·기연·보물·협공·판의 이름. 저절로 저장할 때 `sync`, 판이 끝나면 `finish`, 협공은 `mark("duos", id)`. 시험·사진은 `Album.live = false`로 파일에 쓰지 않음), 펼친 책 화면 `src/ui/album_view.gd`(처음 화면의 「기록첩」, `--jump album`). 판의 끝 창은 `map_screen.gd`의 `_dlg_end`(`--map-dlg end [--how victory|defeat|timeout]`), 이 판에서 새로 적힌 것은 `World.fresh`, 직접 이긴 수 등은 `World.stats`.
 
