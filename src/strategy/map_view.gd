@@ -1813,6 +1813,9 @@ func _read_omens() -> void:
 		var ok: bool = Raids.enough(w, o) <= int(w.provs[o.to].troops)
 		if w.owner(o.from) == o.by:          # 떠나려던 성을 우리가 빼앗았으면 우리 땅에서 화살이 나오지 않게
 			_omens.append([o.from, o.to, ok])
+			var b := Raids.turning(w, o)          # 막힌 적이 길을 틀 곳
+			if not b.is_empty():
+				_omens.append([o.from, b.to, false])
 		var with := Raids.other(w, o)
 		if not with.is_empty():
 			_omens.append([with[1], o.to, ok])

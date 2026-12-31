@@ -122,19 +122,22 @@ static func must_keep(w: World, pid: String) -> int:
 			hard = 1.0
 		elif vital(w, pid):
 			th = maxf(th, float(w.chu_army.troops) * 0.9)       # 잠깐 돌아선 패왕은 빈 성을 보면 다시 온다
-	var o := Raids.omen_at(w, pid)
+	var o := Raids.eye(w, pid)
 	if not o.is_empty():
-		n = maxi(n, Raids.enough(w, o))          # 노리는 적에게 보여 줄 군사는 빼지 않는다
+		n = maxi(n, Raids.enough(w, o))          # 노리는(막히면 이리로 틀) 적에게 보여 줄 군사는 빼지 않는다
 	return maxi(n, int(th * hard / (1.0 + float(w.provs[pid].wall) / 120.0)))
 
 
 ## 노리는 적이 있는 땅에서 군사를 빼면 어떻게 되는가("" = 걱정 없다). to = 치러 가는 땅: 노리는 적의 성을 치는 것이면 말리지 않는다
 static func _bare(w: World, from: String, left: int, to: String = "") -> String:
-	var o := Raids.omen_at(w, from)
+	var o := Raids.eye(w, from)
 	if o.is_empty() or o.from == to:
 		return ""
 	var need := Raids.enough(w, o)
-	return "" if left >= need else "%s군이 %s 노리고 있습니다. %s명은 남겨야 돌아섭니다" % [w.fname(o.by), World.eul(w.pname(from)), Rules.fmt(need)]
+	if left >= need:
+		return ""
+	return "%s군이 %s 노리고 있습니다. %s명은 남겨야 돌아섭니다" % [w.fname(o.by), World.eul(w.pname(from)), Rules.fmt(need)] if not o.has("beside") \
+		else "%s 막히면 %s군이 이리로 틉니다. %s명은 남겨야 막습니다" % [World.i_ga(w.pname(o.beside)), w.fname(o.by), Rules.fmt(need)]
 
 
 ## 우리 땅에서 이 땅으로 보낼 수 있는 이웃: [어디서, 몇 명]. 그 땅에 남겨 두어야 할 만큼은 남긴다(급하면 지킬 만큼만)
@@ -144,7 +147,7 @@ static func helper(w: World, pid: String, urgent: bool = false) -> Array:
 	for q in w.neighbors(pid):
 		if not w.is_mine(q):
 			continue
-		var keep := Rules.garrison(w, q) if urgent and not vital(w, q) and Raids.omen_at(w, q).is_empty() else must_keep(w, q)
+		var keep := Rules.garrison(w, q) if urgent and not vital(w, q) and Raids.eye(w, q).is_empty() else must_keep(w, q)
 		var n := int((int(w.provs[q].troops) - keep) / 500.0) * 500
 		if n > bn:
 			bn = n
@@ -248,6 +251,9 @@ static func _guard(w: World, out: Array) -> void:
 	for o in w.omens:
 		if o.to != seen and w.is_mine(o.to):
 			_ward(w, out, o)
+			var b := Raids.turning(w, o)          # 막힌 적이 길을 틀 곳도
+			if not b.is_empty():
+				_ward(w, out, b)
 	for pid in w.provs_of(w.player):
 		if pid == seen or not Rules.is_front(w, pid) or not Raids.omen_at(w, pid).is_empty():
 			continue
@@ -268,6 +274,8 @@ static func _ward(w: World, out: Array, o: Dictionary) -> void:
 		return
 	var name := w.pname(o.to)
 	var why := "%s군이 다음 달 끝에 노립니다" % w.fname(o.by) if int(o.made) >= w.now() else "%s군이 이번 달 끝에 옵니다" % w.fname(o.by)
+	if o.has("beside"):
+		why = "%s 막힌 %s군이 이리로 길을 틉니다" % [World.i_ga(w.pname(o.beside)), w.fname(o.by)]
 	var s := 88.0 + (30.0 if vital(w, o.to) else 0.0)
 	var h := helper(w, o.to, true)
 	if h[0] != "" and int(h[1]) >= lack:
@@ -835,8 +843,8 @@ static func _on_mine(w: World, pid: String) -> Dictionary:
 			var hold := Hegemon.hold_odds(w, pid)
 			return _say("%s 다음 달 이리로 옵니다." % World.i_ga(Hegemon.lord_name(w)), "버틸 가망 %s%s" % [_pc(hold), _bring(w, pid) if hold < 0.8 else " · 이만하면 막아 냅니다"], "warn" if hold < 0.7 else "good")
 	# 노리는 적이 있는 땅: 얼마면 돌아서는가가 전부다(바로 위의 쪽지와 같은 셈)
-	var o := Raids.omen_at(w, pid)
-	if not o.is_empty():
+	var o := Raids.eye(w, pid)
+	if not o.is_empty() and (not o.has("beside") or not Raids.turning(w, Raids.omen_at(w, o.beside)).is_empty()):
 		var need := Raids.enough(w, o)
 		if int(p.troops) < need:
 			return _say("이 땅에 군사를 채우십시오.", "%s명만 더 있으면 발길을 돌립니다%s" % [Rules.fmt(need - int(p.troops)), _bring(w, pid)], "warn")

@@ -4,7 +4,8 @@ extends SceneTree
 ##   글: 고르는 글의 숫자(금 · 곡식 · 군사 · 충성 · 민심 · 훈련 · 달)가 실제로 하는 일과 같은지, 채우지 않은 빈칸이 없는지
 ##   물결: 원전대로 흐르는 일들의 땅 · 사람 · 나라가 이야기에 있는지, 가만히 두면 정말 흐르는지
 ##   화친 · 천하가 기욺 · 제후의 이반 · 낌새(「군사 얼마면 오지 않는다」가 참말인지) · 약탈
-##   godot --headless --path . --script tests/lords_check.gd      문제가 없으면 종료 코드 0
+##   지키는 사람: 적의 장수가 성마다 나뉘어 서는지 · 잦음: 가만히 두어도 적이 정말 오는지(M4-9)
+##   godot --headless --path . --script tests/lords_check.gd [-- --part seat|raid]      문제가 없으면 종료 코드 0
 
 const MONTHS := {"두": 2, "석": 3, "세": 3, "넉": 4, "네": 4, "다섯": 5, "여섯": 6, "일곱": 7, "여덟": 8, "아홉": 9, "열": 10, "열두": 12}
 
@@ -15,9 +16,26 @@ var omen_n := 0
 var held_n := 0
 var came_n := 0
 var word_n := 0
+var turn_n := 0
 
 
 func _init() -> void:
+	var args := OS.get_cmdline_user_args()
+	var part := String(args[args.find("--part") + 1]) if "--part" in args else ""
+	if part != "raid":
+		_seats()
+	if part != "seat":
+		for era in World.SCENARIOS:
+			_omens(era)
+			_raids(era)
+			_spread(era)
+		_often()
+		_ok(omen_n >= 12 and held_n >= 8 and came_n >= 8 and turn_n >= 3, "낌새를 너무 적게 살핌 %d · 막음 %d · 옴 %d · 길을 틂 %d" % [omen_n, held_n, came_n, turn_n])
+	print("[임금] 살핀 것 %d · 낌새 %d(채우니 돌아섬 %d · 두니 옴 %d · 막으니 길을 틂 %d · 책사가 말림 %d) · 문제 %d" % [seen, omen_n, held_n, came_n, turn_n, word_n, bad])
+	quit(1 if bad > 0 else 0)
+
+
+func _seats() -> void:
 	for f in ["events", "lords"]:
 		var rx := RegEx.create_from_string("ef\\.has\\(\"(\\w+)\"\\)")
 		for x in rx.search_all(FileAccess.get_file_as_string("res://src/strategy/%s.gd" % f)):
@@ -34,14 +52,9 @@ func _init() -> void:
 		_flow(era)
 		_peace(era)
 		_tilt(era)
-		_omens(era)
-		_raids(era)
 	_tide_data()
 	_rift()
 	_ok(slots.size() == 23, "고를 수 있는 임금이 스물셋이 아니라 %d" % slots.size())
-	_ok(omen_n >= 12 and held_n >= 8 and came_n >= 8, "낌새를 너무 적게 살핌 %d · 막음 %d · 옴 %d" % [omen_n, held_n, came_n])
-	print("[임금] 살핀 것 %d · 낌새 %d(채우니 돌아섬 %d · 두니 옴 %d · 책사가 말림 %d) · 문제 %d" % [seen, omen_n, held_n, came_n, word_n, bad])
-	quit(1 if bad > 0 else 0)
 
 
 func _ok(cond: bool, what: String) -> void:
@@ -341,10 +354,79 @@ func _fork(w: World, o: Dictionary, tag: String) -> void:
 		var a := Raids.ripen(v, o.by)
 		if fill:
 			_ok(a.is_empty() or a.to != o.to, "%s: %d명을 채웠는데도 옴" % [tag, need])
+			_turn(w, o, need, a, tag)
 			held_n += 1
 		elif need > 0 and int(v.provs[o.to].troops) < need - 500:          # 적힌 수는 500명 위로 맞춘 것
 			_ok(not a.is_empty() and a.to == o.to and int(a.troops) > 0, "%s: 모자란데 오지 않음(%d < %d)" % [tag, int(v.provs[o.to].troops), need])
 			came_n += 1
+
+
+## 막힌 적은 알려 준 곳으로만 길을 튼다: 그곳도 채우면 오지 않고, 비워 두면 그리로 온다. 「다음 달」 줄에도 그렇게 적힌다
+func _turn(w: World, o: Dictionary, need: int, a: Dictionary, tag: String) -> void:
+	var alt: Array = o.get("alt", [])
+	_ok(a.is_empty() or (alt.size() == 2 and a.to == alt[0]), "%s: 알려 주지 않은 %s로 길을 틂" % [tag, a.get("to", "")])
+	if alt.is_empty():
+		return
+	for full in [true, false]:
+		var v := World.from_dict(JSON.parse_string(JSON.stringify(w.to_dict())))
+		v.provs[o.to].troops = maxi(int(v.provs[o.to].troops), need)
+		var twin: Dictionary = v.omens.filter(func(x): return x.by == o.by and x.to == o.to)[0]
+		twin.made = v.now() - 1
+		if full:
+			v.provs[alt[0]].troops = maxi(int(v.provs[alt[0]].troops), int(alt[1]))
+		elif int(v.provs[alt[0]].troops) >= int(alt[1]) - 500:
+			continue
+		var b := Raids.turning(v, twin)
+		if not full and b.is_empty():
+			continue          # 그 땅도 따로 노림을 받는 중이거나 길이 막혔다
+		var said := Turn.ahead(v).any(func(x): return x[0] == "omen" and x[2] == alt[0] and String(x[1]).contains("틀 수 있다"))
+		_ok(said != full, "%s: 「다음 달」 줄에 길 트는 말이 %s" % [tag, "남음" if full else "없음"])
+		if not full:
+			_ok(Advice.must_keep(v, alt[0]) >= int(alt[1]) - 500, tag + ": 길을 틀 땅의 군사를 빼도 된다고 함")
+		var c := Raids.ripen(v, o.by)
+		if full:
+			_ok(c.is_empty(), "%s: 두 곳을 다 채웠는데 %s로 옴" % [tag, c.get("to", "")])
+		else:
+			_ok(not c.is_empty() and c.to == alt[0], "%s: %s가 비었는데 길을 틀지 않음" % [tag, alt[0]])
+			turn_n += 1
+
+
+## 도시를 지키는 적의 장수: 사람이 성보다 적지 않은 나라에는 장수 없는 성이 없고, 도읍 하나에 몰리지 않는다(운영자의 말, M4-9)
+func _spread(era: String) -> void:
+	for f in ["chu", "han", "qi"]:
+		var w := _new(era, f, 6)
+		for m in 13:
+			_clear(w)
+			if w.ended != "":
+				break
+			if m in [0, 6, 12]:
+				for g in w.factions:
+					if g == f or not w.alive(g):
+						continue
+					var ps := w.provs_of(g).filter(func(p): return not w.provs[p].offmap)
+					var n := Garrison.here(w, g).size()
+					var bare := ps.filter(func(p): return w.chars_at(p, g).is_empty())
+					var most: int = ps.map(func(p): return w.chars_at(p, g).size()).max() if not ps.is_empty() else 0
+					_ok(bare.size() <= maxi(0, ps.size() - n) + (2 if m > 0 else 0), "%s/%s %s: %s의 사람 %d명이 성 %d곳에 있는데 빈 성 %s" % [era, f, w.date_text(), w.fname(g), n, ps.size(), bare])
+					_ok(most <= maxi(Garrison.MOST + 2, ceili(float(n) / maxf(1.0, ps.size())) + 5), "%s/%s %s: %s의 장수 %d명이 한 성에 몰림" % [era, f, w.date_text(), w.fname(g), most])
+			Turn.next_month(w)
+
+
+## 가만히 두어도 적이 정말 온다(운영자의 말: 항우로 하는 동안 한 번도 쳐들어오지 않았다)
+func _often() -> void:
+	for x in [["hanzhong", "chu", 3, 6], ["xingyang", "chu", 2, 5], ["xingyang", "han", 3, 5], ["hanzhong", "yong", 3, 6]]:
+		for n in [3, 7]:
+			var w := _new(x[0], x[1], n)
+			var came := []
+			for _m in 12:
+				_clear(w)
+				if w.ended != "":
+					break
+				Turn.end_month(w)
+				if not w.incoming.is_empty():
+					came.append(w.played() + 1)
+				Turn.finish_month(w)
+			_ok(came.size() >= x[2] and came[0] <= x[3], "%s/%s 씨앗 %d: 한 해 동안 큰 군사가 온 달 %s(적어도 %d번 · 첫 번째는 %d달 안)" % [x[0], x[1], n, came, x[2], x[3]])
 
 
 ## 책사의 말이 낌새의 쪽지와 같은 셈인가: 찼으면 돌아선다고, 모자라면 채우라고, 빼려 하면 말린다

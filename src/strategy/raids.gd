@@ -24,6 +24,7 @@ const AMPLE := 1.25              # 문턱의 이만큼 배까지 모으면 넉�
 const BIG := 0.5                 # 우리가 훨씬 크면(2.5배) 문턱이 여기까지 낮아진다
 const DARE := [1.0, 0.9, 0.8]    # 그래도 이만큼은 앞서야 온다(조용한 달이 길수록 조금 더 무릅쓴다)
 const WIDE := 10                 # 우리 땅이 이만큼 넓으면 두 군데를 함께 노린다
+const SMALL := 3                 # 우리 땅이 이만큼 좁으면 큰 침입 뒤 한 달을 더 쉰다
 ## 가을에 말이 살찌면 장성 아래로 내려오는 사람들(묵돌이 "마침내 연과 대를 침노했다" — 『사기』 흉노열전)
 const NORTH := ["gaonu", "pingyang", "jingxing", "ji"]
 const NORTH_MONTHS := [9, 10, 11, 12, 1, 2]
@@ -59,6 +60,8 @@ static func open(w: World) -> bool:
 	var p := pace(w)
 	if p > 2 and quiet(w) < 1:
 		return false
+	if Lords.on(w) and quiet(w) < 2 and w.provs_of(w.player).size() <= SMALL:
+		return false                    # 작은 임금에게는 한 번 막은 뒤 숨 돌릴 틈을 준다
 	return w.omens.size() < (2 if World.level == 2 and p <= 2 or Lords.on(w) and World.level > 0 and w.provs_of(w.player).size() >= WIDE else 1)
 
 
@@ -100,10 +103,15 @@ static func rush(w: World, to: String) -> Dictionary:
 	return o if not o.get("rushed", false) else {}
 
 
+## 우리보다 큰 나라는 작은 이웃 하나를 치자고 뒤의 군사까지 모으지 않는다(모으면 작은 임금은 한 해를 버티지 못한다: 205년의 조)
+static func behind(w: World, by: String) -> bool:
+	return float(w.troops_of(by)) <= float(w.troops_of(w.player)) * 1.1
+
+
 ## 제 땅만 밟고 STEPS 걸음 안의 성에서 이쪽으로 보낼 수 있는 군사: [[땅, 군사], …] 가까운 곳부터
 static func spares(w: World, by: String, from: String, skip := "") -> Array:
 	var out := []
-	if not Lords.on(w):
+	if not Lords.on(w) or not behind(w, by):
 		return out
 	var seen := {from: 0}
 	var q := [from]
@@ -130,7 +138,7 @@ static func _sum(call: Array) -> int:
 
 ## 부를 사람: 두 걸음 안에서 지금 그 성을 이끄는 이보다 나은 장수(임금은 빼고). "" = 없다
 static func captain(w: World, by: String, from: String) -> String:
-	if not Lords.on(w):
+	if not Lords.on(w) or not behind(w, by):
 		return ""
 	var now := 0.0
 	for c in w.chars_at(from, by):
@@ -311,11 +319,68 @@ static func ripen(w: World, by: String) -> Dictionary:
 			with = []
 		var a := force(w, by, from, o.to, with)
 		if int(w.provs[o.to].troops) >= int(o.get("ask", 1 << 30)) or ratio(w, a) <= float(o.need):
+			var b := swerve(w, o, from)
+			if not b.is_empty():
+				w.say("%s군이 %s 단단한 것을 보고 %s 쪽으로 길을 틀었다." % [w.fname(by), World.i_ga(w.pname(o.to)), w.pname(b.to)], "omen")
+				return trim(w, b, float(o.need))
 			w.say("%s 노리던 %s군이 우리 군사를 보고 돌아섰다." % [World.eul(w.pname(o.to)), w.fname(by)], "luck")
 			w.stats["warded"] = int(w.stats.get("warded", 0)) + 1
 			w.flags["_struck"] = w.now() - 1
 			continue
 		return trim(w, a, float(o.need))
+	return {}
+
+
+## 노린 땅이 차 있을 때 틀 곳: 떠나는 성에서 바로 닿는 우리 땅 가운데 가장 얇은 하나. [땅, 막는 군사] 또는 []
+static func aside(w: World, o: Dictionary) -> Array:
+	if not Lords.on(w) or not w.provs.has(o.from) or w.owner(o.from) != o.by:
+		return []
+	var best := []
+	var bv := 0.0
+	for to in w.neighbors(o.from):
+		if to == o.to or not w.is_mine(to) or not omen_at(w, to).is_empty() or not able(w, o.by, o.from, to):
+			continue
+		var r := ratio(w, force(w, o.by, o.from, to))
+		if r > bv:
+			bv = r
+			best = [to, _reckon(w, {"by": o.by, "from": o.from, "to": to, "with": [], "need": o.need})]
+	return best if not best.is_empty() and int(best[1]) > 0 else []
+
+
+## 길을 튼다: 달이 열릴 때 알려 준 그 땅(alt)으로만, 알려 준 수를 채우지 못했을 때만
+static func swerve(w: World, o: Dictionary, from: String) -> Dictionary:
+	var alt: Array = o.get("alt", [])
+	if alt.is_empty() or from != o.from or not able(w, o.by, from, alt[0]) or int(w.provs[alt[0]].troops) >= int(alt[1]):
+		return {}
+	var a := force(w, o.by, from, alt[0])
+	return a if ratio(w, a) > float(o.need) else {}
+
+
+## 튼 길의 낌새: 책사의 조언과 옆 칸이 여느 낌새처럼 다룬다(beside = 처음 노린 땅). 틀 곳이 없으면 빈 것
+static func alt_omen(w: World, o: Dictionary) -> Dictionary:
+	var alt: Array = o.get("alt", [])
+	if alt.is_empty() or not w.is_mine(alt[0]) or not able(w, o.by, o.from, alt[0]) or not omen_at(w, alt[0]).is_empty():
+		return {}
+	return {"by": o.by, "from": o.from, "to": alt[0], "with": [], "need": o.need, "made": o.made, "ask": int(alt[1]), "beside": o.to}
+
+
+## 노린 땅이 찼는데 틀 곳은 비어 있는 낌새(이대로 두면 그리로 온다). 아니면 빈 것
+static func turning(w: World, o: Dictionary) -> Dictionary:
+	if int(w.provs[o.to].troops) < enough(w, o):
+		return {}
+	var b := alt_omen(w, o)
+	return b if not b.is_empty() and int(w.provs[b.to].troops) < int(b.ask) else {}
+
+
+## 그 땅에 걸린 낌새: 바로 노리는 것, 없으면 막힌 뒤 길을 틀어 올 수 있는 것
+static func eye(w: World, pid: String) -> Dictionary:
+	var o := omen_at(w, pid)
+	if not o.is_empty():
+		return o
+	for x in w.omens:
+		var b := alt_omen(w, x)
+		if not b.is_empty() and b.to == pid:
+			return b
 	return {}
 
 
@@ -356,11 +421,12 @@ static func enough(w: World, o: Dictionary) -> int:
 	return int(o.ask)
 
 
-## 달이 열릴 때: 우리에게 알려 줄 수를 지금의 천하로 새로 센다
+## 달이 열릴 때: 우리에게 알려 줄 수와, 막히면 틀 곳을 지금의 천하로 새로 센다
 static func pledge(w: World) -> void:
 	for o in w.omens:
 		o.erase("ask")
 		enough(w, o)
+		o["alt"] = aside(w, o)
 
 
 ## 그 땅의 지금 장수와 성벽으로 센 수. 셈이 끝나면 그대로 되돌린다
@@ -403,6 +469,11 @@ static func line(w: World, o: Dictionary) -> String:
 	if n <= int(w.provs[o.to].troops):
 		return head + " — 이만한 군사면 오지 못한다"
 	return head + " — 군사 %s이면 오지 않는다" % Rules.fmt(n)
+
+
+## 「다음 달」 줄의 둘째 글: 막히면 어디로 트는가
+static func alt_line(w: World, b: Dictionary) -> String:
+	return "%s 막히면 %s군이 %s 틀 수 있다 — 군사 %s이면 막는다" % [World.i_ga(w.pname(b.beside)), w.fname(b.by), World.ro(w.pname(b.to)), Rules.fmt(int(b.ask))]
 
 
 # ---------- 약탈 ----------

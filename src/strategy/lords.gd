@@ -14,6 +14,9 @@ const TILT_HOLD := 6             # 이만큼 지나도록 끌어내리지 못하
 const TILT_WARN := [16, 19]
 const GRUDGE_FROM := 5           # 판을 시작하고 이만큼 지나야 큰 나라가 싸움을 걸어온다
 const GRUDGE_GAP := 5            # 그 뒤로는 이만큼 사이를 두고
+const CALM_FROM := 3             # 둘레에 싸우는 나라가 하나도 없으면 이만큼만 조용하다(M4-9: 항우의 판에 아홉 달 동안 아무도 오지 않던 것)
+const CALM_V := [0.12, 1.6]      # 그때 걸어오는 나라: 우리 군사의 이만큼에서 이만큼 사이, 엇비슷한 쪽부터
+const ALONE := 0.5               # 이보다 약하면 혼자 걸지 않고 다른 이웃과 손을 잡는다
 const OFFER_GAP := 4             # 약한 이웃이 고개를 숙여 오는 사이
 const RIFT := [60, 85]           # 제후의 이반: 하나씩 등을 돌린다 · 모두 손을 잡는다
 const STEP_NAMES := ["", "첫 걸음", "둘째 걸음", "천하"]
@@ -643,7 +646,7 @@ static func truce(w: World, fid: String) -> bool:
 
 ## 곁의 큰 나라가 우리를 넘본다: 한 번에 한 나라씩, 사이를 두고. 싸움을 건 달에는 군사를 모으느라 치지 못한다(ai.gd의 gathering)
 static func _grudge(w: World) -> void:
-	if w.played() < GRUDGE_FROM or w.now() < int(w.flags.get("_grudge", Plots.NEVER)) + GRUDGE_GAP:
+	if _pick_fight(w) or w.played() < GRUDGE_FROM or w.now() < int(w.flags.get("_grudge", Plots.NEVER)) + GRUDGE_GAP:
 		return
 	var best := ""
 	var bv := 0.0
@@ -663,6 +666,36 @@ static func _grudge(w: World) -> void:
 	w.flags["_grudge"] = w.now()
 	w.declare_war(best, w.player)
 	w.say("%s 우리에게 싸움을 걸어왔다. 한 달이면 군사를 모은다." % World.i_ga(w.fname(best)), "warn")
+
+
+## 맞닿은 나라 가운데 싸우는 나라가 하나도 없는가
+static func calm(w: World) -> bool:
+	return not w.factions.keys().any(func(f): return f != w.player and w.alive(f) and w.at_war(f, w.player) and touching(w, f))
+
+
+## 둘레가 모두 조용하면 누군가는 걸어온다: 우리와 가장 엇비슷한 이웃이, 약한 이웃이면 둘이 손을 잡고. 걸었으면 true
+static func _pick_fight(w: World) -> bool:
+	if w.played() < CALM_FROM or w.now() < int(w.flags.get("_grudge", Plots.NEVER)) + CALM_FROM or not calm(w):
+		return false
+	var fs := []
+	for f in w.factions:
+		if f == w.player or not w.alive(f) or w.factions[f].ai in ["still", "chu"] or truce(w, f) or not touching(w, f):
+			continue
+		var v := float(w.troops_of(f)) / maxf(1.0, float(w.troops_of(w.player)))
+		if v >= CALM_V[0] and v <= CALM_V[1]:
+			fs.append([absf(log(v)) - (0.3 if w.factions[f].ai == "strong" else 0.0), f, v])
+	if fs.is_empty():
+		return false
+	fs.sort_custom(func(a, b): return a[0] < b[0])
+	var us: Array = [fs[0][1]]
+	if float(fs[0][2]) < ALONE and fs.size() > 1:
+		us.append(fs[1][1])
+	w.flags["_grudge"] = w.now()
+	for f in us:
+		w.declare_war(f, w.player)
+		w.flags["war_" + f] = w.now() - 1          # 걸어온 쪽은 한 달만 군사를 모은다
+	w.say("%s 우리에게 싸움을 걸어왔다. 한 달이면 군사를 모은다." % (World.i_ga(w.fname(us[0])) if us.size() == 1 else "%s %s 손을 잡고" % [World.wa(w.fname(us[0])), World.i_ga(w.fname(us[1]))]), "warn")
+	return true
 
 
 ## 땅 하나 남은 이웃이 우리 군사가 세 배가 넘는 것을 보고 고개를 숙인다

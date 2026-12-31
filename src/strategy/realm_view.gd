@@ -107,9 +107,12 @@ func _rival(v: Control) -> void:
 ## 땅의 칸에 다는 쪽지: 누가 언제 오는가, 얼마면 돌아서는가, 한 번 눌러 이웃의 군사를 채운다
 func omen_note(side: Control, pid: String) -> void:
 	var wd := w()
-	var o := Raids.omen_at(wd, pid)
+	var o := Raids.eye(wd, pid)
 	if o.is_empty():
 		return
+	if o.has("beside"):
+		if Raids.turning(wd, Raids.omen_at(wd, o.beside)).is_empty() or int(wd.provs[pid].troops) >= int(o.ask):
+			return
 	var need := Raids.enough(wd, o)
 	var lack := need - int(wd.provs[pid].troops)
 	var pc := PanelContainer.new()
@@ -123,9 +126,14 @@ func omen_note(side: Control, pid: String) -> void:
 	var with := Raids.other(wd, o)
 	if not with.is_empty():
 		who += "와 %s 군사" % (wd.pname(with[1]) if with[0] == o.by else "%s의 %s" % [wd.fname(with[0]), wd.pname(with[1])])
-	v.add_child(m._lbl("%s 이 땅을 노린다 — %s" % [World.i_ga(who), when], 22, Game.HAN if lack > 0 else Color(GREEN), Game.font_bold, m.SIDE_W - 92))
+	v.add_child(m._lbl("%s 이 땅을 노린다 — %s" % [World.i_ga(who), when] if not o.has("beside") else "%s 막혀 %s군이 이리로 길을 튼다 — %s" % [World.i_ga(wd.pname(o.beside)), wd.fname(o.by), when], 22, Game.HAN if lack > 0 else Color(GREEN), Game.font_bold, m.SIDE_W - 92))
 	if lack <= 0:
-		v.add_child(m._lbl("이만한 군사면 보고 돌아선다" + ("(%s이면 넉넉하다)." % Rules.fmt(need) if need > 0 else "."), 21, Game.INK2, null, m.SIDE_W - 92))
+		var b := Raids.turning(wd, o)
+		if b.is_empty():
+			v.add_child(m._lbl("이만한 군사면 보고 돌아선다" + ("(%s이면 넉넉하다)." % Rules.fmt(need) if need > 0 else "."), 21, Game.INK2, null, m.SIDE_W - 92))
+			return
+		v.add_child(m._lbl("이리로는 오지 못한다. 대신 %s 길을 틀 수 있다(군사 %s이면 막는다)." % [World.ro(wd.pname(b.to)), Rules.fmt(int(b.ask))], 21, Game.INK2, null, m.SIDE_W - 92))
+		v.add_child(m._btn("%s 본다" % World.eul(wd.pname(b.to)), func() -> void: m._select(b.to), m.SIDE_W - 92))
 		return
 	v.add_child(m._lbl("군사 %s이면 돌아선다 — %s 모자란다." % [Rules.fmt(need), Rules.fmt(lack)], 21, Game.INK2, null, m.SIDE_W - 92))
 	var h := Advice.helper(wd, pid, true)
@@ -148,7 +156,11 @@ func omen_btns(side: Control) -> void:
 	for o in wd.omens:
 		var pid: String = o.to
 		var ok := Raids.enough(wd, o) <= int(wd.provs[pid].troops)
-		var b: Button = m._btn(("%s군이 %s 노린다 — 군사가 찼다" if ok else "%s군이 %s 노린다!") % [wd.fname(o.by), World.eul(wd.pname(pid))], func() -> void: m._select(pid), m.SIDE_W - 60)
+		var alt := Raids.turning(wd, o)
+		if not alt.is_empty():
+			pid = alt.to
+			ok = false
+		var b: Button = m._btn(("%s군이 %s 노린다 — 군사가 찼다" if ok else "%s군이 %s 노린다!") % [wd.fname(o.by), World.eul(wd.pname(pid))] if alt.is_empty() else "%s군이 %s 길을 튼다!" % [wd.fname(o.by), World.ro(wd.pname(pid))], func() -> void: m._select(pid), m.SIDE_W - 60)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.add_theme_color_override("font_color", Color(GREEN) if ok else Game.HAN)
 		side.add_child(b)

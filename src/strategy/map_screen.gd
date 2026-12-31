@@ -1311,7 +1311,7 @@ func _side_province(pid: String) -> void:
 	_hline(side)
 	# 장수
 	var cs := w.chars_at(pid, p.owner)
-	side.add_child(_lbl("장수 %d명" % cs.size(), 24, Game.INK, Game.font_bold))
+	side.add_child(_lbl("장수 %d명" % cs.size() if Garrison.warden(w, pid) == "" else "수비대장이 지킨다 — 이름난 장수는 없다", 24, Game.INK, Game.font_bold, SIDE_W - 60))
 	for cid in cs:
 		side.add_child(_char_row(cid))
 	_gap(side, 6)
@@ -3688,7 +3688,7 @@ func _attack_build(from: String, to: String, st: Dictionary, maxt: int) -> void:
 	v.add_theme_constant_override("separation", 10)
 	v.custom_minimum_size = Vector2(1000, 0)
 	frow.add_child(v)
-	frow.add_child(_versus_side(foe_leader, false, not st.has("foe_shown"), to_p.owner))
+	frow.add_child(_versus_side(foe_leader, false, not st.has("foe_shown"), to_p.owner, Garrison.warden(w, to)))
 	st["foe_shown"] = true
 	v.add_child(_lbl("출병", 56, Game.INK, Game.font_brush))
 	var who := w.fname(to_p.owner)
@@ -3755,7 +3755,7 @@ func _attack_build(from: String, to: String, st: Dictionary, maxt: int) -> void:
 		for cid in [ds.leader] + Array(ds.lieuts):
 			if cid != "":
 				dnames.append(w.cname(cid))
-		lines.append("적 %s: 병사 %s · 훈련 %d · 성벽 %d · 장수 %s" % [to_p.name, Rules.fmt(int(to_p.troops)), int(to_p.train), int(to_p.wall), ", ".join(PackedStringArray(dnames)) if not dnames.is_empty() else "없음"])
+		lines.append("적 %s: 병사 %s · 훈련 %d · 성벽 %d · 장수 %s" % [to_p.name, Rules.fmt(int(to_p.troops)), int(to_p.train), int(to_p.wall), ", ".join(PackedStringArray(dnames)) if not dnames.is_empty() else ("수비대장" if Garrison.warden(w, to) != "" else "없음")])
 		var a := Orders.make_attack(w, from, to, st.leader, st.lieuts, int(st.troops))
 		if a.surprise:
 			lines.append("[color=#B3261E][b]기습![/b] %s — 성벽이 힘을 못 쓰고 길도 지치지 않는다.[/color]" % w.word("open", {}).get(to, "장한의 눈이 잔도에 쏠려 있다" if to == "chencang" else "적의 눈이 다른 곳에 쏠려 있다"))
@@ -3848,7 +3848,7 @@ func _direct_name(a: Dictionary, defending: bool, hid: String) -> String:
 
 
 ## 마주 선 두 편의 한쪽: 큰 그림과 이름, 나라. 장수가 없으면 나라 글자만.
-func _versus_side(cid: String, flip: bool, anim: bool, fid: String) -> Control:
+func _versus_side(cid: String, flip: bool, anim: bool, fid: String, other := "") -> Control:
 	var v := VBoxContainer.new()
 	v.custom_minimum_size = Vector2(250, 0)
 	v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -3865,7 +3865,7 @@ func _versus_side(cid: String, flip: bool, anim: bool, fid: String) -> Control:
 		s.custom_minimum_size = Vector2(250, 260)
 		s.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		v.add_child(s)
-		v.add_child(_lbl("장수가 없다", 24, Game.INK3, null, 0.0, HORIZONTAL_ALIGNMENT_CENTER))
+		v.add_child(_lbl("장수가 없다" if other == "" else other, 24, Game.INK3 if other == "" else Game.INK, null if other == "" else Game.font_bold, 250.0 if other != "" else 0.0, HORIZONTAL_ALIGNMENT_CENTER))
 	v.add_child(_lbl(f.name, 22, Color(f.color).darkened(0.1), Game.font_bold, 0.0, HORIZONTAL_ALIGNMENT_CENTER))
 	return v
 
@@ -3958,7 +3958,7 @@ func _dlg_defend(i: int) -> void:
 	var root_v := _dialog("", 1300)
 	var row := _hbox(root_v, 28)
 	var foe: String = a.get("leader", "")
-	row.add_child(_versus_side(foe, true, true, a.faction))
+	row.add_child(_versus_side(foe, true, true, a.faction, Garrison.vanguard(w, a.faction)))
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -4092,6 +4092,8 @@ func _scene_setup(a: Dictionary, defending: bool, hero: String = "") -> Dictiona
 	var p: Dictionary = w.provs[a.to]
 	var them_f: String = a.faction if defending else p.owner
 	var them_leader: String = a.get("leader", "") if defending else s.enemy_leader
+	# 이름난 장수가 없으면 수비대장(선봉장)이 이끈다
+	var them_name: String = w.cname(them_leader) if them_leader != "" else (Garrison.vanguard(w, them_f) if defending else Garrison.warden(w, a.to))
 	var f: Dictionary = w.factions[them_f]
 	if hero == "":
 		hero = _hero_char()
@@ -4119,7 +4121,7 @@ func _scene_setup(a: Dictionary, defending: bool, hero: String = "") -> Dictiona
 		"us_train": float(p.train) if defending else float(a.train), "them_train": float(a.train) if defending else float(s.def_train),
 		"wall": float(p.wall), "inside": not defending and Plots.agent(w, them_f), "surprise": a.get("surprise", false),
 		"them_name": f.name, "them_color": f.color, "them_seal": f.seal,
-		"them_leader": w.cname(them_leader) if them_leader != "" else "", "them_id": them_leader, "them_lord": them_leader != "" and w.is_lord(them_leader),
+		"them_leader": them_name, "them_id": them_leader, "them_lord": them_leader != "" and w.is_lord(them_leader),
 		"them_wit": wit.wit, "them_wit_id": wit.id, "them_wit_name": wit.name,
 		"odds": (1.0 - float(s.odds)) if defending else float(s.odds),
 		"ratio": 1.0 / maxf(float(s.ratio), 0.05) if defending else float(s.ratio),

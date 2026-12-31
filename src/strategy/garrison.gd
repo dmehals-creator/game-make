@@ -1,7 +1,7 @@
 ## 지키는 사람을 나누기(M4-9, docs/design.md 0-15절). 적의 장수가 도읍 하나에 몰리고 나머지 성은 비던 것을, 성마다 한 사람은 서게 나눈다.
 ##   몫(wants)     앞줄(우리 땅이나 싸우는 나라와 맞닿은 성)에 많이, 도읍에 그다음, 뒤의 성에는 한 사람씩
 ##   처음(open)    판을 열 때 다 나누어 세운다. 그 뒤로는 달마다 몇 사람씩 옮긴다(month): 새로 얻은 성에도 곧 사람이 간다
-##   이름 없는 사람  사람이 성보다 적은 나라의 남는 성은 수비대장이 지킨다(warden). 직접 싸우면 그 이름으로 나오고, 일기토에는 나서지 않는다
+##   이름 없는 사람  사람이 성보다 적은 나라의 남는 성은 수비대장이 지킨다(warden). 직접 싸우면 그 이름으로 나오고 일기토도 받는다(무력 72쯤)
 ## 우리 나라의 사람은 건드리지 않는다. 규칙 파일이므로 Game을 부르지 않고, 주사위도 쓰지 않는다.
 class_name Garrison
 extends RefCounted
@@ -165,3 +165,8 @@ static func warden(w: World, pid: String) -> String:
 	if w.old or w.is_mine(pid) or w.owner(pid) == "" or not w.chars_at(pid, w.owner(pid)).is_empty():
 		return ""
 	return "%s 수비대장" % w.pname(pid)
+
+
+## 이름난 장수 없이 쳐들어온 군사를 이끄는 사람의 이름
+static func vanguard(w: World, fid: String) -> String:
+	return "" if w.old else "%s군 선봉장" % w.fname(fid)

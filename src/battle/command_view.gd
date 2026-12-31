@@ -446,7 +446,7 @@ func _build_council() -> void:
 	fv.add_theme_constant_override("separation", 0)
 	foe.add_child(fv)
 	var ln := String(battle.cfg.get("them_leader", ""))
-	fv.add_child(_lab("%s 대장 %s — %s" % [battle.enemy_name, ln, war.FORMS[war.foe_form].name] if ln != "" else "%s군 — %s" % [battle.enemy_name, war.FORMS[war.foe_form].name], 25, Game.INK))
+	fv.add_child(_lab(("%s 대장 %s — %s" if battle.foe_id != "" else "%s %s — %s") % [battle.enemy_name, ln, war.FORMS[war.foe_form].name] if ln != "" else "%s군 — %s" % [battle.enemy_name, war.FORMS[war.foe_form].name], 25, Game.INK))
 	fv.add_child(_lab(war.TEMPER_SAY[war.temper], 20, Game.INK2, Game.font_body, W - 100.0))
 	# 적에게 꾀 밝은 사람이 있으면
 	if war.wits.foe_id != "":

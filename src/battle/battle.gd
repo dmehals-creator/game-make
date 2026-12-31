@@ -854,7 +854,7 @@ func _intro_cards() -> bool:
 func _campaign_intro_sub() -> String:
 	var lead := String(cfg.get("them_leader", ""))
 	var who := "%s군 %s명" % [enemy_name, Rules.fmt(int(cfg.get("them_troops", 0)))]
-	var tail := (" · 대장 " + lead) if lead != "" else ""
+	var tail := (" · " + ("대장 " if foe_id != "" else "") + lead) if lead != "" else ""
 	if war != null and war.weary >= war.WEARY_SEEN:
 		tail += " · 먼 길에 지쳐 있다"
 	if String(cfg.get("sight_name", "")) != "":
@@ -1287,7 +1287,7 @@ func _spawn_officer() -> void:
 	_rebuild_flags()
 	if campaign:
 		var ln := String(cfg.get("them_leader", ""))
-		officer.title = ("%s 대장 %s" % [enemy_name, ln]) if ln != "" else "%s군 부장" % enemy_name
+		officer.title = (("%s 대장 %s" if foe_id != "" else "%s %s") % [enemy_name, ln]) if ln != "" else "%s군 부장" % enemy_name
 		objective = "%s 베어라" % World.eul(ln if ln != "" else "적장")
 		var tip: String = OFFICER_TIP.get(officer.style, "")
 		_officer_enter(ln if ln != "" else "%s군 부장" % enemy_name, "%s의 대장" % enemy_name if ln != "" else "적장이 나타났다", tip)

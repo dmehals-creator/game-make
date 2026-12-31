@@ -8,6 +8,10 @@ const ATTACK_NEED := {"defensive": 1.8, "neutral": 2.2, "strong": 1.35, "still":
 const CHU_ARMY_MONTHS := 8
 ## 새로 등을 돌린 나라와, 막 형양에 선 때: 이만큼은 우리 땅을 치지 않는다(앞줄을 다시 세울 틈. 초는 빼고)
 const CALM := 2
+## 싸우는 나라가 한 달에 모으는 군사: 땅이 받쳐 줄 수의 이만큼 · 이만큼 차면 그만 · 천 명에 드는 금
+const LEVY := 0.02
+const LEVY_TOP := 0.7
+const LEVY_GOLD := 60
 ## 짓고 나서도 이만큼은 남긴다(징병·상 주기 몫)
 const AI_KEEP_GOLD := 250
 
@@ -25,6 +29,7 @@ static func run_all(w: World) -> void:
 			continue
 		Garrison.month(w, fid)
 		_governors(w, fid)
+		_levy(w, fid)
 		_build(w, fid)
 		if fid == "yong":
 			_ruse(w)
@@ -93,6 +98,36 @@ static func _build(w: World, fid: String) -> void:
 			continue
 		f.gold = int(f.gold) - cost
 		p.project = {"kind": want, "left": int(Rules.fac(w, want).get("months", 1))}
+
+
+## 싸우는 나라는 쌓인 금으로 달마다 군사를 모은다(M4-9, 임금들의 판). 우리보다 작은 나라만, 사람이 받쳐 줄 만큼까지만, 가장 위협받는 성에
+static func _levy(w: World, fid: String) -> void:
+	var f: Dictionary = w.factions[fid]
+	if not Lords.on(w) or not Raids.behind(w, fid) or not (f.war as Array).any(func(x): return w.alive(x)):
+		return
+	var cap := Rules.host_cap(w, fid)
+	if w.troops_of(fid) >= cap * LEVY_TOP:
+		return
+	var n := clampi(int(cap * LEVY), 300, 1500) / 100 * 100
+	var cost := n * LEVY_GOLD / 1000
+	if int(f.gold) < cost + AI_KEEP_GOLD:
+		return
+	var at := ""
+	var most := -1.0
+	for pid in w.provs_of(fid):
+		if w.provs[pid].offmap or float(w.provs[pid].support) < 20.0:
+			continue
+		var th := threat(w, pid, fid) - float(w.provs[pid].troops) * 0.5
+		if at == "" or th > most:
+			most = th
+			at = pid
+	if at == "":
+		return
+	f.gold = int(f.gold) - cost
+	var p: Dictionary = w.provs[at]
+	var t := int(p.troops)
+	p.train = (t * float(p.train) + n * Rules.RECRUIT_TRAIN) / float(t + n)
+	p.troops = t + n
 
 
 ## 명수잔도에 속으면 진창의 군사를 폐구로 옮긴다(한 번)

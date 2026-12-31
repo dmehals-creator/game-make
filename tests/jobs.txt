@@ -120,7 +120,8 @@ duel_home;120;일기토 끝;일기토 끝;--fixed-fps 60 -- --autotest --campaig
 rules;60;규칙\];문제 0;--script tests/rules_check.gd
 contest;90;겨루기\];문제 0;--script tests/contest_check.gd
 gifts;90;보물\];문제 0;--script tests/gifts_check.gd
-lords;120;임금\];문제 0;--script tests/lords_check.gd
+lords;120;임금\];문제 0;--script tests/lords_check.gd -- --part seat
+lords_raid;150;임금\];문제 0;--script tests/lords_check.gd -- --part raid
 walk;60;성 걷기\];막힘 0;--script tests/walk_check.gd
 siege_spot;120;공성 안내\];어긋남 0;--fixed-fps 60 --script tests/siege_spot.gd -- --jump battle --campaign siege --wall 60 --way wall --sky snow --phase hold --reeds --seed 3
 shadow;90;그림자\];문제 0;res://tests/shadow_check.tscn

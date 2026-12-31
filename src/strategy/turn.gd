@@ -134,6 +134,10 @@ static func ahead(w: World) -> Array:
 	for o in w.omens:
 		if int(w.provs[o.to].troops) < Raids.enough(w, o):
 			out.append(["omen", Raids.line(w, o), o.to])
+		else:
+			var b := Raids.turning(w, o)
+			if not b.is_empty():
+				out.append(["omen", Raids.alt_line(w, b), b.to])
 	# 이번 달 끝에 닿을 것으로 이미 정해진 군사(사건 · 원전의 물결)
 	for a in w.incoming:
 		out.append(["lord", "이번 달 끝, %s군 %s명이 %s 친다" % [w.fname(a.faction), Rules.fmt(int(a.troops)), World.eul(w.pname(a.to))], a.to])
@@ -167,7 +171,7 @@ static func ahead(w: World) -> Array:
 	if tl > 0:
 		out.append(["chu", "%d달 안에 %s 땅을 %d곳 아래로 — 천하가 기운다" % [tl, w.flags.tilt_name + "의", Lords.TILT], ""])
 	for o in w.omens:
-		if int(w.provs[o.to].troops) >= Raids.enough(w, o):
+		if int(w.provs[o.to].troops) >= Raids.enough(w, o) and Raids.turning(w, o).is_empty():
 			out.append(["ward", Raids.line(w, o), o.to])
 	for pid in w.provs_of(w.player):
 		var pr: Dictionary = w.provs[pid].project

@@ -175,6 +175,9 @@ static func cond_ok(w: World, c: Dictionary, eid: String = "") -> bool:
 	for pid in c.get("not_owns", []):
 		if w.is_mine(pid):
 			return false
+	for fid in c.get("at_war", []):
+		if not w.alive(fid) or not w.at_war(fid, w.player):
+			return false
 	if c.has("chu_gte") and w.chu < int(c.chu_gte):
 		return false
 	if c.has("chu_lt") and w.chu >= int(c.chu_lt):
