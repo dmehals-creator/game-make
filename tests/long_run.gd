@@ -8,6 +8,7 @@ extends SceneTree
 # --lose-at 달수: 그 달에 진 것으로 쳐서, 기록 창의 「되돌아가기」로 몇 달 전에서 이어 하는지 본다.
 # --undo-at 달수: 그 달에 메뉴(≡)를 열어 「지난달로 되돌아가기」를 누르고, 한 달 앞으로 돌아갔는지 본다.
 # --each: 누른 단추를 하나하나 적는다(무엇이 손을 잡아먹는지 볼 때).
+# --walk 폴더: 누르기 바로 앞의 화면을 한 장씩 남긴다(xvfb-run으로 화면을 띄워서). 글자 시험이 못 보는 것 — 가려진 단추, 넘친 창, 어긋난 말 — 을 눈으로 찾을 때.
 # 막히면(모의 90초 동안 달이 그대로) 그때의 창을 적고 종료 코드 1. 직접 싸우는 단추는 누르지 않는다(왕복 시험이 따로 있다).
 
 const NEVER := ["직접", "말을 몰고", "처음 화면", "저장", "불러", "설정", "게임을 끝", "나가 싸운다", "새로 시작", "기록첩", "되돌아"]
@@ -299,9 +300,22 @@ func _name(b: Button) -> String:
 	return s.replace("\n", " ").strip_edges().left(40)
 
 
+var snaps := 0
+func _snap(what: String) -> void:
+	var dir := _arg("--walk")
+	if dir == "" or DisplayServer.get_name() == "headless":
+		return
+	snaps += 1
+	var im := root.get_texture().get_image()
+	im.resize(960, 540, Image.INTERPOLATE_LANCZOS)
+	im.save_jpg("%s/%03d.jpg" % [dir, snaps], 0.86)
+	print("[사진] %03d %s · %s" % [snaps, World.key_text(month), what])
+
+
 func _click(b: Button) -> void:
 	if b == null:
 		return
+	_snap(_name(b))
 	var p := b.get_parent()
 	while p != null:
 		if p is ScrollContainer:
@@ -328,6 +342,7 @@ func _click(b: Button) -> void:
 
 
 func _tap(p: Vector2) -> void:
+	_snap("땅")
 	btn = null
 	at = p
 	step = 1
