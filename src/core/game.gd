@@ -3,7 +3,7 @@ extends Node
 
 ## 시험판 이름(처음 화면 맨 아래). 빌드 워크플로의 STAGE · STAGE_TITLE과 같아야 한다 — 다르면 빌드가 멈춘다
 const STAGE := "M4-9"
-const STAGE_TITLE := "천하의 임금들"
+const STAGE_TITLE := "저마다의 무기"
 
 # ---------- 색 (docs/design.md 8절) ----------
 const PAPER := Color("#EFE6D2")

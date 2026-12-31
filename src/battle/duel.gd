@@ -1526,7 +1526,10 @@ func _last(delta: float) -> void:
 	if t >= 1.0 and t - delta < 1.0:
 		cry["sub"] = _verdict()
 		if win and proxy == null and fate() in ["caught", "fell"]:
-			battle.say(battle.hero_id, "b_felled", 6, 0.3)
+			if fate() == "caught" and Game.voice_text(battle.hero_id, "b_felled").contains("베었"):
+				speak(battle.hero_id, our_name(), "적장을 잡았다!", 2.0)          # 한신의 녹음은 「적장을 베었다!」: 사로잡은 때에는 글로만
+			else:
+				battle.say(battle.hero_id, "b_felled", 6, 0.3)
 	if t >= LAST - 0.38 and t - delta < LAST - 0.38 or t > 1.7 and skip() and t < LAST - 0.38:
 		t = maxf(t, LAST - 0.38)
 		battle.hud.ink_wipe(0.8)
