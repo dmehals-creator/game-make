@@ -120,6 +120,11 @@ static func able(w: World, by: String, from: String, to: String, least := 4000) 
 		and to in w.neighbors(from) and not Plots.cut_off(w, from) and not Plots.fooled(w, by) and not (by == Hegemon.CHU and Hegemon.quiet(w)) and not AI._bluffed(w, to)
 
 
+## 낌새의 둘째 길이 아직 열려 있으면 [나라, 땅]. 그 성을 우리가 빼앗았거나 군사가 빠졌으면 []
+static func other(w: World, o: Dictionary) -> Array:
+	return o.with if not o.with.is_empty() and able(w, o.with[0], o.with[1], o.to, FAR_MIN) else []
+
+
 ## 둘째 길: 그 땅에 닿는 다른 성 가운데 군사가 가장 많은 곳. [나라, 땅] 또는 []
 static func second(w: World, by: String, from: String, to: String) -> Array:
 	var best := []
@@ -188,7 +193,9 @@ static func ripen(w: World, by: String) -> Dictionary:
 			w.say("%s 노리던 %s군이 움직이지 못했다." % [World.eul(w.pname(o.to)), w.fname(by)], "luck")
 			w.flags["_struck"] = w.now() - 1
 			continue
-		var with: Array = o.with if not o.with.is_empty() and o.with[1] != from and able(w, o.with[0], o.with[1], o.to, FAR_MIN) else []
+		var with := other(w, o)
+		if not with.is_empty() and with[1] == from:
+			with = []
 		var a := force(w, by, from, o.to, with)
 		if int(w.provs[o.to].troops) >= int(o.get("ask", 1 << 30)) or ratio(w, a) <= float(o.need):
 			w.say("%s 노리던 %s군이 우리 군사를 보고 돌아섰다." % [World.eul(w.pname(o.to)), w.fname(by)], "luck")
@@ -247,8 +254,7 @@ static func pledge(w: World) -> void:
 static func _reckon(w: World, o: Dictionary) -> int:
 	if not able(w, o.by, o.from, o.to):
 		return 0
-	var with: Array = o.with if not o.with.is_empty() and able(w, o.with[0], o.with[1], o.to, FAR_MIN) else []
-	var a := force(w, o.by, o.from, o.to, with)
+	var a := force(w, o.by, o.from, o.to, other(w, o))
 	var p: Dictionary = w.provs[o.to]
 	var t: int = int(p.troops)
 	var lo := 0
@@ -276,8 +282,9 @@ static func say(w: World, o: Dictionary) -> String:
 ## 「다음 달」 줄에 쓸 짧은 글: 얼마를 채우면 오지 않는가
 static func line(w: World, o: Dictionary) -> String:
 	var n := enough(w, o)
-	var who := w.fname(o.by) if o.with.is_empty() or o.with[0] == o.by else "%s·%s" % [w.fname(o.by), w.fname(o.with[0])]
-	var head := "%s군이 %s %s" % [who, World.eul(w.pname(o.to)), "두 길로 노린다" if not o.with.is_empty() else "노린다"]
+	var with := other(w, o)
+	var who := w.fname(o.by) if with.is_empty() or with[0] == o.by else "%s·%s" % [w.fname(o.by), w.fname(with[0])]
+	var head := "%s군이 %s %s" % [who, World.eul(w.pname(o.to)), "두 길로 노린다" if not with.is_empty() else "노린다"]
 	if n <= int(w.provs[o.to].troops):
 		return head + " — 이만한 군사면 오지 못한다"
 	return head + " — 군사 %s이면 오지 않는다" % Rules.fmt(n)

@@ -48,7 +48,7 @@
 곳간 `w.vault`(저장하는 칸), 건네기 `give`, 돌려받기 `take`, 떠난 사람의 보물 거두기 `keepsake`(사람이 죽거나 떠나는 곳을 새로 만들면 여기도 부를 것 — `battle_calc · orders · events`에서 부름). 붙은 능력은 `c.gifts[보물]`에 적어 두었다가 돌려받을 때 그만큼 뺌. 말은 `line`(인연 있는 말 → 임금의 말 → 어울리는 말 → 보통 말). 자료는 `data/encounters.json`의 `treasures`(`fit · glad · own`)와 `gifts`.
 
 ## 잦은 침입과 낌새(12/31, M4-8) `raids.gd`
-- 낌새 `w.omens` = `{by, from, to, with, need, made, rushed?, ask}`. 달 끝에 `ripen`이 다시 재어 모자라면 `w.incoming`에 넣고, `enough(w, 낌새)`만큼 찼으면 돌아섬. **화면이 말하는 「군사 얼마면 오지 못한다」가 참말이어야 함** — `lords_check`가 두 갈래로 돌려 봄(500명 위로 맞춘 수). `ask`는 알려 준 수: 달이 열릴 때 `pledge`가 새로 세고, 그 뒤로는 줄기만 함(12/31에 봇이 6,000을 채운 뒤 곁의 땅을 빼앗자 적이 불어나 그대로 쳐들어와 진 것을 보고 고침).
+- 낌새 `w.omens` = `{by, from, to, with, need, made, rushed?, ask}`. 달 끝에 `ripen`이 다시 재어 모자라면 `w.incoming`에 넣고, `enough(w, 낌새)`만큼 찼으면 돌아섬. **화면이 말하는 「군사 얼마면 오지 못한다」가 참말이어야 함** — `lords_check`가 두 갈래로 돌려 봄(500명 위로 맞춘 수). `ask`는 알려 준 수: 달이 열릴 때 `pledge`가 새로 세고, 그 뒤로는 줄기만 함(12/31에 봇이 6,000을 채운 뒤 곁의 땅을 빼앗자 적이 불어나 그대로 쳐들어와 진 것을 보고 고침). 「노린다」는 **낌새에만** 쓰는 말이고, 책사의 말(`Advice.on_land · on_move · on_attack · must_keep · helper`)도 `enough`와 같은 셈을 씀. 둘째 길은 `Raids.other`로만 물을 것(그 성을 빼앗았으면 빈 것).
 - 약탈 `raid`는 땅과 군사를 바꾸지 않음. 두 길로 온 싸움의 둘째 군사는 `a.with` → `_scene_setup`의 `cfg.with` → `war.gd`의 마지막 물결.
 - 패왕의 본군과 이야기가 부르는 싸움(`Events.strike`)은 이 규칙을 거치지 않음.
 

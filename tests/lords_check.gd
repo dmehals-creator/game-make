@@ -14,6 +14,7 @@ var keys := {}                    # 규칙이 아는 효과의 이름(코드에�
 var omen_n := 0
 var held_n := 0
 var came_n := 0
+var word_n := 0
 
 
 func _init() -> void:
@@ -39,7 +40,7 @@ func _init() -> void:
 	_rift()
 	_ok(slots.size() == 23, "고를 수 있는 임금이 스물셋이 아니라 %d" % slots.size())
 	_ok(omen_n >= 12 and held_n >= 8 and came_n >= 8, "낌새를 너무 적게 살핌 %d · 막음 %d · 옴 %d" % [omen_n, held_n, came_n])
-	print("[임금] 살핀 것 %d · 낌새 %d(채우니 돌아섬 %d · 두니 옴 %d) · 문제 %d" % [seen, omen_n, held_n, came_n, bad])
+	print("[임금] 살핀 것 %d · 낌새 %d(채우니 돌아섬 %d · 두니 옴 %d · 책사가 말림 %d) · 문제 %d" % [seen, omen_n, held_n, came_n, word_n, bad])
 	quit(1 if bad > 0 else 0)
 
 
@@ -333,6 +334,7 @@ func _fork(w: World, o: Dictionary, tag: String) -> void:
 				_ok(Raids.enough(v, v.omens.filter(func(x): return x.by == o.by and x.to == o.to)[0]) <= need, tag + ": 알려 준 수가 그달에 늘었음")
 		elif int(v.provs[o.to].troops) >= need:
 			continue
+		_words(v, o, tag)
 		v.incoming.clear()
 		var twin: Dictionary = v.omens.filter(func(x): return x.by == o.by and x.to == o.to)[0]
 		twin.made = v.now() - 1
@@ -343,6 +345,22 @@ func _fork(w: World, o: Dictionary, tag: String) -> void:
 		elif need > 0 and int(v.provs[o.to].troops) < need - 500:          # 적힌 수는 500명 위로 맞춘 것
 			_ok(not a.is_empty() and a.to == o.to and int(a.troops) > 0, "%s: 모자란데 오지 않음(%d < %d)" % [tag, int(v.provs[o.to].troops), need])
 			came_n += 1
+
+
+## 책사의 말이 낌새의 쪽지와 같은 셈인가: 찼으면 돌아선다고, 모자라면 채우라고, 빼려 하면 말린다
+func _words(v: World, o: Dictionary, tag: String) -> void:
+	var need := Raids.enough(v, Raids.omen_at(v, o.to))          # 저장을 거친 천하의 셈으로(반올림 한 칸, 500명쯤 다를 수 있다)
+	if Advice.who(v) == "" or Advice.wit(v) < 60 or (Hegemon.on(v) and Hegemon.plan(v).to == o.to) or need <= 0:
+		return
+	var have := int(v.provs[o.to].troops)
+	var say := Advice.on_land(v, o.to)
+	_ok(say.mood == ("good" if have >= need else "warn") and not String(say.why).contains("뺏길"), "%s: 책사의 말이 다름 「%s — %s」(%d / %d)" % [tag, say.text, say.why, have, need])
+	_ok(Advice.must_keep(v, o.to) >= need, tag + ": 노리는 땅의 군사를 빼도 된다고 함")
+	for q in v.neighbors(o.to):
+		if v.is_mine(q) and have >= need:
+			_ok(String(Advice.on_move(v, o.to, q, have - need + 500).text).contains("빼지 마십시오"), tag + ": 군사를 빼도 말리지 않음")
+			word_n += 1
+			break
 
 
 ## 약탈: 땅의 임자와 군사는 그대로, 잃는 곡식은 많아야 3,000, 민심은 3

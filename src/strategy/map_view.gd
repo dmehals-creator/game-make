@@ -1811,9 +1811,11 @@ func _read_omens() -> void:
 	_omens.clear()
 	for o in w.omens:
 		var ok: bool = Raids.enough(w, o) <= int(w.provs[o.to].troops)
-		_omens.append([o.from, o.to, ok])
-		if not o.with.is_empty():
-			_omens.append([o.with[1], o.to, ok])
+		if w.owner(o.from) == o.by:          # 떠나려던 성을 우리가 빼앗았으면 우리 땅에서 화살이 나오지 않게
+			_omens.append([o.from, o.to, ok])
+		var with := Raids.other(w, o)
+		if not with.is_empty():
+			_omens.append([with[1], o.to, ok])
 	for x in w.incoming:
 		if w.provs.has(x.get("from", "")) and x.to in w.neighbors(x.from):
 			_omens.append([x.from, x.to, false])

@@ -76,6 +76,7 @@ https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2
 - 보기: `--jump map --lord 세력`(임금 고르는 화면은 `--jump eras --lords --era hanzhong --lord yong`), 노리는 적 `--omen 땅[,땅]`, 쪽지 `--map-dlg note`, 손님 창 `--map-dlg guest --join 사람 [--how free] [--by 나설 사람] [--advisor 책사] [--tries N] [--way 理|利|志|duel] [--ended]`, 보물 창 `--map-dlg gifts --vault 보물,… --sel 보물 --who 사람`, 두 길로 온 싸움 `--campaign defend --with "초의 수양 군사:6000"`, 말을 몰고 나가는 일기토 `--jump trial --join 사람 [--hero 나설 사람]`(왕복은 `--autotest --trip --trial 사람`).
 - 누르는 수: `--fixed-fps 30 --script tests/long_run.gd -- --jump map --no3d --seed 2 --calm --each --stop 24`(꼭 눌러야 하는 것만 누르는 사람. `--each`는 누른 것마다 한 줄, `--stop`은 몇 달에서 멈출지). 소식 창이 열린 까닭은 `--why`.
 - 임금마다 이기는 수는 씨앗에 따라 크게 흔들림(세 판이면 0~3) — 힘을 고칠 때는 열두 판쯤으로 견줄 것(12/31, 장이가 3/3 → 3/12).
+- 오른쪽 칸은 `dialog_check`의 `_columns`가 모든 땅을 한 번씩 골라(낌새가 없을 때 · 한 길 · 두 길, 군사가 찼을 때 · 모자랄 때) 너비를 잼. 한 임금만 빨리: `-- --autotest --dialogs --no3d --scenario hanzhong --lord yong --only note`(20초). 칸에 글과 단추를 한 줄로 붙일 때는 `HFlowContainer`로.
 
 ## 창 시험에서 한 갈래만
 - `-- --autotest --dialogs --only guest,rumors,tale [--scenario xingyang]`: 고른 창만(12/30). `--album-only`는 기록첩만.

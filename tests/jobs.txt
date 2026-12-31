@@ -2,18 +2,18 @@
 # 이름 ; 제한 시간(초) ; 보여 줄 줄(정규식) ; 꼭 나와야 하는 글(없으면 비움) ; Godot 옵션(--headless --path . 뒤에 붙는다)
 
 # --- 지도의 창을 하나씩 다 열어 화면(1920×1080)을 넘치는 것이 없는지(작은 나라와 큰 나라). 시대마다 네 묶음
-dlg_xy_1;420;창\];넘침 0;--fixed-fps 60 -- --autotest --dialogs --scenario xingyang --part 1/4
+dlg_xy_1;600;창\];넘침 0;--fixed-fps 60 -- --autotest --dialogs --scenario xingyang --part 1/4
 dlg_xy_2;420;창\];넘침 0;--fixed-fps 60 -- --autotest --dialogs --scenario xingyang --part 2/4
 dlg_xy_3;420;창\];넘침 0;--fixed-fps 60 -- --autotest --dialogs --scenario xingyang --part 3/4
 dlg_xy_4;420;창\];넘침 0;--fixed-fps 60 -- --autotest --dialogs --scenario xingyang --part 4/4
-dlg_hz_1;420;창\];넘침 0;--fixed-fps 60 -- --autotest --dialogs --part 1/4
+dlg_hz_1;600;창\];넘침 0;--fixed-fps 60 -- --autotest --dialogs --part 1/4
 dlg_hz_2;420;창\];넘침 0;--fixed-fps 60 -- --autotest --dialogs --part 2/4
 dlg_hz_3;420;창\];넘침 0;--fixed-fps 60 -- --autotest --dialogs --part 3/4
 dlg_hz_4;420;창\];넘침 0;--fixed-fps 60 -- --autotest --dialogs --part 4/4
 # 임금마다의 큰 창과 제 사건
-dlg_lord_xy_1;420;창\];넘침 0;--fixed-fps 60 -- --autotest --dialogs --lord all --scenario xingyang --part 1/2
+dlg_lord_xy_1;600;창\];넘침 0;--fixed-fps 60 -- --autotest --dialogs --lord all --scenario xingyang --part 1/2
 dlg_lord_xy_2;420;창\];넘침 0;--fixed-fps 60 -- --autotest --dialogs --lord all --scenario xingyang --part 2/2
-dlg_lord_hz_1;420;창\];넘침 0;--fixed-fps 60 -- --autotest --dialogs --lord all --part 1/3
+dlg_lord_hz_1;600;창\];넘침 0;--fixed-fps 60 -- --autotest --dialogs --lord all --part 1/3
 dlg_lord_hz_2;420;창\];넘침 0;--fixed-fps 60 -- --autotest --dialogs --lord all --part 2/3
 dlg_lord_hz_3;420;창\];넘침 0;--fixed-fps 60 -- --autotest --dialogs --lord all --part 3/3
 

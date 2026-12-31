@@ -1377,7 +1377,10 @@ func _side_rally(pid: String) -> void:
 		return
 	# 후방 군사가 모이는 곳: 하나만 고른다
 	var here := Rules.rally(w) == pid
-	var rh := _hbox(side, 12)
+	var rh := HFlowContainer.new()          # 「다음 달 1,700명이 형양 쪽으로 떠난다」가 길면 아랫줄로(한 줄로 두면 칸이 통째로 밀린다)
+	rh.add_theme_constant_override("h_separation", 12)
+	rh.add_theme_constant_override("v_separation", 4)
+	side.add_child(rh)
 	var rc := _chip("후방 군사는 이리로", here, func() -> void:
 		if here:
 			w.flags.erase("rally")

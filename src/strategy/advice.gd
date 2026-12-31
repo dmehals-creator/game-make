@@ -122,7 +122,19 @@ static func must_keep(w: World, pid: String) -> int:
 			hard = 1.0
 		elif vital(w, pid):
 			th = maxf(th, float(w.chu_army.troops) * 0.9)       # 잠깐 돌아선 패왕은 빈 성을 보면 다시 온다
+	var o := Raids.omen_at(w, pid)
+	if not o.is_empty():
+		n = maxi(n, Raids.enough(w, o))          # 노리는 적에게 보여 줄 군사는 빼지 않는다
 	return maxi(n, int(th * hard / (1.0 + float(w.provs[pid].wall) / 120.0)))
+
+
+## 노리는 적이 있는 땅에서 군사를 빼면 어떻게 되는가("" = 걱정 없다). to = 치러 가는 땅: 노리는 적의 성을 치는 것이면 말리지 않는다
+static func _bare(w: World, from: String, left: int, to: String = "") -> String:
+	var o := Raids.omen_at(w, from)
+	if o.is_empty() or o.from == to:
+		return ""
+	var need := Raids.enough(w, o)
+	return "" if left >= need else "%s군이 %s 노리고 있습니다. %s명은 남겨야 돌아섭니다" % [w.fname(o.by), World.eul(w.pname(from)), Rules.fmt(need)]
 
 
 ## 우리 땅에서 이 땅으로 보낼 수 있는 이웃: [어디서, 몇 명]. 그 땅에 남겨 두어야 할 만큼은 남긴다(급하면 지킬 만큼만)
@@ -132,7 +144,7 @@ static func helper(w: World, pid: String, urgent: bool = false) -> Array:
 	for q in w.neighbors(pid):
 		if not w.is_mine(q):
 			continue
-		var keep := Rules.garrison(w, q) if urgent and not vital(w, q) else must_keep(w, q)
+		var keep := Rules.garrison(w, q) if urgent and not vital(w, q) and Raids.omen_at(w, q).is_empty() else must_keep(w, q)
 		var n := int((int(w.provs[q].troops) - keep) / 500.0) * 500
 		if n > bn:
 			bn = n
@@ -244,7 +256,7 @@ static func _guard(w: World, out: Array) -> void:
 			continue
 		var m := menace(w, pid)
 		if m[0] != "" and float(m[1]) >= (0.3 if vital(w, pid) else 0.45):
-			_shore(w, out, pid, m[0], 62.0 + float(m[1]) * 20.0, "%s의 군사 %s명이 노립니다" % [w.pname(m[0]), Rules.fmt(int(w.provs[m[0]].troops))], 1.0 - float(m[1]),
+			_shore(w, out, pid, m[0], 62.0 + float(m[1]) * 20.0, "%s의 군사 %s명이 오면 위태롭습니다" % [w.pname(m[0]), Rules.fmt(int(w.provs[m[0]].troops))], 1.0 - float(m[1]),
 				func(n: int) -> float: return 1.0 - float(menace(w, pid, n)[1]))
 
 
@@ -273,8 +285,8 @@ static func _ward(w: World, out: Array, o: Dictionary) -> void:
 			_add(out, "guard", s - 4.0, "%s에 사신을 보내십시오" % w.fname(o.by), "%s. 화친하면 여섯 달은 오지 않습니다" % why,
 				"%s 보낸다 (%s · %d금)" % [World.eul(w.cname(b[0])), _pc(b[1]), Orders.scheme_cost(w, "envoy", o.by)], {"do": "scheme", "kind": "envoy", "by": b[0], "target": o.by})
 			return
-	var hold := 1.0 - BattleCalc.odds(w, Raids.force(w, o.by, o.from, o.to, o.with), 24) if Raids.able(w, o.by, o.from, o.to) else 1.0
-	_shore(w, out, o.to, o.from, s - 10.0, why, hold, func(n: int) -> float: return _if_more(w, o.to, n, func() -> float: return 1.0 - BattleCalc.odds(w, Raids.force(w, o.by, o.from, o.to, o.with), 24)))
+	var hold := 1.0 - BattleCalc.odds(w, Raids.force(w, o.by, o.from, o.to, Raids.other(w, o)), 24) if Raids.able(w, o.by, o.from, o.to) else 1.0
+	_shore(w, out, o.to, o.from, s - 10.0, why, hold, func(n: int) -> float: return _if_more(w, o.to, n, func() -> float: return 1.0 - BattleCalc.odds(w, Raids.force(w, o.by, o.from, o.to, Raids.other(w, o)), 24)))
 
 
 ## 위태로운 땅을 막는 길: 이웃의 군사 → 깃발을 늘어놓기(허장성세) → 적의 양식 끊기 → 징병. after(n) = 군사가 n명 늘면 버틸 가망
@@ -787,6 +799,9 @@ static func on_attack(w: World, from: String, to: String, st: Dictionary, odds: 
 	if vital(w, from) and left < must_keep(w, from) - _taken(w, from, to) and th > 3000.0:
 		notes.push_front("%s 잃으면 모든 것이 끝납니다. 남는 군사가 %s명뿐입니다" % [World.eul(w.pname(from)), Rules.fmt(left)])
 		mood = "warn"
+	elif _bare(w, from, left, to) != "":
+		notes.push_front(_bare(w, from, left, to))
+		mood = "warn"
 	elif notes.size() < 2 and th > float(left) * (1.2 + float(w.provs[from].wall) / 100.0) and th > 3000.0:
 		notes.append("떠난 뒤 %s에는 %s명뿐입니다. 이웃한 적이 노릴 만합니다" % [w.pname(from), Rules.fmt(left)])
 		if mood == "good":
@@ -819,10 +834,17 @@ static func _on_mine(w: World, pid: String) -> Dictionary:
 		if pl.act == "attack" and pl.to == pid:
 			var hold := Hegemon.hold_odds(w, pid)
 			return _say("%s 다음 달 이리로 옵니다." % World.i_ga(Hegemon.lord_name(w)), "버틸 가망 %s%s" % [_pc(hold), _bring(w, pid) if hold < 0.8 else " · 이만하면 막아 냅니다"], "warn" if hold < 0.7 else "good")
+	# 노리는 적이 있는 땅: 얼마면 돌아서는가가 전부다(바로 위의 쪽지와 같은 셈)
+	var o := Raids.omen_at(w, pid)
+	if not o.is_empty():
+		var need := Raids.enough(w, o)
+		if int(p.troops) < need:
+			return _say("이 땅에 군사를 채우십시오.", "%s명만 더 있으면 발길을 돌립니다%s" % [Rules.fmt(need - int(p.troops)), _bring(w, pid)], "warn")
+		return _say("이만하면 보고 돌아섭니다.", "%s명 아래로 줄이지만 마십시오" % Rules.fmt(need) if need > 0 else "", "good")
 	if Rules.is_front(w, pid) and wit(w) >= 60:
 		var m := menace(w, pid)
 		if m[0] != "" and float(m[1]) >= 0.4:
-			return _say("이 땅이 위태롭습니다.", "%s의 군사 %s명이 노립니다(뺏길 가능성 %s)%s" % [w.pname(m[0]), Rules.fmt(int(w.provs[m[0]].troops)), _pc(m[1]), _bring(w, pid)], "warn")
+			return _say("이 땅이 허술합니다.", "%s의 군사 %s명이 오면 뺏길 가능성이 %s입니다%s" % [w.pname(m[0]), Rules.fmt(int(w.provs[m[0]].troops)), _pc(m[1]), _bring(w, pid)], "warn")
 	if float(p.support) < 40.0:
 		return _say("백성의 마음부터 얻으십시오.", "민심이 %d입니다. 곡식을 풀면 %d 오르고, 정치 높은 태수를 두면 덜 떨어집니다" % [int(p.support), int(Rules.RELIEF_GAIN)], "warn")
 	if wit(w) >= KEEN and p.governor != "":
@@ -999,11 +1021,20 @@ static func on_move(w: World, from: String, to: String, troops: int) -> Dictiona
 		return {}
 	var left := int(w.provs[from].troops) - troops
 	var th := AI.threat(w, from, w.player)
+	var bare := _bare(w, from, left) if troops > 0 else ""
+	if bare != "":
+		return _say("%s 지금 군사를 빼지 마십시오." % World.eun(w.pname(from)), bare, "warn")
 	if th > float(left) * (1.0 + float(w.provs[from].wall) / 100.0) and th > 3000.0:
 		return _say("%s 비게 됩니다." % World.i_ga(w.pname(from)), "이웃한 적이 %s명인데 남는 군사는 %s명입니다" % [Rules.fmt(int(th)), Rules.fmt(left)], "warn")
 	var tt := AI.threat(w, to, w.player)
+	var after := int(w.provs[to].troops) + troops
+	var o := Raids.omen_at(w, to)
+	if not o.is_empty() and troops > 0:
+		var need := Raids.enough(w, o)
+		if after >= need:
+			return _say("이만하면 보고 돌아섭니다.", "%s의 군사가 %s명이 됩니다" % [w.pname(to), Rules.fmt(after)], "good")
+		return _say("조금 더 보내십시오.", "%s에 %s명은 있어야 %s군이 돌아섭니다. 아직 %s명이 모자랍니다" % [w.pname(to), Rules.fmt(need), w.fname(o.by), Rules.fmt(need - after)], "warn")
 	if tt > 0.0:
-		var after := int(w.provs[to].troops) + troops
 		return _say("앞줄을 두텁게 하는 일입니다.", "%s의 군사가 %s명이 되고, 이웃한 적은 %s명입니다" % [w.pname(to), Rules.fmt(after), Rules.fmt(int(tt))], "good" if float(after) > tt * 0.7 else "")
 	return _say("옮겨도 탈이 없습니다." if th <= 0.0 else "남는 군사로도 막아 냅니다. 옮기셔도 됩니다.")
 

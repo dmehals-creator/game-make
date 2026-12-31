@@ -123,6 +123,8 @@ func run() -> void:
 			if pc.size.x > scr.x - 16.0 or pc.size.y > scr.y - 16.0:
 				bad += 1
 				print("[창] 화면을 넘침: %s — %d×%d(화면 %d×%d)" % [tag, pc.size.x, pc.size.y, scr.x, scr.y])
+	if k == 0:
+		bad += await _columns(base, "" if kings == "" else (Lords.list(scen)[1] if kings == "all" else kings.get_slice(",", 0)))
 	if k == 0 and kings != "":
 		bad += await _throne()
 	if k == 0 and kings == "":
@@ -170,6 +172,60 @@ func _holes(root: Control) -> Array:
 		if t.contains("{") or t.contains("}") or t.contains("%s") or t.contains("%d"):
 			out.append(t.left(60))
 	return out
+
+
+## 오른쪽 칸: 어느 땅을 골라도, 적이 한 길이나 두 길로 노려도, 글과 단추가 칸의 너비를 넘지 않는가(넘으면 칸이 통째로 화면 밖으로 밀린다)
+func _columns(base: PackedStringArray, king: String) -> int:
+	var bad := 0
+	var n := 0
+	for big in [false, true]:
+		Game.args = base + PackedStringArray(["--seed", "3", "--map-dlg", "none"] + (["--lord", king] if king != "" else []) + (BIG if big else []))
+		main.start_campaign(false)
+		var m: Control = main.map_ui
+		for i in 6:
+			await get_tree().process_frame
+		var w: World = m.w
+		var sp: Control = m.side.get_parent().get_parent()
+		for pid in [""] + w.provs.keys():
+			if pid != "" and w.provs[pid].offmap:
+				continue
+			var at: String = pid if pid != "" else w.chars[w.factions[w.player].lord].at
+			var foes := w.neighbors(at).filter(func(q): return not w.is_mine(q) and not w.provs[q].offmap)
+			var roads := [[]]
+			if w.is_mine(at):
+				for i in mini(2, foes.size()):
+					roads.append(foes.slice(0, i + 1))
+			for from in roads:
+				for thin in ([false] if from.is_empty() else [false, true]):
+					var had := int(w.provs[at].troops)
+					w.omens = [] if from.is_empty() else [{"by": w.owner(from[0]), "from": from[0], "to": at,
+						"with": [w.owner(from[1]), from[1]] if from.size() > 1 else [], "need": 1.0, "made": w.now() - 1}]
+					if thin:
+						w.provs[at].troops = 500
+					m._select(pid)
+					for i in 2:
+						await get_tree().process_frame
+					n += 1
+					if sp.size.x > m.SIDE_W + 9.0:          # 8은 굴림대의 자리(오른쪽 여백 안이라 보이지 않는다)
+						bad += 1
+						print("[창] 오른쪽 칸이 넘침: %s%s%s 노리는 곳 %s — 너비 %d(칸 %d) · 「%s」" % [pid if pid != "" else "나라", " --lord " + king if king != "" else "", " (큰 나라)" if big else "", from, sp.size.x, m.SIDE_W, _widest(m.side)])
+					w.provs[at].troops = had
+					w.omens = []
+	print("[창] 오른쪽 칸 %d가지를 봄 · 넘침 %d" % [n, bad])
+	return bad
+
+
+## 칸을 밀어내는 가장 넓은 줄의 글
+func _widest(box: Control) -> String:
+	var it: Control = null
+	for c in box.get_children():
+		if it == null or c.get_combined_minimum_size().x > it.get_combined_minimum_size().x:
+			it = c
+	var t := PackedStringArray()
+	for c in [it] + it.find_children("*", "Control", true, false):
+		if c.get("text") != null and String(c.text) != "":
+			t.append(String(c.text).replace("\n", " "))
+	return " · ".join(t).left(90)
 
 
 ## 임금 고르는 화면: 누구에게 손을 대고 있어도(하던 이야기가 있어도) 아래의 「돌아가기」까지 화면 안에 드는가
