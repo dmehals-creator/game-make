@@ -50,6 +50,12 @@ func _ready() -> void:
 	screens.prologue.connect(func(id: String) -> void: show_prologue(show_eras, 0, id))
 	screens.campaign_continue.connect(func(id: String) -> void: start_campaign(true, id))
 	screens.to_eras.connect(func() -> void: show_eras())
+	screens.load_slot.connect(func(slot: String) -> void:
+		var w := World.load_slot(slot)
+		if w != null:
+			if Saves.kind_of(slot) != "auto":
+				Saves.keep_auto(w.slot_id())          # 같은 임금으로 하던 판이 저절로 한 저장에 있으면 덮이기 전에 남긴다
+			open_save(w))
 	screens.to_map.connect(_back_to_map)
 	# 소리 시험(--write-movie로 섞인 소리를 녹음할 때): 입체 그림을 끄면 훨씬 빠르다
 	if Game.has_arg("--no3d"):
@@ -120,6 +126,9 @@ func _ready() -> void:
 			"settings":
 				show_title()
 				screens.show_settings()
+			"saves":
+				show_title()
+				screens.show_saves()
 			"album":
 				show_title()
 				Album.demo(World.new_game(SCENARIO, 1))
@@ -415,6 +424,7 @@ func start_campaign(cont: bool, id: String = "") -> void:
 		if sd == 0:
 			sd = randi()
 		var part := Lords.of_slot(id)          # 저장 자리의 이름 = 해와 임금(hanzhong · hanzhong_chu …)
+		Saves.keep_auto(id)                    # 그 임금으로 하던 판이 있으면 「밀려난 판」으로 남긴다
 		w = World.new_game(part[0], sd, part[1])
 		Turn.start(w)
 		var bag: Dictionary = Game.settings.bags.get(id, {})          # 앞 시대를 이긴 판의 보물(지도 화면의 기록 창이 적어 둠)
@@ -424,6 +434,16 @@ func start_campaign(cont: bool, id: String = "") -> void:
 		w.save_month()
 	Game.world = w
 	show_map()
+
+
+## 저장 목록에서 고른 판으로(지도의 메뉴 · 처음 화면). 그 판이 이제 「이어 하기」의 판이 된다
+func open_save(w: World) -> void:
+	_battle_ctx = {}
+	Game.world = w
+	if w.ended == "":
+		w.save(World.auto_slot(w.slot_id()))
+	show_map()
+	map_ui.say_loaded()
 
 
 ## 지도 화면을 연다. ctx가 있으면 방금 끝난 싸움(result)을 넣고 이어 간다.
@@ -448,6 +468,7 @@ func show_map(ctx: Dictionary = {}, result: Dictionary = {}) -> void:
 		nw.save_month()
 		show_map()
 		map_ui.say_back())
+	m.load_save.connect(open_save)
 	# 이긴 판: 끝맺음 그림자극을 보여 준 뒤 지도로 돌아와 기록 창을 연다
 	m.epilogue.connect(func(id: String) -> void: show_prologue(func() -> void: show_map(), 0, id))
 	# 막과 막 사이: 그림자극을 보여 주고 지도로 돌아온다(본 적이 있으면 바로)

@@ -10,6 +10,7 @@ signal resume
 signal quit_game
 signal campaign_new(id: String)            # 시대(시나리오) 이름
 signal campaign_continue(id: String)
+signal load_slot(slot: String)              # 저장 목록에서 고른 자리
 signal prologue(id: String)                 # 서장 다시 보기
 signal to_eras
 ## 지도에서 들어온 싸움이 끝나고 지도로(auto면 싸움을 맡김)
@@ -205,6 +206,8 @@ func show_title() -> void:
 		var cont := _button("이어 하기 — %s · %s%s" % [Eras.called(kept), kept.date, " (예전 지도)" if kept.old else ""], func() -> void: campaign_continue.emit(kept.id), 600)
 		box.add_child(cont)
 		first = cont
+	if Saves.any():
+		box.add_child(_button("불러오기 — 저장한 판을 고른다", show_saves, 600))
 	box.add_child(_button("열전 — 한신 · 항우 · 유방 · 우희", func() -> void: start_pressed.emit(), 600))
 	var leg := _button("천하영웅전 (두루마리가 아직 열리지 않았다)", func() -> void: pass, 600)
 	leg.disabled = true
@@ -1092,6 +1095,37 @@ func _paper_panel() -> StyleBoxFlat:
 	s.content_margin_top = 16
 	s.content_margin_bottom = 14
 	return s
+
+
+## 처음 화면의 「불러오기」: 손으로 한 저장과 저절로 한 저장을 한 목록에서
+func show_saves() -> void:
+	clear()
+	in_settings = true
+	var dim := ColorRect.new()
+	dim.color = Color(Game.PAPER, 0.45)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(dim)
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(cc)
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", _paper_panel())
+	cc.add_child(pc)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 14)
+	pc.add_child(v)
+	v.add_child(_label("불러오기", 84, Game.INK, Game.font_brush))
+	var sv := SavesView.new()
+	sv.wide = 1220.0
+	sv.tall = 692.0
+	sv.picked.connect(func(slot: String) -> void: load_slot.emit(slot))
+	sv.emptied.connect(func() -> void: to_title.emit())
+	v.add_child(sv)
+	var back := _button("돌아가기", func() -> void: to_title.emit(), 520)
+	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(back)
+	var b := sv.first()
+	(b if b != null else back).call_deferred("grab_focus")
 
 
 ## 처음 화면의 「설정」

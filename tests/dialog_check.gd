@@ -27,7 +27,7 @@ const KINDS := [
 ## 형양에만 있는 창: 패왕의 마음 · 제후에게 · 땅의 약속 · 해하 · 이름난 싸움 · 거짓 봉화 · 패왕이 쳐들어옴
 const KINDS_XY := [
 	["none"], ["court"], ["court", "--seat", "chancellor"], ["attack"], ["move"], ["scheme"], ["scheme", "--kind", "beacon"], ["scheme", "--kind", "song"], ["scheme", "--kind", "bait"], ["scheme", "--kind", "discord"], ["scheme", "--kind", "flood"],
-	["recruit", "--join", "longju,xiangbo,jibu,weibao"], ["reward"], ["trade"], ["chronicle"], ["menu"], ["defend"], ["defend", "--by-lord"], ["build"], ["facility"], ["join"], ["found"], ["report"], ["roster"],
+	["recruit", "--join", "longju,xiangbo,jibu,weibao"], ["reward"], ["trade"], ["chronicle"], ["menu"], ["save"], ["load"], ["defend"], ["defend", "--by-lord"], ["build"], ["facility"], ["join"], ["found"], ["report"], ["roster"],
 	["guest", "--join", "zhaoping"], ["guest", "--join", "chenying", "--fold", "--map-months", "4"],
 	["guest", "--join", "lujia", "--how", "free"], ["guest", "--join", "yuansheng", "--way", "利", "--ended"], ["gifts", "--vault", "counting_rods,salve", "--relics", "hanxin:strategy_book,hanxin:night_sword,hanxin:black_horse"], ["gifts", "--vault", "counting_rods", "--who", "guanying"], ["rumors"], ["raze"], ["roster", "--tab", "제후"], ["tale"],
 	["mind"], ["mind", "--rich"], ["lords"], ["lords", "--rich"], ["fief", "--join", "hanxin", "--rich"], ["fief", "--join", "pengyue", "--rich"], ["fief", "--join", "yingbu", "--rich"], ["finale", "--rich"], ["raid", "--rich"],

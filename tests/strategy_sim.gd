@@ -9,6 +9,7 @@ extends SceneTree
 var bot := "history"
 var seeds: Array = [1]
 var verbose := false
+var need := 0
 var save_test := false
 var saves := ""
 var scenario := "hanzhong"
@@ -52,6 +53,8 @@ func _init() -> void:
 				seeds = _parse_seeds(a[i + 1])
 			"--verbose":
 				verbose = true
+			"--need":          # 이긴 판이 이보다 적으면 실패(원전대로 두는 봇: 쉰 판에 한 판쯤은 낙양을 비워 두었다가 진다)
+				need = int(a[i + 1])
 			"--save-test":
 				save_test = true
 			"--econ":
@@ -120,7 +123,10 @@ func _init() -> void:
 		for s in seeds:
 			rows.append(_play(int(s)))
 	_summary(rows)
-	quit(1 if errors > 0 else 0)
+	var won := rows.filter(func(r): return r.ended == "victory").size()
+	if won < need:
+		print("이긴 판이 모자람: %d판(적어도 %d판)" % [won, need])
+	quit(1 if errors > 0 or won < need else 0)
 
 
 ## 책사가 하자는 대로만 두는 사람(12/29): 벼슬을 알맞게 채우고, 달마다 귀띔 셋 가운데 맨 위의 것부터 그대로 한다

@@ -7,6 +7,7 @@ signal direct_battle(setup: Dictionary, ctx: Dictionary)
 signal to_title
 signal restart
 signal back_to(nw: World)   # 진 판에서 몇 달 전으로 되돌아가기
+signal load_save(nw: World) # 저장 목록에서 고른 판으로
 signal to_album            # 판이 끝난 창의 「기록첩」
 signal epilogue(id: String)   # 이긴 판의 끝맺음 그림자극(시나리오 자료의 epilogue)
 signal to_next(id: String)    # 이긴 판의 「이어지는 이야기」(시나리오 자료의 next — 옛 지도의 판에서만)
@@ -3497,6 +3498,10 @@ func say_back() -> void:
 	_toast("%s 되돌아왔다" % World.ro(w.date_text()))
 
 
+func say_loaded() -> void:
+	_toast("불러왔다 — %s · %s" % [w.cname(w.lord(w.player)), w.date_text()])
+
+
 ## 이 판의 이름: 붉은 도장(한자)과 뜻. 함께 맞은 이름은 작게
 func _run_name(parent: Control, names: Array) -> void:
 	if names.is_empty():
@@ -4549,6 +4554,10 @@ func demo(kind: String, pid: String) -> void:
 			_dlg_trade()
 		"chronicle":
 			_show_chronicle()
+		"save":
+			_dlg_save()
+		"load":
+			_dlg_load()
 		"menu":
 			_menu()
 		"defend":
@@ -5372,31 +5381,61 @@ func _scheme_target_text(kind: String, t: String) -> String:
 
 
 # ---------- 메뉴·연대기 ----------
+## 저장하기: 새 자리나 이미 있는 자리를 골라(M4-9)
+func _dlg_save() -> void:
+	var v := _dialog("저장하기", 1200, _menu_back)
+	var sv := SavesView.new()
+	sv.saving = true
+	sv.picked.connect(func(slot: String) -> void:
+		var ok := w.save(slot)
+		_close_dialog()
+		_toast("저장했다 (%s)" % w.date_text() if ok else "저장하지 못했다", not ok))
+	v.add_child(sv)
+	_saves_foot(v, sv, "지금 하는 판: %s — %s. 저장은 %d개까지." % [w.cname(w.lord(w.player)), w.date_text(), Saves.MOST])
+
+
+## 불러오기: 모든 임금의 저장을 한 목록에서 고른다. 하던 판은 「밀려난 판」으로 남는다
+func _dlg_load() -> void:
+	var v := _dialog("불러오기", 1200, _menu_back)
+	var sv := SavesView.new()
+	sv.picked.connect(func(slot: String) -> void:
+		var nw := World.load_slot(slot)
+		if nw == null:
+			_toast("불러오지 못했다", true)
+			return
+		Game.voice_stop()
+		Saves.keep(w)
+		load_save.emit(nw))
+	sv.emptied.connect(_menu_back)
+	v.add_child(sv)
+	_saves_foot(v, sv, "불러와도 지금 하던 판은 「밀려난 판」으로 남아, 여기서 다시 고를 수 있다.")
+
+
+func _menu_back() -> void:
+	_close_dialog()
+	_menu()
+
+
+func _saves_foot(v: VBoxContainer, sv: SavesView, tip: String) -> void:
+	var h := _hbox(v, 18)
+	h.add_child(_btn("돌아가기", _menu_back, 200))
+	var l := _lbl(tip, 21, Game.INK3, null, 940)
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(l)
+	var b := sv.first()
+	if b != null:
+		b.call_deferred("grab_focus")
+
+
 func _menu() -> void:
 	if _dlg != null:
 		return
 	var v := _dialog("멈춤", 700, _close_dialog)
 	v.add_child(_btn("이어 하기", _close_dialog, 600))
 	v.add_child(_btn("인재 명부", func() -> void: _dlg_roster(), 600))
-	v.add_child(_btn("저장하기", func() -> void:
-		var ok := w.save(World.hand_slot(w.slot_id()))
-		_close_dialog()
-		_toast("저장했다 (%s)" % w.date_text() if ok else "저장하지 못했다", not ok), 600))
-	var has_save := FileAccess.file_exists(World.SAVE_DIR + World.hand_slot(w.slot_id()) + ".sav")
-	var go_load := func() -> void:
-		var nw := World.load_slot(World.hand_slot(w.slot_id()))
-		_close_dialog()
-		if nw == null:
-			_toast("불러오지 못했다", true)
-			return
-		w = nw
-		Game.world = nw
-		sel = ""
-		phase = "orders"
-		view.reset(nw)
-		_toast("불러왔다 (%s)" % w.date_text())
-		_pump()
-	v.add_child(_btn("저장한 곳 불러오기", go_load, 600, "" if has_save else "저장한 것이 없다"))
+	var sr := _hbox(v, 12)
+	sr.add_child(_btn("저장하기", _dlg_save, 294))
+	sr.add_child(_btn("불러오기", _dlg_load, 294, "" if Saves.any() else "저장한 것이 없다"))
 	# 달을 잘못 넘겼을 때: 지난달 처음으로
 	var last := w.past(1) if w.ended == "" else null
 	if last != null:
@@ -5404,7 +5443,7 @@ func _menu() -> void:
 			Game.voice_stop()
 			back_to.emit(last), 600))
 	var auto_ok := FileAccess.file_exists(World.SAVE_DIR + World.auto_slot(w.slot_id()) + ".sav")
-	v.add_child(_lbl("매달 처음에 저절로 저장한다(처음 화면의 '이어 하기')." if auto_ok else "", 21, Game.INK3))
+	v.add_child(_lbl("매달 처음에 저절로도 저장한다(처음 화면의 '이어 하기')." if auto_ok else "", 21, Game.INK3))
 	# 난이도: 직접 싸움과, 형양에서는 패왕이 지치는 빠르기. 하던 판에도 바로 듣는다
 	var lv_b := _btn(_level_text(), func() -> void: pass, 600)
 	lv_b.pressed.connect(func() -> void:

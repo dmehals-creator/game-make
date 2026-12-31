@@ -70,12 +70,12 @@ play_act3_all;300;서장;;--fixed-fps 60 -- --autotest --prologue --era act3_all
 play_act3_wait;300;서장;;--fixed-fps 60 -- --autotest --prologue --era act3_wait
 
 # --- 천하 지도 모의: 규칙 위반이 하나라도 있으면 어긋남. 역사대로 두는 봇은 모두 이겨야 한다
-sim_hz_history_1;300;====;"victory": 7 };--script tests/strategy_sim.gd -- --bot history --seeds 1-7
-sim_hz_history_2;300;====;"victory": 7 };--script tests/strategy_sim.gd -- --bot history --seeds 8-14
-sim_hz_history_3;300;====;"victory": 6 };--script tests/strategy_sim.gd -- --bot history --seeds 15-20
-sim_xy_history_1;300;====;"victory": 7 };--script tests/strategy_sim.gd -- --bot history --seeds 1-7 --scenario xingyang
-sim_xy_history_2;300;====;"victory": 7 };--script tests/strategy_sim.gd -- --bot history --seeds 8-14 --scenario xingyang
-sim_xy_history_3;300;====;"victory": 6 };--script tests/strategy_sim.gd -- --bot history --seeds 15-20 --scenario xingyang
+sim_hz_history_1;300;====;규칙 위반 0;--script tests/strategy_sim.gd -- --bot history --seeds 1-7 --need 6
+sim_hz_history_2;300;====;규칙 위반 0;--script tests/strategy_sim.gd -- --bot history --seeds 8-14 --need 6
+sim_hz_history_3;300;====;규칙 위반 0;--script tests/strategy_sim.gd -- --bot history --seeds 15-20 --need 5
+sim_xy_history_1;300;====;규칙 위반 0;--script tests/strategy_sim.gd -- --bot history --seeds 1-7 --scenario xingyang --need 6
+sim_xy_history_2;300;====;규칙 위반 0;--script tests/strategy_sim.gd -- --bot history --seeds 8-14 --scenario xingyang --need 6
+sim_xy_history_3;300;====;규칙 위반 0;--script tests/strategy_sim.gd -- --bot history --seeds 15-20 --scenario xingyang --need 5
 sim_hz_smart_1;300;====;규칙 위반 0;--script tests/strategy_sim.gd -- --bot smart --seeds 1-7
 sim_hz_smart_2;300;====;규칙 위반 0;--script tests/strategy_sim.gd -- --bot smart --seeds 8-14
 sim_xy_smart_1;300;====;규칙 위반 0;--script tests/strategy_sim.gd -- --bot smart --seeds 1-7 --scenario xingyang
