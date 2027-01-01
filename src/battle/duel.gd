@@ -62,8 +62,9 @@ var win := false
 var cry := {}                      # 마지막 붓글씨 {text, sub, t}
 var sad := []                      # 말 탄 두 사람(saddle.gd): 0 우리 · 1 적장
 var mv := {}                       # 지금 마당 {name, t, len, blows, i, …}
+var wish_art := false                # 필살기를 쓰려 한다(다음 틈에)
 var wish := ""                     # 부리려는 꾀(다음 틈에)
-var log := {"sec": 0.0, "beats": [], "tricks": 0, "gaps": [], "times": [], "n": 0, "clangs": 0, "cues": []}          # gaps: 날이 닿을 때마다 [마당, 두 사람 사이] · n 화면에 닿은 합 · clangs 부딪친 날(시험)
+var log := {"sec": 0.0, "beats": [], "tricks": 0, "gaps": [], "times": [], "n": 0, "clangs": 0, "cues": [], "arts": []}          # gaps: 날이 닿을 때마다 [마당, 두 사람 사이] · n 화면에 닿은 합 · clangs 부딪친 날(시험)
 var cam = null                     # 카메라(duel_cam.gd)
 var show = null                    # 화면(duel_show.gd)
 var sync := {}                     # 고리 {t, at 겹치는 때, how "" → perfect · good · miss · none, done 누른 때}
@@ -323,6 +324,7 @@ func begin(who) -> void:
 	proxy = who
 	gauge = 0.0
 	wish = ""
+	wish_art = false
 	var h = battle.hero
 	_save = {"momentum": h.momentum, "yaw": battle.cam_yaw, "goal": battle.objective, "spot": h.pos2(), "mates": battle.allies.map(func(a): return a.pos2())}
 	h.momentum = 0.0
@@ -342,6 +344,8 @@ func begin(who) -> void:
 	if Game.has_arg("--seed"):          # 시험: 화면이 흐르는 때와 상관없이 같은 씨면 같은 판
 		bout.rng.seed = int(Game.arg_value("--seed", "0")) * 7919 + 13
 		_dice.seed = bout.rng.seed + 1
+	for i in 2:
+		[bout.us, bout.them][i].art = art_of(i).type
 	var k: int = battle.allies.find(proxy) if proxy != null else -1
 	if battle.cfg.has("trial"):          # 찾아온 무장: 싸움터를 여는 동안 이길 몫을 세어 둔다
 		var won := 0
@@ -628,6 +632,9 @@ func _keys_tick(delta: float) -> void:
 	var at: bool = h._pressed("light") or Input.is_action_just_pressed("cmd_charge")
 	var gd: bool = h._pressed("guard") or Input.is_action_just_pressed("cmd_hold")
 	var wt: bool = h._pressed("heavy") or Input.is_action_just_pressed("cmd_follow")
+	if (h._pressed("ultimate") or Input.is_action_just_pressed("ultimate")) and (sync.is_empty() or sync.how != ""):
+		call_art()
+		return
 	if not sync.is_empty() and sync.how == "":
 		if at or gd or wt or skip():
 			_cue_press()
@@ -638,6 +645,27 @@ func _keys_tick(delta: float) -> void:
 		steer(Bout.GUARD)
 	elif wt:
 		steer(Bout.TRICK)
+
+
+## 필살기: 기세가 다 찼을 때 한 판에 한 번. 다음 틈에 외치며 갈라섰다가 달려든다
+func call_art() -> void:
+	if wish_art:
+		return
+	if not Bout.ready(bout.us):
+		_say_hint("필살기는 한 번뿐이다" if bout.us.arted else "기세가 아직 덜 찼다", false)
+		return
+	wish_art = true
+	wish = ""
+	Game.sfx("ui_ok", -2.0, 0.8)
+
+
+## i쪽 사람의 필살기 {name, hanja, type}: 들판의 것과 같은 이름(data/skills.json)
+func art_of(i: int) -> Dictionary:
+	var id := sad_id(i)
+	var k: Dictionary = load("res://src/battle/companion.gd").info(id) if id != "" else {}
+	if i == 0 and proxy == null and battle.hero.info.has("ult"):
+		return {"name": battle.hero.info.ult, "hanja": battle.hero.info.get("ult_hanja", ""), "type": k.get("type", "break")}
+	return {"name": k.get("name", "일기당천"), "hanja": k.get("hanja", "一騎當千"), "type": k.get("type", "break")}
 
 
 func steer(d: int) -> void:
@@ -661,7 +689,7 @@ func steer(d: int) -> void:
 func tell() -> Dictionary:
 	if bout == null or step != "fight":
 		return {}
-	return {"ours": bout.us.dir, "theirs": bout.them.dir, "breath": bout.us.breath, "their_breath": bout.them.breath, "left": bout.us.left, "wish": wish, "chance": bout.chance(),
+	return {"ours": bout.us.dir, "theirs": bout.them.dir, "breath": bout.us.breath, "their_breath": bout.them.breath, "left": bout.us.left, "wish": wish, "art": Bout.ready(bout.us) and not wish_art, "chance": bout.chance(),
 		"sync": float(sync.at) - float(sync.t) if not sync.is_empty() and sync.how == "" else 9.0}
 
 
@@ -706,12 +734,14 @@ func _gear(id: String) -> void:
 
 
 # ---------- 마당 ----------
-const AFTER := {"pass": "whirl", "whirl": "run", "run": "part", "part": "pass", "lock": "run", "cross": "whirl", "bow": "run", "horse": "run", "taunt": "pass", "lure": "run"}
+const AFTER := {"pass": "whirl", "whirl": "run", "run": "part", "part": "pass", "lock": "run", "cross": "whirl", "bow": "run", "horse": "run", "taunt": "pass", "lure": "run", "art": "pass"}
 
 
 ## 이어질 마당. 다음 합에 끝날 수 있으면 갈라섰다가 마지막 한 합으로 간다(한 판에 두 번까지)
 func _follow() -> String:
 	var n := String(mv.name)
+	if n == "art":
+		return "pass"
 	if bout.brink() and crosses < 2:
 		return "cross" if n == "taunt" or n == "part" else "part"
 	if n == "whirl" and (locks == 0 and bout.n >= 3 or locks == 1 and bout.n >= 9):
@@ -738,6 +768,7 @@ func _open(name: String, x := -1) -> void:
 	log.times.append(snappedf(log.sec, 0.1))
 	_was = []
 	var old := String(mv.get("name", ""))
+	var was_x := int(mv.get("x", 0))
 	mv = {"name": name, "t": 0.0, "len": 3.0, "blows": [], "trade": [], "i": 0, "x": x, "grip": 3.2, "lost": x, "from": old}
 	_surge = 1.0
 	for s in sad:
@@ -749,6 +780,9 @@ func _open(name: String, x := -1) -> void:
 			mv.m = (p + q) * 0.5
 			mv.l = d * 0.5
 			mv.hit = maxf(0.95, 1.5 * float(mv.l) / 11.0) if name == "pass" else maxf(1.7, 2.1 * float(mv.l) / 11.0)
+			if old == "art":
+				mv.art = int(was_x)
+				mv.hit = maxf(float(mv.hit) * (0.86 if art_of(was_x).type == "charge" else 1.0), 1.25)
 			mv.blows = [mv.hit]
 			mv.trade = [0]
 			mv.len = float(mv.hit) + 0.62
@@ -791,17 +825,17 @@ func _open(name: String, x := -1) -> void:
 			mv.trade = [0]
 			mv.len = 2.85
 			mv.press = 0.0
-		"part", "taunt":
+		"part", "taunt", "art":
 			var mid := (p + q) * 0.5 - _c
 			var f: Vector2 = sad[0].dir()
-			var far := _r - 6.2 if name == "part" else minf(8.0, _r - 5.5)
+			var far := _r - 6.2 if name != "taunt" else minf(8.0, _r - 5.5)
 			# 우리는 달리던 쪽으로 돌아 나가고, 적장은 맞은편으로
 			var to := (mid * 0.5 + f * 7.0).normalized() if (mid * 0.5 + f * 7.0).length() > 0.5 else -_a
 			mv.p0 = [p, q]
 			mv.v0 = [sad[0].dir() * maxf(sad[0].v, 4.0), sad[1].dir() * maxf(sad[1].v, 4.0)]
 			mv.p1 = [_c + to * far, _c - to * far]
 			mv.sec = 1.75
-			mv.len = 2.45 if name == "part" else 3.6
+			mv.len = 2.45 if name == "part" else (2.15 if name == "art" else 3.6)
 			mv.grip = 3.6
 			mv.final = name == "part" and bout.brink() and crosses < 2
 			if mv.final:
@@ -864,7 +898,7 @@ func _spots(delta: float) -> Array:
 			return [mv.m - (mv.ax as Vector2) * 0.80 + push, mv.m + (mv.ax as Vector2) * 0.80 + push]
 		"run", "bow", "horse":
 			return _track(delta)
-		"part", "taunt":
+		"part", "taunt", "art":
 			var out := []
 			for i in 2:
 				out.append(_curve(mv.p0[i], mv.v0[i], mv.p1[i], ((mv.p1[i] as Vector2) - _c).normalized() * 1.5, mv.sec, u))
@@ -963,13 +997,19 @@ func _fight(delta: float) -> void:
 	# 꾀를 부릴 틈: 칼이 오가는 사이가 아니고, 마주 달리거나 무기를 맞댄 중도 아닐 때
 	var free: bool = _blow.is_empty() and not mv.name in Bout.TRICKS and not mv.name in ["lock", "cross"] and not mv.get("final", false) and (mv.name != "pass" or mv.t > float(mv.hit) + 0.25) and mv.t > 0.35
 	_save["plot_t"] = float(_save.get("plot_t", 0.0)) + delta if bout.them.plot != "" else 0.0
-	if free and wish != "":
+	var open2: bool = free and mv.name != "art" and not mv.has("art") and bout.over == 0
+	if open2 and wish_art:
+		wish_art = false
+		_open("art", 0)
+	elif open2 and Bout.ready(bout.them) and bout.them.plot == "" and mv.t > 0.8 and _dice.randf() < delta * [0.35, 0.8, 1.2][bout.hard]:
+		_open("art", 1)
+	elif free and mv.name != "art" and wish != "":
 		var id := wish
 		wish = ""
 		for r in ["yellow_stone", "strategy_book"]:
 			_gear(r)
 		_open(id, 0)
-	elif free and bout.them.plot != "" and float(_save.plot_t) > 1.3:
+	elif free and mv.name != "art" and bout.them.plot != "" and float(_save.plot_t) > 1.3:
 		_open(bout.them.plot, 1)
 	elif mv.t >= float(mv.len) and _blow.is_empty():
 		_open(_follow(), int(mv.x) if mv.name in ["bow", "lure", "horse"] else -1)
@@ -1029,14 +1069,14 @@ func _blow_tick(delta: float) -> void:
 
 ## 한 합의 끝을 정하고 몸짓을 짠다: 번갈아 치고 막다가(plan) 이긴 쪽의 날이 마지막에 닿는다. m = 먼저 주고받는 칼의 수
 func _cast(left: float, m: int) -> void:
-	var r: Dictionary = bout.strike(String(mv.name), _surge)
+	var r: Dictionary = bout.strike("art" if mv.has("art") else String(mv.name), _surge, int(mv.get("art", -1)))
 	_surge = 1.0
 	var w := 0 if r.won else 1
 	var a = sad[w]
 	var b = sad[1 - w]
 	var aw: bool = r.dirs[w] == Bout.ATTACK
 	var al: bool = r.dirs[1 - w] == Bout.ATTACK
-	_blow = {"left": left, "w": w, "end": r.end, "size": r.size, "dirs": r.dirs, "edge": r.edge, "guarded": not al, "rose": r.rose, "plan": []}
+	_blow = {"left": left, "w": w, "end": r.end, "size": r.size, "dirs": r.dirs, "edge": r.edge, "guarded": not al, "rose": r.rose, "plan": [], "art": r.art}
 	if mv.name == "cross":
 		_blow["wait"] = 0.30          # 두 사람 다 이미 휘두르고 있다
 		return
@@ -1169,6 +1209,8 @@ func _land() -> void:
 				battle.hud.banner("베었다!", "그러나 %s 아직 말 위에 있다" % World.i_ga(foe_name()), true, 1.9)
 			_hurrah(b.w, 0.5)
 			Game.sfx("roar", -5.0)
+	if int(b.art) >= 0:
+		_art_land(b)
 	battle.stop(0.045, [us(), foe], PackedInt32Array(), big)
 	_hurrah(b.w, 0.22 if big else 0.10)
 	if big:
@@ -1223,6 +1265,11 @@ func _script(delta: float) -> void:
 	var a = sad[x]
 	var b = sad[1 - x]
 	match mv.name:
+		"art":
+			_art_script(a, b, x, delta)
+		"pass":
+			if mv.has("art"):
+				_art_charge(float(mv.hit), delta)
 		"lock":
 			_lock_script(delta)
 		"cross":
@@ -1314,6 +1361,84 @@ func _script(delta: float) -> void:
 				_result(r2)
 
 
+# ---------- 필살기 ----------
+## 외침: 갈라서며 이름을 부르고(눈매 띠와 큰 붓글씨 — duel_show.gd), 갈래마다 다른 기세가 인다
+func _art_script(a, b, x: int, delta: float) -> void:
+	var k := art_of(x)
+	if _when(0.05, delta):
+		log.arts.append(x)
+		a.quiet = 1.6
+		show.art = {"x": x, "t": 0.0, "name": k.name, "hanja": k.hanja}
+		Game.sfx("gong", -2.0, 0.85)
+		Game.sfx("drum", 0.0, 0.7)
+		Game.slowmo(0.35, 0.5)
+		var id := sad_id(x)
+		var said: String = Game.voice_text(id, "skill") if id != "" else ""
+		if said != "":
+			speak(id, side_name(x), said, maxf(2.4, Game.voice_len() + 0.3) if Game.voice(id, "skill", 3) != "" else 2.4)
+		else:
+			Game.sfx("officer_shout", 0.0, 0.9)
+	if _when(0.55, delta):
+		if k.type != "arrow":
+			a.raise(true)
+		battle.fx.ring(battle.gpos(a.at, 0.15), 5.0, true, 0.6)
+		battle.fx.dust(battle.gpos(a.at, 0.0), 2.2, 12, 1.2)
+		Game.add_shake(0.3)
+		_hurrah(x, 0.9 if k.type == "rally" else 0.4)
+		match String(k.type):
+			"plan":
+				battle.fx.gust(battle.gpos(b.at, 0.3), 4.5)
+				b.rear()
+			"decoy":
+				battle.fx.dust(battle.gpos(a.at, 0.0), 4.0, 26, 1.8)
+			"rally":
+				Game.sfx("drum", 2.0, 0.9)
+				Game.sfx("roar", -4.0)
+			"arrow":
+				a.draw_bow()
+			"charge":
+				a.rear()
+	if _when(1.35, delta) and k.type == "arrow":
+		Game.sfx("bow", 2.0)
+		_shoot(a.loose(), b, {"ok": true, "mute": true})
+	if _when(1.75, delta) and k.type != "arrow":
+		a.raise(false)
+
+
+## 달려드는 한 합: 고리가 뜨고, 쓰는 이의 말 뒤로 흙먼지가 길게 인다
+func _art_charge(h: float, delta: float) -> void:
+	if _when(h - 1.10, delta):
+		_cue(0.86)
+	var a = sad[int(mv.art)]
+	if float(mv.t) < h and fposmod(float(mv.t), 0.09) < delta:
+		battle.fx.dust(battle.gpos(a.at - a.dir() * 1.2, 0.0), 1.5, 4, 0.9)
+
+
+## 필살기가 닿은 순간
+func _art_land(b: Dictionary) -> void:
+	var x := int(b.art)
+	var k := art_of(x)
+	var l = sad[1 - x]
+	battle.hud.banners.clear()
+	if int(b.w) != x:
+		battle.hud.banner("받아 냈다!", "%s 필살기를 비껴 냈다" % World.i_ga(side_name(1 - x)), x == 1, 2.0)
+		Game.sfx("clang", 2.0, 0.8)
+		return
+	var g: Vector3 = battle.gpos(l.at, 0.1)
+	battle.fx.ring(g, 7.0, true, 0.5)
+	battle.fx.dust(g, 3.4, 22, 1.6)
+	if k.type in ["break", "charge"]:
+		battle.fx.crack(g, 3.6)
+	Game.sfx("hit_heavy", 2.0, 0.7)
+	Game.sfx("roar", -3.0)
+	Game.add_shake(0.9)
+	Game.slowmo(0.22, 0.7)
+	l.stumble(0.9)
+	l.jolt(2.2)
+	_hurrah(x, 0.8)
+	battle.hud.banner("「%s」" % k.name, "%s 크게 밀렸다" % World.i_ga(side_name(1 - x)), x == 0, 2.0)
+
+
 ## 힘겨루기: 무기가 맞물려 부르르 떨고, 고리가 겹칠 때 누르면 밀어붙인다
 func _lock_script(delta: float) -> void:
 	var u := float(mv.t)
@@ -1398,7 +1523,8 @@ func _bolt_tick(delta: float) -> void:
 				battle.fx.splash(to, Vector3.UP, false)
 				q.v = Vector3(randf_range(-4, 4), 6.0, randf_range(-4, 4))
 				q.t = 0.0
-			_result(q.r)
+			if not q.r.has("mute"):
+				_result(q.r)
 		else:
 			q.v = (q.v as Vector3) + Vector3(0, -14.0 * delta, 0)
 			m.global_position += (q.v as Vector3) * delta
@@ -1679,6 +1805,13 @@ func advice() -> Array:
 		return [_hint.text, Game.INK]
 	if mv.get("name", "") in Bout.TRICKS:
 		return ["", Game.INK]
+	var hers := int(mv.get("art", mv.x if mv.get("name", "") == "art" else -1))
+	if hers == 1:
+		return ["적장의 필살기다 — 막아서 버텨라!", BAD]
+	if hers == 0:
+		return ["고리가 겹칠 때 눌러 힘을 실어라", GOOD]
+	if Bout.ready(bout.us) and not wish_art:
+		return ["기세가 찼다 — %s 필살기!" % Game.button_name("ultimate"), BAD]
 	if bout.us.rage > 0:
 		return ["분이 치밀었다 — 몰아치면 빈틈이다, 막아라", BAD]
 	if bout.them.plot != "" and bout.us.dir != Bout.ATTACK:

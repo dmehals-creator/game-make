@@ -200,7 +200,7 @@ func _duel(h, _delta: float) -> void:
 		var plan: Array = d._blow.get("plan", [])
 		var at := {"d0_ask": not d.on and d.ask.get("t", 0.0) > 0.5, "d1_ring": d.step == "ring" and d.t > 1.5, "d1_shout": d.step == "ring" and d.t > d.SPLIT + 0.75, "d2_pass": m == "pass" and u > hit, "d2_past": m == "pass" and u > hit + 0.42,
 			"d3_run": m == "run" and d.mv.set and u > float(d.mv.blows[mini(1, d.mv.blows.size() - 1)]), "d4_trade": m == "whirl" and plan.any(func(s): return s.hit and not s.get("last", false)) and d._blow.left > 0.2, "d4_whirl": m == "whirl" and int(d.mv.i) > 1 and d._blow.is_empty(),
-			"d5_trick": m in ["bow", "horse", "taunt", "lure"] and u > 2.2, "d7_lock": m == "lock" and not d.sync.is_empty() and float(d.sync.t) > 0.62, "d7_locked": m == "lock" and u > 1.75, "d7_proxy": d.proxy != null and d.step == "fight" and d.t > 2.0,
+			"da_cry": m == "art" and u > 0.5, "da_cry2": m == "art" and u > 1.2, "da_rush": d.mv.has("art") and m == "pass" and u > hit - 0.5, "da_hit": d.mv.has("art") and m == "pass" and u > hit + 0.12, "d5_trick": m in ["bow", "horse", "taunt", "lure"] and u > 2.2, "d7_lock": m == "lock" and not d.sync.is_empty() and float(d.sync.t) > 0.62, "d7_locked": m == "lock" and u > 1.75, "d7_proxy": d.proxy != null and d.step == "fight" and d.t > 2.0,
 			"d8_eyes": d.on and d.show != null and d.show.brink > 1.1, "d9_c1": m == "cross" and u > hit * 0.18, "d9_c2": m == "cross" and u > hit * 0.47, "d9_c3": m == "cross" and u > hit - 0.14, "d9_sil": d.on and d._sil > 0.0 and d._sil < 0.45 and m == "cross", "d9_drop": d.on and (d.sad[0]._flung + d.sad[1]._flung).size() > 0,
 			"dz_fall": d.step == "last" and d.t > 0.45, "dz_last": d.step == "last" and d.t > 2.4}
 		var only := Game.arg_value("--shots-of", "")          # 이 이름들만(쉼표로), 다 찍으면 끝
@@ -233,6 +233,8 @@ func _duel(h, _delta: float) -> void:
 		# 고리가 겹칠 때 누른다: --duel-sync perfect(기본, 봇의 솜씨만큼) · none
 		if how != "mash" and tl.sync <= 0.02 and Game.arg_value("--duel-sync", "perfect") == "perfect" and _duel_rng.randf() < float(Game.arg_value("--duel-skill", "0.8")):
 			press = ["light"]
+	elif not tl.is_empty() and how != "mash" and tl.art and Game.arg_value("--duel-art", "yes") == "yes":
+		press = ["ultimate"]
 	elif not tl.is_empty() and how != "mash" and d.bout.n != _duel_n:
 		_duel_n = d.bout.n
 		if _duel_rng.randf() < float(Game.arg_value("--duel-skill", "0.8")):

@@ -233,7 +233,7 @@ func _fight(s: Dictionary, p: Vector2, q: Vector2, mid: Vector2, delta: float) -
 				s.hi = 2.0
 				s.fov = 54.0
 				s.rate = 3.4
-		"taunt":
+		"taunt", "art":
 			# 욕하는 이의 얼굴 → 성난 이의 말
 			var ax: Vector2 = ((d.sad[1].at as Vector2) - (d.sad[0].at as Vector2)).normalized()
 			if u < 1.15:

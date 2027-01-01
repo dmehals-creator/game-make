@@ -30,6 +30,14 @@ const TRICKS := {
 	"taunt": {"name": "욕으로 성나게 하기", "glyph": "怒", "base": 0.40, "wit": 0.004, "arm": 0.0, "hurt": 0.0, "push": 0.06, "miss": 0.05},
 	"lure": {"name": "물러나 매복으로 끌기", "glyph": "伏", "base": 0.42, "wit": 0.006, "arm": 0.0, "hurt": 11.0, "push": 0.24, "miss": 0.20},
 }
+## 필살기(M4-12, 운영자: "일기토에서도 각자의 필살기를"): 한 판에 한 번, 합마다 기세(zeal)가 차고 다 차면 쓴다.
+## 이길 몫은 ART배(막고 있는 상대에게는 덜), 걸린 크기는 ART_STAKE배. 갈래(data/skills.json의 type)마다 덤이 하나씩.
+## 두 사람이 똑같이 차고 똑같이 쓰므로 온 판의 이길 몫은 그대로다
+const ART := 5.0
+const ART_GUARD := 0.55                # 막고 있으면 배수의 로그가 이만큼으로
+const ART_STAKE := 1.35
+const ZEAL := [0.20, 0.15, 0.15]       # 한 합에 차는 기세: 공격 · 방어 · 꾀
+const ART_SAY := {"break": "들이받아 크게 밀어낸다", "charge": "누구보다 빠르게 친다", "arrow": "살을 먼저 쏘고 친다", "plan": "상대의 숨을 흩뜨린다", "rally": "숨을 다 고르고 친다", "decoy": "헛치게 하고 되친다"}
 const HOT := {"fierce": 0.28, "spear": 0.06, "guard": -0.16}      # 욕에 넘어가는 성격
 ## 무기의 맛(이길 몫의 로그): 긴 자루는 마주 달려 스칠 때 먼저 닿고, 짧은 칼은 붙어 맴돌 때 빠르다. 한 바퀴를 돌면 서로 비긴다
 const FAR := 0.33                      # 스칠 때(pass · cross) 긴 쪽에
@@ -75,7 +83,7 @@ var _all := 1                          # 처음에 두 사람이 지녔던 꾀�
 static func side(id: String, name: String, might: float, wit: float, temper: String, tired: float, can: Array, arm := "sword", relics: Array = []) -> Dictionary:
 	var s := {"id": id, "name": name, "base": might, "might": might - tired, "wit": wit, "temper": temper if MIND.has(temper) else "spear", "dir": ATTACK,
 		"breath": 1.0, "can": can.duplicate(), "left": 1, "rage": 0, "plot": "", "hurts": [], "arm": arm, "relics": relics.filter(func(r): return GEAR.has(r)),
-		"start": 0.0, "far": 0.0, "push": 1.0, "rest": 0.05 if arm == "shield" else 0.0, "spend": 0.0, "last": 1.0, "wide": 1.0, "tricks": 0, "calm": 0.0, "guile": 0.0, "bow": 0.0, "lure": 0.0, "save": false}
+		"start": 0.0, "far": 0.0, "push": 1.0, "rest": 0.05 if arm == "shield" else 0.0, "spend": 0.0, "last": 1.0, "wide": 1.0, "tricks": 0, "calm": 0.0, "guile": 0.0, "bow": 0.0, "lure": 0.0, "save": false, "zeal": 0.0, "art": "break", "arted": false}
 	for r in s.relics:
 		for k in GEAR[r]:
 			if k in ["push", "last", "wide"]:
@@ -111,6 +119,11 @@ func edge() -> float:
 
 static func winded(a: Dictionary) -> bool:
 	return float(a.breath) < WINDED
+
+
+## 필살기를 쓸 수 있나
+static func ready(a: Dictionary) -> bool:
+	return not a.arted and float(a.zeal) >= 0.999
 
 
 ## 한 합의 숨: 몰아치면 쓰고 막으면 고른다
@@ -182,7 +195,12 @@ func play_out() -> bool:
 			var c := best(us, them)
 			if not c.is_empty():
 				play(c.id, true)
-		strike()
+		if ready(us) and rng.randf() < 0.5:
+			strike("art", 1.0, 0)
+		elif ready(them) and rng.randf() < 0.5:
+			strike("art", 1.0, 1)
+		else:
+			strike()
 	return over > 0
 
 
@@ -193,10 +211,28 @@ static func rehearse(a: Dictionary, b: Dictionary, level: int, q: int) -> bool:
 
 
 ## 한 합. beat = 마당의 이름(비면 차례대로) · surge = 기합(SURGE의 배수, 안 눌렀으면 1). 돌려줌: 이겼나 · 걸린 크기 · 방향의 유리함(+ 우리 · − 적) · 두 사람의 방향 · 판이 끝났나 · 다시 일어섰나
-func strike(beat := "", surge := 1.0) -> Dictionary:
+## who = 필살기를 쓰는 쪽(beat "art"일 때: 0 우리 · 1 상대)
+func strike(beat := "", surge := 1.0, who := -1) -> Dictionary:
+	var gift := ""
+	if who >= 0:
+		var a: Dictionary = [us, them][who]
+		var b: Dictionary = [them, us][who]
+		a.arted = true
+		a.dir = ATTACK
+		gift = String(a.art)
+		match gift:
+			"plan":
+				b.breath = maxf(0.0, float(b.breath) - 0.30)
+			"rally":
+				a.breath = 1.0
+			"decoy":
+				if b.dir == GUARD:
+					b.dir = ATTACK
+			"arrow":
+				b.might = float(b.might) - (2.0 if float(b.base) >= 90.0 else 4.0)
 	if beat == "":
 		beat = "cross" if brink() else TURN[n % TURN.size()]
-	var s := stake(beat)
+	var s := stake(beat) * (ART_STAKE if who >= 0 else 1.0)
 	n += 1
 	var e := edge()
 	var l := _base() + e + feel(beat)
@@ -204,12 +240,18 @@ func strike(beat := "", surge := 1.0) -> Dictionary:
 	var dn := minf(s, 1.0 + gauge)
 	var p := dn / (up + dn) if absf(l) < 0.001 else (exp(l * dn) - 1.0) / (exp(l * dn) - exp(-l * up))
 	var m := surge * (float(us.last) / float(them.last) if beat == "cross" else 1.0)
+	if who >= 0:
+		var k := log(ART) * (ART_GUARD if [them, us][who].dir == GUARD else 1.0) + (0.25 if gift == "charge" else 0.0)
+		m *= exp(k if who == 0 else -k)
 	p = p * m / (1.0 - p + p * m)
 	var won := rng.randf() < p
-	push(up * float(us.push) if won else -dn * float(them.push))
+	var far := 1.2 if gift == "break" and won == (who == 0) else 1.0
+	push((up * float(us.push) if won else -dn * float(them.push)) * far)
 	if won and e > 0.34:
 		reads += 1
-	var out := {"won": won, "size": s, "edge": e, "dirs": [us.dir, them.dir], "end": over != 0, "rose": false}
+	var out := {"won": won, "size": s, "edge": e, "dirs": [us.dir, them.dir], "end": over != 0, "rose": false, "art": who, "gift": gift}
+	for a in [us, them]:
+		a.zeal = minf(1.0, float(a.zeal) + float(ZEAL[a.dir]))
 	_breathe(us)
 	_breathe(them)
 	if over == 0:

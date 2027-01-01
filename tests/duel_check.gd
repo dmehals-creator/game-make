@@ -45,7 +45,11 @@ func _run(a: Array, b: Array, how: String, foe_tricks: bool, times := TIMES, lev
 				var c: Dictionary = bt.best(bt.us, bt.them)
 				if not c.is_empty():
 					out.ours += 1 if bt.play(c.id, true).ok else 0
-			if bt.brink():
+			if more.get("art", 0) & 1 and Bout.ready(bt.us):
+				bt.strike("art", surge, 0)
+			elif more.get("art", 0) & 2 and Bout.ready(bt.them):
+				bt.strike("art", 1.0, 1)
+			elif bt.brink():
 				bt.strike("cross", surge)
 			elif bt.n in [3, 9]:
 				bt.strike("lock", surge)
@@ -110,6 +114,13 @@ func _initialize() -> void:
 	_ok(r.w > good + 0.04 and r.w < good + 0.24, "맞수, 고리에 늘 딱 맞춤: 이김 %.3f(누르지 않으면 %.3f)" % [r.w, good])
 	r = _run([80, 98, "guard", ""], [93, 32, "fierce", ""], "read", false, TIMES, 1, {"surge": "perfect"})
 	_ok(r.w < 0.09, "아흔 못 되는 이(80 대 93), 고리에 늘 딱 맞춤: 이김 %.3f" % r.w)
+	# 필살기(M4-12): 둘 다 쓰면 그대로, 우리만 쓰면 꽤 거들지만 힘의 차이를 뒤집지는 못한다
+	var both: Dictionary = _run([80, 60, "spear", ""], [80, 60, "spear", ""], "read", false, TIMES, 1, {"art": 3})
+	_ok(absf(both.w - good) < 0.06, "맞수, 둘 다 필살기: 이김 %.3f(없으면 %.3f) · %.1f합" % [both.w, good, both.len])
+	var solo: Dictionary = _run([80, 60, "spear", ""], [80, 60, "spear", ""], "read", false, TIMES, 1, {"art": 1})
+	_ok(solo.w > good + 0.05 and solo.w < good + 0.24, "맞수, 우리만 필살기: 이김 %.3f" % solo.w)
+	r = _run([80, 98, "guard", ""], [93, 32, "fierce", ""], "read", false, TIMES, 1, {"art": 1})
+	_ok(r.w < 0.08, "아흔 못 되는 이(80 대 93), 우리만 필살기: 이김 %.3f" % r.w)
 	# 보물: 저마다 조금씩 거든다
 	var top := 0.0
 	for id in Bout.GEAR:

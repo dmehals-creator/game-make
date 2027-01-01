@@ -19,6 +19,7 @@ const HALF := 560.0                    # 기세 막대의 반 너비
 const PX := 150.0                      # 위의 두 얼굴
 const EYES_IN := 0.35                  # 눈매 두 줄이 들어오는 때와 나가는 때(실제 시간)
 const EYES_OUT := 2.2
+const ART_SEC := 1.55                  # 필살기의 외침이 머무는 시간(실제 시간)
 
 var d = null                           # duel.gd
 var hud = null
@@ -30,6 +31,7 @@ var bands := []                        # 마지막 한 합: [띠, 눈매]
 var gear := []                         # 떠오른 보물 {id, t}
 var hurt := [0.0, 0.0]                 # 막 밀린 얼굴이 흔들린다(남은 초)
 var brink := -1.0                      # 마지막 한 합의 띠가 뜬 뒤(실제 초)
+var art := {}                           # 필살기의 외침 {x, t, name, hanja}
 var _n := 0
 var _n_t := 9.0
 var _slammed := false
@@ -159,6 +161,27 @@ func _process(delta: float) -> void:
 			var slide := (1.0 - e_in * (2.0 - e_in)) * S.x * 0.7 - e_out * e_out * S.x * 0.9
 			var x := -46.0 - slide + 14.0 * (brink - EYES_IN)
 			band.position = Vector2(x if i == 0 else S.x - band.size.x - x, S.y * (0.175 if i == 0 else 0.62))
+			var e: Portrait = bands[i][1]
+			if e != null:
+				e.size = Vector2(S.x * 0.40, band.size.y - 40.0)
+				e.position = Vector2(S.x * 0.12 if i == 0 else band.size.x - S.x * 0.12 - e.size.x, 20.0)
+	# 필살기: 쓰는 이의 눈매 한 줄
+	if not art.is_empty():
+		art.t = float(art.t) + real
+		var u := float(art.t)
+		var i := int(art.x)
+		var band: ColorRect = bands[i][0]
+		if u > ART_SEC + 0.3:
+			band.visible = false
+			art = {}
+		else:
+			var ein := clampf(u / 0.16, 0.0, 1.0)
+			var eout := clampf((u - ART_SEC) / 0.22, 0.0, 1.0)
+			band.visible = true
+			band.size = Vector2(S.x * 0.66, S.y * 0.205)
+			band.material.set_shader_parameter("px", band.size)
+			var px := -46.0 - (1.0 - ein * (2.0 - ein)) * S.x * 0.7 - eout * eout * S.x * 0.9 + 14.0 * u
+			band.position = Vector2(px if i == 0 else S.x - band.size.x - px, S.y * 0.25)
 			var e: Portrait = bands[i][1]
 			if e != null:
 				e.size = Vector2(S.x * 0.40, band.size.y - 40.0)
@@ -311,6 +334,16 @@ func draw_fight(S: Vector2) -> void:
 	if hud.banners.is_empty() and not busy and d.sync.is_empty():
 		_plates()
 	_cue(S)
+	if not art.is_empty():
+		var u := float(art.t)
+		var a := minf(clampf((u - 0.12) / 0.14, 0.0, 1.0), clampf((ART_SEC + 0.2 - u) / 0.2, 0.0, 1.0))
+		var c: Color = _tint(int(art.x)).darkened(0.12)
+		var big2 := roundi(lerpf(190.0, 132.0, clampf((u - 0.12) / 0.16, 0.0, 1.0)))
+		hud._swash(Vector2(S.x * 0.5, S.y * 0.56), 1150.0, 190.0, a, u / 0.25)
+		hud._brush(Vector2(0, S.y * 0.56 + 34.0), art.name, big2, Color(c, a), HORIZONTAL_ALIGNMENT_CENTER, S.x, 14)
+		if art.hanja != "":
+			hud._t(Vector2(0, S.y * 0.56 + 98.0), art.hanja, 34, Color(Game.INK2, a), Game.font_title, HORIZONTAL_ALIGNMENT_CENTER, S.x, 6)
+		return
 	if not busy and d.mv.get("name", "") != "cross" and d.sync.is_empty():
 		_buttons(S)
 
@@ -370,6 +403,15 @@ func _top(S: Vector2) -> void:
 		var fill := bw * float(s.breath)
 		cv.draw_rect(Rect2(bx if left else bx + bw - fill, 151.0, fill, 9.0), c)
 		hud._t(Vector2(bx + bw + 8.0 if left else bx - 32.0, 163.0), "숨", 20, BAD if out else Game.INK2, Game.font_bold)
+		# 기세: 다 차면 필살기(한 번)
+		if not s.arted:
+			var full: bool = Bout.ready(s)
+			var zw := 380.0
+			cv.draw_rect(Rect2(bx, 165.0, zw, 7.0), Color(ink, 0.35))
+			var zf := zw * float(s.zeal)
+			cv.draw_rect(Rect2(bx if left else bx + zw - zf, 165.0, zf, 7.0), Color("#d08a1e") if not full else Color("#e8b23a").lightened(0.25 * (0.5 + 0.5 * sin(d.log.sec * 8.0))))
+			if full:
+				hud._t(Vector2(bx, 196.0), "「%s」" % d.art_of(i).name, 22, BAD, Game.font_bold, HORIZONTAL_ALIGNMENT_LEFT if left else HORIZONTAL_ALIGNMENT_RIGHT, zw, 5)
 		_stamp(Vector2(S.x * 0.5 - 128.0 if left else S.x * 0.5 + 84.0, 80.0), 44.0, s, left)
 	# 몇 합째: 날이 닿을 때마다 한 번 커졌다 돌아온다
 	var big2 := 1.0 + 0.45 * maxf(0.0, 1.0 - _n_t / 0.22)
@@ -506,26 +548,27 @@ func _buttons(S: Vector2) -> void:
 		[Game.button_name("light"), "공격", "크게 몰아친다 · 숨이 찬다", bout.us.dir == Bout.ATTACK],
 		[Game.button_name("guard"), "방어", "막으며 숨을 고른다", bout.us.dir == Bout.GUARD],
 		[Game.button_name("heavy"), "꾀", "틈을 보고 있다" if d.wish != "" else ("남은 꾀가 없다" if none else c.name), d.wish != ""],
+		[Game.button_name("ultimate"), "필살기", "틈을 보고 있다" if d.wish_art else ("이미 썼다" if bout.us.arted else ("「%s」 한 번" % d.art_of(0).name if Bout.ready(bout.us) else "기세가 차면 한 번")), d.wish_art or Bout.ready(bout.us)],
 	]
-	var hues := [BAD, GOOD, SLY]
-	var widths := [330.0, 300.0, 430.0]
+	var hues := [BAD, GOOD, SLY, Color("#b8741a")]
+	var widths := [330.0, 300.0, 430.0, 340.0]
 	var gap := 14.0
-	var x: float = (S.x - widths[0] - widths[1] - widths[2] - gap * 2.0) * 0.5
+	var x: float = (S.x - widths[0] - widths[1] - widths[2] - widths[3] - gap * 3.0) * 0.5
 	var y := S.y - 106.0
 	var adv: Array = d.advice()
 	if adv[0] != "" and d.sync.is_empty():
 		var aw := Game.font_bold.get_string_size(adv[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x + 90.0
 		hud._swash(Vector2(S.x * 0.5, y - 36.0), aw, 50.0, 1.0, 1.0)
 		hud._t(Vector2(0, y - 26.0), adv[0], 28, adv[1], Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, S.x, 6)
-	for i in 3:
+	for i in 4:
 		var e: Array = rows[i]
-		var dead: bool = i == 2 and none and d.wish == ""
+		var dead: bool = i == 2 and none and d.wish == "" or i == 3 and not e[3]
 		var r := Rect2(x, y, widths[i], 86.0)
 		hud._panel(r)
 		if e[3]:
 			cv.draw_rect(r, Color(hues[i], 0.13))
 			cv.draw_rect(r.grow(1.0), hues[i], false, 5.0)
-		if d._press[i] > 0.0:
+		if i < 3 and d._press[i] > 0.0:
 			cv.draw_rect(r, Color(Game.PAPER, 0.75 * d._press[i]))
 		var key := String(e[0])
 		var kw := maxf(46.0, Game.font_bold.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x + 20.0)

@@ -6,6 +6,7 @@ var eyes: Array = []
 var out := "user://"
 var n := 0
 var wait := 0
+var laid := -1.0
 var cam: Camera3D
 
 
@@ -15,7 +16,8 @@ func _initialize() -> void:
 	for e in a[a.find("--eyes") + 1].split(";"):
 		var k: PackedStringArray = e.split(":")
 		var v := Array(k[1].split(",")).map(func(x): return float(x))
-		eyes.append([float(k[0]), Vector3(v[0], v[1], v[2]), Vector3(v[3], v[4], v[5])])
+		eyes.append([float(k[0]) if not k[0].begins_with("s") else -float(k[0].substr(1)),          # s3 = 널다리가 걸리고 3초
+			 Vector3(v[0], v[1], v[2]), Vector3(v[3], v[4], v[5])])
 	main = load("res://src/main.tscn").instantiate() if ResourceLoader.exists("res://src/main.tscn") else load("res://main.tscn").instantiate()
 	root.add_child(main)
 
@@ -31,7 +33,9 @@ func _process(_d: float) -> bool:
 		quit()
 		return false
 	var e: Array = eyes[n]
-	var near: bool = b.war.siege.clock >= e[0] - 0.4
+	if b.war.siege.works != null and not b.war.siege.works.mound.is_empty() and b.war.siege.Bulwark.ladder[2] and laid < 0.0:
+		laid = b.war.siege.clock
+	var near: bool = b.war.siege.clock >= e[0] - 0.4 if e[0] >= 0.0 else laid >= 0.0 and b.war.siege.clock >= laid - e[0]
 	if not near:
 		return false
 	RenderingServer.render_loop_enabled = true
