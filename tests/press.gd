@@ -40,10 +40,10 @@ const ROUTES := {
 	"key_siege": {"sec": 9.0, "args": ["--jump", "battle", "--campaign", "siege", "--phase", "council", "--duel", "never", "--inside", "--way", "gate"], "keys": "2:?phase=council,2.1:?way=gate,2.2:e,2.5:?way=wall,2.6:e,2.9:?way=call,3:q,3.3:?way=wall,"
 		+ "3.5:ok,4.4:?phase=hold,5.4:tab,6:?view=true,6.2:tap충차,6.6:?way=gate,6.8:tab,7.2:?view=false,7.4:?way=gate"},
 	# 성을 지킨다: 1 기병 나가라 · 4 불화살(병기가 멀면 말만) · E 끓는 물(과녁이 있으면), 패드는 RT가 끓는 물이고 LB는 지휘 화면만 연다
-	"key_home": {"sec": 48.0, "args": ["--jump", "battle", "--campaign", "defend", "--wall", "60", "--phase", "hold", "--duel", "never", "--foe-prep", "ladder,ram", "--prep", "fire,water,log"], "keys": "3:?mine=true,3.2:?sally=false,3.4:1,3.8:?sally=true,"
-		+ "45:4,45.4:?burn=true,46:tab,46.4:?view=true,46.6:tab,47:?view=false"},
-	"pad_home": {"sec": 48.0, "args": ["--jump", "battle", "--campaign", "defend", "--wall", "60", "--phase", "hold", "--duel", "never", "--foe-prep", "ladder,ram", "--prep", "fire,water,log"], "keys": "3:?mine=true,3.4:pad_up,3.8:?sally=true,"
-		+ "45:pad_right,45.4:?burn=true,46:pad_lb,46.4:?view=true,46.5:?boil=false,46.6:pad_lb,47:?view=false"},
+	"key_home": {"sec": 48.0, "args": ["--jump", "battle", "--campaign", "defend", "--wall", "60", "--phase", "hold", "--duel", "never", "--foe-prep", "ladder,ram", "--prep", "fire,water,log"], "keys": "3:?mine=true,3.2:?sally=false,"
+		+ "45:4,45.4:?burn=true,45.5:1,45.9:?sally=true,46:tab,46.4:?view=true,46.6:tab,47:?view=false"},
+	"pad_home": {"sec": 48.0, "args": ["--jump", "battle", "--campaign", "defend", "--wall", "60", "--phase", "hold", "--duel", "never", "--foe-prep", "ladder,ram", "--prep", "fire,water,log"], "keys": "3:?mine=true,"
+		+ "45:pad_right,45.4:?burn=true,45.5:pad_up,45.9:?sally=true,46:pad_lb,46.4:?view=true,46.5:?boil=false,46.6:pad_lb,47:?view=false"},
 	# 넓은 지도: 작은 지도를 눌러 먼 땅으로, 「온 천하」와 「앞줄」 단추, 키보드 M, 키보드 D와 패드 오른쪽 막대로 밀기(누르고 있는 동안: +d … -d)
 	"map_wide": {"sec": 14.0, "args": ["--jump", "map", "--seed", "3"], "keys": "1:pad_a,1.6:pad_a,2.2:pad_a,2.8:pad_a,3.4:pad_a,4:pad_a,4.6:pad_a,5.4:?dlg=false,5.6:mini0.82x0.5,5.8:?look=96,6.6:?wide=false,6.7:miniwide,7.6:?wide=true,"
 		+ "7.7:minihome,8.6:?wide=false,8.7:m,9.6:?wide=true,9.7:m,10.6:?wide=false,10.7:mini0.4x0.5,10.8:?look=-30,10.9:+d,11.9:-d,12:?look!-30,12.1:mini0.4x0.5,12.2:?look=-30,12.3:ax2=1,13.2:ax2=0,13.3:?look!-30,13.4:?land="},

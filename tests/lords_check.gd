@@ -13,6 +13,7 @@ var bad := 0
 var seen := 0
 var keys := {}                    # 규칙이 아는 효과의 이름(코드에서 읽는다)
 var omen_n := 0
+var bent_n := 0
 var held_n := 0
 var came_n := 0
 var word_n := 0
@@ -30,7 +31,7 @@ func _init() -> void:
 			_raids(era)
 			_spread(era)
 		_often()
-		_ok(omen_n >= 12 and held_n >= 8 and came_n >= 8 and turn_n >= 3, "낌새를 너무 적게 살핌 %d · 막음 %d · 옴 %d · 길을 틂 %d" % [omen_n, held_n, came_n, turn_n])
+		_ok(omen_n >= 12 and held_n >= 8 and came_n >= 8 and turn_n >= 3 and bent_n >= 8, "낌새를 너무 적게 살핌 %d · 막음 %d · 옴 %d · 길을 틂 %d · 굳은 마음 %d" % [omen_n, held_n, came_n, turn_n, bent_n])
 	print("[임금] 살핀 것 %d · 낌새 %d(채우니 돌아섬 %d · 두니 옴 %d · 막으니 길을 틂 %d · 책사가 말림 %d) · 문제 %d" % [seen, omen_n, held_n, came_n, turn_n, word_n, bad])
 	quit(1 if bad > 0 else 0)
 
@@ -337,6 +338,9 @@ func _fork(w: World, o: Dictionary, tag: String) -> void:
 	var need := Raids.enough(w, o)
 	_ok(need >= 0 and need <= 40000, "%s: 군사 %d이면 오지 않는다니" % [tag, need])
 	var line := Raids.line(w, o)
+	if o.get("bent", false):
+		_bent(w, o, need, line, tag)
+		return
 	_ok(line.contains("오지 못한다") == (int(w.provs[o.to].troops) >= need), "%s: 「%s」 · 필요한 군사 %d · 지금 %d" % [tag, line, need, int(w.provs[o.to].troops)])
 	for fill in [true, true, false]:
 		var v := World.from_dict(JSON.parse_string(JSON.stringify(w.to_dict())))
@@ -359,6 +363,28 @@ func _fork(w: World, o: Dictionary, tag: String) -> void:
 		elif need > 0 and int(v.provs[o.to].troops) < need - 500:          # 적힌 수는 500명 위로 맞춘 것
 			_ok(not a.is_empty() and a.to == o.to and int(a.troops) > 0, "%s: 모자란데 오지 않음(%d < %d)" % [tag, int(v.provs[o.to].troops), need])
 			came_n += 1
+
+
+## 마음을 굳힌 적(M4-11): 채워도 꼭 온다고 말하고, 정말 온다. 거짓 소식과 화친으로는 묶인다. 채운 만큼은 막을 만해야 한다
+func _bent(w: World, o: Dictionary, need: int, line: String, tag: String) -> void:
+	_ok(line.contains("꼭 온다"), "%s: 마음을 굳혔는데 「%s」" % [tag, line])
+	for how in ["full", "lie"]:
+		var v := World.from_dict(JSON.parse_string(JSON.stringify(w.to_dict())))
+		v.provs[o.to].troops = maxi(int(v.provs[o.to].troops), need)
+		v.incoming.clear()
+		if how == "lie":
+			v.flags["_lie_" + o.by] = v.now() + 1
+		v.omens.filter(func(x): return x.by == o.by and x.to == o.to)[0].made = v.now() - 1
+		var able := Raids.able(v, o.by, o.from, o.to)
+		var a := Raids.ripen(v, o.by)
+		if how == "lie":
+			_ok(a.is_empty(), tag + ": 거짓 소식을 믿고도 옴")
+		elif able:
+			_ok(not a.is_empty() and a.to == o.to, tag + ": 마음을 굳혔다더니 오지 않음")
+			if not a.is_empty():
+				var hold := 1.0 - BattleCalc.odds(v, a, 60)
+				_ok(hold >= 0.5, "%s: 넉넉히 막는다던 %d명으로 지킬 가망 %.2f(적 %d명 · 힘의 비 %.2f · 처음 %d명)" % [tag, need, hold, int(a.troops), Raids.ratio(v, a), int(w.provs[o.to].troops)])
+				bent_n += 1
 
 
 ## 막힌 적은 알려 준 곳으로만 길을 튼다: 그곳도 채우면 오지 않고, 비워 두면 그리로 온다. 「다음 달」 줄에도 그렇게 적힌다

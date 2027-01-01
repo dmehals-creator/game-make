@@ -136,7 +136,7 @@ static func _bare(w: World, from: String, left: int, to: String = "") -> String:
 	var need := Raids.enough(w, o)
 	if left >= need:
 		return ""
-	return "%s군이 %s 노리고 있습니다. %s명은 남겨야 돌아섭니다" % [w.fname(o.by), World.eul(w.pname(from)), Rules.fmt(need)] if not o.has("beside") \
+	return ("%s군이 %s 치러 옵니다. %s명은 남겨야 막습니다" if o.get("bent", false) else "%s군이 %s 노리고 있습니다. %s명은 남겨야 돌아섭니다") % [w.fname(o.by), World.eul(w.pname(from)), Rules.fmt(need)] if not o.has("beside") \
 		else "%s 막히면 %s군이 이리로 틉니다. %s명은 남겨야 막습니다" % [World.i_ga(w.pname(o.beside)), w.fname(o.by), Rules.fmt(need)]
 
 
@@ -247,7 +247,7 @@ static func _guard(w: World, out: Array) -> void:
 			if hold < 0.8:
 				_shore(w, out, pl.to, "", 100.0 + (0.8 - hold) * 30.0, "다음 달 %s 옵니다" % World.i_ga(Hegemon.lord_name(w)), hold,
 					func(n: int) -> float: return _if_more(w, pl.to, n, func() -> float: return Hegemon.hold_odds(w, pl.to)))
-	# 낌새가 뜬 땅: 군사가 차면 적이 오지 않는다(raids.gd)
+	# 낌새가 뜬 땅: 군사가 차면 적이 오지 않는다(마음을 굳힌 적은 오되 막기 쉽다, raids.gd)
 	for o in w.omens:
 		if o.to != seen and w.is_mine(o.to):
 			_ward(w, out, o)
@@ -277,14 +277,15 @@ static func _ward(w: World, out: Array, o: Dictionary) -> void:
 	if o.has("beside"):
 		why = "%s 막힌 %s군이 이리로 길을 틉니다" % [World.i_ga(w.pname(o.beside)), w.fname(o.by)]
 	var s := 88.0 + (30.0 if vital(w, o.to) else 0.0)
+	var then := "넉넉히 막습니다" if o.get("bent", false) else "발길을 돌립니다"
 	var h := helper(w, o.to, true)
 	if h[0] != "" and int(h[1]) >= lack:
 		var n := mini(int(h[1]), int(ceilf(float(lack) / 500.0)) * 500)
-		_add(out, "guard", s, "%s에 군사를 채우십시오" % name, "%s. %s명이면 발길을 돌립니다" % [why, Rules.fmt(have + n)],
+		_add(out, "guard", s, "%s에 군사를 채우십시오" % name, "%s. %s명이면 %s" % [why, Rules.fmt(have + n), then],
 			"%s에서 %s명을 보낸다" % [w.pname(h[0]), Rules.fmt(n)], {"do": "move", "from": h[0], "to": o.to, "troops": n}, Raids.rush(w, o.to).is_empty())
 		return
 	if Orders.can_draft(w, o.to) == "" and Rules.draft_amount(w, o.to) >= lack:
-		_add(out, "guard", s - 2.0, "%s에서 군사를 뽑으십시오" % name, "%s. %s명만 더 있으면 발길을 돌립니다" % [why, Rules.fmt(lack)],
+		_add(out, "guard", s - 2.0, "%s에서 군사를 뽑으십시오" % name, "%s. %s명만 더 있으면 %s" % [why, Rules.fmt(lack), then],
 			"%s 징병 +%s" % [name, Rules.fmt(Rules.draft_amount(w, o.to))], {"do": "draft", "pid": o.to})
 		return
 	if Lords.on(w):

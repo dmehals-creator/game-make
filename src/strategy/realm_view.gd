@@ -129,13 +129,16 @@ func omen_note(side: Control, pid: String) -> void:
 	v.add_child(m._lbl("%s 이 땅을 노린다 — %s" % [World.i_ga(who), when] if not o.has("beside") else "%s 막혀 %s군이 이리로 길을 튼다 — %s" % [World.i_ga(wd.pname(o.beside)), wd.fname(o.by), when], 22, Game.HAN if lack > 0 else Color(GREEN), Game.font_bold, m.SIDE_W - 92))
 	if lack <= 0:
 		var b := Raids.turning(wd, o)
+		if o.get("bent", false):
+			v.add_child(m._lbl("마음을 굳혀 꼭 온다. 이만한 군사면 넉넉히 막는다(%s). 발을 묶으려면 계략이나 화친." % Rules.fmt(need), 21, Game.INK2, null, m.SIDE_W - 92))
+			return
 		if b.is_empty():
 			v.add_child(m._lbl("이만한 군사면 보고 돌아선다" + ("(%s이면 넉넉하다)." % Rules.fmt(need) if need > 0 else "."), 21, Game.INK2, null, m.SIDE_W - 92))
 			return
 		v.add_child(m._lbl("이리로는 오지 못한다. 대신 %s 길을 틀 수 있다(군사 %s이면 막는다)." % [World.ro(wd.pname(b.to)), Rules.fmt(int(b.ask))], 21, Game.INK2, null, m.SIDE_W - 92))
 		v.add_child(m._btn("%s 본다" % World.eul(wd.pname(b.to)), func() -> void: m._select(b.to), m.SIDE_W - 92))
 		return
-	v.add_child(m._lbl("군사 %s이면 돌아선다 — %s 모자란다." % [Rules.fmt(need), Rules.fmt(lack)], 21, Game.INK2, null, m.SIDE_W - 92))
+	v.add_child(m._lbl(("마음을 굳혀 꼭 온다. 군사 %s이면 넉넉히 막는다 — %s 모자란다." if o.get("bent", false) else "군사 %s이면 돌아선다 — %s 모자란다.") % [Rules.fmt(need), Rules.fmt(lack)], 21, Game.INK2, null, m.SIDE_W - 92))
 	var h := Advice.helper(wd, pid, true)
 	var free := not Raids.rush(wd, pid).is_empty()
 	if h[0] != "" and int(h[1]) >= 1000:
@@ -160,7 +163,7 @@ func omen_btns(side: Control) -> void:
 		if not alt.is_empty():
 			pid = alt.to
 			ok = false
-		var b: Button = m._btn(("%s군이 %s 노린다 — 군사가 찼다" if ok else "%s군이 %s 노린다!") % [wd.fname(o.by), World.eul(wd.pname(pid))] if alt.is_empty() else "%s군이 %s 길을 튼다!" % [wd.fname(o.by), World.ro(wd.pname(pid))], func() -> void: m._select(pid), m.SIDE_W - 60)
+		var b: Button = m._btn((("%s군이 %s 친다 — 막을 군사는 찼다" if o.get("bent", false) else "%s군이 %s 노린다 — 군사가 찼다") if ok else "%s군이 %s 노린다!") % [wd.fname(o.by), World.eul(wd.pname(pid))] if alt.is_empty() else "%s군이 %s 길을 튼다!" % [wd.fname(o.by), World.ro(wd.pname(pid))], func() -> void: m._select(pid), m.SIDE_W - 60)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.add_theme_color_override("font_color", Color(GREEN) if ok else Game.HAN)
 		side.add_child(b)

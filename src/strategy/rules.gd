@@ -846,7 +846,7 @@ static func auto_pick(w: World, pid: String) -> String:
 	var score := {
 		"farm": 1.0 * gov_mult(w, pid, "farm") + (1.4 if months < AUTO_GRAIN_MONTHS else (0.5 if net < 0.0 else 0.0)) - 0.35 * count(p, "farm"),
 		"market": 1.05 * gov_mult(w, pid, "market") + (0.7 if gold < 600.0 else 0.25) - 0.35 * count(p, "market"),
-		"barracks": 0.9 * gov_mult(w, pid, "barracks") + (0.35 if front else -0.3) - (0.5 if months < AUTO_GRAIN_MONTHS else 0.0) - 0.5 * count(p, "barracks"),
+		"barracks": 0.9 * gov_mult(w, pid, "barracks") + (0.35 if front else -0.3) - (0.5 if months < AUTO_GRAIN_MONTHS else 0.0) - 0.5 * count(p, "barracks") - 1.5 * (1.0 - manpower(w, p.owner)),          # 들어올 사람이 없으면 짓지 않는다
 		"forge": (0.75 * gov_mult(w, pid, "forge") + 0.1 if front else 0.2) - 1.0 * count(p, "forge"),
 	}
 	var best := ""

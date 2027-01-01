@@ -4,7 +4,7 @@ class_name AI
 extends RefCounted
 
 ## 이만큼 힘이 앞서야 친다(지킬 땅이 있는 세력은 조심스럽다)
-const ATTACK_NEED := {"defensive": 1.8, "neutral": 2.2, "strong": 1.35, "still": 99.0}
+const ATTACK_NEED := {"chu": 1.5, "defensive": 1.8, "neutral": 2.2, "strong": 1.35, "still": 99.0}
 const CHU_ARMY_MONTHS := 8
 ## 새로 등을 돌린 나라와, 막 형양에 선 때: 이만큼은 우리 땅을 치지 않는다(앞줄을 다시 세울 틈. 초는 빼고)
 const CALM := 2
@@ -25,7 +25,12 @@ static func run_all(w: World) -> void:
 		if fid == w.player or not w.alive(fid):
 			continue
 		var kind: String = w.factions[fid].ai
-		if kind == "chu" or w.provs_of(fid).is_empty():
+		if w.provs_of(fid).is_empty():
+			continue
+		if kind == "chu":
+			# 유방의 판: 패왕의 본군(hegemon.gd)과 따로 변방의 초나라 장수들도 온다. 본군이 이번 달에 치러 나섰으면 쉰다
+			if not w.old and not Lords.on(w) and w.incoming.is_empty():
+				_toward_us(w, fid, seen)
 			continue
 		Garrison.month(w, fid)
 		_governors(w, fid)
@@ -39,19 +44,27 @@ static func run_all(w: World) -> void:
 			_attack(w, fid, need)
 		else:
 			# 우리 땅은 한 달 앞서 노리고, 때가 되면 친다. 우리를 치러 떠나는 달에는 다른 나라를 치지 않는다
-			var a := Raids.ripen(w, fid)
-			if not a.is_empty():
-				Raids.depart(w, a)
-				w.incoming.append(a)
-				w.say("%s군 %s명이 %s 쳐들어온다!" % [w.fname(fid), Rules.fmt(int(a.troops)), World.eul(w.pname(a.to))], "warn")
-			else:
-				var o := Raids.scout(w, fid, need)
-				if not o.is_empty():
-					seen.append(o)
+			if not _toward_us(w, fid, seen):
 				_attack(w, fid, need)
 		_upkeep(w, fid)
 	_chu(w)
 	Raids.settle(w, seen)
+
+
+## 우리 땅 쪽의 한 달: 때가 된 노림이면 떠나고(참), 아니면 새로 노릴 데를 살핀다
+static func _toward_us(w: World, fid: String, seen: Array) -> bool:
+	var a := Raids.ripen(w, fid)
+	if not a.is_empty():
+		Raids.depart(w, a)
+		w.incoming.append(a)
+		w.say("%s군 %s명이 %s 쳐들어온다!" % [w.fname(fid), Rules.fmt(int(a.troops)), World.eul(w.pname(a.to))], "warn")
+		return true
+	var o := Raids.scout(w, fid, float(ATTACK_NEED.get(w.factions[fid].ai, 2.0)))
+	if not o.is_empty():
+		seen.append(o)
+	else:
+		Raids.muster(w, fid)
+	return false
 
 
 ## 그 땅이 받는 위협: 싸우는 세력의 이웃 땅 병사(옛길은 반만 — 장한은 옛길을 얕본다)

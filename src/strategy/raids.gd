@@ -4,6 +4,9 @@
 ##   모으기        앞줄 한 성으로 모자라면, 제 땅만 밟고 두 걸음 안의 성에서 남는 군사와 가장 나은 장수를 불러 모은다(M4-9).
 ##   길 틀기       노린 땅이 차 있으면 그냥 돌아서지 않고, 그 성에서 닿는 다른 얇은 땅으로 튼다. 어디로 틀 수 있는지도 미리 알린다.
 ##   큰 임금        우리가 훨씬 크면 이길 게 뻔한 곳만 고르지 않고 얇은 데를 찌른다(그러지 않으면 항우의 판에는 아무도 오지 않는다).
+##   굳은 마음(bent) 큰 싸움 없이 pace(w)달이 지나면 적이 마음을 굳힌다: 모자라도 모을 만큼 모아서 오고, 군사를 채워도 돌아서지 않는다(1/1, M4-11).
+##                 채운 만큼 막기 쉬워질 뿐. 발을 묶는 것은 계략(허장성세 · 거짓 소식 · 군량 끊기)과 화친, 그리고 떠날 성을 먼저 치는 것.
+##                 이것이 없던 때는 책사의 말대로 채우기만 하면 적이 번번이 돌아서, 206년의 유방에게 스물아홉 달 동안 큰 군사가 오지 않았다.
 ##   약탈          작은 기병이 곡식을 노린다. 태수가 스스로 막고, 쪽지로만 알린다(아무것도 누르지 않는다).
 ## 패왕의 본군(hegemon.gd · ai.gd의 _chu)과 이야기가 부르는 싸움(events.gd의 strike)은 제 길대로 온다. 여기서는 그 뒤로 숨을 고르게만 한다.
 ## 규칙 파일이므로 Game을 부르지 않는다. 주사위는 w.rng만(낌새를 재는 셈에는 쓰지 않는다).
@@ -24,6 +27,10 @@ const AMPLE := 1.25              # 문턱의 이만큼 배까지 모으면 넉�
 const BIG := 0.5                 # 우리가 훨씬 크면(2.5배) 문턱이 여기까지 낮아진다
 const DARE := [1.0, 0.9, 0.8]    # 그래도 이만큼은 앞서야 온다(조용한 달이 길수록 조금 더 무릅쓴다)
 const WIDE := 10                 # 우리 땅이 이만큼 넓으면 두 군데를 함께 노린다
+const BENT_FLOOR := 0.3          # 굳은 마음으로도 이만큼은 되어야 온다(맞서면 짓밟힐 군사는 오지 않는다)
+const MUSTER := 3000             # 마음을 굳히고도 모자라면 한 달에 이만큼씩 모은다 · 드는 금
+const MUSTER_GOLD := 150
+const BENT_SAFE := 0.8           # 굳은 마음: 적의 힘이 우리의 이만큼 아래면 「넉넉히 막는다」고 알린다
 const SMALL := 3                 # 우리 땅이 이만큼 좁으면 큰 침입 뒤 한 달을 더 쉰다
 ## 가을에 말이 살찌면 장성 아래로 내려오는 사람들(묵돌이 "마침내 연과 대를 침노했다" — 『사기』 흉노열전)
 const NORTH := ["gaonu", "pingyang", "jingxing", "ji"]
@@ -38,8 +45,21 @@ static func pace(w: World) -> int:
 	if Lords.on(w):
 		return 0 if w.played() < 3 else 3 if w.now() < World.key(-205, 5) else 2
 	if w.scen_id == "hanzhong":
-		return 0 if w.act < 2 else 3 if w.act < 3 else 2
+		return 0 if w.played() < 2 else 3 if w.act < 3 else 2
 	return 2
+
+
+## 큰 군사가 정말 온 지 몇 달인가(돌려보낸 것은 치지 않는다)
+static func lull(w: World) -> int:
+	return w.now() - int(w.flags.get("_came", w.began))
+
+
+## 적이 마음을 굳힐 때가 되었나. 쉬움이면 두 달, 작은 임금에게는 한 달 더 늦다
+static func due(w: World) -> bool:
+	var p := pace(w)
+	if p == 0:
+		return false
+	return lull(w) >= p + (2 if World.level == 0 else 0) + (1 if Lords.on(w) and w.provs_of(w.player).size() <= SMALL else 0)
 
 
 ## 큰 군사가 우리 땅에 온 뒤로(또는 낌새를 막아 낸 뒤로) 몇 달
@@ -76,6 +96,7 @@ static func brave(w: World, by: String, need: float) -> float:
 
 static func struck(w: World) -> void:
 	w.flags["_struck"] = w.now()
+	w.flags["_came"] = w.now()
 
 
 # ---------- 노림 ----------
@@ -111,7 +132,7 @@ static func behind(w: World, by: String) -> bool:
 ## 제 땅만 밟고 STEPS 걸음 안의 성에서 이쪽으로 보낼 수 있는 군사: [[땅, 군사], …] 가까운 곳부터
 static func spares(w: World, by: String, from: String, skip := "") -> Array:
 	var out := []
-	if not Lords.on(w) or not behind(w, by):
+	if not (due(w) or Lords.on(w) and behind(w, by)):
 		return out
 	var seen := {from: 0}
 	var q := [from]
@@ -216,12 +237,34 @@ static func second(w: World, by: String, from: String, to: String) -> Array:
 	return best
 
 
+## 굳은 마음의 문턱: 더 오래 조용하면 조금 더 무릅쓴다
+static func floor_of(w: World) -> float:
+	return BENT_FLOOR - 0.04 * clampi(lull(w) - pace(w), 0, 2)
+
+
+## 마음은 굳혔는데 모자란 나라: 우리와 맞닿은 가장 큰 성에서 금을 풀어 군사를 모은다(지도에서 불어나는 것이 보인다)
+static func muster(w: World, by: String) -> void:
+	if not due(w) or Plots.fooled(w, by) or AI.gathering(w, by) or not w.omens.is_empty():
+		return
+	var at := ""
+	for from in w.provs_of(by):
+		if w.neighbors(from).any(func(t): return able(w, by, from, t, 1000)) and (at == "" or int(w.provs[from].troops) > int(w.provs[at].troops)):
+			at = from
+	var f: Dictionary = w.factions[by]
+	if at == "" or int(f.gold) < MUSTER_GOLD:
+		return
+	f.gold = int(f.gold) - MUSTER_GOLD
+	w.provs[at].troops = int(w.provs[at].troops) + MUSTER
+	w.say("%s군이 %s에 군사를 모은다. 곧 쳐들어올 것이다." % [w.fname(by), w.pname(at)], "omen")
+
+
 ## 이 나라가 우리 땅 가운데 노릴 만한 곳(ai.gd의 _attack이 부른다). need = 그 나라가 앞서야 하는 힘
 static func scout(w: World, by: String, need: float) -> Dictionary:
 	if Plots.fooled(w, by) or (by == Hegemon.CHU and Hegemon.quiet(w)) or AI.gathering(w, by):
 		return {}
 	var k := brave(w, by, need)
 	var best := {}
+	var bent := due(w)
 	for from in w.provs_of(by):
 		var near := w.neighbors(from).filter(func(t): return w.is_mine(t) and omen_at(w, t).is_empty())
 		if near.is_empty():
@@ -247,9 +290,13 @@ static func scout(w: World, by: String, need: float) -> Dictionary:
 			if r <= k and pace(w) > 0 and quiet(w) >= pace(w) - 1:
 				with = second(w, by, from, to)
 				call = call.filter(func(x): return with.is_empty() or x[0] != with[1])
-				r = ratio(w, force(w, by, from, to, with, _sum(call), who)) if not with.is_empty() else 0.0
-			if r > k and r / need > float(best.get("v", 0.0)):
+				if not with.is_empty():
+					r = ratio(w, force(w, by, from, to, with, _sum(call), who))
+			if r > (minf(k, floor_of(w)) if bent else k) and r / need > float(best.get("v", 0.0)):
 				best = {"by": by, "from": from, "to": to, "with": with, "need": k, "v": r / need, "made": w.now()}
+				if bent:
+					best["bent"] = true
+					best["need"] = BENT_SAFE
 				if not call.is_empty():
 					best["call"] = call
 				if who != "":
@@ -318,6 +365,8 @@ static func ripen(w: World, by: String) -> Dictionary:
 		if not with.is_empty() and with[1] == from:
 			with = []
 		var a := force(w, by, from, o.to, with)
+		if o.get("bent", false):
+			return trim(w, a, maxf(float(o.need), 1.0))
 		if int(w.provs[o.to].troops) >= int(o.get("ask", 1 << 30)) or ratio(w, a) <= float(o.need):
 			var b := swerve(w, o, from)
 			if not b.is_empty():
@@ -333,7 +382,7 @@ static func ripen(w: World, by: String) -> Dictionary:
 
 ## 노린 땅이 차 있을 때 틀 곳: 떠나는 성에서 바로 닿는 우리 땅 가운데 가장 얇은 하나. [땅, 막는 군사] 또는 []
 static func aside(w: World, o: Dictionary) -> Array:
-	if not Lords.on(w) or not w.provs.has(o.from) or w.owner(o.from) != o.by:
+	if not Lords.on(w) or o.get("bent", false) or not w.provs.has(o.from) or w.owner(o.from) != o.by:
 		return []
 	var best := []
 	var bv := 0.0
@@ -386,7 +435,7 @@ static func eye(w: World, pid: String) -> Dictionary:
 
 ## 임금의 판에서는 이길 만큼만 데리고 온다(제 땅을 비우지 않는다): 작은 나라에도 막을 틈이 있다
 static func trim(w: World, a: Dictionary, need: float) -> Dictionary:
-	if not Lords.on(w) or a.has("with"):
+	if not (Lords.on(w) or due(w)) or a.has("with"):
 		return a
 	var r := ratio(w, a)
 	if r > need * JUST:
@@ -415,6 +464,10 @@ static func part(w: World, a: Dictionary, n: int) -> int:
 
 ## 이만큼 군사가 있으면 오지 않는다. 한 번 알려 준 수(ask)는 지킨다: 채운 뒤에 적이 불어나도 더 부르지 않고, 줄면 줄여 준다
 static func enough(w: World, o: Dictionary) -> int:
+	if o.get("bent", false):
+		if not o.has("ask"):
+			o["ask"] = _safe(w, o)
+		return int(o.ask)
 	var n := _reckon(w, o)
 	if n < int(o.get("ask", n + 1)):
 		o["ask"] = n
@@ -427,6 +480,23 @@ static func pledge(w: World) -> void:
 		o.erase("ask")
 		enough(w, o)
 		o["alt"] = aside(w, o)
+
+
+## 굳은 마음으로 오는 적을 정말 막아 내는 군사: 힘의 셈으로 어림잡고, 싸움을 굴려 보아 모자라면 늘린다(정형처럼 꾀가 걸린 땅은 힘만으로 모른다)
+static func _safe(w: World, o: Dictionary) -> int:
+	var n := _reckon(w, o)
+	if n <= 0:
+		return n
+	var a := trim(w, force(w, o.by, o.from, o.to, other(w, o)), 1.0)
+	var p: Dictionary = w.provs[o.to]
+	var t: int = int(p.troops)
+	for i in 6:
+		p.troops = n
+		if BattleCalc.odds(w, a, 40) <= 0.3:
+			break
+		n = int(ceilf(n * 1.3 / 500.0)) * 500
+	p.troops = t
+	return n
 
 
 ## 그 땅의 지금 장수와 성벽으로 센 수. 셈이 끝나면 그대로 되돌린다
@@ -453,6 +523,8 @@ static func _reckon(w: World, o: Dictionary) -> int:
 static func say(w: World, o: Dictionary) -> String:
 	# 달 끝에 적히고 달이 바뀐 뒤에 읽힌다. 「다음 달 끝」이라 하면 한 달 늦게 알아듣는다
 	var when := "%d월 끝에 온다" % (posmod(int(o.made), 12) + 1)
+	if o.get("bent", false):
+		when = "군사를 채워도 %d월 끝에는 온다" % (posmod(int(o.made), 12) + 1)
 	if not o.with.is_empty():
 		var who := "%s의 %s 군사와 %s 군사가 두 길로" % [w.fname(o.by), w.pname(o.from), w.pname(o.with[1])] if o.with[0] == o.by \
 			else "%s %s 손을 잡고" % [World.wa(w.fname(o.by)), World.i_ga(w.fname(o.with[0]))]
@@ -466,6 +538,8 @@ static func line(w: World, o: Dictionary) -> String:
 	var with := other(w, o)
 	var who := w.fname(o.by) if with.is_empty() or with[0] == o.by else "%s·%s" % [w.fname(o.by), w.fname(with[0])]
 	var head := "%s군이 %s %s" % [who, World.eul(w.pname(o.to)), "두 길로 노린다" if not with.is_empty() else "노린다"]
+	if o.get("bent", false):
+		return head + (" — 꼭 온다. 이만한 군사면 넉넉히 막는다" if n <= int(w.provs[o.to].troops) else " — 꼭 온다. 군사 %s이면 넉넉히 막는다" % Rules.fmt(n))
 	if n <= int(w.provs[o.to].troops):
 		return head + " — 이만한 군사면 오지 못한다"
 	return head + " — 군사 %s이면 오지 않는다" % Rules.fmt(n)

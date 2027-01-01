@@ -40,6 +40,7 @@ var hoards: Array = []
 var more_n := 0                    # 기한을 늘린 횟수
 var act_log: Dictionary = {2: [], 3: [], 4: []}      # 막이 열린 달들(시작부터 몇 달째)
 var lord := "han"                  # --lord 세력: 유방이 아닌 임금으로(lords.gd). all이면 그 해의 모두를 차례로
+var big_log: Array = []            # 판마다 큰 침입이 온 달들
 var most := 84                     # --months N: 많아야 이만큼의 달
 
 
@@ -178,6 +179,7 @@ func _play(seed_value: int, w: World = null) -> Dictionary:
 	var hoard := 0.0          # 쌓인 곡식이 군사가 먹는 몇 달 치인가(가장 클 때)
 	var invaded := false
 	var raids := []           # 우리 땅이 쳐들어온 달(약탈까지)
+	var big := []             # 막으라고 묻는 큰 침입이 온 달(--big이면 판마다 적는다)
 	while w.ended == "" and months < most:
 		_resolve(w, brain_rng)
 		if w.ended != "":
@@ -212,7 +214,10 @@ func _play(seed_value: int, w: World = null) -> Dictionary:
 		if econ and not step.is_empty():
 			print("  %s 지침 %d(밑 %d) 본군 %s @%s · %s · 끌림 %s" % [w.date_text(), Hegemon.tired(w), int(Hegemon.floor_of(w)), Rules.fmt(int(w.chu_army.troops)), w.chu_army.at,
 				Hegemon.line(w, step), " ".join(PackedStringArray(step.list.slice(0, 3).map(func(x): return "%s %d" % [x.to, int(x.n)])))])
+		var was_in := int(w.stats.get("inroads", 0))
 		Turn.next_month(w)
+		if int(w.stats.get("inroads", 0)) > was_in:
+			big.append(months + 1)
 		_check_ahead(w, seed_value, ahead, works)
 		for i in range(line0, w.chronicle.size()):
 			var t: String = w.chronicle[i].text
@@ -267,6 +272,9 @@ func _play(seed_value: int, w: World = null) -> Dictionary:
 	print("[%s %2d] %-8s %s (%d달) 땅 %d 병사 %s 돈 %d 경계 %d(최고 %d)%s 배신 %d 이김 %d 짐 %d 잃은 땅 %d 등용 %d · 침입 %d달(큰 %d · 막아 돌려보냄 %d · 약탈 %d/%d)" % [(bot if w.player == "han" else w.player), seed_value, row.ended, row.date, months,
 		row.provs, Rules.fmt(row.troops), row.gold, row.chu, max_chu, " 항우침공" if invaded else "", row.betrayals, row.won, row.lost, row.lost_provs, row.recruited, raids.size(),
 		int(w.stats.get("inroads", 0)), int(w.stats.get("warded", 0)), int(w.stats.get("raids_off", 0)), int(w.stats.get("raids", 0))])
+	big_log.append({"at": big, "months": months})
+	if OS.get_cmdline_user_args().has("--big"):
+		print("       큰 침입이 온 달 %s" % str(big))
 	if Lords.on(w):
 		var cnt := {}
 		for pid in w.provs:
@@ -1270,6 +1278,19 @@ func _summary(rows: Array) -> void:
 			for i in 7:
 				t[i] += float(m[i]) / march_log.size()
 		print("     동벌초 %d판: 평균 %s · 떠난 군사 %d · 우리 군사 %d → %d · 패왕 %d · 제후 %.1f · 살아온 몫 %.2f" % [march_log.size(), World.key_text(roundi(t[0])), t[1], t[2], t[3], t[4], t[5], t[6]])
+	var early := 0.0
+	var all_big := 0.0
+	var gap := 0.0
+	for b in big_log:
+		var at0 := 0
+		var g := 0
+		for m in b.at + [b.months]:
+			g = maxi(g, int(m) - at0)
+			at0 = int(m)
+		gap += float(g) / big_log.size()
+		early += float(b.at.filter(func(m): return m <= 10).size()) / big_log.size()
+		all_big += float(b.at.size()) * 12.0 / maxf(1.0, b.months) / big_log.size()
+	print("     큰 침입: 첫 열 달 평균 %.1f번 · 한 해에 %.1f번 · 가장 길게 조용한 동안 평균 %.1f달" % [early, all_big, gap])
 	print("     '다음 달' 줄: 달마다 평균 %.1f가지 · 기한을 늘린 횟수 %d" % [float(ahead_n) / maxf(1.0, ahead_months), more_n])
 	if scenario != "" and not guest_months.is_empty():
 		var first := 0.0
