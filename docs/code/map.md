@@ -79,6 +79,8 @@
 ## 성을 치고 지키는 싸움과 잇기(12/29, M4-4)
 출병할 때 그 땅의 성벽 `wall`이 있으면 공성(`battle_calc.gd`의 `prepare_direct`가 `wall`·`inside`를 넘김 — `inside`는 그 성에 우리 사람이나 밀정이 있음). 결과의 `opened`(어느 길로 열었나)에 따라 성벽이 덜 상하고(`OPEN_COST`), `duel`은 복기 글에, 맡긴 싸움의 일기토는 `bout()`(무예 `BRAVE` 84부터).
 
+**준비(1/1, M4-11)**: 적이 갖춘 것은 `BattleCalc.prep_seed`(땅 · 나라 · 떠난 곳 · 달)로 정해져 출병 · 침입 창(`_prep_line`)과 싸움터가 같은 답. 값은 싸움이 끝나 돌아올 때 `result.spent`를 `BattleCalc.pay`가 냄 — 도중에 그만두어 맡기면 들지 않음. 금 · 곡식은 `cfg.purse`로 넘어가 모자라면 고를 수 없음.
+
 ## 땅이 많아도 손이 덜 가게(12/27)
 옆 칸은 앞줄만(`Rules.is_front`), 뒤쪽 땅은 태수에게(`auto_new`), 남는 군사는 저절로 앞으로(`Rules.forward`, 모이는 땅 `w.flags["rally"]`), 장수 없는 뒤쪽이 공격받으면 태수가 막음(`map_screen.gd`의 `_govern_defend`), 잃으면 지는 땅에는 늘 `KEY_KEEP`. 인구가 받칠 수 있는 군사 `HOST_PER_POP`, 여러 해 싸움의 살림 `war_years`.
 

@@ -195,7 +195,7 @@ func _set_preps(wall: float, lv: int) -> void:
 	var cfg: Dictionary = battle.cfg
 	var sd := int(cfg.get("prep_seed", Game.arg_value("--seed", "7").to_int() * 7919 + 13))
 	purse = cfg.get("purse", {})
-	var ours: float = war.wits.our_wit()
+	var ours := float(cfg.get("our_wit", war.wits.our_wit()))
 	var theirs := float(cfg.get("them_wit", 0.0))
 	var spy: bool = cfg.get("spy", cfg.get("inside", false))
 	var want := Array(Game.arg_value("--prep", "").split(",", false))

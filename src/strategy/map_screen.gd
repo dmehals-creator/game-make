@@ -4183,7 +4183,7 @@ func _scene_setup(a: Dictionary, defending: bool, hero: String = "") -> Dictiona
 		"us_troops": int(p.troops) if defending else int(a.troops), "them_troops": int(a.troops) if defending else int(s.def_troops),
 		"us_train": float(p.train) if defending else float(a.train), "them_train": float(a.train) if defending else float(s.def_train),
 		"wall": float(p.wall), "inside": not defending and Plots.agent(w, them_f), "surprise": a.get("surprise", false),
-		"prep_seed": BattleCalc.prep_seed(w, a), "spy": Plots.agent(w, them_f), "purse": BattleCalc.purse(w, a),
+		"prep_seed": BattleCalc.prep_seed(w, a), "our_wit": BattleCalc.sharpest(w, {"leader": "", "lieuts": party}).wit, "spy": Plots.agent(w, them_f), "purse": BattleCalc.purse(w, a),
 		"them_name": f.name, "them_color": f.color, "them_seal": f.seal,
 		"them_leader": them_name, "them_id": them_leader, "them_lord": them_leader != "" and w.is_lord(them_leader),
 		"them_wit": wit.wit, "them_wit_id": wit.id, "them_wit_name": wit.name,

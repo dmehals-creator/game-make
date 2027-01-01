@@ -55,6 +55,7 @@ https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2
 
 ## 공성전 · 일기토(12/29, M4-4)
 - 공성: `--jump battle --campaign siege --wall 60 [--way gate|wall|call|ruse] [--inside]`, 지키기 `--campaign defend`. 봇은 `-- --autotest --fast --campaign siege --ratio 1 --way gate --seed 1`(고른 길로), 명령 없이 혼자 싸우는 봇은 `--bot solo`. `성:` 줄에 문 · 사다리 · 충차가 찍힘. 볼거리 사진은 `--siege-shots --shots-of 이름,…`.
+- 준비와 꾀(1/1): `tests/prep_check.gd`(목록의 `prep_open` · `prep_home` — 일꾼이 있을 때만 나아가나 · 토산에 오르나 · 땅굴로 문이 열리나 · 무너지고 막히나 · 고르는 규칙). 짝마다의 어려움은 `--prep` · `--foe-prep`을 바꾸어 가며 잼. 봇의 「흙일:」 줄에 때가 찍힘.
 - 일기토(보는 법과 사진 이름은 docs/code/battle.md 「일기토」): `--duel ask|yes|never`(봇 시험에서 `--duel`을 주지 않으면 일기토가 열리지 않음 — 옛 판의 난이도와 견주려고), `--leader 이름`(적장), `--duel-bot read|mash|ally|refuse`(read 숨을 보고 바꾸고 꾀를 씀 · mash 아무것도 안 누름), `--duel-only`(일기토만), 고리를 맞추는 솜씨 `--duel-sync perfect|none` · `--duel-skill 0.8`, `--duel-log`(마당마다의 때 — 그림 없이 한 판의 길이를 잴 때). 같은 `--seed`면 언제 돌려도 같은 판(셈의 주사위와 봇의 마음을 씨에 묶고 봇은 한 합에 한 번만 정함 — 12/30, 80 대 84의 승패를 못 박은 시험이 컴퓨터가 바쁜 정도에 따라 어긋났음). 이길 몫의 셈은 `tests/duel_check.gd`(목록의 `duel_math`)가 1,200판씩 재고, 봇의 판(`duel_read` · `duel_mash` · `duel_ally` · `duel_home`)은 끝까지 가는지와 칼이 닿은 거리를 봄.
 - 병사들이 제 할 일을 하는지(12/30): `tests/storm_check.gd`(목록의 `storm_*` 넷 — 병기를 미는 사람 · 문이 열린 뒤 들어가기 · 적장 에워싸기). 끝나면 「[할 일] 통과」.
 - 말 탄 싸움(12/31): `tests/ride_check.gd`(목록의 `ride_field` · `ride_siege` — 모두 탄 채 시작하는지 · 안장에 붙어 있는지 · 떨어진 뒤 말이 돌아오는지 · 성벽에서 내리는지 · 말끼리 겹치지 않는지). 끝나면 「[말] 통과」. 걸어서 싸우던 때와 견주려면 `--on-foot`.

@@ -5,7 +5,8 @@ extends SceneTree
 const B = preload("res://src/battle/bulwark.gd")
 const SPOTS := [Vector2(0, -60), Vector2(-24, -70), Vector2(30, -70), Vector2(12, -74), Vector2(-24, -88), Vector2(24, -88), Vector2(-40, -87), Vector2(40, -87),
 	Vector2(0, -97), Vector2(-18, -97), Vector2(-24.5, -97), Vector2(18, -97), Vector2(24.5, -97), Vector2(-32, -108), Vector2(32, -108), Vector2(0, -109),
-	Vector2(-18, -108), Vector2(25, -105), Vector2(-28, -96), Vector2(28, -96), Vector2(-17.5, -101), Vector2(17.5, -102.5)]
+	Vector2(-18, -108), Vector2(25, -105), Vector2(-28, -96), Vector2(28, -96), Vector2(-17.5, -101), Vector2(17.5, -102.5),
+	Vector2(46, -62), Vector2(40, -55), Vector2(-46, -50), Vector2(-28, -106), Vector2(28.5, -101)]          # 토산 · 그 곁 · 땅굴의 두 어귀 · 토산 밑을 파는 자리
 ## 떠나는 자리로만: 사다리에 매달린 채 갈 곳이 바뀐 몸(12/31 자동 빌드에서, 사다리 아랫도막에 있을 때 문이 열리자 옆으로만 가려다 끝내 못 내려왔다)
 const RUNGS := [-76.0, -76.4, -77.2, -78.0, -78.6, -79.0, -79.3, -79.6, -80.4, -81.6, -82.6]
 ## 성벽 밑에 바짝 붙은 자리(사다리에서 내려와 옆으로 갈 곳)

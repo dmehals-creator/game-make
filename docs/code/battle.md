@@ -47,6 +47,10 @@
 - 무너진 적의 대장은 한신과 같은 층에 세우고(`stand_of`), 벽을 사이에 두고 아홉 숨 넘게 갈라서면 곁으로 옮김(`meet`) — 다른 층에 서면 뒤쫓기가 끝나지 않음(12/29에 겪음).
 - 어느 땅이 공성이 되나: 성벽 50부터(`siege.gd`의 `fits`, 출병 창의 「공성전」 한 줄은 `map_screen.gd`의 `_by_wall` — 둘을 함께 고칠 것). 206년의 진창(45)은 들판, 폐구(75)부터 공성.
 - 싸움터의 성안은 `battlefield.gd`의 `_build_inner_city`, 벽과 문루 · 여닫는 문짝은 `rampart.gd`.
+- **준비와 꾀(1/1, M4-11)** `preps.gd`(고르는 규칙 — 지도의 창도 함께 쓰니 `Game`을 부르지 말 것) · `earthwork.gd`(토산 · 땅굴 · 밑 파기 · 항아리 · 문 안쪽 흙). `siege.att`(치는 쪽 둘) · `def`(지키는 쪽) · `seen`(우리가 아는 상대의 것) · `full`(지키는 적이 갖출 수 있는 모두, 한 달 걸리는 것을 고르면 끝의 하나까지). **병기와 일꾼은 작전 회의가 끝난 첫 숨에 `arm()`이 차림** — 그 앞에는 `works`가 비어 있으니(회의 화면의 이름표 · 판) 늘 물어볼 것. 고르지 않은 충차 · 운제는 `dead`로 둔다.
+- 토산의 높이는 `Bulwark.heap`(w = 쌓인 만큼) → `Battlefield.ground_at`이 더해 주어 사람이 저절로 비탈을 오름. `_hill`의 옆모습과 `heap_at`의 비탈은 같은 줄이라 하나를 고치면 둘 다. 쇠뇌대가 꼭대기에 있는 동안(`manned`)만 `army.cover · parapet`을 바꾸고 내려오면 되돌림(`_shade`).
+- 땅굴로 든 병사는 한 사람씩 어귀에서 마당으로 옮겨져(`_pass`) `J_FILE`로 빗장까지 감. 문이 열리거나 끝나면 `finish`가 일을 놓게 함(놓지 않으면 줄지어 들어가기에 들지 못함).
+- 병기를 잃으면 `lost`가 남은 길로 돌림. 시험에서 `--way`만 주면 그 길의 병기를 저절로 갖춤. 옵션 `--prep mound,ladder` · `--foe-prep fire,sap` · `--no-foe-prep`.
 - 옵션: `--jump battle --campaign siege|defend --wall 0~100 [--inside] [--way gate|wall|call|ruse] [--no-siege]`, 사진은 `--siege-shots --shots-of 이름,…`, `tests/siege_bot.gd`가 봇의 손.
 
 ## 일기토(12/30에 새로 지음 M4-7, 흐름과 화면은 12/31 M4-9) `duel.gd` 흐름 · `bout.gd` 셈 · `saddle.gd` 말 탄 몸짓 · `mounted.gd` 무기별 몸짓표 · `duel_cam.gd` 카메라 · `duel_show.gd` 화면
