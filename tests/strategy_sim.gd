@@ -2,6 +2,7 @@
 ##   godot --headless --path . --script tests/strategy_sim.gd -- --bot history --seeds 1-20 [--verbose] [--save-test]
 ##   ... -- --bot smart --scenario xingyang --level 0      난이도(0 쉬움 · 1 보통 · 2 어려움)마다 재기
 ##   ... -- --bot smart --saves res://tests/saves/     지난 시험판에서 저장한 판을 불러와 이어 한다(운영자의 '이어 하기'가 끊기지 않는지)
+##   ... -- --bot smart --big      막으라고 묻는 큰 침입이 온 달(--saves와 함께 쓰면 하던 저장을 이어 할 때)
 ## 봇: history(역사대로 고르고 역사처럼 싸움) · smart(사건은 아무거나, 싸움은 영리하게) · random(아무 명령이나 — 규칙이 깨지는지)
 ## 끝나면 종료 코드 0(위반 없음) 또는 1.
 extends SceneTree
