@@ -629,6 +629,16 @@ def _talks() -> None:
 _talks()
 
 
+# 찾아오는 사람 · 책사 · 임금의 말(M4-12)은 voices_guests.py에
+def _guests() -> None:
+    from voices_guests import LINES
+    for c, (sig, ls) in LINES.items():
+        V.setdefault(c, (sig, {}))[1].update(ls)
+
+
+_guests()
+
+
 def main() -> None:
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     out = {cid: {"sig": sig, "lines": lines} for cid, (sig, lines) in V.items()}

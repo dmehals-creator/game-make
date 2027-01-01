@@ -41,7 +41,7 @@ def order(out, ref, n, who, skip="", no=(), again=""):
         v = A.SAME.get(c, c)
         for k, t in ls.items():
             if who and c not in who and f"{c}__{k}" not in who: continue
-            solo = v.startswith("e_"); t = t.replace("…", "...")
+            solo = v.startswith("e_") or v in A.SOLO and v not in R and k == "greet"; t = t.replace("…", "...")
             if left is not None and f"{c}__{k}" not in left: continue
             if skip and os.path.exists(f"{skip}/{c}__{k}.wav"): continue
             if not solo and v not in R: miss.add(c); continue
@@ -97,7 +97,7 @@ def faults(c, m, x, e, k, same):
     """이대로 쓰면 안 되는 까닭들(없으면 빈 목록)"""
     why = []
     if k.get("err", 0) > 0.09: why.append(f"틀림 {k['err']} “{k.get('heard', '')}”")
-    if same < 0.45 and not c.startswith("e_"): why.append(f"닮음 {same:.2f}")
+    if same < 0.45 and not c.startswith("e_") and k.get("ref", True): why.append(f"닮음 {same:.2f}")
     if k["mos"] < 1.9: why.append(f"자연 {k['mos']}")
     if pitch_off(c, m, e["hz"]) > 4: why.append(f"높이 {e['hz']}Hz")
     if e["voi"] < .5: why.append(f"울림 {e['voi']}")

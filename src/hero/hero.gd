@@ -659,7 +659,7 @@ func _animate(delta: float) -> void:
 		var sp := vel.length() / float(info.speed)
 		run_phase = fmod(run_phase + delta * (1.4 + sp * 1.6), 1.0)
 		pose = _run(run_phase, sp)
-		if battle.crowd.walls and battle.Battlefield.Bulwark.on_ladder(pos2()):
+		if battle.crowd.walls and battle.Battlefield.Bulwark.on_ladder(pos2()) and not battle.Battlefield.Bulwark.on_span(pos2()):
 			# 사다리: 두 손으로 가로대를 번갈아 잡고, 무릎을 끌어 올린다
 			var s := sin(run_phase * TAU)
 			yaw = PI

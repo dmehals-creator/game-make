@@ -12,7 +12,7 @@ const N_DEF := 3
 const INFO := {
 	"ram": {"name": "충차", "do": "성문을 들이받아 부순다", "gold": 0, "month": 0, "way": "gate"},
 	"ladder": {"name": "운제", "do": "사다리 둘로 벽에 올라 빗장을 든다", "gold": 0, "month": 0, "way": "wall"},
-	"mound": {"name": "토산", "do": "벽보다 높이 쌓아 쇠뇌로 벽 위를 쓴다", "gold": 20, "month": 1, "way": ""},
+	"mound": {"name": "토산", "do": "벽보다 높이 쌓아 쇠뇌로 쓸고, 널다리로 벽에 오른다", "gold": 20, "month": 1, "way": ""},
 	"tunnel": {"name": "땅굴", "do": "성안 마당으로 파고들어 문을 연다", "gold": 60, "month": 1, "way": "dig"},
 	"water": {"name": "끓는 물", "do": "사다리에 오른 적과 문 앞에 쏟는다", "gold": 0, "month": 0, "foe": ["ladder"]},
 	"log": {"name": "돌과 통나무", "do": "굴려서 사다리를 쓸어 내린다", "gold": 0, "month": 0, "foe": ["ladder"]},

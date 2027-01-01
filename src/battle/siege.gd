@@ -706,9 +706,22 @@ func _climb(k: int, ids: Array) -> void:
 	if not climbs.has(k):
 		var s := -1.0 if k == 0 else 1.0
 		var x: float = Bulwark.LAD_X[k]
+		if k == Bulwark.SPAN:
+			climbs[k] = Route.new(crowd, PackedVector2Array([Vector2(x, -62.5), Vector2(x, -74.5), Vector2(x, -84.8), Vector2(x - 0.8, -87.0)]), PackedFloat32Array([-0.75, 0.75]), 1.15, 4.6, _on_top.bind(k))
+			climbs[k].line = 8.0
+			climbs[k].add(ids)
+			return
 		climbs[k] = Route.new(crowd, PackedVector2Array([Vector2(x, -70.0), Vector2(x, -75.6), Vector2(x, -83.6), Vector2(x - s * 0.6, -86.4)]), PackedFloat32Array([0.0]), 1.0, 4.2, _on_top.bind(k))
 		climbs[k].line = 8.0
 	climbs[k].add(ids)
+
+
+## 사다리나 널다리가 떨어졌다: 오르던 줄을 흩고, 다시 걸리면 새로 세운다
+func cut_climb(k: int) -> void:
+	if climbs.has(k):
+		climbs[k].clear()
+		climbs.erase(k)
+	_up.clear()
 
 
 ## 벽 위에 올라섰다: 빗장 쪽으로 석 줄을 지어 나아간다(다섯이 빗장 곁에 서면 문이 열린다). 문이 이미 열렸으면 계단으로
@@ -1100,10 +1113,7 @@ func _knock(l: Dictionary) -> void:
 		l.fall = 0.0
 		l.on = false
 		Bulwark.dock(k, false)
-		if climbs.has(k):
-			climbs[k].clear()
-			climbs.erase(k)
-		_up.clear()
+		cut_climb(k)
 		crowd.killer = "넘어진 사다리"
 		for i in crowd.query(Vector2(l.x, -80.0), 4.0, 0):
 			if absf(crowd.pos[i].x - float(l.x)) < 1.4:
@@ -1268,6 +1278,13 @@ func _assign() -> void:
 			spot = Vector2(-5.0 + 5.0 * (i % 3), -99.0)
 		elif mine:
 			spot = _foe_spot(i)
+		elif Bulwark.ladder[Bulwark.SPAN] and (i % 3 == 0 or way != "wall" and i % 3 != 1 or way == "wall" and not lads[i % 2].on):
+			# 토산의 널다리: 두 줄로 건넌다
+			if not u in _up:
+				_up.append(u)
+				army.order(u, Army.HOLD, u.pos, null, "mind")
+				_climb(Bulwark.SPAN, _idle_men(u))
+			continue
 		elif way == "wall" and i <= 4 and not Battlefield.moat:
 			var k := i % 2
 			if lads[k].on:
@@ -1275,12 +1292,7 @@ func _assign() -> void:
 				if not u in _up:
 					_up.append(u)
 					army.order(u, Army.HOLD, u.pos, null, "mind")
-					var men := []
-					for q in u.squads:
-						for m in army._men_of(q):
-							if crowd.job[m] == Crowd.J_NONE:
-								men.append(m)
-					_climb(k, men)
+					_climb(k, _idle_men(u))
 				continue
 			var past: bool = lads[k].z < -68.0          # 사다리가 지날 길은 비워 두었다가, 지나간 뒤에 그 뒤로 모인다
 			spot = Vector2(Bulwark.LAD_X[k] * (1.0 if past else 0.74), -58.0 if i <= 2 else -48.0)
@@ -1290,6 +1302,16 @@ func _assign() -> void:
 			spot.y -= 7.5          # 충차가 지날 가운데를 비우고 양옆에 선다. 문이 열리면 그 자리에서 곧장 두 줄이 된다
 		if u.goal.distance_to(spot) > 3.0 or u.order != Army.MOVE and u.pos.distance_to(spot) > 6.0:
 			army.order(u, Army.MOVE, spot, null, "mind")
+
+
+## 다른 일을 맡지 않은 그 부대의 병사들
+func _idle_men(u) -> Array:
+	var men := []
+	for q in u.squads:
+		for m in army._men_of(q):
+			if crowd.job[m] == Crowd.J_NONE:
+				men.append(m)
+	return men
 
 
 ## 장수의 명령(war.command 뒤)
@@ -1304,6 +1326,8 @@ func on_command(name: String) -> void:
 
 func _foe_spot(i: int) -> Vector2:
 	var k := i % 3
+	if Bulwark.ladder[Bulwark.SPAN] and k != 0:
+		return Vector2(Bulwark.LAD_X[Bulwark.SPAN] - 3.0, -87.4)
 	if k == 0 and not ram.dead:
 		return Vector2(0.0, float(ram.z) + 4.5)
 	var l: Dictionary = lads[0 if k == 1 else 1]
@@ -1386,7 +1410,7 @@ func _ways_tick(delta: float) -> void:
 		battle.objective = "성 밖의 적을 밀어내라"
 	else:
 		var eta := lad_eta()
-		battle.objective = {"gate": "충차를 밀어 문을 부숴라", "wall": "사다리로 벽에 올라라" if eta <= 0 else "사다리가 걸리면 벽에 올라라  %d초" % eta, "call": "문 앞에서 적장의 이름을 불러라  (%s)" % Game.button_name("lock"), "dig": _dig_word(),
+		battle.objective = {"gate": "충차를 밀어 문을 부숴라", "wall": "토산의 널다리로 벽에 올라라" if Bulwark.ladder[Bulwark.SPAN] else "사다리로 벽에 올라라" if eta <= 0 else "사다리가 걸리면 벽에 올라라  %d초" % eta, "call": "문 앞에서 적장의 이름을 불러라  (%s)" % Game.button_name("lock"), "dig": _dig_word(),
 			"ruse": "횃불이 오르기를 기다려라  %d초" % maxi(0, int(ceilf(_torch_at - clock)))}[way]
 
 
@@ -1462,6 +1486,8 @@ func marks() -> Array:
 			var l: Dictionary = lads[k]
 			if opened == "" and l.on and l.fall < 0.0:
 				out.append({"at": Vector2(l.x, -85.0), "y": 2.6, "glyph": "梯", "text": "사다리 — 세게 쳐서 민다", "k": float(l.hp) / 3.0, "col": red})
+		if opened == "" and Bulwark.ladder[Bulwark.SPAN]:
+			out.append({"at": Vector2(Earthwork.MOUND.x, -85.4), "y": 2.6, "glyph": "堙", "text": "널다리 — 세게 쳐서 민다", "k": float(works.span.hp) / Earthwork.SPAN_HP, "col": red})
 		if opened == "" and ram.on and not ram.dead and boil_cd <= 0.0 and _under(p) == Vector2.INF:
 			out.append({"at": Vector2(17.5 * (1.0 if p.x >= 0.0 else -1.0), -85.0), "y": 2.6, "glyph": "湯", "text": "%s %s" % [Game.button_name("chance"), "끓는 물" if "water" in def else "돌"], "k": 1.0, "col": Color("#23435c")})
 		if opened == "" and not works.tunnel.is_empty() and not works.tunnel.dead and works.tunnel.k > 0.8 and not "jar" in def:
@@ -1481,7 +1507,9 @@ func marks() -> Array:
 		return out
 	if clock < 6.0:
 		return out
-	if not works.mound.is_empty() and not works.mound.dead and not works.manned:
+	if Bulwark.ladder[Bulwark.SPAN]:
+		out.append({"at": Vector2(Earthwork.MOUND.x, -72.0), "y": 13.6, "glyph": "堙", "text": "토산을 올라 성벽으로", "k": 1.0, "col": red})
+	elif not works.mound.is_empty() and not works.mound.dead and not works.manned:
 		out.append({"at": Vector2(Earthwork.MOUND.x, works.mound.z), "y": 3.0 + 11.0 * works.mound.k, "glyph": "堙", "text": "토산" if not works.mound.done else "쇠뇌대가 오른다", "k": works.mound.k, "col": red})
 	match way:
 		"wall":
@@ -1648,6 +1676,8 @@ func todo() -> String:
 	for k in 2:
 		if lads[k].on and lads[k].fall < 0.0:
 			return "%s 사다리를 밀어 넘어뜨려라" % ["왼쪽", "오른쪽"][k if battle.cam_yaw < 1.0 else 1 - k]
+	if Bulwark.ladder[Bulwark.SPAN]:
+		return "토산에서 적이 건너온다 — 널다리를 밀어내라"
 	if ram.on and not ram.dead:
 		return "충차가 문을 친다 — %s" % ("문루 곁에서 %s" % Game.button_name("chance") if boil_cd <= 0.0 else ("불화살 %s" % Game.button_name("cmd_volley") if "fire" in def and burn_cd <= 0.0 else "버텨라"))
 	if not works.mound.is_empty() and not works.mound.dead and works.mound.k > 0.4:
@@ -1770,7 +1800,7 @@ func heavy_at(p: Vector2, f: Vector2, rng: float) -> bool:
 		if l.on and l.fall < 0.0 and p.distance_to(Vector2(l.x, -84.4)) < rng + 1.6 and f.y > -0.2:
 			shove(k, 1)
 			return true
-	return false
+	return f.y > -0.2 and works.hit_span(p, rng)
 
 
 func shove(k: int, n: int) -> void:

@@ -674,6 +674,9 @@ func _make_long_wall() -> void:
 		add_child(mi)
 
 
+## 강마다 풀린 황토(1 = 누런 강). 황토 고원을 지나온 물일수록 누렇다
+const SILT := {"황하": 0.92, "위수": 0.66, "낙수(관중)": 0.60, "분수": 0.50, "장수": 0.46, "호타수": 0.34, "제수": 0.30, "홍구": 0.42, "역수": 0.18, "회수": 0.14, "한수": 0.06, "장강": 0.10}
+
 ## 강물: 줄기를 따라 놓은 띠(UV.y = 흐르는 방향 거리)
 func _make_water() -> void:
 	water_mat = ShaderMaterial.new()
@@ -698,6 +701,8 @@ func _make_water() -> void:
 		var uv := PackedVector2Array()
 		var open := PackedVector2Array()          # 물길이 드나드는 물가(왼쪽·오른쪽): 먹선을 긋지 않는다
 		var ix := PackedInt32Array()
+		var mud := PackedColorArray()             # water.gdshader의 mud: 황토 · 굽이 · 너비
+		var silt: float = SILT.get(r.name, 0.08)
 		var run := 0.0
 		for i in pts.size():
 			var d := (pts[mini(i + 1, pts.size() - 1)] - pts[maxi(i - 1, 0)]).normalized()
@@ -715,6 +720,14 @@ func _make_water() -> void:
 			open.append(gate)
 			uv.append(Vector2(0.0, run))
 			uv.append(Vector2(1.0, run))
+			# 굽이: 몇 걸음 앞뒤의 방향이 얼마나 도는가. nn 쪽(a = 0)으로 돌면 그쪽이 안쪽이다
+			var q := maxi(1, int(4.0 / maxf(0.5, pts[0].distance_to(pts[1]))))
+			var a0 := pts[i] - pts[maxi(i - q, 0)]
+			var a1 := pts[mini(i + q, pts.size() - 1)] - pts[i]
+			var bend := a0.angle_to(a1) if a0.length() > 0.1 and a1.length() > 0.1 else 0.0
+			var c := Color(silt, clampf(0.5 + (0.5 if nn.dot(a1.normalized() - a0.normalized()) > 0.0 else -0.5) * minf(absf(bend) * 1.5, 1.0), 0.0, 1.0), smoothstep(0.45, 1.1, float(r.w)))
+			mud.append(c)
+			mud.append(c)
 			if i > 0:
 				var b := i * 2
 				ix.append_array([b - 2, b - 1, b, b - 1, b + 1, b])
@@ -723,6 +736,7 @@ func _make_water() -> void:
 		arr[Mesh.ARRAY_VERTEX] = vs
 		arr[Mesh.ARRAY_TEX_UV] = uv
 		arr[Mesh.ARRAY_TEX_UV2] = open
+		arr[Mesh.ARRAY_COLOR] = mud
 		arr[Mesh.ARRAY_INDEX] = ix
 		var m := ArrayMesh.new()
 		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)

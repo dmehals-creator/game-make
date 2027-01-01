@@ -1196,6 +1196,25 @@ def _talks() -> None:
 
 _talks()
 
+
+# 찾아오는 사람 · 책사 · 임금의 말(voices_guests.py). SOLO = 본 목소리 없이 글로 적은 주문으로 첫인사를 녹음하는 사람
+SOLO: set = set()
+
+
+def _guests() -> None:
+    import voices_guests as g
+    CAST.update(g.CAST)
+    ZH.update(g.ZH)
+    FEMALE.update(g.FEMALE)
+    MOOD.update(g.MOOD)
+    SOLO.update(g.SOLO)
+    for d, more in ((ACT, g.ACT), (ACT_ZH, g.ACT_ZH)):
+        for c, ks in more.items():
+            d.setdefault(c, {}).update(ks)
+
+
+_guests()
+
 # 영어 지시에 덧붙이는 말: 감정 갈래(moods.py)마다 몸으로 드러나는 것을 적어 연기를 키운다
 BIG = {"c": "Stage-actor delivery: strong emphasis, meaningful pauses, audible breaths",
        "e": "Huge theatrical delivery, from the gut, voice cracking with emotion, gasping between phrases",

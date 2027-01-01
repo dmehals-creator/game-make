@@ -500,7 +500,7 @@ func mound_height(p: Vector3) -> float:
 
 ## 땅 높이(조나라 진 언덕만 솟아 있다). 군중·영웅·부장이 함께 쓴다.
 static func ground_at(x: float, z: float) -> float:
-	if Bulwark.on and z < -76.2:
+	if Bulwark.on and z < Bulwark.SPAN_A and (z < -76.2 or Bulwark.on_span(Vector2(x, z))):
 		return Bulwark.height(x, z)
 	if Bulwark.on and Bulwark.heap.w > 0.0 and absf(x - Bulwark.heap.x) < Bulwark.HEAP_R:
 		var m := Bulwark.heap_at(x, z)

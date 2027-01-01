@@ -137,3 +137,5 @@ prep_open;300;준비 시험\];[준비 시험] 통과;--fixed-fps 60 --script tes
 prep_mound;300;준비 시험\];[준비 시험] 통과;--fixed-fps 60 --script tests/prep_check.gd -- --autotest --fast --campaign siege --prep ladder,mound --way wall --no-foe-prep --ratio 0.65 --duel never --seed 1
 prep_home;300;준비 시험\];[준비 시험] 통과;--fixed-fps 60 --script tests/prep_check.gd -- --autotest --fast --campaign defend --wall 60 --foe-prep mound,tunnel --prep sap,jar,water --ratio 0.65 --duel never --seed 1
 sortie_ride;120;나가기\];어긋남 0;--fixed-fps 60 --script tests/sortie_check.gd -- --jump battle --campaign defend --wall 60 --phase hold --ratio 0.65 --duel never --seed 3
+span_ours;240;널다리\];어긋남 0;--fixed-fps 60 --script tests/span_check.gd -- --autotest --fast --campaign siege --prep ladder,mound --way wall --no-foe-prep --ratio 0.65 --duel never --seed 1
+span_home;240;널다리\];어긋남 0;--fixed-fps 60 --script tests/span_check.gd -- --autotest --fast --campaign defend --wall 60 --foe-prep ladder,mound --prep jar,water --ratio 1 --duel never --seed 2

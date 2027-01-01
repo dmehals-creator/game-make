@@ -71,6 +71,14 @@ var _t := 0.0
 var _s := 1.0                          # 인형의 크기
 var _fly := {}                         # 떨어지는 중
 var _dust := 0.0
+# 살아 있는 몸(M4-12): 말이 서고 달리고 도는 힘에 윗몸이 늦게 따라가며 흔들린다(x 앞뒤 · y 비틀림 · z 옆)
+var _sway := Vector3.ZERO
+var _sway_v := Vector3.ZERO
+var _was_v := 0.0
+var _heave := 0.0                      # 안장이 오르내리는 빠르기
+var _was_y := NAN
+var _soft := 0.0                       # 몸짓이 끝난 뒤 천천히 제자세로 돌아가는 동안(남은 초)
+var _vary := Vector3.ZERO              # 이번 몸짓만의 버릇: 허리 · 숙임 · 팔의 크기(같은 칼이 두 번 똑같지 않게)
 var _horse_at := Vector2.ZERO          # 주인을 잃은 말
 var _horse_yaw := 0.0
 var _horse_v := 0.0
@@ -227,7 +235,8 @@ func swing(name: String, left: float, rate := 1.0) -> void:
 	var a: Dictionary = _acts.get(name, _acts[style.light[0]])
 	if (a.get("hits", []) as Array).is_empty():
 		a = _acts[style.light[0]]
-	_act = {"name": name, "a": a, "p": float(a["hits"][0][0]), "left": left, "len": float(a["dur"]) / rate}
+	_act = {"name": name, "a": a, "p": float(a["hits"][0][0]), "left": left, "len": float(a["dur"]) / rate * randf_range(0.94, 1.10)}
+	_vary = Vector3(randf_range(-0.10, 0.10), randf_range(-0.06, 0.08), randf_range(-0.09, 0.09))
 	_guard = 0.0
 	quiet = 0.0
 
@@ -250,6 +259,33 @@ func pick(heavy: bool) -> String:
 ## 날이 부딪친 울림: 팔과 윗몸이 한 번 튕긴다
 func jolt(k := 1.0) -> void:
 	_jolt = maxf(_jolt, 0.16 * k)
+	push(Vector3(-2.6, randf_range(1.2, 2.4) * (1.0 if randf() < 0.5 else -1.0), randf_range(-1.1, 1.1)) * k)
+
+
+## 몸을 떠민다(흔들림의 빠르기를 더한다)
+func push(k: Vector3) -> void:
+	_sway_v += k
+
+
+## 흔들림 한 장: 말이 갑자기 서면 앞으로 쏠리고, 튀어 나가면 젖혀지고, 돌면 바깥으로 기운다
+func _sway_tick(delta: float, seat: Transform3D) -> void:
+	if delta <= 0.0:
+		return
+	var y := seat.origin.y
+	var rise := clampf((y - _was_y) / delta, -3.0, 3.0) if not is_nan(_was_y) else 0.0
+	_was_y = y
+	var bump := clampf(rise - _heave, -1.2, 1.2)
+	_heave = lerpf(_heave, rise, 1.0 - exp(-16.0 * delta))
+	var acc := clampf((v - _was_v) / delta, -16.0, 16.0)
+	_was_v = v
+	var pull := Vector3(-acc * 0.55 + bump * 5.0, -_w * 1.6, _w * v * 0.34)
+	# 작은 걸음으로 나누어 푼다(장이 늦어도 튀지 않게)
+	var n := ceili(delta / 0.009)
+	var h := delta / n
+	for i in n:
+		_sway_v += (pull - _sway * 92.0 - _sway_v * 11.5) * h
+		_sway += _sway_v * h
+	_sway = _sway.clamp(Vector3(-0.34, -0.30, -0.26), Vector3(0.34, 0.30, 0.26))
 
 
 ## 무기를 맞대고 민다(힘겨루기)
@@ -320,6 +356,8 @@ func flinch(sec: float, k := 1.0) -> void:
 	_act = {}
 	_guard = 0.0
 	doll.vigor.bump(-1.6 * k)
+	push(Vector3(-3.4, 2.2 * _hit_dir, 2.0 * _hit_dir) * k)
+	_soft = 0.5
 
 
 func swinging() -> bool:
@@ -455,10 +493,19 @@ func _pose(delta: float, seat: Transform3D) -> void:
 			_act = {}
 			doll.unwind()          # 머리 위로 돌린 무기가 거꾸로 풀리지 않게
 			pose = ready.duplicate()
+			_soft = 0.45
 		else:
 			pose = Doll.act_pose(a, clampf(k, 0.0, 1.0), ready)
 			up = _rise_of(a, clampf(k, 0.0, 1.0))
 			rate = 40.0
+			# 힘은 허리에서 나와 팔로 간다: 윗몸이 팔보다 조금 먼저 돌고, 닿은 뒤에는 조금 더 따라 나간다
+			var ahead := Doll.act_pose(a, clampf(k + 0.055 * smoothstep(0.0, 0.2, k), 0.0, 1.0), ready)
+			var reach := sin(clampf(k, 0.0, 1.0) * PI)
+			pose["torso"] = (ahead.get("torso", Vector3.ZERO) as Vector3) + Vector3(_vary.y, _vary.x, _vary.z * 0.5) * reach
+			if pose.has("grip"):
+				pose["grip"] = (pose["grip"] as Vector3) + Vector3(_vary.x * 0.25, _vary.z * 0.5, _vary.y * 0.3) * reach
+			elif pose.has("arm_r"):
+				pose["arm_r"] = (pose["arm_r"] as Vector3) + Vector3(_vary.z, _vary.x, 0.0) * reach
 	elif _lock:
 		# 맞댄 무기가 부르르 떤다. 밀리는 쪽은 젖혀지고 미는 쪽은 덮는다
 		pose = (style.lock as Dictionary).duplicate()
@@ -485,6 +532,18 @@ func _pose(delta: float, seat: Transform3D) -> void:
 		rate = 10.0
 	else:
 		pose = ready.duplicate()
+		# 몸짓 뒤에는 무기의 무게를 거두며 천천히 겨눔으로
+		if _soft > 0.0:
+			_soft -= delta
+			rate = lerpf(20.0, 7.5, clampf(_soft / 0.4, 0.0, 1.0))
+		# 가만히 겨눌 때도 숨을 쉬고 날끝이 상대를 따라 논다
+		var calm := sin(_t * 2.1 + coat * 9.0)
+		var idle := sin(_t * 1.3 + coat * 21.0)
+		pose["torso"] = (pose.get("torso", Vector3.ZERO) as Vector3) + Vector3(0.022 * calm, 0.05 * idle, 0.0)
+		if pose.has("aim"):
+			pose["aim"] = (pose["aim"] as Vector3) + Vector3(0.05 * calm, 0.07 * idle, 0.0)
+		elif pose.has("elbow_r"):
+			pose["elbow_r"] = (pose["elbow_r"] as Vector3) + Vector3(0.06 * calm, 0.0, 0.0)
 		if quiet > 0.0:
 			quiet -= delta
 			twist *= 0.45
@@ -500,6 +559,7 @@ func _pose(delta: float, seat: Transform3D) -> void:
 
 ## 윗몸의 자세를 안장 위의 몸에 입힌다: 다리는 말을 조이고, 허리는 twist만큼 튼다(어깨가 모자란 만큼은 고개가 look까지 마저 돈다). up = 등자를 딛고 일어선 높이
 func _wear(pose: Dictionary, rate: float, twist: float, look: float, up: float, seat: Transform3D, delta: float) -> void:
+	_sway_tick(delta, seat)
 	_rise = lerpf(_rise, up, 1.0 - exp(-20.0 * delta))
 	var out := pose.duplicate()
 	out.merge(LEGS, true)
@@ -515,8 +575,9 @@ func _wear(pose: Dictionary, rate: float, twist: float, look: float, up: float, 
 	# 빨리 달릴수록 숙이고, 말이 앞발을 들면 그만큼 목 쪽으로 붙는다. 몸을 튼 채여도 숙임은 말의 앞쪽으로
 	var tip := asin(clampf(-(seat.basis.orthonormalized().y).dot(Vector3(dir().x, 0.0, dir().y)), -1.0, 1.0))
 	var lean := 0.10 + 0.13 * clampf(v / 11.0, 0.0, 1.0) + maxf(0.0, tip) * 1.12
-	out["torso"] = (Basis(Vector3.RIGHT, lean) * Basis.from_euler(Vector3(t.x, t.y + tw, t.z))).get_euler()
-	out["head"] = (pose.get("head", Vector3.ZERO) as Vector3) + Vector3(-lean * 0.5, clampf(look - tw, -0.9, 0.9), 0.0)
+	out["torso"] = (Basis(Vector3.RIGHT, lean) * Basis.from_euler(Vector3(t.x, t.y + tw + _sway.y, t.z))).get_euler()
+	out["torso"] = (Basis.from_euler(Vector3(_sway.x, 0.0, _sway.z)) * Basis.from_euler(out["torso"])).get_euler()
+	out["head"] = (pose.get("head", Vector3.ZERO) as Vector3) + Vector3(-lean * 0.5 - _sway.x * 0.7, clampf(look - tw - _sway.y, -0.9, 0.9), -_sway.z * 0.6)
 	_sit(seat)
 	doll.vigor.at_ease = false
 	doll.apply(out, rate, delta)

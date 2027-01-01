@@ -5,7 +5,11 @@ extends RefCounted
 
 const Z := -84.0
 const TOP := 9.0
-const LAD_X := [-30.0, 30.0]
+const LAD_X := [-30.0, 30.0, 46.0]      # 왼쪽 · 오른쪽 사다리와, 토산에서 건너지른 널다리(SPAN)
+const SPAN := 2
+const SPAN_W := 1.75               # 널다리의 반너비
+const SPAN_A := -75.4              # 토산 꼭대기의 끝
+const SPAN_H := 1.15               # 성가퀴를 타넘는 높이(벽 위에서)
 const LAD_A := -76.2               # 사다리의 발치
 const LAD_B := -82.7               # 성가퀴에 걸린 끝
 const STAIR := 21.0
@@ -24,7 +28,7 @@ const HEAP_H := 11.0
 static var on := false
 static var held := 1               # 성을 가진 편
 static var gate := false           # 문이 열렸나
-static var ladder := [false, false]
+static var ladder := [false, false, false]
 static var heap := Vector4.ZERO     # 토산(earthwork.gd): x · z · 1이면 있음 · 쌓인 만큼(0~1)
 static var _rects := {}
 
@@ -33,7 +37,7 @@ static func lay(yes: bool, team := 1) -> void:
 	on = yes
 	held = team
 	gate = false
-	ladder = [false, false]
+	ladder = [false, false, false]
 	heap = Vector4.ZERO
 	_rects = {}
 
@@ -69,11 +73,24 @@ static func zone(p: Vector2) -> int:
 	return 1 if absf(ax - STAIR) < 1.7 and p.y > -97.0 else 2
 
 
+static func on_span(p: Vector2) -> bool:
+	return ladder[SPAN] and p.y < SPAN_A and p.y > -84.8 and absf(p.x - LAD_X[SPAN]) < SPAN_W
+
+
+## 사다리나 널다리 위인가
 static func on_ladder(p: Vector2) -> bool:
-	return p.y < LAD_A and p.y > -84.8 and (ladder[0] and absf(p.x - LAD_X[0]) < 1.3 or ladder[1] and absf(p.x - LAD_X[1]) < 1.3)
+	return on_span(p) or p.y < LAD_A and p.y > -84.8 and (ladder[0] and absf(p.x - LAD_X[0]) < 1.3 or ladder[1] and absf(p.x - LAD_X[1]) < 1.3)
 
 
 static func height(x: float, z: float) -> float:
+	if ladder[SPAN] and absf(x - LAD_X[SPAN]) < SPAN_W and z < SPAN_A and z > -86.6:
+		if z > -84.8:
+			return lerpf(HEAP_H, TOP + SPAN_H, (SPAN_A - z) / (SPAN_A + 84.8))
+		return TOP + SPAN_H * (z + 86.6) / 1.8          # 성가퀴 안쪽의 디딤널
+	if heap.w > 0.0 and z > -83.0 and z < LAD_A:
+		var m := heap_at(x, z)
+		if m > 0.0:
+			return m          # 성벽 밑까지 흘러내린 토산의 흙
 	if z > LAD_A or z < STAIR_B:
 		return 0.0
 	var ax := absf(x)
@@ -145,6 +162,14 @@ static func walk(p: Vector2, prev: Vector2, pad: float) -> Vector2:
 		return p
 	# 성을 지키는 장수는 적의 사다리를 타고 내려가지 않는다: 사다리가 넘어지면 성 밖에 홀로 남기 때문이다
 	var stay := held == 0 and pad > 0.7 and not gate and prev.y < -83.4
+	if ladder[SPAN] and p.y < SPAN_A and p.y > -85.0 and not stay:
+		var sx: float = LAD_X[SPAN]
+		if absf(p.x - sx) < SPAN_W:
+			if absf(prev.x - sx) < SPAN_W or prev.y >= SPAN_A:
+				return Vector2(clampf(p.x, sx - 1.35, sx + 1.35), p.y)
+			p.x = sx + signf(prev.x - sx) * (SPAN_W + 0.02)
+		elif on_span(prev) and prev.y > -84.4:
+			return Vector2(sx + signf(p.x - sx) * 1.35, p.y)          # 널다리 위에서는 옆으로 떨어지지 않는다
 	for k in 2:
 		if ladder[k] and p.y < LAD_A and p.y > -85.0 and not stay:
 			var lx: float = LAD_X[k]
@@ -240,6 +265,14 @@ static func way(p: Vector2, to: Vector2, lone := false, lane := 0.35) -> Vector2
 		return Vector2(x, -75.0) if absf(p.x) < 3.7 and p.y > -96.8 else _round(p, Vector2(x, -96.0))
 	if a == 0 or a == 1 and b == 0:
 		var k := 0 if (p.x if a == 1 else to.x) < 0.0 else 1
+		if k == 1 and ladder[SPAN] and (not ladder[1] or absf(p.x - LAD_X[SPAN]) < absf(p.x - LAD_X[1])):
+			# 토산을 넘어 널다리로: 꼭대기에 올라 곧게 건넌다
+			var c: float = LAD_X[SPAN]
+			var near := absf(p.x - c) < 1.3
+			var px := clampf(p.x, c - 1.1, c + 1.1)
+			if a == 0:
+				return Vector2(px, -87.6) if near and p.y < -73.2 else Vector2(px if near else c, -74.0)
+			return Vector2(px, -72.5) if near else Vector2(c, -87.0)
 		if not ladder[k]:
 			return to
 		var lx: float = LAD_X[k]
@@ -257,8 +290,8 @@ static func way(p: Vector2, to: Vector2, lone := false, lane := 0.35) -> Vector2
 static func _foot(p: Vector2, to: Vector2) -> Vector2:
 	if p.y > LAD_A and to.y > LAD_A:
 		return to
-	for n in 2:
-		var k := n if to.x > p.x else 1 - n          # 가는 길에 먼저 만나는 사다리부터
+	for n in 3:
+		var k := n if to.x > p.x else 2 - n          # 가는 길에 먼저 만나는 사다리부터
 		if not ladder[k]:
 			continue
 		var c: float = LAD_X[k]

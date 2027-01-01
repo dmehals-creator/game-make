@@ -9,7 +9,9 @@ const Crew = preload("res://src/battle/crew.gd")
 const Bulwark = preload("res://src/battle/bulwark.gd")
 const Works = preload("res://src/render/works.gd")
 
-const MOUND := Vector2(46.0, -62.0)
+const MOUND := Vector2(46.0, -71.2)           # 성벽에 붙여 쌓는다(1/1 운영자: "성벽과 가까워져서 바로 성으로 올라 갈 수 있어야")
+const TOP_SPOT := Vector2(43.2, -68.6)        # 널다리가 걸린 뒤 쇠뇌대가 비켜서는 자리(꼭대기의 서쪽 뒤)
+const SPAN_HP := 4
 const SHAFT := Vector2(-46.0, -50.0)
 const EXIT: Vector2 = Bulwark.DIGS[1]          # 땅굴이 뚫리는 마당의 자리
 const PIT: Vector2 = Bulwark.DIGS[0]            # 지키는 쪽이 토산 밑으로 파 들어가는 자리
@@ -34,6 +36,7 @@ var _bar_t := 0.0
 var _t := 0.0
 var _rain := 0.0
 var _earth: Node3D = null
+var span := {"on": false, "node": null, "wait": 0.0, "hp": SPAN_HP, "t": 0.0, "lone": 0.0, "n": 0}          # 토산에서 벽으로 건너지른 널다리
 var _base := [0.5, 1.0]           # 토산이 없을 때의 성가퀴
 
 
@@ -164,7 +167,7 @@ func _work(e: Dictionary, site: Vector2, delta: float, sec: float) -> bool:
 	if e.z > site.y:
 		var at := Vector2(site.x, e.z)
 		var go: bool = sg.clock > (4.0 if not sg.mine else 9.0) and sg._behind(e.z) and not sg._barred(at)
-		var v: float = c.pace(3.0 if sg.mine else 4.2 * (sg.RUN if sg._clear else 1.0)) if go else 0.0          # 우리 일꾼은 삽만 들어 병기보다 빠르다
+		var v: float = c.pace(3.0 if sg.mine else 5.0 * (sg.RUN if sg._clear else 1.0)) if go else 0.0          # 우리 일꾼은 삽만 들어 병기보다 빠르다
 		e.z = maxf(site.y, float(e.z) - v * delta)
 		c.tick(delta, Vector2(site.x, e.z), PI, v)
 		return false
@@ -199,17 +202,129 @@ func _mound_tick(delta: float) -> void:
 		if mound.k >= 1.0:
 			mound.done = true
 			let_go(mound, by)
-			battle.hud.banner("토산이 성벽보다 높다", "쇠뇌대가 올라 벽 위를 내려다보고 쏜다" if not sg.mine else "적의 쇠뇌가 벽 위를 내려다본다 — 아래로 몸을 낮춰라", not sg.mine, 2.8)
+			span.wait = 2.6
+			battle.hud.banner("토산이 성벽보다 높다", "널다리를 걸면 그대로 성벽으로 건너간다" if not sg.mine else "적이 널다리를 걸려 한다 — 벽의 오른쪽 끝을 막아라", not sg.mine, 2.8)
 			Game.sfx("drum", 0.0, 0.8)
 			army.add_tide(8.0 if not sg.mine else -8.0)
 	Bulwark.heap = Vector4(MOUND.x, MOUND.y, 1.0, mound.k)
 	mound.node.visible = mound.k > 0.01
 	mound.node.scale = Vector3(1.0, maxf(0.02, mound.k), 1.0)
 	_post(delta)
+	_span_tick(delta)
 	if not sap.is_empty() and mound.k > 0.45:
 		_sap_tick(delta)
 	elif not sap.is_empty():
 		_toil_still(sap.crew, PIT, delta)
+
+
+## 다 쌓은 토산에서 성벽으로 널다리를 건넨다. 밀려 떨어지면 얼마 뒤 새것을 건다
+func _span_tick(delta: float) -> void:
+	if not mound.done or mound.dead or sg.opened != "" and not span.on:
+		return
+	if not span.on:
+		span.wait -= delta
+		if span.wait > 0.0:
+			return
+		span.on = true
+		span.hp = SPAN_HP
+		span.t = 0.0
+		span.lone = 0.0
+		span.n += 1
+		if span.node == null:
+			span.node = Works.alone(self, _planks())
+		span.node.visible = true
+		span.node.position = Vector3(MOUND.x, Bulwark.HEAP_H, Bulwark.SPAN_A)
+		span.node.rotation = Vector3(1.35, 0, 0)
+		var tw := create_tween()
+		tw.tween_property(span.node, "rotation:x", 0.0, 0.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_callback(func() -> void:
+			if not span.on or mound.dead:
+				return
+			Bulwark.dock(Bulwark.SPAN, true)
+			Game.sfx("fall", -1.0, 0.8)
+			Game.add_shake(0.35)
+			battle.fx.dust(Vector3(MOUND.x, Bulwark.TOP + 1.0, -84.4), 2.0, 16, 1.4)
+			battle.hud.banner("널다리가 걸렸다", "토산을 올라 성벽으로" if not sg.mine else "적이 벽으로 건너온다 — 다리 끝을 세게 쳐서 밀어내라", not sg.mine, 2.6)
+			army.add_tide(6.0 if not sg.mine else -6.0))
+		return
+	if not Bulwark.ladder[Bulwark.SPAN]:
+		return
+	span.t += delta
+	# 지키는 군사가 다리 끝을 차지하고 건너는 이가 없으면 밀어 떨어뜨린다
+	if sg.mine or sg.opened != "":
+		return
+	var head := Vector2(MOUND.x, -86.0)
+	var ours: int = crowd.query(Vector2(MOUND.x, -83.0), 7.0, 0).size()
+	if ours > 0 or battle.hero.pos2().distance_to(head) < 9.0 or crowd.query(head, 4.5, 1).size() < 5:
+		span.lone = 0.0
+		return
+	span.lone += delta
+	if span.t > 12.0 and span.lone > 6.0:
+		drop_span()
+
+
+## 널다리를 쳤다(지키는 영웅의 센 공격). 참이면 맞았다
+func hit_span(p: Vector2, rng: float) -> bool:
+	if not span.on or not Bulwark.ladder[Bulwark.SPAN] or p.distance_to(Vector2(MOUND.x, -85.4)) > rng + 1.8:
+		return false
+	span.hp -= 1
+	Game.sfx("clang", -2.0, 0.5)
+	Game.add_shake(0.35)
+	if span.hp > 0:
+		battle.hud.pop("널다리가 들린다 — %d번 더" % span.hp, true)
+	else:
+		sg.stats.tip += 1
+		drop_span()
+	return true
+
+
+func drop_span(quiet := false) -> void:
+	if not span.on:
+		return
+	span.on = false
+	span.wait = 17.0
+	var was: bool = Bulwark.ladder[Bulwark.SPAN]
+	if was:
+		crowd.killer = "떨어진 널다리"
+		for i in crowd.query(Vector2(MOUND.x, -80.0), 5.6, by):
+			if Bulwark.on_span(crowd.pos[i]):
+				crowd.damage(i, 30.0, Vector2(0, 1), 6.0, 5.0, sg.mine and not quiet)
+	Bulwark.dock(Bulwark.SPAN, false)
+	sg.cut_climb(Bulwark.SPAN)
+	if span.node != null:
+		var tw := create_tween()
+		tw.tween_property(span.node, "rotation:x", -1.5, 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.parallel().tween_property(span.node, "position:y", 2.0, 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_callback(span.node.hide)
+	if quiet:
+		return
+	battle.hud.banner("널다리가 떨어졌다", "" if sg.mine else "새 널을 메고 온다", sg.mine, 2.0)
+	Game.sfx("fall", 0.0, 0.7)
+	army.add_tide(8.0 if sg.mine else -4.0)
+
+
+## 통나무 넷에 널을 깔고 낮은 난간을 댄 다리(원점 = 토산 끝, −z로 뻗는다)
+func _planks() -> ArrayMesh:
+	var w := Works.new()
+	var far := Bulwark.SPAN_A + 85.0
+	var dy: float = Bulwark.TOP + Bulwark.SPAN_H - Bulwark.HEAP_H
+	w.ink(Works.LOG, Works.BARK)
+	for x in [-1.45, -0.5, 0.5, 1.45]:
+		w.pole(Vector3(x, -0.24, 1.4), Vector3(x, dy - 0.24, -far), 0.16, 0.14)
+	for s in [-1.0, 1.0]:
+		for q in 5:
+			var k: float = 0.06 + q * 0.22
+			w.pole(Vector3(s * 1.72, dy * k - 0.2, -far * k), Vector3(s * 1.72, dy * k + 0.72, -far * k), 0.06, 0.05, 6)
+		w.pole(Vector3(s * 1.72, 0.62, 0.0), Vector3(s * 1.72, dy + 0.62, -far * 0.96), 0.05, 0.05, 6)
+	w.ink(Works.HEMP_D, Works.BARK)
+	var n := 27
+	for i in n:
+		var k := (i + 0.5) / n
+		w.box(Vector3(0.04 * sin(i * 2.3), dy * k - 0.05, -far * k), Vector3(3.4 + 0.12 * sin(i * 1.7), 0.09, far / n * 0.90))
+	# 벽 안쪽으로 내려서는 디딤널
+	for i in 3:
+		w.box(Vector3(0, dy - 0.10 - 0.38 * (i + 0.5), -far - 0.3 - 0.55 * i), Vector3(3.0, 0.12, 0.5))
+	return w.mesh()
 
 
 func _toil_still(c, site: Vector2, delta: float) -> void:
@@ -236,8 +351,10 @@ func _post(delta: float) -> void:
 		if u.pos.distance_to(MOUND) < 7.0:
 			manned = true
 			u.spur = 1.0
+			if span.on and u.order == Army.MOVE and u.goal.distance_to(MOUND) < 1.0:
+				army.order(u, Army.MOVE, TOP_SPOT, null, "mind")          # 다리 어귀를 비운다
 	if not manned:
-		_call_bows(MOUND)
+		_call_bows(MOUND if not span.on else TOP_SPOT)
 	_shade(manned)
 	if not manned:
 		return
@@ -306,6 +423,7 @@ func _sap_tick(delta: float) -> void:
 
 
 func _collapse() -> void:
+	drop_span(true)
 	mound.fall = 0.0
 	mound.dead = true
 	let_go(mound, by)
