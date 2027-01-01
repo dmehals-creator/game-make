@@ -541,6 +541,52 @@ func _ack(cid: String) -> void:
 		_toast_say(cid, t)
 
 
+## 달이 바뀐 뒤 창이 모두 닫히면 한마디씩: 임금(새 사람 · 빈 창고)과 책사(이번 달에 할 일). 저마다 한 달에 한 번
+var _words: Array = []
+var _words_at := -1
+var _word_gap := 0.0
+var _got_new := false
+
+
+func _month_words() -> void:
+	_words.clear()
+	var ld := w.lord(w.player)
+	if _got_new and Game.voice_text(ld, "ld_new") != "":
+		_words.append([ld, "ld_new"])
+	elif Advice.months_of_grain(w) < 2.5 and Game.voice_text(ld, "ld_poor") != "" and w.now() - int(w.flags.get("ld_poor_at", -99)) >= 6:
+		w.flags["ld_poor_at"] = w.now()
+		_words.append([ld, "ld_poor"])
+	_got_new = false
+	var a := Advice.word(w)
+	# 같은 말을 달마다 되풀이하지 않는다: 지난번과 갈래가 같으면 석 달에 한 번만
+	if not a.is_empty() and (a[1] != String(w.flags.get("a_word", "")) or w.now() - int(w.flags.get("a_word_at", -99)) >= 3):
+		_words.append(a)
+
+
+func _words_tick(delta: float) -> void:
+	if quiet or _dlg != null or phase != "orders" or pick_mode != "" or view.touring() or banner.modulate.a > 0.05 or Game.voice_playing() or is_instance_valid(_talk):
+		_word_gap = 0.9
+		return
+	if is_instance_valid(_guide_node) and not _guide_node.get_meta("said"):
+		return
+	_word_gap -= delta
+	if _word_gap > 0.0:
+		return
+	if _words_at != w.now():
+		_words_at = w.now()
+		_month_words()
+	if _words.is_empty():
+		return
+	var x: Array = _words.pop_front()
+	if String(x[1]).begins_with("a_"):
+		w.flags["a_word"] = x[1]
+		w.flags["a_word_at"] = w.now()
+	_word_gap = 1.2
+	var t := Game.voice(x[0], x[1], 0)
+	if t != "":
+		_float_say(_say_panel(x[0], t, ""), maxf(2.6, Game.voice_len() + 0.4))
+
+
 ## 얼굴과 말이 함께 뜨는 알림
 func _toast_say(cid: String, text: String, sub: String = "") -> void:
 	_float_say(_say_panel(cid, text, sub), 2.6)
@@ -711,6 +757,7 @@ func _guide() -> void:
 func _process(delta: float) -> void:
 	view.can_pan = _dlg == null and phase == "orders"
 	_say_tuck()
+	_words_tick(delta)
 	if is_instance_valid(_talk) and (_dlg != null or phase != "orders"):
 		_talk.leave()
 	if not is_instance_valid(_guide_node):
@@ -2510,6 +2557,7 @@ func _month_fx() -> void:
 ## 새 동료: 이름·소개·능력·특기·쓸모를 크게. 한꺼번에 여럿이면 한 장에.
 func _dlg_join() -> void:
 	var ids: Array = w.joined.duplicate()
+	_got_new = true
 	var v := _dialog("", 1140)
 	if ids.size() == 1:
 		_join_block(v, ids[0], true)
@@ -3991,11 +4039,20 @@ func _dlg_battle_report(r: Dictionary) -> void:
 	# 패왕은 지고도 다음 달에 또 온다: 마지막 말(fall)은 아껴 두고 군사를 물리는 말을. 싸움터에서 이미 했으면 말이 없다
 	if good and foe == "xiangyu" and w.chars.has(foe) and w.chars[foe].status == "active":
 		foe_key = "" if r.get("king", 0) > 0 else "xy_home"
+	var says := []
 	if foe != "" and foe_key != "" and Game.voice_text(foe, foe_key) != "" and good:
 		var c := Calls.fit(foe, foe_key, r.get("ours", []))          # 한신에게 하던 마지막 말은 한신이 싸운 싸움에서만
 		_quote(v, foe, c.key, 26, 660, c.text)
 		if c.text == "":
-			_say_all([[foe, c.key]], 0.6)
+			says.append([foe, c.key])
+	# 우리 임금의 한마디: 성을 얻고 · 지켜 내고 · 잃었을 때
+	var ld := w.lord(w.player)
+	var lk := ("ld_take" if mine_att else "ld_held") if good else ("" if mine_att else "ld_lost")
+	if lk != "" and ld != foe and Game.voice_text(ld, lk) != "":
+		_quote(v, ld, lk, 24, 660)
+		says.append([ld, lk])
+	if not says.is_empty():
+		_say_all(says, 0.6)
 	var fates := HFlowContainer.new()
 	fates.add_theme_constant_override("h_separation", 22)
 	fates.add_theme_constant_override("v_separation", 10)
