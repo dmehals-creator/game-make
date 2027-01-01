@@ -17,6 +17,10 @@ func _init() -> void:
 	_absent()
 	_named()
 	_retake()
+	_travel()
+	_growth()
+	_surrender()
+	_intrigue()
 	print("[규칙] 살핀 것 %d · 문제 %d" % [seen, bad])
 	quit(1 if bad > 0 else 0)
 
@@ -278,3 +282,102 @@ func _bout(id: String) -> void:
 			said += 1
 			_ok(bool(t.win), id + ": 진 싸움에 일기토를 자랑함")
 	print("[규칙] %s: 맡긴 싸움 24번에 일기토 소식 %d번" % [id, said])
+
+
+## M4-12: 먼 길은 한 번에 떠나 한두 달 뒤에 닿고, 군사는 이웃까지만
+func _travel() -> void:
+	var w := _new("hanzhong")
+	for p in ["chencang", "xianyang", "yueyang"]:
+		BattleCalc.change_owner(w, p, "han")
+	var lands: Array = w.provs_of("han")
+	var from := "nanzheng"
+	var far := ""
+	for p in lands:
+		if Orders.trip_months(w, from, p) >= 1:
+			far = p
+	_ok(far != "", "먼 땅이 없음: " + str(lands))
+	if far == "":
+		return
+	var n := Orders.trip_months(w, from, far)
+	var cid := ""
+	for c in w.chars_at(from, "han"):
+		if not w.is_lord(c) and not w.chars[c].acted and cid == "":
+			cid = c
+	var r := Orders.travel(w, from, far, [cid])
+	_ok(r.ok and w.chars[cid].status == "away" and Orders.travelers(w).has(cid), "먼 길을 떠나지 못함: " + str(r))
+	_ok(not Orders.travel(w, from, far, [w.lord("han")]).ok, "임금이 먼 길을 떠남")
+	_ok(not Orders.move(w, from, far, [], 1000).ok, "군사가 먼 땅으로 한 번에 감")
+	for i in n:
+		Turn.end_month(w)
+		w.incoming.clear()
+		Turn.finish_month(w)
+		w.queue.clear()
+	_ok(w.chars[cid].status == "active" and w.chars[cid].at == far, "%d달 뒤에 닿지 않음: %s %s" % [n, w.chars[cid].status, w.chars[cid].at])
+
+
+## 성장은 더디다: 공으로 많아야 넷, 배워서 많아야 넷. 백을 넘는 것은 항우의 무력뿐
+func _growth() -> void:
+	var w := _new("xingyang")
+	var c: Dictionary = w.chars["guanying"]
+	var was := int(c["str"])
+	Growth.by_merit(w, "guanying", 0, 500)
+	_ok(int(c["str"]) - was <= 4, "공으로 %d 오름" % (int(c["str"]) - was))
+	var i0 := int(c["int"])
+	for i in 9:
+		Growth.learn(w, "guanying", "int", 3)
+	_ok(int(c["int"]) - i0 <= Growth.TAUGHT, "배워서 %d 오름" % (int(c["int"]) - i0))
+	Growth.lift(w, "xiangyu", "str", 50)
+	_ok(int(w.chars.xiangyu["str"]) == 110, "항우의 무력 끝이 %d" % int(w.chars.xiangyu["str"]))
+	var over: Array = w.chars.keys().filter(func(q): return q != "xiangyu" and int(w.chars[q]["str"]) > 100)
+	_ok(over.is_empty(), "백을 넘은 사람 " + str(over))
+	Growth.lift(w, "fankuai", "str", 50)
+	_ok(int(w.chars.fankuai["str"]) <= 100, "번쾌가 백을 넘음")
+
+
+## 임금이 항복해도 다른 성의 장수가 모두 따르지는 않는다
+func _surrender() -> void:
+	var w := _new("hanzhong")
+	var lands: Array = w.provs_of("sai")
+	var stay: Array = lands.filter(func(p): return w.chars[w.factions.sai.lord].at != p and not w.chars_at(p, "sai").is_empty())
+	var all := 0
+	for p in lands:
+		all += int(w.provs[p].troops)
+	Events.faction_join(w, "sai", 45)
+	_ok(w.provs_of("han").size() >= 1 and w.chars.simaxin.faction == "han", "새왕이 오지 않음")
+	_ok(w.provs_of("sai").size() == stay.size(), "따르지 않는 성 %d곳이어야 하는데 %d곳" % [stay.size(), w.provs_of("sai").size()])
+	var got := 0
+	for p in lands:
+		if w.is_mine(p):
+			got += int(w.provs[p].troops)
+	_ok(got <= int(all * 0.62), "항복한 군사가 너무 많음 %d / %d" % [got, all])
+
+
+## 상대가 우리 사람을 빼 가고 계책을 쓴다: 충성 높은 이는 넘어가지 않고, 낮은 이는 때로 넘어간다
+func _intrigue() -> void:
+	var tried := 0
+	var lost := 0
+	var loyal_lost := 0
+	for sd in 12:
+		var w := _new("xingyang", 100 + sd)
+		var who: Array = Intrigue.targets(w)
+		if who.is_empty():
+			continue
+		for c in w.chars_of(w.player):
+			if not w.is_lord(c):
+				w.chars[c].loyalty = 95
+		w.chars[who[0]].loyalty = 30
+		for i in 14:
+			w.flags["_intr_" + who[0]] = -99999
+			Intrigue.month(w)
+			w.month = w.month % 12 + 1
+			if w.month == 1:
+				w.year += 1
+		tried += int(w.stats.get("intrigue", 0))
+		if w.chars[who[0]].faction != w.player:
+			lost += 1
+		for c in w.chars:
+			if c != who[0] and w.chars[c].faction != w.player and World.new_game("xingyang", 100 + sd).chars[c].faction == w.player:
+				loyal_lost += 1
+	_ok(tried >= 12, "상대가 꾀를 %d번만 씀(12판 × 14달)" % tried)
+	_ok(lost >= 2, "충성 30인 장수가 %d / 12판에서만 넘어감" % lost)
+	_ok(loyal_lost == 0, "충성 95인 사람이 %d명 넘어감" % loyal_lost)

@@ -49,14 +49,14 @@ static func opening(w: World, salt: String) -> String:
 	return list[absi(hash([w.now(), salt])) % list.size()]
 
 
-## 책사가 목소리로 하는 첫마디: 맨 위의 귀띔이 어떤 갈래인가로 고른다. [사람, 대사 이름](녹음이 없는 책사면 [])
+## 책사가 목소리로 하는 첫마디: 맨 위의 귀띔이 어떤 갈래인가로 고른다. [사람, 대사 이름](그 말이 있는 책사인지는 부르는 쪽이 본다)
 static func word(w: World) -> Array:
 	var cid := who(w)
 	if cid == "" or w.ended != "":
 		return []
 	var list := plan(w)
 	var key := "a_calm" if list.is_empty() else String({"aim": "a_strike"}.get(list[0].kind, "a_" + String(list[0].kind)))
-	return [cid, key] if Game.voice_text(cid, key) != "" else []
+	return [cid, key]
 
 
 static func _pc(p: float) -> String:

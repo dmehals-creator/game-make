@@ -559,7 +559,7 @@ func _month_words() -> void:
 	_got_new = false
 	var a := Advice.word(w)
 	# 같은 말을 달마다 되풀이하지 않는다: 지난번과 갈래가 같으면 석 달에 한 번만
-	if not a.is_empty() and (a[1] != String(w.flags.get("a_word", "")) or w.now() - int(w.flags.get("a_word_at", -99)) >= 3):
+	if not a.is_empty() and Game.voice_text(a[0], a[1]) != "" and (a[1] != String(w.flags.get("a_word", "")) or w.now() - int(w.flags.get("a_word_at", -99)) >= 3):
 		_words.append(a)
 
 

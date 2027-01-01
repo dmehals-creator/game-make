@@ -86,7 +86,7 @@ func counsel(side: Control) -> void:
 	var list := Advice.plan(wd)
 	var open := Advice.opening(wd, "plan") if not list.is_empty() else "이번 달은 이만하면 되었습니다. 달을 넘기시지요."
 	var said := Advice.word(wd)
-	if not said.is_empty():
+	if not said.is_empty() and Game.voice_text(said[0], said[1]) != "":
 		open = Game.voice_text(said[0], said[1])
 	var t: RichTextLabel = m._rich("[color=%s]책사[/color] [b]%s[/b]\n“%s”" % [GRAY, wd.cname(who), open], 22, m.SIDE_W - 60.0 - 24.0 - 88.0)
 	t.size_flags_vertical = Control.SIZE_SHRINK_CENTER

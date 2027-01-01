@@ -185,7 +185,7 @@ static func empty_seats(w: World) -> Array:
 static func sync(w: World) -> void:
 	for seat in w.posts.keys():
 		var cid: String = w.posts[seat]
-		if holder(w, seat) == "":
+		if holder(w, seat) == "" and not Orders.travelers(w).has(cid):          # 먼 길을 떠난 벼슬아치는 자리를 지킨 채 비운다
 			w.posts.erase(seat)
 			if w.chars.has(cid):
 				_untitle(w, cid)
