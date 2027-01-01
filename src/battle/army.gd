@@ -86,6 +86,7 @@ class Unit:
 	var pow := 1.0
 	var frozen := 0.0              # 머뭇거리는 시간(의병·계책)
 	var width := 7.5
+	var spur := 1.0               # 급히 부른 걸음(토산에 오를 쇠뇌대가 뛴다)
 	var idle_t := 0.0              # 장수의 명령을 받은 지 얼마나 됐나(오래되면 머뭇거린다)
 	var urged := 0.0               # 다음 북돋움까지 남은 시간(명령을 막 받은 부대는 힘껏 싸운다)
 	var surprise := false          # 돌아 들어온 돌격(처음 부딪칠 때 크게 흔든다)
@@ -534,7 +535,7 @@ func _run(u: Unit, delta: float) -> void:
 		crowd.sq_brace[s] = 1 if brace else 0
 		crowd.sq_power[s] = pw * _team_power(u) * (1.1 if high else 1.0) * wade[1]
 		crowd.sq_guard[s] = _team_guard(u) * (1.18 if brace else 1.0) * (1.12 if high else 1.0) * wade[2]
-		crowd.sq_speed[s] = _team_speed(u) * wade[0]
+		crowd.sq_speed[s] = _team_speed(u) * wade[0] * u.spur
 	if u.feud != null and not u.feud.broken:
 		# 이간: 곁의 부대를 적으로 알고 달려든다(우리는 거들떠보지 않는다)
 		u.face = Crowd.yaw_of(u.feud.pos - u.pos)

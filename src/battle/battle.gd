@@ -3050,7 +3050,7 @@ func _drop_food(at: Vector2) -> void:
 		return
 	var n := Node3D.new()
 	add_child(n)
-	n.position = gpos(at, 0.0)
+	n.position = gpos(clamp_hero(at, at), 0.0)          # 발이 닿는 자리에: 마당 끝 너머에 떨어져 봇이 그것만 쫓은 판이 있었다(1/1)
 	var leaf := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
 	cm.top_radius = 0.38

@@ -133,5 +133,6 @@ shadow;90;그림자\];문제 0;res://tests/shadow_check.tscn
 # --- 자료: 얼굴 · 목소리, 글이 끝없이 다시 그려지지 않는지
 wrap;240;글 돌이;것 0;res://tests/wrap_loop.tscn
 people;120;목소리|초상|시나리오|문제;;--script tests/people_check.gd
-prep_open;300;준비 시험\];[준비 시험] 통과;--fixed-fps 60 --script tests/prep_check.gd -- --autotest --fast --campaign siege --prep mound,tunnel --way dig --no-foe-prep --ratio 0.65 --duel never --seed 1
+prep_open;300;준비 시험\];[준비 시험] 통과;--fixed-fps 60 --script tests/prep_check.gd -- --autotest --fast --campaign siege --prep ladder,tunnel --way dig --no-foe-prep --ratio 0.65 --duel never --seed 1
+prep_mound;300;준비 시험\];[준비 시험] 통과;--fixed-fps 60 --script tests/prep_check.gd -- --autotest --fast --campaign siege --prep ladder,mound --way wall --no-foe-prep --ratio 0.65 --duel never --seed 1
 prep_home;300;준비 시험\];[준비 시험] 통과;--fixed-fps 60 --script tests/prep_check.gd -- --autotest --fast --campaign defend --wall 60 --foe-prep mound,tunnel --prep sap,jar,water --ratio 0.65 --duel never --seed 1

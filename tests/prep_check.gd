@@ -75,9 +75,10 @@ func _process(_d: float) -> bool:
 		for m in w.tunnel.get("men", []):
 			if Bulwark.zone(b.crowd.pos[m.i]) == 2 and sg.opened == "":
 				inside = maxi(inside, 1 + int(m.leg))
-		fell = fell or not w.mound.is_empty() and w.mound.dead and int(sg.stats.get("sap", 0)) > 0
 		smoked = smoked or int(sg.stats.get("jar", 0)) > 0
 		opened = sg.opened
+	if w != null:          # 무너지는 그 순간에 싸움이 끝나기도 한다
+		fell = fell or not w.mound.is_empty() and w.mound.dead and int(sg.stats.get("sap", 0)) > 0
 	if b.phase in ["victory", "defeat"] or sg.clock > 260.0:
 		done = true
 		_say(worked > 200 and alone == 0, "일꾼이 있을 때만 나아감(%d번 가운데 사람 없이 %d)" % [worked, alone])
@@ -86,9 +87,11 @@ func _process(_d: float) -> bool:
 			_say(smoked, "땅굴이 막혔다")
 			_say(b.ground_y(w.MOUND) < 3.0, "무너진 자리가 낮아졌다(%.1f)" % b.ground_y(w.MOUND))
 		else:
-			_say(up, "쇠뇌가 벽보다 높은 곳에 섰다")
-			_say(inside >= 2, "땅굴로 마당에 들었다")
-			_say(opened == "dig", "땅굴로 든 병사가 문을 열었다 「%s」" % opened)
+			if not w.mound.is_empty():
+				_say(up, "쇠뇌가 벽보다 높은 곳에 섰다")
+			if not w.tunnel.is_empty():
+				_say(inside >= 2, "땅굴로 마당에 들었다")
+				_say(opened == "dig", "땅굴로 든 병사가 문을 열었다 「%s」" % opened)
 		print("[준비 시험] %s" % ("통과" if bad == 0 else "어긋남 %d" % bad))
 		quit(1 if bad > 0 else 0)
 	return false

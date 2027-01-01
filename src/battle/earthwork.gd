@@ -14,7 +14,7 @@ const SHAFT := Vector2(-46.0, -50.0)
 const EXIT := Vector2(-28.0, -106.0)          # 땅굴이 뚫리는 마당의 자리
 const PIT := Vector2(28.5, -101.0)            # 지키는 쪽이 토산 밑으로 파 들어가는 자리
 const BAR := Vector2(0.0, -97.2)
-const RAISE_SEC := 30.0                       # 일꾼이 다 찼을 때 토산을 다 쌓는 때
+const RAISE_SEC := [13.0, 30.0]               # 일꾼이 다 찼을 때 토산을 다 쌓는 때(우리가 · 적이). 우리 것이 느리면 사다리가 먼저 걸려 쓸 데가 없었다
 const DIG_SEC := 40.0
 const SAP_SEC := 30.0
 const MINERS := 18                            # 땅굴로 드는 사람
@@ -164,7 +164,7 @@ func _work(e: Dictionary, site: Vector2, delta: float, sec: float) -> bool:
 	if e.z > site.y:
 		var at := Vector2(site.x, e.z)
 		var go: bool = sg.clock > (4.0 if not sg.mine else 9.0) and sg._behind(e.z) and not sg._barred(at)
-		var v: float = c.pace(3.0) if go else 0.0
+		var v: float = c.pace(3.0 if sg.mine else 4.2 * (sg.RUN if sg._clear else 1.0)) if go else 0.0          # 우리 일꾼은 삽만 들어 병기보다 빠르다
 		e.z = maxf(site.y, float(e.z) - v * delta)
 		c.tick(delta, Vector2(site.x, e.z), PI, v)
 		return false
@@ -188,7 +188,7 @@ func _mound_tick(delta: float) -> void:
 		return
 	if not mound.done:
 		var was: float = mound.k
-		if _work(mound, MOUND, delta, RAISE_SEC):
+		if _work(mound, MOUND, delta, RAISE_SEC[1 if sg.mine else 0]):
 			if was <= 0.0:
 				battle.hud.banner("토산을 쌓기 시작한다", "흙을 져 나르는 일꾼을 지켜라" if not sg.mine else "벽보다 높아지면 화살이 내리꽂힌다", not sg.mine, 2.4)
 			if fmod(_t, 0.8) < delta:
@@ -220,17 +220,24 @@ func _toil_still(c, site: Vector2, delta: float) -> void:
 ## 다 쌓인 토산에 쇠뇌대가 오른다. 올라 있는 동안 성가퀴는 가려 주지 못하고, 벽을 지키는 군사가 쓰러지고 겁먹는다
 func _post(delta: float) -> void:
 	manned = false
-	if not mound.done or sg.opened != "":
+	if sg.opened != "":
+		for u in army.units:
+			u.spur = 1.0
 		_shade(false)
+		return
+	if mound.k < 0.82:          # 벽 높이에 이르기 전. 쌓는 동안에도 흙더미 뒤에서 쏘아 성가퀴가 조금씩 덜 가려 준다
+		army.cover = lerpf(_base[0], 1.0, 0.4 * clampf((float(mound.k) - 0.4) / 0.6, 0.0, 1.0))
+		if mound.k > 0.25 or not sg.mine and mound.z < -14.0:          # 쇠뇌대는 일꾼과 함께 떠나 흙더미와 함께 올라간다
+			_call_bows(MOUND)
 		return
 	for u in army.alive_units(by):
 		if u.kind != Army.BOW:
 			continue
 		if u.pos.distance_to(MOUND) < 7.0:
 			manned = true
-		elif u.engaged < 0.3 and (sg.mine or u.by != "player" or u.idle_t > 12.0) and (u.goal.distance_to(MOUND) > 2.0 or u.order != Army.MOVE):
-			army.order(u, Army.MOVE, MOUND, null, "mind")
-			break
+			u.spur = 1.0
+	if not manned:
+		_call_bows(MOUND)
 	_shade(manned)
 	if not manned:
 		return
@@ -258,6 +265,20 @@ func _post(delta: float) -> void:
 			crowd.damage(i, 9.0, (v.pos - MOUND).normalized(), 1.5, 0.0, false)
 			n += 1
 	army.shock(v, 2.5, 20.0, "토산의 쇠뇌")
+
+
+## 쇠뇌대 하나를 부른다. 사람이 막 시킨 부대는 그 일을 마칠 때까지 건드리지 않는다
+func _call_bows(to: Vector2) -> void:
+	var bows: Array = army.alive_units(by).filter(func(u): return u.kind == Army.BOW)
+	for u in bows:
+		u.spur = 1.7 if sg._clear and not sg.mine and u.goal.distance_to(to) < 2.0 and u.pos.distance_to(to) > 7.0 else 1.0
+	if bows.any(func(u): return u.order == Army.MOVE and u.goal.distance_to(to) < 2.0):
+		return
+	bows.sort_custom(func(a, b): return a.pos.distance_squared_to(to) < b.pos.distance_squared_to(to))
+	for u in bows:
+		if u.engaged < 0.3 and (sg.mine or u.by != "player" or u.idle_t > 4.0):
+			army.order(u, Army.MOVE, to, null, "mind")
+			return
 
 
 func _shade(up: bool) -> void:
@@ -477,7 +498,8 @@ func finish(broke := false) -> void:
 
 ## 아직 쓸 데가 있는가(지키는 싸움: 적의 병기가 다 부서졌나)
 func live() -> bool:
-	return not mound.is_empty() and not mound.dead and not mound.done or not tunnel.is_empty() and not tunnel.dead
+	# 다 쌓은 토산은 아래에서 굴을 파는 동안에도 아직 겨루는 중이다
+	return not mound.is_empty() and not mound.dead and (not mound.done or not sap.is_empty()) or not tunnel.is_empty() and not tunnel.dead
 
 
 ## 나간 기병이 토산과 땅굴의 일꾼을 흩는다
@@ -498,7 +520,7 @@ func raid(u) -> void:
 func rows() -> Array:
 	var out := []
 	if not mound.is_empty():
-		out.append(["토산", mound.k, "무너졌다" if mound.dead else ("다 쌓았다" if mound.done else ("쌓는다" if mound.crew.hands >= mound.crew.least else "일꾼이 없다"))])
+		out.append(["토산", mound.k, ("무너졌다" if mound.fall >= 0.0 else "쌓다 말았다") if mound.dead else ("다 쌓았다" if mound.done else ("쌓는다" if mound.crew.hands >= mound.crew.least else "일꾼이 없다"))])
 	if not tunnel.is_empty() and (not sg.mine or tunnel.dead or tunnel.done or "jar" in sg.def or tunnel.k > 0.8):
-		out.append(["땅굴", tunnel.k, "막혔다" if tunnel.dead else ("뚫렸다" if tunnel.done else ("판다" if tunnel.crew.hands >= tunnel.crew.least else "일꾼이 없다"))])
+		out.append(["땅굴", tunnel.k, "뚫렸다" if tunnel.done else ("막혔다" if tunnel.dead else ("판다" if tunnel.crew.hands >= tunnel.crew.least else "일꾼이 없다"))])
 	return out

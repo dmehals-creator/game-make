@@ -1705,7 +1705,7 @@ func burn() -> bool:
 		return true
 	if ram.dead and spare == 0:
 		return false          # 태울 충차가 없다: 여느 쇠뇌 한 번
-	if ram.dead or ram.z > -44.0:
+	if ram.dead or ram.z > -34.0:
 		battle.hud.pop("충차가 아직 멀다", false)
 		return true
 	burn_cd = BURN_CD
