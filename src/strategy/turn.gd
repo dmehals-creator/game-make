@@ -41,6 +41,7 @@ static func defend(w: World, i: int = 0, result: Dictionary = {}) -> Dictionary:
 			"ally_left": result.get("enemy_left", 0.5), "enemy_left": result.get("ally_left", 0.5), "grade": result.get("grade", ""), "king": result.get("king", 0)}
 		if result.has("duel"):
 			turned["duel"] = result.duel
+		BattleCalc.pay(w, result)
 		r = BattleCalc.apply_direct(w, a, turned)
 	if a.get("chu_army", false) and Hegemon.on(w):
 		Hegemon.after_battle(w, a, r)

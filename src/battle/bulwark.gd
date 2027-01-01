@@ -16,11 +16,15 @@ const LATCH := 18.4                # 벽 위에서 빗장을 드는 자리(문�
 const GATE_TOP := 10.4             # 문루 앞길: 성가퀴와 문루 사이. 장수만 건너다닌다
 const DEPTH := -110.8              # 마당의 북쪽 끝
 const YARD := 34.0
+const HEAP_R := 9.5                # 토산의 밑 · 꼭대기 반지름과 높이(성벽보다 높다)
+const HEAP_TOP := 4.3
+const HEAP_H := 11.0
 
 static var on := false
 static var held := 1               # 성을 가진 편
 static var gate := false           # 문이 열렸나
 static var ladder := [false, false]
+static var heap := Vector4.ZERO     # 토산(earthwork.gd): x · z · 1이면 있음 · 쌓인 만큼(0~1)
 static var _rects := {}
 
 
@@ -29,6 +33,7 @@ static func lay(yes: bool, team := 1) -> void:
 	held = team
 	gate = false
 	ladder = [false, false]
+	heap = Vector4.ZERO
 	_rects = {}
 
 
@@ -88,9 +93,15 @@ static func height(x: float, z: float) -> float:
 	return 0.0
 
 
+## 토산의 비탈(없으면 0)
+static func heap_at(x: float, z: float) -> float:
+	var d := Vector2(x - heap.x, z - heap.y).length()
+	return HEAP_H * heap.w * clampf((HEAP_R - d) / (HEAP_R - HEAP_TOP), 0.0, 1.0)
+
+
 ## 높이가 크게 달라 칼이 닿지 않는가
 static func sheer(a: Vector2, b: Vector2) -> bool:
-	return on and absf(height(a.x, a.y) - height(b.x, b.y)) > 2.6
+	return on and absf(height(a.x, a.y) - height(b.x, b.y) + (heap_at(a.x, a.y) - heap_at(b.x, b.y) if heap.w > 0.0 else 0.0)) > 2.6
 
 
 ## 걸어서 갈 수 없는 곳인가(부대가 과녁을 고를 때)

@@ -411,6 +411,23 @@ static func prepare_direct(w: World, a: Dictionary, lv: int = 1) -> Dictionary:
 		"ratio": ratio, "odds": odds(w, a)}
 
 
+## 성을 두고 싸울 때의 준비(src/battle/preps.gd): 같은 달 같은 땅이면 지도의 창과 싸움터가 같은 답을 낸다
+static func prep_seed(w: World, a: Dictionary) -> int:
+	return hash([a.to, a.get("faction", ""), a.get("from", ""), w.now()]) & 0x7fffffff
+
+
+## 준비의 값을 치를 주머니. 한 달 더 에워싸면 온 군사가 먹는 곡식이 든다
+static func purse(w: World, a: Dictionary) -> Dictionary:
+	return {"gold": int(w.factions[w.player].gold), "grain": w.grain(), "month_grain": int(int(a.troops) * Rules.GRAIN_PER_TROOP)}
+
+
+static func pay(w: World, result: Dictionary) -> void:
+	var c: Dictionary = result.get("spent", {})
+	var f: Dictionary = w.factions[w.player]
+	f.gold = maxi(0, int(f.gold) - int(c.get("gold", 0)))
+	f.grain = maxi(0, int(f.grain) - int(c.get("grain", 0)))
+
+
 ## 직접 싸운 결과를 넣는다. result = {win, ally_left(0~1), enemy_left(0~1)}
 static func apply_direct(w: World, a: Dictionary, result: Dictionary) -> Dictionary:
 	var def := defender_side(w, a.to, a.get("surprise", false))
@@ -490,8 +507,8 @@ static func _feat(w: World, a: Dictionary, us: Dictionary, grade: String, r: Dic
 
 
 ## 성을 연 길마다 성벽이 다치는 만큼(직접 싸웠을 때. 맡기면 10)
-const OPEN_COST := {"yield": 4.0, "gate": 10.0, "wall": 6.0, "call": 4.0, "ruse": 0.0, "sortie": 6.0}
-const OPEN_SAY := {"yield": "성 밖의 군사를 모두 잃은 성이 문을 열었다", "gate": "충차로 문을 부수고 들어갔다", "wall": "벽을 넘어 빗장을 들었다", "call": "적장을 끌어내 꺾자 문이 열렸다", "ruse": "성안의 우리 사람이 문을 열었다", "sortie": "성 밖으로 나온 적을 깨뜨렸다"}
+const OPEN_COST := {"yield": 4.0, "gate": 10.0, "wall": 6.0, "call": 4.0, "ruse": 0.0, "sortie": 6.0, "dig": 3.0}
+const OPEN_SAY := {"yield": "성 밖의 군사를 모두 잃은 성이 문을 열었다", "gate": "충차로 문을 부수고 들어갔다", "wall": "벽을 넘어 빗장을 들었다", "call": "적장을 끌어내 꺾자 문이 열렸다", "ruse": "성안의 우리 사람이 문을 열었다", "sortie": "성 밖으로 나온 적을 깨뜨렸다", "dig": "땅굴로 들어가 문을 열었다"}
 
 
 ## 싸움 결과를 세상에 넣는다

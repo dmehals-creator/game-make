@@ -13,6 +13,7 @@ signal epilogue(id: String)   # 이긴 판의 끝맺음 그림자극(시나리�
 signal to_next(id: String)    # 이긴 판의 「이어지는 이야기」(시나리오 자료의 next — 옛 지도의 판에서만)
 signal interlude(id: String, setup: Dictionary, ctx: Dictionary)   # 막과 막 사이의 그림자극. setup이 있으면 그 뒤에 바로 싸움으로, 없으면 지도로
 
+const Preps = preload("res://src/battle/preps.gd")
 const Story = preload("res://src/battle/story.gd")
 const MapView = preload("res://src/strategy/map_view.gd")
 const Companion = preload("res://src/battle/companion.gd")
@@ -3825,6 +3826,7 @@ func _attack_build(from: String, to: String, st: Dictionary, maxt: int) -> void:
 				break
 		if by_wall:
 			lines.append("[color=#B3261E][b]공성전[/b] — 직접 싸우면 성을 연다. 문 · 벽 · 말 · 꾀 가운데 길을 고른다.[/color]")
+			lines.append("[color=#23435C]%s[/color]" % _prep_line(a, false, [st.leader] + Array(st.lieuts)))
 		var al := _allies_line([st.leader] + Array(st.lieuts))
 		if al != "":
 			lines.append(al)
@@ -3877,6 +3879,29 @@ func _attack_build(from: String, to: String, st: Dictionary, maxt: int) -> void:
 func _by_wall(a: Dictionary, sp: Dictionary) -> bool:
 	return float(w.provs[a.to].wall) >= 50.0 and not a.get("surprise", false) and not a.get("trapped", false) \
 		and String(sp.get("battle", "")) == "" and not sp.has("half") and not sp.has("backs")
+
+
+## 첩자와 책사가 알아낸 적의 준비(싸움터의 작전 회의와 같은 답)
+func _prep_line(a: Dictionary, defending: bool, ours: Array) -> String:
+	var them: String = a.faction if defending else w.provs[a.to].owner
+	var side := BattleCalc.attacker_side(w, a) if defending else BattleCalc.defender_side(w, a.to)
+	var wit := float(BattleCalc.sharpest(w, side).wit)
+	var mine := 0.0
+	for cid in ours:
+		if cid != "" and w.chars.has(cid):
+			mine = maxf(mine, float(w.chars[cid].get("int", 0)))
+	var sd := BattleCalc.prep_seed(w, a)
+	var all: Array
+	if defending:
+		all = Preps.foe_att(sd, Sight.model_of(w, a.to) == "moat")
+	else:
+		all = Preps.foe_def(sd, float(w.provs[a.to].wall), wit, clampi(int(Game.settings.difficulty), 0, 2))
+		all.pop_back()
+	var spy := Plots.agent(w, them)
+	var seen := Preps.known(all, spy, mine, wit)
+	if seen.is_empty():
+		return "적이 무엇을 갖추었는지 모른다 — 첩자를 보내거나 책사를 데려가면 알 수 있다."
+	return "%s — 적은 [b]%s[/b]%s 갖추었다." % ["첩자의 말" if spy else "책사의 눈", Preps.names(seen) if all.size() > seen.size() else World.eul(Preps.names(seen)), " 말고도 %d가지를 더" % (all.size() - seen.size()) if all.size() > seen.size() else ""]
 
 
 ## 「직접 싸운다 (한신)」 — 이름난 싸움이면 그 이름으로
@@ -4049,6 +4074,7 @@ func _dlg_defend(i: int) -> void:
 			break
 	if there.any(func(x): return _by_wall(a, Special.find(w, a, true, x))):
 		v.add_child(_rich("[color=#B3261E][b]공성전[/b] — 직접 막으면 우리 성벽 위에서 싸운다. 해가 질 때까지 버티면 이긴다.[/color]", 24, 920))
+		v.add_child(_rich("[color=#23435C]%s[/color]" % _prep_line(a, true, [ds.leader] + Array(ds.lieuts)), 24, 920))
 	if foe == "xiangyu" and not there.is_empty():
 		v.add_child(_rich("직접 막으면 [b]항우가 몸소 나선다[/b] — 벨 수는 없지만, 붙들어 지치게 하면 물러난다%s." % (" (지침 +%d)" % roundi(Hegemon.wear(Hegemon.TIRED_FACE)) if by_lord else ""), 24, 920))
 	v.add_child(_rich("맡기면 지켜 낼 가능성 [b][color=%s]약 %s[/color][/b]" % [col, _pct(o)], 30, 920))
@@ -4157,6 +4183,7 @@ func _scene_setup(a: Dictionary, defending: bool, hero: String = "") -> Dictiona
 		"us_troops": int(p.troops) if defending else int(a.troops), "them_troops": int(a.troops) if defending else int(s.def_troops),
 		"us_train": float(p.train) if defending else float(a.train), "them_train": float(a.train) if defending else float(s.def_train),
 		"wall": float(p.wall), "inside": not defending and Plots.agent(w, them_f), "surprise": a.get("surprise", false),
+		"prep_seed": BattleCalc.prep_seed(w, a), "spy": Plots.agent(w, them_f), "purse": BattleCalc.purse(w, a),
 		"them_name": f.name, "them_color": f.color, "them_seal": f.seal,
 		"them_leader": them_name, "them_id": them_leader, "them_lord": them_leader != "" and w.is_lord(them_leader),
 		"them_wit": wit.wit, "them_wit_id": wit.id, "them_wit_name": wit.name,

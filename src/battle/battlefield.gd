@@ -502,6 +502,10 @@ func mound_height(p: Vector3) -> float:
 static func ground_at(x: float, z: float) -> float:
 	if Bulwark.on and z < -76.2:
 		return Bulwark.height(x, z)
+	if Bulwark.on and Bulwark.heap.w > 0.0 and absf(x - Bulwark.heap.x) < Bulwark.HEAP_R:
+		var m := Bulwark.heap_at(x, z)
+		if m > 0.0:
+			return m          # 쌓이는 토산: 올라선 사람도 함께 높아진다
 	var up := 0.0
 	if bed_on:
 		var bd := absf(z - bed_c.x - bed_c.y * sin(x * bed_c.z + bed_c.w))

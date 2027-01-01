@@ -1380,6 +1380,8 @@ func _finish(win: bool) -> void:
 			result["king"] = war.king.reeled          # 몸소 나온 항우를 물러나게 했다(지도에서도 그만큼 지친다)
 		if not result_duel.is_empty():
 			result["duel"] = result_duel
+		if war.siege != null and not war.siege.purse.is_empty():
+			result["spent"] = war.siege.spent()          # 준비에 든 금과 곡식
 		if war.siege != null and not war.siege.mine and war.siege.opened != "":
 			result["opened"] = war.siege.opened          # 성을 연 길: 지도의 성벽이 덜 다친다
 		if story == null and win:

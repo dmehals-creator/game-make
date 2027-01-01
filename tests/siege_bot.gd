@@ -11,6 +11,7 @@ var _seen := ""
 var _look := 0.0
 var _sent := false
 var _jumped := false
+var _told := ""
 
 
 ## 이 봇이 맡을 때인가: 성 밖의 적을 깨뜨린 뒤, 또는 지키는 싸움
@@ -33,6 +34,11 @@ func command(war, delta: float) -> void:
 		for t in 2:
 			bot.note("  %s %s" % [["우리", "적"][t], " | ".join(war.army.alive_units(t).map(func(u): return "%s %d 사%d 맞%.1f 명%d(%s) %d,%d→%d,%d" % [u.name, u.men, u.morale, u.engaged, u.order, u.by, u.pos.x, u.pos.y, u.goal.x, u.goal.y]))])
 		bot.note("  영웅 %s 체력 %.0f · 떨어진 %s" % [str(bot.battle.hero.pos2().round()), bot.battle.hero.hp, str(war.crowd.fallen_off)])
+	if sg.works != null:
+		var told := " · ".join(PackedStringArray(sg.works.rows().map(func(q): return "%s %s" % [q[0], q[2]])))
+		if told != _told:
+			_told = told
+			bot.note("흙일: %.0f초 %s" % [sg.clock, told])
 	_order_t -= delta
 	if _order_t > 0.0 or sg.mine or bot._style in ["solo", "idle", "hint"]:
 		return

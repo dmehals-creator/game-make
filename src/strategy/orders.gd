@@ -247,6 +247,7 @@ static func attack(w: World, from: String, to: String, leader: String, lieuts: A
 
 
 static func finish_direct(w: World, a: Dictionary, result: Dictionary) -> Dictionary:
+	BattleCalc.pay(w, result)
 	var r := BattleCalc.apply_direct(w, a, result)
 	Events.check(w)
 	return {"ok": true, "msg": "이겼다" if r.win else "졌다", "battle": r}

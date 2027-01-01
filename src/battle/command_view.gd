@@ -8,6 +8,9 @@ const Army = preload("res://src/battle/army.gd")
 const GLYPH := Army.GLYPH
 const WBOX := 404.0            # 책사 칸의 너비
 
+const Preps = preload("res://src/battle/preps.gd")
+var _prep_btn := {}
+var _prep_head: Label = null
 var war = null
 var battle = null
 var on := false
@@ -166,6 +169,7 @@ func _wipe() -> void:
 		ways.queue_free()
 		ways = null
 	_way_btn.clear()
+	_prep_btn.clear()
 	_wit_btn.clear()
 	_form_btn.clear()
 	_plot_btn.clear()
@@ -542,35 +546,53 @@ func _card(name: String, small: String, text: String, w: float, cb: Callable) ->
 	return b
 
 
-## 성을 여는 네 길(치는 싸움), 지키는 싸움의 쓰임새
+## 공성의 준비(치는 쪽 둘, 지키는 쪽 셋 — preps.gd): 추천이 미리 골라져 있어 그대로 나서도 된다
 func _siege_cards(v: VBoxContainer, W: float) -> void:
 	var sg = war.siege
-	if sg.mine:
-		v.add_child(_lab("지키는 싸움 — 우리가 벽 위에 선다. 해가 질 때까지(2분 30초) 버티거나 병기를 모두 부수면 이긴다.", 21, Color("#23435c"), Game.font_bold, W))
-		for q in [["heavy", "사다리 머리에서 세게 세 번 — 밀어 넘어뜨린다"], ["chance", "벽 아래에 적이 몰리면 — 돌과 끓는 물"], ["cmd_volley", "쇠뇌대의 불화살 — 다가오는 병기를 태운다"], ["cmd_charge", "문을 열고 기병을 내보낸다 — 병기를 부순다"]]:
-			var h := HBoxContainer.new()
-			h.add_theme_constant_override("separation", 12)
-			var key := _lab(Game.button_name(q[0]), 20, Game.HAN)
-			key.custom_minimum_size.x = 92.0
-			key.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-			h.add_child(key)
-			h.add_child(_lab(q[1], 20, Game.INK2))
-			v.add_child(h)
-		return
-	v.add_child(_lab("여는 길 — 부대와 병기가 그리로 간다(%s · 싸우다 바꿀 수 있다)" % ("LB · RB" if Game.pad else "Q · E"), 21, Game.INK3))
+	var line: String = sg.foe_line()
+	v.add_child(_lab("적의 준비 — %s" % line, 21, Color("#23435c"), Game.font_bold, W))
+	var ids: Array = Preps.DEF if sg.mine else Preps.ATT
+	_prep_head = _lab("", 21, Game.INK3)
+	v.add_child(_prep_head)
 	var g := GridContainer.new()
 	g.columns = 2
 	g.add_theme_constant_override("h_separation", 10)
 	g.add_theme_constant_override("v_separation", 6)
 	v.add_child(g)
-	for w in sg.ORDER:
+	for w in ids:
 		var id: String = w
-		var no: String = sg.why_not(w)
-		var b := _card(sg.WAYS[w].name, "", no if no != "" else sg.WAYS[w]["do"], (W - 10.0) * 0.5, func() -> void: _pick_way(id))
+		var info: Dictionary = Preps.INFO[id]
+		var no: String = sg.prep_why(w)
+		var small := []
+		if int(info.gold) > 0:
+			small.append("금 %d" % int(info.gold))
+		if int(info.month) > 0:
+			small.append("한 달")
+		var hurt: Array = Preps.foiled_by(id, sg.seen) if not sg.mine else []
+		if sg.mine and sg.seen.any(func(x): return x in info.foe):
+			small.append("잘 먹힌다")
+		var text: String = no if no != "" else ("적의 %s에 막히기 쉽다" % Preps.names(hurt) if not hurt.is_empty() else String(info["do"]))
+		var b := _card(info.name, " · ".join(PackedStringArray(small)), text, (W - 10.0) * 0.5, func() -> void: _take(id))
 		b.disabled = no != ""
 		b.modulate.a = 1.0 if no == "" else 0.5
 		g.add_child(b)
+		_prep_btn[w] = b
+	if sg.mine:
+		return
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	v.add_child(h)
+	h.add_child(_lab("먼저 갈 길 %s" % ("LB · RB" if Game.pad else "Q · E"), 19, Game.INK3))
+	for w in sg.ORDER:
+		var id: String = w
+		var b := _btn(String(sg.WAYS[w].name).split(" — ")[0], func() -> void: _pick_way(id), 20)
+		h.add_child(b)
 		_way_btn[w] = b
+
+
+func _take(id: String) -> void:
+	war.siege.take(id)
+	_mark_cards()
 
 
 func _pick_way(id: String) -> void:
@@ -601,6 +623,17 @@ func _pick_grand(p: String) -> void:
 func _mark_cards() -> void:
 	for w in _way_btn:
 		_mark(_way_btn[w], w == war.siege.way)
+		var shut: bool = war.siege.why_not(w) != ""
+		_way_btn[w].disabled = shut
+		_way_btn[w].modulate.a = 0.45 if shut else 1.0
+	for w in _prep_btn:
+		if is_instance_valid(_prep_btn[w]):
+			_mark(_prep_btn[w], w in (war.siege.def if war.siege.mine else war.siege.att))
+	if _prep_head != null and is_instance_valid(_prep_head):
+		var c: Dictionary = war.siege.spent()
+		var bill := ("   드는 값 금 %d%s" % [int(c.gold), " · 곡식 %d석" % int(c.grain) if int(c.grain) > 0 else ""]) if int(c.gold) + int(c.grain) > 0 else ""
+		var slow: bool = not war.siege.mine and Preps.month(war.siege.att) > 0
+		_prep_head.text = "공성 준비 — 둘%s%s" % [bill, "   (한 달 동안 성안도 하나 더 갖춘다)" if slow else ""] if not war.siege.mine else "수성 준비 — 셋%s" % bill
 	for f in _form_btn:
 		_mark(_form_btn[f], f == war.form)
 	for p in _plot_btn:
