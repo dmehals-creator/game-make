@@ -11,8 +11,8 @@ const Works = preload("res://src/render/works.gd")
 
 const MOUND := Vector2(46.0, -62.0)
 const SHAFT := Vector2(-46.0, -50.0)
-const EXIT := Vector2(-28.0, -106.0)          # 땅굴이 뚫리는 마당의 자리
-const PIT := Vector2(28.5, -101.0)            # 지키는 쪽이 토산 밑으로 파 들어가는 자리
+const EXIT: Vector2 = Bulwark.DIGS[1]          # 땅굴이 뚫리는 마당의 자리
+const PIT: Vector2 = Bulwark.DIGS[0]            # 지키는 쪽이 토산 밑으로 파 들어가는 자리
 const BAR := Vector2(0.0, -97.2)
 const RAISE_SEC := [13.0, 30.0]               # 일꾼이 다 찼을 때 토산을 다 쌓는 때(우리가 · 적이). 우리 것이 느리면 사다리가 먼저 걸려 쓸 데가 없었다
 const DIG_SEC := 40.0
@@ -520,7 +520,7 @@ func raid(u) -> void:
 func rows() -> Array:
 	var out := []
 	if not mound.is_empty():
-		out.append(["토산", mound.k, ("무너졌다" if mound.fall >= 0.0 else "쌓다 말았다") if mound.dead else ("다 쌓았다" if mound.done else ("쌓는다" if mound.crew.hands >= mound.crew.least else "일꾼이 없다"))])
+		out.append(["토산", mound.k, ("무너졌다" if mound.fall >= 0.0 or mound.done or sg.stats.get("sap", 0) == 1 else "멈췄다") if mound.dead else ("다 쌓았다" if mound.done else ("쌓는다" if mound.crew.hands >= mound.crew.least else "일꾼이 없다"))])
 	if not tunnel.is_empty() and (not sg.mine or tunnel.dead or tunnel.done or "jar" in sg.def or tunnel.k > 0.8):
 		out.append(["땅굴", tunnel.k, "뚫렸다" if tunnel.done else ("막혔다" if tunnel.dead else ("판다" if tunnel.crew.hands >= tunnel.crew.least else "일꾼이 없다"))])
 	return out

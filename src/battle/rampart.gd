@@ -6,6 +6,7 @@ extends RefCounted
 const Works = preload("res://src/render/works.gd")
 const Mannequin = preload("res://src/render/mannequin.gd")
 const Banner = preload("res://src/render/banner.gd")
+const Bulwark = preload("res://src/battle/bulwark.gd")
 
 const H := 9.0                    # 성벽 위 길
 const DEEP := 7.0                 # 성벽 위 길의 너비
@@ -976,7 +977,13 @@ static func hang(city: Dictionary, color: Color) -> void:
 ## in_ = 집이 설 자리(base의 x, z), hall = 관아의 자리, hs = 관아의 크기, hole = 비워 둘 자리(명물)
 static func streets(f: Node3D, base: Transform3D, team: Color, rng: RandomNumberGenerator, in_: Rect2, hall: Vector3, hs := 1.0, hole := Rect2()) -> void:
 	var lots := [[], [], []]
+	# 성을 치고 지키는 싸움터면 흙일하는 자리(earthwork.gd의 PIT · EXIT)에는 집을 짓지 않는다: 일꾼이 지붕 밑에서 파고 있었다(1/1)
+	var digs: Array = Bulwark.DIGS if Bulwark.on else []
 	var free := func(x: float, z: float, r: float) -> bool:
+		var g := base * Vector3(x, 0.0, z)
+		for q in digs:
+			if Vector2(g.x, g.z).distance_to(q) < 7.5:
+				return false
 		return in_.grow(-r * 0.5).has_point(Vector2(x, z)) and not (absf(x - hall.x) < 19.0 * hs and absf(z - hall.z - 2.0 * hs) < 15.0 * hs) and not hole.grow(2.0).has_point(Vector2(x, z))
 	# 큰길가: 길을 바라보는 집
 	var z := in_.end.y - 5.0

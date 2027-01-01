@@ -16,6 +16,7 @@ const LATCH := 18.4                # 벽 위에서 빗장을 드는 자리(문�
 const GATE_TOP := 10.4             # 문루 앞길: 성가퀴와 문루 사이. 장수만 건너다닌다
 const DEPTH := -110.8              # 마당의 북쪽 끝
 const YARD := 34.0
+const DIGS := [Vector2(28.5, -101.0), Vector2(-28.0, -106.0)]      # 마당의 흙일하는 자리(토산 밑 파기 · 땅굴이 뚫리는 곳)
 const HEAP_R := 9.5                # 토산의 밑 · 꼭대기 반지름과 높이(성벽보다 높다)
 const HEAP_TOP := 4.3
 const HEAP_H := 11.0

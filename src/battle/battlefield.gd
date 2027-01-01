@@ -1017,6 +1017,8 @@ func _build_rocks() -> void:
 			var p := Vector3(randf_range(-130, 130), 0, randf_range(-160, 60))
 			if way == "city" and p.z < -100.0 or absf(p.z - RIVER_Z) < 9.0 or in_bed(Vector2(p.x, p.z), 1.15) or in_reeds(Vector2(p.x, p.z), 0.15) or Vista.held(_holds, p) or Camp.held(way, p):
 				continue
+			if Bulwark.on and (p.z < Bulwark.Z - 3.0 and absf(p.x) < 60.0 or Vector2(p.x, p.z).distance_to(Vector2(46.0, -62.0)) < 14.0 or Vector2(p.x, p.z).distance_to(Vector2(-46.0, -50.0)) < 7.0):
+				continue          # 성안과 토산 · 땅굴의 자리에는 바위가 없다
 			var big := randf() < 0.25
 			if not big and absf(p.x) < 34.0 and p.z > -30.0 and p.z < 20.0:
 				continue
