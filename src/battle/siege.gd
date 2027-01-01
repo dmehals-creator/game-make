@@ -946,7 +946,7 @@ func _lad_tick(k: int, delta: float) -> void:
 				l.dead = true
 				l.node.visible = false
 			else:
-				l.z = _home_z(LAD_FROM) - (10.0 if mine else 0.0)
+				l.z = _home_z(LAD_FROM) - (10.0 if mine else 34.0)
 				l.hp = 3
 		return
 	l.v = 0.0
@@ -1074,14 +1074,40 @@ func _foe_pour(delta: float) -> void:
 		var at := Vector2(l.x, -78.5)
 		if crowd.query(at, 5.0, 0).size() < 3 and battle.hero.pos2().distance_to(at) > 5.0:
 			continue
-		_pour_t = randf_range(10.0, 14.0) * (0.65 if "water" in def and "log" in def else 1.0) * (1.8 if works.manned else 1.0)
+		_pour_t = randf_range(6.5, 9.0) * (0.65 if "water" in def and "log" in def else 1.0) * (1.8 if works.manned else 1.0)
 		if "water" in def and (not "log" in def or randf() < 0.5):
 			war.tip("pour", "벽 위에서 끓는 물이 쏟아진다 — 벽을 지키는 군사를 쇠뇌로 누르자")
 			scald(at, 0, 5)
 		else:
 			war.tip("roll", "벽 위에서 통나무가 굴러 내린다 — 김이 오르면 비켜서자")
 			roll(l.x, 0)
+			_knock(l)
 		return
+
+
+## 통나무에 세 번 맞은 우리 사다리는 넘어간다. 뒤에 둔 새 사다리를 다시 밀고 온다
+func _knock(l: Dictionary) -> void:
+	l.hp -= 1
+	if l.hp > 0:
+		return
+	var k := lads.find(l)
+	get_tree().create_timer(0.7, false).timeout.connect(func() -> void:
+		if opened != "" or not l.on:
+			return
+		l.fall = 0.0
+		l.on = false
+		Bulwark.dock(k, false)
+		if climbs.has(k):
+			climbs[k].clear()
+			climbs.erase(k)
+		_up.clear()
+		crowd.killer = "넘어진 사다리"
+		for i in crowd.query(Vector2(l.x, -80.0), 4.0, 0):
+			if absf(crowd.pos[i].x - float(l.x)) < 1.4:
+				crowd.damage(i, 30.0, Vector2(0, 1), 5.0, 4.0, false)
+		battle.hud.banner("사다리가 넘어갔다", "뒤의 새 사다리를 밀고 온다", false, 2.4)
+		Game.sfx("fall", -1.0, 0.7)
+		army.add_tide(-5.0))
 
 
 ## 지키는 적의 불화살: 다가온 충차를 태운다
