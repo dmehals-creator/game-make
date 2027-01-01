@@ -1,0 +1,51 @@
+{
+ "liubang": {
+  "cloth": "#1c4a54",
+  "armor": "#2b2c33",
+  "trim": "#c79a3a",
+  "cape": "#1d3f55",
+  "lining": "#173545",
+  "hem": "#1f5a62",
+  "band": "#1c4a54",
+  "wear": {
+   "tie": "#1f5a62",
+   "collar": "#20242c",
+   "sash": "#24505c",
+   "sleeve": "#cbbfa6",
+   "tassel": "#1f5a62"
+  },
+  "cord": "#b08b41"
+ },
+ "xiangyu": {
+  "cloth": "#5e1518",
+  "armor": "#26272b",
+  "trim": "#8d6d3c",
+  "cape": "#93161c",
+  "lining": "#5e1115",
+  "hem": "#8e1a1d",
+  "wear": {
+   "tie": "#6b4b2a",
+   "collar": "#17161a",
+   "sash": "#7c1a1c",
+   "tassel": "#8a2027"
+  },
+  "cord": "#8f1c1e"
+ },
+ "hanxin": {
+  "cloth": "#d9cfb8",
+  "armor": "#2a2b30",
+  "trim": "#7fa08c",
+  "cape": "#1f4653",
+  "lining": "#183641",
+  "hem": "#3f6f60",
+  "wear": {
+   "tie": "#3f6f60",
+   "collar": "#26262b",
+   "crossed": "#e2d9c3",
+   "piping": "#4f7d6b",
+   "sash": "#4c7b69",
+   "tassel": "#2f5a4d"
+  },
+  "cord": "#6f9d88"
+ }
+}

@@ -217,16 +217,14 @@ static func way(p: Vector2, to: Vector2, lone := false, lane := 0.35) -> Vector2
 	if a == 2 and p.y > STAIR_B and absf(absf(p.x) - STAIR) < 1.5 and (b != 1 or (p.x > 0.0) != (to.x > 0.0)):
 		return Vector2(STAIR * signf(p.x), STAIR_B - 1.6)
 	if a == b and (a != 1 or (p.x > 0.0) == (to.x > 0.0)):
-		if a == 0 and p.y < -78.0 and on_ladder(p):
-			return Vector2(p.x, -74.0)
-		return _round(p, to) if a == 2 else to
+		return _round(p, to) if a == 2 else (_foot(p, to) if a == 0 else to)
 	if a != 1 and b != 1:
 		if not gate:
 			return to
 		var in_ := 3.5 - 2.6 * lane
 		var x := clampf(p.x, -in_, in_)
 		if a == 0:
-			return Vector2(x, -98.0) if absf(p.x) < 3.7 and p.y < -77.6 else Vector2(x, -78.6)
+			return Vector2(x, -98.0) if absf(p.x) < 3.7 and p.y < -77.6 else _foot(p, Vector2(x, -78.6))
 		return Vector2(x, -75.0) if absf(p.x) < 3.7 and p.y > -96.8 else _round(p, Vector2(x, -96.0))
 	if a == 0 or a == 1 and b == 0:
 		var k := 0 if (p.x if a == 1 else to.x) < 0.0 else 1
@@ -234,12 +232,35 @@ static func way(p: Vector2, to: Vector2, lone := false, lane := 0.35) -> Vector2
 			return to
 		var lx: float = LAD_X[k]
 		if a == 0:
-			return Vector2(lx, -86.5) if absf(p.x - lx) < 0.8 and p.y < -74.8 else Vector2(lx, -75.2)
+			return Vector2(lx, -86.5) if absf(p.x - lx) < 0.8 and p.y < -74.8 else _foot(p, Vector2(lx, -75.2))
 		return Vector2(lx, -74.0) if absf(p.x - lx) < 0.8 else Vector2(lx, -85.6)
 	var sx := STAIR * signf(p.x if a == 1 else to.x)
 	if a == 1:
 		return Vector2(sx, STAIR_B - 1.5) if absf(p.x - sx) < 0.9 else Vector2(sx, -88.8)
 	return Vector2(sx, -88.5) if absf(p.x - sx) < 0.9 else _round(p, Vector2(sx, STAIR_B - 1.4))
+
+
+## 성벽 밑에서는 걸린 사다리가 기둥처럼 가로막는다(walk): 매달린 몸은 옆으로 비켜설 수 없고, 옆구리로는 지나갈 수 없다.
+## 그래서 내려설 몸은 먼저 발치 앞까지 곧게 내려서고, 지나갈 몸은 발치 앞으로 돌아간다(그대로 두면 문이 열려도 사다리에 붙어 옆으로만 걷는다)
+static func _foot(p: Vector2, to: Vector2) -> Vector2:
+	if p.y > LAD_A and to.y > LAD_A:
+		return to
+	for n in 2:
+		var k := n if to.x > p.x else 1 - n          # 가는 길에 먼저 만나는 사다리부터
+		if not ladder[k]:
+			continue
+		var c: float = LAD_X[k]
+		var at := p.x - c
+		if absf(to.x - c) < 1.5:          # 이 사다리의 발치나 아랫도막으로 간다: 앞에서 다가간다
+			return to if absf(at) < 0.8 or to.y > LAD_A and absf(at) < 1.5 else Vector2(c, LAD_A + 1.2)
+		if absf(at) < 1.5:
+			return Vector2(p.x, LAD_A + 2.0) if p.y < LAD_A + 0.5 else Vector2(to.x, maxf(to.y, LAD_A + 0.9))
+		if (at > 0.0) == (to.x > c):
+			continue
+		var side := signf(at) * 1.5
+		if minf(lerpf(p.y, to.y, (c + side - p.x) / (to.x - p.x)), lerpf(p.y, to.y, (c - side - p.x) / (to.x - p.x))) < LAD_A + 0.3:
+			return Vector2(c, LAD_A + 1.2)
+	return to
 
 
 ## 마당에서는 계단이 벽처럼 가로막는다: 사이에 계단이 있으면 발치로 돌아간다(그대로 두면 계단을 사이에 두고 마주 서서 끝나지 않는다)
