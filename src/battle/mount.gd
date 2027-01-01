@@ -324,6 +324,8 @@ func _flee(delta: float) -> void:
 	var home := Vector2(clampf(_horse_at.x, -40.0, 40.0), 12.0 if team == 0 else -96.0)
 	if who.pos2().distance_to(_horse_at) > 24.0 or not keep and _mt > 6.0:
 		home = _horse_at
+	if post != Vector2.INF:
+		home = post if _horse_at.distance_to(post) < 30.0 else _horse_at
 	_trot(home, 9.5, delta)
 
 
@@ -408,6 +410,19 @@ func settle_on(face: float) -> void:
 	_go(ON)
 	visible = true
 	carry(style.guard, 0.0, face, 0.0, 0.0)
+
+
+## 주인이 벽 위에 있는 동안 말은 이 자리에 서 있다(지키는 성의 마당)
+var post := Vector2.INF
+
+func tie(p: Vector2) -> void:
+	post = p
+	_set_down()
+	_horse_at = p
+	_horse_yaw = 0.0
+	_horse_v = 0.0
+	_go(FOOT)
+	visible = true
 
 
 ## 일기토 동안에는 들판의 말을 감춘다(그쪽의 말이 따로 있다)

@@ -220,7 +220,7 @@ func _ready() -> void:
 	# 한꺼번에 영웅에게 칼을 드는 병사의 수와 그 사이의 틈: 쉬움 · 보통 · 어려움
 	var lv := clampi(int(Game.settings.difficulty), 0, 2)
 	crowd.duel_max = [3, 4, 5][lv]
-	crowd.duel_gap = [0.34, 0.24, 0.18][lv]
+	crowd.duel_gap = [0.34, 0.215, 0.18][lv]
 	if campaign:
 		var ec := enemy_color()
 		crowd.set_team_color(Crowd.ZHAO, ec)
@@ -2634,13 +2634,21 @@ func line_up() -> void:
 
 ## 말을 타고 나서는 싸움인가: 들판에서는 영웅 · 부장 · 적장이 모두 탄다. 성을 칠 때는 성 밖까지만, 성을 지킬 때와 장막 둘레의 싸움은 걸어서
 func mounts() -> bool:
-	return not Game.has_arg("--on-foot") and (war == null or war.siege == null or not war.siege.mine) and (story == null or story.rides())
+	return not Game.has_arg("--on-foot") and (story == null or story.rides())
 
 
 ## 이 자리에서 말을 타도 되나. on = 지금 타고 있다(내리는 금과 다시 타는 금을 벌려 두어 오락가락하지 않게)
 func may_ride(p: Vector2, on: bool) -> bool:
 	if not crowd.walls:
 		return true
+	if war != null and war.siege != null and war.siege.mine:
+		# 지키는 성: 마당에서 타고 문길로 나가 성 밖을 달린다. 계단과 벽 위에서는 내린다
+		var B := Battlefield.Bulwark
+		if B.zone(p) == 1 or B.on_ladder(p):
+			return false
+		if B.zone(p) == 2 or p.y < -79.0:
+			return absf(p.x) < 4.8 or p.y < (-97.5 if on else -99.0)
+		return on or p.y > B.Z + 5.0
 	return Battlefield.Bulwark.zone(p) == 0 and p.y > Battlefield.Bulwark.Z + (17.0 if on else 27.0)
 
 
@@ -2666,6 +2674,11 @@ func _saddle_all() -> void:
 		a.saddle_up(coat_of(a.cid, k + 1), Array(cfg.get("relics", {}).get(a.cid, [])))
 		a.place(hero.pos2() + BESIDE[k] * 1.35, hero.yaw)
 		crowd.ally_pos[k] = a.pos2()
+	# 지키는 성: 말은 마당에 매여 있다가, 마당으로 내려오면 달려온다
+	if war != null and war.siege != null and war.siege.mine:
+		hero.horse.tie(Vector2(5.5, -101.5))
+		for k in allies.size():
+			allies[k].horse.tie(Vector2(-5.5 - 2.6 * k, -102.0))
 
 
 ## 말끼리 겹치지 않게 밀어낸다(말은 앞뒤로 길어 앞 · 가운데 · 뒤 세 곳에서 잰다). 부장이 영웅에게 더 많이 비켜 준다

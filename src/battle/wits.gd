@@ -18,7 +18,7 @@ const AGAIN := 0.9             # 방금 쓴 꾀는 한동안 덜 고른다(같�
 const AGAIN_SEC := 70.0
 const DRILL_SEC := 14.0
 const FOE_WIT := 70.0          # 적장의 지략이 이만은 되어야 꾀를 걸어 온다
-const FOE_EVERY := [64.0, 48.0, 38.0]
+const FOE_EVERY := [64.0, 42.0, 36.0]
 const FOE_SEC := {"order": 8.0, "word": 7.0}
 
 var war = null

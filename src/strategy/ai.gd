@@ -9,7 +9,7 @@ const CHU_ARMY_MONTHS := 8
 ## 새로 등을 돌린 나라와, 막 형양에 선 때: 이만큼은 우리 땅을 치지 않는다(앞줄을 다시 세울 틈. 초는 빼고)
 const CALM := 2
 ## 싸우는 나라가 한 달에 모으는 군사: 땅이 받쳐 줄 수의 이만큼 · 이만큼 차면 그만 · 천 명에 드는 금
-const LEVY := 0.02
+const LEVY := [0.018, 0.024, 0.030]     # 쉬움 · 보통 · 어려움
 const LEVY_TOP := 0.7
 const LEVY_GOLD := 60
 ## 짓고 나서도 이만큼은 남긴다(징병·상 주기 몫)
@@ -121,7 +121,7 @@ static func _levy(w: World, fid: String) -> void:
 	var cap := Rules.host_cap(w, fid)
 	if w.troops_of(fid) >= cap * LEVY_TOP:
 		return
-	var n := clampi(int(cap * LEVY), 300, 1500) / 100 * 100
+	var n := clampi(int(cap * LEVY[clampi(World.level, 0, 2)]), 300, 1500) / 100 * 100
 	var cost := n * LEVY_GOLD / 1000
 	if int(f.gold) < cost + AI_KEEP_GOLD:
 		return

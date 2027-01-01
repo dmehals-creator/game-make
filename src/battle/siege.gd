@@ -111,6 +111,9 @@ var _door_t := -1.0
 var _door_way := ""
 var _torch := false
 var _sally := 0.0
+var _ride := 0.0                     # 장수가 몸소 나가느라 열어 둔 문(0 = 닫힘, 열린 뒤 흐른 시간)
+var _rode := 0                       # 나간 횟수(시험이 본다)
+var _out := false                    # 장수가 성 밖에 있다
 var _torch_at := 75.0                  # 성안의 우리 사람이 횃불을 올리는 때(꾀를 고르면 30초)
 var _cut := 0.0                        # 문루를 비운 정도(영웅이 문루 앞길에 있을 때)
 var _cut_mat: ShaderMaterial = null
@@ -1540,6 +1543,8 @@ func _home_tick(delta: float) -> void:
 	_sally = maxf(0.0, _sally - delta)
 	if _sally > 0.0 and opened == "":
 		_sally_tick()
+	if opened == "":
+		_ride_tick(delta)
 	var end := HOLD_SEC if opened == "" else maxf(HOLD_SEC, _broke + lerpf(LAST_SEC, LAST_MIN, clampf((_broke - 90.0) / 60.0, 0.0, 1.0)))
 	var left := maxi(0, int(ceilf(end - clock)))
 	battle.objective = (todo() + "  해 질 때까지 %d:%02d" if opened == "" else "해가 질 때까지 문길을 막아라  %d:%02d") % [left / 60, left % 60]
@@ -1656,6 +1661,8 @@ func todo() -> String:
 func boil() -> bool:
 	if not mine or opened != "":
 		return false
+	if ride_out():
+		return true
 	var at := _under(battle.hero.pos2())
 	if at == Vector2.INF:
 		battle.hud.pop("벽 아래에 과녁이 없다", false)
@@ -1839,12 +1846,67 @@ func _sally_tick() -> void:
 				battle.fx.dust(Vector3(lads[k].x, 1.0, lads[k].z), 5.0, 26, 2.0)
 				battle.hud.pop("기병이 운제를 부쉈다", true)
 				army.add_tide(8.0)
-	if _sally < 17.0 and Bulwark.gate and not cav.any(func(u): return Bulwark.zone(u.pos) == 2):
+	if _sally < 17.0 and Bulwark.gate and _ride <= 0.0 and not cav.any(func(u): return Bulwark.zone(u.pos) == 2):
 		Bulwark.open_gate(false)
 	if _sally < 1.0:
 		_sally = 0.0
-		if Bulwark.gate:
+		if Bulwark.gate and _ride <= 0.0:
 			Bulwark.open_gate(false)
+
+
+# ---------- 몸소 나가기(M4-12, 1/1 운영자: "도시를 지킬 때 직접 말을 끌고 나갈 수도 있어야") ----------
+## 마당의 문 앞에 서서 E를 누르면 문이 열린다. 나가면 닫히고, 돌아와 문 앞에 서면 다시 열린다.
+## 문이 열린 동안은 적도 들어올 수 있다. 문 뒤를 흙으로 막았으면 나가지 못한다.
+const RIDE_MOST := 9.0               # 이만큼 지나면 문을 닫는다
+
+func at_gate() -> bool:
+	var p: Vector2 = battle.hero.pos2()
+	return mine and opened == "" and absf(p.x) < 8.0 and p.y < -87.0 and p.y > -104.5 and Bulwark.zone(p) == 2
+
+
+func ride_out() -> bool:
+	if not at_gate() or _ride > 0.0:
+		return false
+	if "earth" in def:
+		battle.hud.pop("문 안쪽을 흙으로 막아 나갈 수 없다", false)
+		return true
+	_ride = 0.01
+	_rode += 1
+	_leaves(1.3)
+	battle.hud.banner("문을 열어라", "짧게 치고 돌아온다 — 성 밖에서 문 앞에 서면 다시 연다", true, 2.4)
+	Game.sfx("gong", -4.0, 1.1)
+	return true
+
+
+func _leaves(to: float) -> void:
+	_swing(to > 0.0)
+	for i in 2:
+		create_tween().tween_property(_doors[i], "rotation:y", to if i == 0 else -to, 0.8)
+
+
+func _ride_tick(delta: float) -> void:
+	var p: Vector2 = battle.hero.pos2()
+	var was := _out
+	var lane := absf(p.x) < 5.2 and p.y < -76.0 and p.y > -90.5          # 문길 안
+	_out = Bulwark.zone(p) == 0 and not lane and not Bulwark.on_ladder(p)
+	if _out and not was:
+		army.add_tide(3.0)
+	if _ride <= 0.0:
+		if _out and battle.hero.hp > 0.0 and absf(p.x) < 7.0 and p.y < -68.0 and not "earth" in def and not Bulwark.gate:
+			_ride = 0.01
+			_leaves(1.3)
+			battle.hud.pop("문이 열린다 — 들어오라", true)
+		elif at_gate() and not "earth" in def:
+			war.tip("ride", "%s — 문을 열고 말을 달려 나간다" % Game.button_name("chance"), true)
+		return
+	_ride += delta
+	# 장수와 곁의 부장이 다 지났거나, 오래 열려 있었으면 닫는다(문길에 선 사람은 끼우지 않는다)
+	var near: bool = battle.allies.any(func(a): return a.visible and absf(a.pos2().x) < 5.2 and a.pos2().y < -76.0 and a.pos2().y > -90.5)
+	var through: bool = _ride > 2.5 and not lane and (_out and p.y > -72.0 or not _out and was == _out and _ride > 4.0)
+	if (through and not near or _ride > RIDE_MOST) and not lane:
+		_ride = 0.0
+		if _sally < 17.0:
+			_leaves(0.0)
 
 
 # ---------- 화면 ----------
@@ -1929,5 +1991,8 @@ func keys() -> Array:
 	if not "fire" in def or ram.dead and spare == 0:
 		var cd: float = battle.han_volley_cd
 		shot = ["cmd_volley", "쇠뇌" if cd <= 0.0 else "쇠뇌 %d" % ceili(cd), cd <= 0.0 and war.has_bows()]
+	if at_gate() and _ride <= 0.0:
+		return [["chance", "문 열고 나간다", not "earth" in def], shot,
+			["cmd_charge", "기병 나가라", cav and _sally <= 0.0 and not "earth" in def], ["cmd_hold", "지켜라", true]]
 	return [["chance", pour if boil_cd <= 0.0 else "%s %d" % [pour, ceili(boil_cd)], boil_cd <= 0.0], shot,
 		["cmd_charge", "기병 나가라", cav and _sally <= 0.0 and not "earth" in def], ["cmd_hold", "지켜라", true]]

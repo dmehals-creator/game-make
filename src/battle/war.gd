@@ -18,7 +18,7 @@ const Siege = preload("res://src/battle/siege.gd")
 const HERO_HURT := 2.0
 ## 부대끼리 맞붙을 때 적의 힘 [쉬움, 보통, 어려움]. 영웅이 에워싸여도 싸울 수 있게 된 만큼(12/25),
 ## 부대를 부리지 않고 칼만 휘두르면 우리 군대가 먼저 무너지게 — 맞수·보통에서 부리면 거의 이기고, 홀로 싸우면 반쯤 진다
-const FOE_POW := [1.8, 2.2, 2.6]
+const FOE_POW := [1.8, 2.36, 2.6]     # 보통을 올림(1/1 운영자: "난이도가 쉬움" — 전에는 2.2)
 const STORY_POW := 1.52        # 열전의 싸움은 저마다의 BOOK이 우리 힘을 정한다
 const CHAMP_K := 0.8           # 대열이 선 부대가 영웅의 칼을 견디는 만큼(crowd.gd의 champ_k)
 ## 영웅의 칼에 하나 쓰러질 때 부대가 겁먹는 만큼. 베는 맛은 그대로 두고, 적의 군대를 무너뜨리는 것은 부대와 함께여야 한다:
@@ -183,8 +183,8 @@ func spawn() -> void:
 	if ratio < 0.6:
 		army.add_unit(0, Army.INF, "예비대", Vector2.ZERO, PI, 50, m_us, 1.0, 26.0)
 	# 적의 수 k: 맞수면 1쯤. 힘이 크게 기울어도 완만하게 — 유리한 싸움도 싸움이고, 불리한 싸움도 부리기에 달렸다
-	var k: float = 1.02 * clampf(pow(ratio, 0.35), 0.6, 1.34) * [0.85, 1.0, 1.15][lv] * (1.0 + 0.08 * Array(cfg.get("allies", [])).size()) / 1.16
-	var hp: float = float(Game.arg_value("--foe-hp", "1.64")) * clampf(pow(ratio, 0.2), 0.8, 1.18) * [0.88, 1.0, 1.1][lv]
+	var k: float = 1.02 * clampf(pow(ratio, 0.35), 0.6, 1.34) * [0.85, 1.06, 1.15][lv] * (1.0 + 0.08 * Array(cfg.get("allies", [])).size()) / 1.16
+	var hp: float = float(Game.arg_value("--foe-hp", "1.64")) * clampf(pow(ratio, 0.2), 0.8, 1.18) * [0.88, 1.04, 1.1][lv]
 	crowd.ram_gap = float(Game.arg_value("--ram-gap", str(RAM_GAP)))
 	crowd.ram_top = float(Game.arg_value("--ram-top", str(RAM_TOP)))
 	crowd.trot = float(Game.arg_value("--trot", str(TROT)))
