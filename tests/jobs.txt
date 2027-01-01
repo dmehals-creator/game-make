@@ -68,6 +68,9 @@ play_march;300;서장;;--fixed-fps 60 -- --autotest --prologue --era march
 play_act3;300;서장;;--fixed-fps 60 -- --autotest --prologue --era act3
 play_act3_all;300;서장;;--fixed-fps 60 -- --autotest --prologue --era act3_all
 play_act3_wait;300;서장;;--fixed-fps 60 -- --autotest --prologue --era act3_wait
+play_altar;300;서장;;--fixed-fps 60 -- --autotest --prologue --era altar
+play_yield;300;서장;;--fixed-fps 60 -- --autotest --prologue --era yield
+play_decoy;300;서장;;--fixed-fps 60 -- --autotest --prologue --era decoy
 
 # --- 천하 지도 모의: 규칙 위반이 하나라도 있으면 어긋남. 역사대로 두는 봇은 모두 이겨야 한다
 sim_hz_history_1;300;====;규칙 위반 0;--script tests/strategy_sim.gd -- --bot history --seeds 1-7 --need 6

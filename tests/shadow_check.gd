@@ -4,7 +4,7 @@ extends Node
 ## godot --headless --path . res://tests/shadow_check.tscn [-- --list]
 
 const SHOWS := {"hanzhong": "res://src/story/prologue.gd", "xingyang": "res://src/story/xingyang.gd", "xingyang_end": "res://src/story/bigwind.gd",
-	"hanzhong_end": "res://src/story/tiptoe.gd"}
+	"hanzhong_end": "res://src/story/tiptoe.gd", "altar": "", "yield": "", "decoy": ""}          # 빈 것은 between.gd의 극
 const OUT := 0.03          # 손바닥이 소매 끝에서 적어도 이만큼 나와 있어야 한다(m)
 
 
@@ -14,7 +14,7 @@ func _ready() -> void:
 	var seen := 0
 	var people := {}
 	for id in SHOWS:
-		var s: Node = (load(SHOWS[id]) as GDScript).new()
+		var s: Node = (load(SHOWS[id]) as GDScript).new() if SHOWS[id] != "" else load("res://src/story/between.gd").new(id)
 		add_child(s)
 		await get_tree().process_frame
 		for b in (s.beats as Array).size():

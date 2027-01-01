@@ -236,14 +236,14 @@ func _say() -> void:
 	_spoken = true
 	var b: Dictionary = beats[beat]
 	var who: String = b.who
-	var t := Game.voice(who, b.key, 9)
+	var t: String = b.text if b.has("text") else Game.voice(who, b.key, 9)
 	var tell: bool = b.get("tell", false)
 	_line.text = _fold(t if tell else "“%s”" % t, 40, 1230.0)
 	_line.add_theme_color_override("font_color", Color(0.90, 0.80, 0.62) if tell else PALE)
 	_name.text = String(names.get(who, ""))
 	_set_face(who)
 	beat_len = 1.6 + t.length() * 0.095
-	if Game.voice_who == who:
+	if who != "" and Game.voice_who == who:
 		beat_len = Game.voice_len() + 0.8
 	beat_len += float(b.get("hold", 0.0))
 	beat_t = 0.0

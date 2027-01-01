@@ -3478,6 +3478,9 @@ func _dlg_event(q: Dictionary) -> void:
 			var b := _btn(ch.label, func() -> void:
 				Events.choose(w, q.id, idx)
 				_close_dialog()
+				if ch.has("play") and not quiet and not Game.settings.seen.get(ch.play, false):
+					interlude.emit(ch.play, {}, {})          # 짧은 그림자극을 보고 지도로(한 번 본 것은 건너뛴다)
+					return
 				_pump())
 			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			if ch.get("history", false):
