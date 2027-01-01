@@ -1,0 +1,19 @@
+{
+ "_설명": "적이 거는 꾀 가운데 우리 사람을 빼 가는 일(intrigue.gd). 모든 시나리오와 모든 임금의 판에 함께 실린다.",
+ "events": [
+  {
+   "id": "woo_seen",
+   "cond": {},
+   "chained": true,
+   "repeat": true,
+   "title": "밤에 온 편지",
+   "cast": [["@spy_by", "spy"]],
+   "text": "{spy_by}의 부하가 {spy_at}에서 편지 한 통을 가로챘다. {spy_from}의 사람이 {spy_who} 앞으로 쓴 것이다. 봉지와 금을 적고, 답을 기다린다는 말로 끝난다.\n\n{spy_who}에게 편지가 처음 온 것인지는 아무도 모른다.",
+   "choices": [
+    {"label": "불러서 함께 술을 마신다", "hint": "돈 −200 · {spy_who}의 충성 +14 · 이번 꾀는 끊어짐", "effects": [{"intrigue": "wine"}]},
+    {"label": "답장을 대신 써 보낸다", "hint": "꾀 밝은 사람이 있을수록 잘 됨 · 되면 두 달 동안 {spy_from} 쪽이 쳐들어오지 않음 · 안 되면 꾀가 이어짐", "effects": [{"intrigue": "reply"}]},
+    {"label": "편지를 보지 않고 태운다", "hint": "모든 장수의 충성 +2 · 꾀는 이어짐", "effects": [{"intrigue": "burn"}]}
+   ]
+  }
+ ]
+}

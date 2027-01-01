@@ -20,7 +20,7 @@ static func fill(w: World, t: String) -> String:
 		t = t.substr(0, a) + World.i_ga("·".join(PackedStringArray(ids.map(func(x): return w.cname(x))))) + t.substr(b + 1)
 	if not t.contains("{spy_"):
 		return t
-	return t.replace("{spy_from}", w.fname(w.spy.get("from", ""))).replace("{spy_at}", w.pname(w.spy.get("at", ""))).replace("{spy_by}", w.cname(w.spy.get("by", "")))
+	return t.replace("{spy_from}", w.fname(w.spy.get("from", ""))).replace("{spy_at}", w.pname(w.spy.get("at", ""))).replace("{spy_by}", w.cname(w.spy.get("by", ""))).replace("{spy_who}", w.cname(w.spy.get("who", "")))
 
 
 ## 이 막의 목표에서 남은 것 한 줄(기한이 되었을 때 무엇이 모자랐는지 말해 준다)
@@ -206,6 +206,8 @@ static func cond_ok(w: World, c: Dictionary, eid: String = "") -> bool:
 	if c.get("goal", false) and not goal_met(w):
 		return false
 	if c.get("lose", false) and not lose_met(w):
+		return false
+	if c.has("after_flag") and w.now() < int(w.flags.get("_at_" + String(c.after_flag[0]), -999999)) + int(c.after_flag[1]):
 		return false
 	if c.get("after_deadline", false):
 		if w.deadline() == 0 or w.now() <= w.deadline():
@@ -437,6 +439,8 @@ static func apply_effects(w: World, effects: Array) -> void:
 			strike(w, ef.strike)
 		elif ef.has("levy") or ef.has("truce") or ef.has("yield") or ef.has("stat") or ef.has("thin") or ef.has("revive") or ef.has("bait"):
 			Lords.effect(w, ef)
+		elif ef.has("intrigue"):
+			Intrigue.choice(w, ef.intrigue)
 		elif ef.has("spy"):
 			Plots.spy_choice(w, ef.spy)
 		elif ef.has("log"):
@@ -534,10 +538,26 @@ static func join(w: World, cid: String, loyalty: int) -> void:
 
 
 ## 한 세력이 땅·병사·장수를 들고 통째로 들어온다(항복·귀순)
-static func faction_join(w: World, fid: String, loyalty: int) -> void:
+## (1/1 운영자: "너무 쉽게 적이 항복해서 도시를 얻게 되는 것 같으니") 스스로 찾아온 벗(충성 85 이상)과 이야기가 넘어가는 때(whole)가 아니면
+## 임금이 앉은 땅 하나만, 군사 절반으로 온다. 다른 땅의 장수들은 따르지 않고 새 머리를 세워 싸운다.
+const HALF := 0.5
+
+static func faction_join(w: World, fid: String, loyalty: int, whole := false) -> void:
 	if not w.alive(fid):
 		return
-	for pid in w.provs_of(fid):
+	var lands := w.provs_of(fid)
+	if not whole and not w.old and loyalty < 85:
+		var lid: String = w.factions[fid].lord
+		var seat: String = w.chars[lid].at if w.chars.has(lid) and w.chars[lid].at in lands else capital(w, fid)
+		var stay := lands.filter(func(p): return p != seat and not w.chars_at(p, fid).is_empty())
+		for pid in lands:
+			if not pid in stay:
+				w.provs[pid].troops = int(int(w.provs[pid].troops) * HALF)
+				w.provs[pid].support = maxf(0.0, float(w.provs[pid].support) - 8.0)
+		if not stay.is_empty():
+			_split(w, fid, lands.filter(func(p): return not p in stay), stay, loyalty)
+			return
+	for pid in lands:
 		BattleCalc.change_owner(w, pid, w.player)
 	for cid in w.chars_of(fid):
 		var c: Dictionary = w.chars[cid]
@@ -552,6 +572,31 @@ static func faction_join(w: World, fid: String, loyalty: int) -> void:
 	f.grain = 0
 	f.alive = false
 	w.say("%s 땅과 군사를 들고 %s에 들어왔다." % [World.i_ga(w.factions[fid].name), w.fname(w.player)], "good")
+
+
+## 임금은 오고, 남은 땅은 따르지 않는다
+static func _split(w: World, fid: String, come: Array, stay: Array, loyalty: int) -> void:
+	var f: Dictionary = w.factions[fid]
+	var lid: String = f.lord
+	for cid in w.chars_of(fid):
+		if cid == lid or w.chars[cid].at in come:
+			w.chars[cid].faction = w.player
+			w.chars[cid].loyalty = loyalty if cid == lid else mini(100, loyalty + 15)
+			if not w.chars[cid].at in come:
+				w.chars[cid].at = come[0]
+			w.on_join(cid)
+	for pid in come:
+		BattleCalc.change_owner(w, pid, w.player)
+		w.provs[pid].governor = BattleCalc.best_governor(w, pid, w.player)
+	var head := ""
+	for cid in w.chars_of(fid):
+		if head == "" or BattleCalc.lead(w.chars[cid]) > BattleCalc.lead(w.chars[head]):
+			head = cid
+	f.lord = head
+	f.lord_name = ""
+	w.declare_war(fid, w.player)
+	w.say("%s %s 들고 왔다. 그러나 %s의 %s 따르지 않고 문을 닫았다." % [World.i_ga(w.cname(lid) if lid != "" else f.name), World.eul(" · ".join(PackedStringArray(come.map(func(p): return w.pname(p))))),
+		" · ".join(PackedStringArray(stay.map(func(p): return w.pname(p)))), World.i_ga(w.cname(head))], "warn")
 
 
 static func capital(w: World, fid: String) -> String:

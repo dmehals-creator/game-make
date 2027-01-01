@@ -40,13 +40,13 @@ static func suits(w: World, cid: String, rid: String) -> bool:
 	return own(cid, rid) or bare(w, cid, String(Encounters.relic(rid).get("fit", "cha"))) >= SUIT
 
 
-## 지니면 붙는 능력 {이름: 수}. 100을 넘는 몫은 붙지 않는다
+## 지니면 붙는 능력 {이름: 수}. 백을 넘는 몫은 붙지 않는다(항우의 무력만 110까지 — growth.gd)
 static func stats(w: World, cid: String, rid: String) -> Dictionary:
 	var k := MORE if suits(w, cid, rid) else 1.0
 	var st: Dictionary = Encounters.relic(rid).get("stats", {})
 	var out := {}
 	for s in st:
-		var n := mini(100 - int(w.chars[cid].get(s, 0)), roundi(float(st[s]) * k))
+		var n := mini(Growth.top(cid, s) - int(w.chars[cid].get(s, 0)), roundi(float(st[s]) * k))
 		if n > 0:
 			out[s] = n
 	return out

@@ -26,6 +26,8 @@ var meet_empty := 0
 var relics_got := 0                # 얻은 보물
 var relics_given := 0              # 건넨 보물
 var spy_log: Dictionary = {}
+var plots_n := 0
+var lured_n := 0
 var scheme_log: Dictionary = {}
 var lord_log: Dictionary = {}      # 패왕이 한 일: 걸음·싸움·쉼·유격에 돌아섬
 var event_log: Dictionary = {}     # 사건마다 몇 판에서 일어났는가(--events)
@@ -249,6 +251,8 @@ func _play(seed_value: int, w: World = null) -> Dictionary:
 		for e in w.chronicle:
 			print("  ", World.key_text(int(e.t)), " ", e.text)
 	var mine := w.provs_of(w.player)
+	plots_n += int(w.stats.get("intrigue", 0))
+	lured_n += int(w.stats.get("lured", 0))
 	var row := {"seed": seed_value, "ended": w.ended if w.ended != "" else "none", "date": w.date_text(), "months": months,
 		"provs": mine.size(), "troops": w.troops_of(w.player), "gold": w.gold(), "chu": w.chu, "max_chu": max_chu,
 		"invaded": invaded, "betrayals": int(w.stats.betrayals), "won": int(w.stats.won), "lost": int(w.stats.lost),
@@ -1230,7 +1234,7 @@ func _invariants(w: World, seed_value: int) -> void:
 			_err(seed_value, "없는 보물이나 겹친 보물 %s" % r)
 	for cid in w.chars:
 		for k in ["str", "int", "pol", "cha"]:
-			if int(w.chars[cid][k]) > 100:
+			if int(w.chars[cid][k]) > Growth.top(cid, k):
 				_err(seed_value, "%s 능력이 100을 넘음" % cid)
 	for q in w.queue:
 		if Events.find(w, q.id).is_empty():
@@ -1257,7 +1261,7 @@ func _summary(rows: Array) -> void:
 		avg /= float(months_win.size())
 	months_win.sort()
 	print("     기연 %s · 빈손 %d · 보물 %d(건넴 %d)" % [str(meet_log), meet_empty, relics_got, relics_given])
-	print("     첩자 %s" % str(spy_log))
+	print("     첩자 %s · 큰 꾀 %d번 · 빼앗긴 우리 장수 %d명" % [str(spy_log), plots_n, lured_n])
 	print("     계략 %s" % str(scheme_log))
 	if not lord_log.is_empty():
 		print("     패왕 %s" % str(lord_log))

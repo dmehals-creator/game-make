@@ -569,8 +569,7 @@ static func effect(w: World, ef: Dictionary) -> void:
 	elif ef.has("yield"):
 		answer(w, ef["yield"])
 	elif ef.has("stat"):
-		var c: Dictionary = w.chars[ef.stat]
-		c[ef.key] = clampi(int(c[ef.key]) + int(ef.delta), 1, 100)
+		Growth.learn(w, ef.stat, ef.key, int(ef.delta))
 	elif ef.has("thin"):
 		for pid in w.provs_of(ef.thin[0]):
 			w.provs[pid].troops = int(int(w.provs[pid].troops) * float(ef.thin[1]))
@@ -698,14 +697,16 @@ static func _pick_fight(w: World) -> bool:
 	return true
 
 
-## 땅 하나 남은 이웃이 우리 군사가 세 배가 넘는 것을 보고 고개를 숙인다
+## 땅 하나 남은 이웃이 우리 군사가 여덟 배가 넘는 것을 보고 고개를 숙인다
+const SUBMIT := 8.0
+
 static func _offer(w: World) -> void:
 	if w.flags.has("yield_to") or w.now() < int(w.flags.get("_offer", w.began)) + OFFER_GAP or w.provs_of(w.player).size() < 4:
 		return
 	for f in w.factions:
 		if f == w.player or not w.alive(f) or w.factions[f].ai in ["strong", "still"] or w.provs_of(f).size() != 1 or not touching(w, f):
 			continue
-		if w.flags.has("spurned_" + f) or float(w.troops_of(w.player)) < 3.0 * float(w.troops_of(f)):
+		if w.flags.has("spurned_" + f) or float(w.troops_of(w.player)) < SUBMIT * float(w.troops_of(f)):
 			continue
 		w.flags["yield_to"] = f
 		w.flags["_offer"] = w.now()

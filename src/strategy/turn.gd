@@ -76,6 +76,7 @@ static func finish_month(w: World) -> void:
 	if Hegemon.on(w) and w.alive(Hegemon.CHU):
 		Hegemon.month(w)
 	Plots.month(w)
+	Intrigue.month(w)              # 상대가 우리 사람을 빼 가고, 성문을 사고, 의심을 심는다
 	_advance(w)
 	Lords.month(w)                 # 유방이 아닌 임금의 판: 원전의 물결 · 큰 나라의 싸움 · 제후의 이반
 	Raids.month(w)                 # 약탈
@@ -97,6 +98,18 @@ static func _returns(w: World) -> void:
 		var c: Dictionary = w.chars[cid]
 		if c.status != "away" or int(c.away) > w.now():
 			continue
+		var dest := String(c.get("dest", ""))
+		if dest != "":
+			c.erase("dest")
+			c.away = 0
+			if c.faction == w.player and w.alive(w.player):
+				var lost: bool = not w.is_mine(dest)
+				c.status = "active"
+				c.at = Events.capital(w, w.player) if lost else dest
+				if not lost and w.provs[dest].governor == "":
+					w.provs[dest].governor = BattleCalc.best_governor(w, dest, w.player)
+				w.say("%s %s에 닿았다.%s" % [World.i_ga(c.name), w.pname(c.at), " 가려던 %s 그사이 적의 손에 들어갔다." % World.i_ga(w.pname(dest)) if lost else ""], "warn" if lost else "luck")
+				continue
 		if (w.scen.get("events", []) as Array).any(func(e): return e.get("cond", {}).get("away_done", "") == cid and not w.fired.has(e.id)):
 			continue
 		c.away = 0
@@ -142,6 +155,7 @@ static func ahead(w: World) -> Array:
 	# 이번 달 끝에 닿을 것으로 이미 정해진 군사(사건 · 원전의 물결)
 	for a in w.incoming:
 		out.append(["lord", "이번 달 끝, %s군 %s명이 %s 친다" % [w.fname(a.faction), Rules.fmt(int(a.troops)), World.eul(w.pname(a.to))], a.to])
+	out.append_array(Intrigue.lines(w))
 	for x in Guests.due(w):
 		out.append(["guest", "%s에 손님이 온다 — %s" % [w.pname(x.at), Guests.shown_name(w, x.cid)], x.at, x.cid])
 	for cid in Guests.leaving(w):
@@ -153,7 +167,8 @@ static func ahead(w: World) -> Array:
 		out.append(["harvest", "가을걷이 — 곡식 +%s" % Rules.fmt(Rules.grain_income_of(w, w.player, true)), ""])
 	for cid in w.chars:
 		if w.chars[cid].status == "away" and int(w.chars[cid].away) == w.now() + 1:
-			out.append(["back", "%s 돌아온다" % World.i_ga(w.cname(cid)), cid])
+			var d := String(w.chars[cid].get("dest", ""))
+			out.append(["back", "%s %s" % [World.i_ga(w.cname(cid)), "돌아온다" if d == "" else "%s에 닿는다" % w.pname(d)], cid])
 	for s in w.schemes:
 		if int(s.left) == 1 and s.kind == "flood":
 			out.append(["scheme", "%s의 둑이 터진다" % w.pname(s.target), s.target])

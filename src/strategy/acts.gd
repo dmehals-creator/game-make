@@ -19,8 +19,8 @@ const FILL := 0.92               # 소하가 늙은이와 어린이까지 모아
 const WAIT_MONTHS := 9           # 2막이 열린 뒤 이만큼 지나면 항우가 제를 누르고 스스로 온다
 const HEAVY := 1.6               # 우리 군사가 많을수록 항우도 많이 끌고 온다(많아야 이 배)
 ## 팽성에 함께 갈 수 있는 제후: [깃발, 이름, 그 사람(살아서 우리 편이어야 셈)]
-const GUESTS := [["surrender_accepted", "새왕 사마흔", "simaxin"], ["surrender_accepted", "적왕 동예", "dongyi"], ["henan_joined", "하남왕 신양", "shenyang"],
-	["wei_ally", "서위왕 위표", ""], ["yin_joined", "은왕 사마앙", ""], ["zhanger_here", "상산왕 장이", "zhanger"], ["wangling_joined", "왕릉", "wangling"], ["zhao_ally", "조나라 군사", ""]]
+const GUESTS := [["surrender_accepted", "새왕 사마흔", "simaxin"], ["", "적왕 동예", "dongyi"], ["henan_joined", "하남왕 신양", "shenyang"],
+	["wei_ally", "서위왕 위표", ""], ["", "은왕 사마앙", "simaang"], ["zhanger_here", "상산왕 장이", "zhanger"], ["wangling_joined", "왕릉", "wangling"], ["zhao_ally", "조나라 군사", ""]]
 
 
 # ---------- 물어보기 ----------
@@ -69,7 +69,7 @@ static func march_why(w: World) -> String:
 static func guests(w: World) -> Array:
 	var out := []
 	for g in GUESTS:
-		if w.flags.has(g[0]) and (g[2] == "" or (w.active(g[2]) and w.chars[g[2]].faction == w.player)):
+		if (g[0] == "" or w.flags.has(g[0])) and (g[2] == "" or (w.active(g[2]) and w.chars[g[2]].faction == w.player)):
 			out.append(g[1])
 	return out
 
@@ -230,7 +230,7 @@ static func _factions(w: World, d: Dictionary) -> void:
 		if w.at_war(fid, w.player):
 			continue                    # 끝까지 싸우던 나라는 그대로 적으로 남는다
 		w.flags["%s_joined" % fid] = true
-		Events.faction_join(w, fid, 55)
+		Events.faction_join(w, fid, 55, true)
 
 
 ## 새로 이야기에 드는 사람(수하·팽월·진여·이좌거 …)과, 그사이 우리에게 왔어야 할 사람(장이·장량·진평)

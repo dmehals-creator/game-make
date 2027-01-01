@@ -254,6 +254,71 @@ static func finish_direct(w: World, a: Dictionary, result: Dictionary) -> Dictio
 
 
 # ---------- 이동 ----------
+## 장수가 그 땅까지 가는 데 걸리는 달: 이웃은 바로(0) · 둘셋 건너 한 달 · 넷다섯 두 달 · 그 너머 석 달. 갈 수 없으면 -1.
+## 군사 없이 가는 장수는 이름을 감추고 남의 땅도 지나간다(그만큼 한 달 더)
+const ROAD_MONTHS := [0, 0, 1, 1, 2, 2, 3]
+
+static func trip_months(w: World, from: String, to: String) -> int:
+	if from == to or not w.is_mine(to):
+		return -1
+	var own := _steps(w, from, to, true)
+	if own >= 0:
+		return ROAD_MONTHS[mini(own, ROAD_MONTHS.size() - 1)]
+	var any := _steps(w, from, to, false)
+	return -1 if any < 0 else mini(3, ROAD_MONTHS[mini(any, ROAD_MONTHS.size() - 1)] + 1)
+
+
+static func _steps(w: World, from: String, to: String, own: bool) -> int:
+	var far := {from: 0}
+	var q := [from]
+	while not q.is_empty():
+		var cur: String = q.pop_front()
+		if cur == to:
+			return far[cur]
+		for n in w.neighbors(cur):
+			if not far.has(n) and (w.is_mine(n) or not own):
+				far[n] = int(far[cur]) + 1
+				q.append(n)
+	return -1
+
+
+## 길 떠난 우리 장수들 [cid …]
+static func travelers(w: World) -> Array:
+	return w.chars.keys().filter(func(c): return w.chars[c].status == "away" and w.chars[c].faction == w.player and w.chars[c].get("dest", "") != "")
+
+
+## 장수만 먼 땅으로 한 번에 보낸다
+static func travel(w: World, from: String, to: String, cids: Array) -> Dictionary:
+	var n := trip_months(w, from, to)
+	if n < 0:
+		return _fail("갈 수 없는 땅이다")
+	if n == 0:
+		return move(w, from, to, cids, 0)
+	if w.orders_left <= 0:
+		return _fail("이번 달 할 일을 다 썼다")
+	if cids.is_empty():
+		return _fail("보낼 장수를 골라야 한다")
+	for cid in cids:
+		var e := _ready_char(w, cid)
+		if e != "":
+			return _fail(e)
+		if w.is_lord(cid):
+			return _fail("임금은 나라를 비우지 못한다 — 이웃 땅으로만 옮긴다")
+		if w.chars[cid].at != from:
+			return _fail("%s %s에 없다" % [World.eun(w.cname(cid)), w.pname(from)])
+	_use(w, cids)
+	for cid in cids:
+		if w.provs[from].governor == cid:
+			w.provs[from].governor = ""
+	for cid in cids:
+		w.chars[cid].status = "away"
+		w.chars[cid]["away"] = w.now() + n
+		w.chars[cid]["dest"] = to
+	w.say("%s %s 길을 떠났다. %d달 뒤에 닿는다." % [World.i_ga(", ".join(PackedStringArray(cids.map(func(c): return w.cname(c))))), World.ro(w.pname(to)), n], "")
+	return {"ok": true, "msg": "%s 떠났다 — %d달 뒤에 닿는다" % [World.ro(w.pname(to)), n], "months": n}
+
+
+## 군사는 한 번에 이웃 땅까지만. 장수만이면 travel로 먼 땅까지
 static func move(w: World, from: String, to: String, cids: Array, troops: int) -> Dictionary:
 	var rush := Raids.rush(w, to) if troops > 0 else {}
 	if w.orders_left <= 0 and rush.is_empty():
@@ -780,13 +845,16 @@ static func scheme(w: World, kind: String, cid: String, target: String = "") -> 
 	return {"ok": true, "msg": "성공", "success": true}
 
 
-## 회유 성공: 장수가 넘어온다. 태수라면 땅째로 넘어오기도 한다.
+## 회유 성공: 장수가 넘어온다. 마음이 다 떠난 태수라야 땅째로 넘어오기도 한다.
+const CITY_LOYAL := 35
+const CITY_ODDS := 0.25
+
 static func _lure(w: World, cid: String, target: String) -> void:
 	var t: Dictionary = w.chars[target]
 	var pid: String = t.at
 	var old: String = t.faction
 	var p: Dictionary = w.provs[pid]
-	if p.governor == target and p.owner == old and w.chars_at(pid, old).size() <= 2 and w.roll(0.4):
+	if p.governor == target and p.owner == old and w.chars_at(pid, old).size() <= 2 and int(t.loyalty) < CITY_LOYAL and w.roll(CITY_ODDS):
 		for other in w.chars_at(pid, old):
 			if other != target:
 				var back := BattleCalc.retreat_target(w, pid, old)
@@ -801,6 +869,7 @@ static func _lure(w: World, cid: String, target: String) -> void:
 		w.chu = clampi(w.chu + BattleCalc.chu_gain(pid), 0, 100)
 		if old == "yong":
 			w.flags["yong_beaten"] = true
+			w.flags["_at_yong_beaten"] = w.now()
 		w.say("계략 「회유」 — %s %s 들고 넘어왔다!" % [World.i_ga(t.name), World.eul(w.pname(pid))], "win")
 		BattleCalc.check_faction(w, old)
 	else:

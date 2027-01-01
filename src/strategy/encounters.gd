@@ -319,16 +319,18 @@ static func apply(w: World, pid: String, cid: String, effects: Array, got: Dicti
 			out.append("보물 「%s」" % relic(id).get("name", id))
 		elif ef.has("stat"):
 			if not c.is_empty():
-				c[ef.stat] = mini(100, int(c[ef.stat]) + int(ef.n))
-				out.append("%s의 %s +%d (지금 %d)" % [c.name, STAT_NAMES.get(ef.stat, ""), int(ef.n), int(c[ef.stat])])
+				var up := Growth.learn(w, cid, ef.stat, int(ef.n))
+				if up != 0:
+					out.append("%s의 %s %+d (지금 %d)" % [c.name, STAT_NAMES.get(ef.stat, ""), up, int(c[ef.stat])])
 		elif ef.has("best"):
 			if not c.is_empty():
 				var k := "str"
 				for s in ["int", "pol", "cha"]:
 					if int(c[s]) > int(c[k]) and int(c[s]) < 100:
 						k = s
-				c[k] = mini(100, int(c[k]) + int(ef.best))
-				out.append("%s의 %s +%d (지금 %d)" % [c.name, STAT_NAMES[k], int(ef.best), int(c[k])])
+				var up := Growth.learn(w, cid, k, int(ef.best))
+				if up > 0:
+					out.append("%s의 %s +%d (지금 %d)" % [c.name, STAT_NAMES[k], up, int(c[k])])
 		elif ef.has("loyalty"):
 			if not c.is_empty():
 				c.loyalty = mini(100, int(c.loyalty) + int(ef.loyalty))

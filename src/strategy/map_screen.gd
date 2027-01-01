@@ -1766,6 +1766,11 @@ func _move_targets(from: String) -> Array:
 	for q in w.neighbors(from):
 		if w.is_mine(q):
 			out.append(q)
+	# 장수만이면 먼 땅까지 한 번에(가는 데 한 달에서 석 달 — orders.gd의 travel)
+	if not w.old and not _ready_chars_at(from).is_empty():
+		for q in w.provs_of(w.player):
+			if not q in out and Orders.trip_months(w, from, q) > 0:
+				out.append(q)
 	return out
 
 
@@ -2999,7 +3004,9 @@ func _stat_bar(label: String, v: int, bw: float = 300.0) -> Control:
 	var col := Game.HAN if v >= 80 else (Game.INK2 if v >= 60 else Game.INK4)
 	bar.draw.connect(func() -> void:
 		bar.draw_rect(Rect2(Vector2(0, 8), Vector2(bw, 12)), Color(Game.INK, 0.12))
-		bar.draw_rect(Rect2(Vector2(0, 8), Vector2(bw * v / 100.0, 12)), col))
+		bar.draw_rect(Rect2(Vector2(0, 8), Vector2(bw * minf(1.0, v / 100.0), 12)), col)
+		if v > 100:          # 백을 넘는 것은 항우의 무력뿐: 금빛으로 한 줄 더
+			bar.draw_rect(Rect2(Vector2(bw * (1.0 - (v - 100) / 20.0), 5), Vector2(bw * (v - 100) / 20.0, 18)), Game.GOLD))
 	h.add_child(bar)
 	h.add_child(_lbl(str(v), 26, Game.INK, Game.font_bold))
 	return h
@@ -3108,6 +3115,8 @@ func _roster_hint(cid: String) -> String:
 		"dead":
 			return "세상을 떠났다."
 		"away":
+			if c.get("dest", "") != "":
+				return "%s 가는 길이다 — %s에 닿는다." % [World.ro(w.pname(c.dest)), World.key_text(int(c.away))]
 			return "잠시 %s 떠나 있다 — %s 무렵 돌아온다." % [World.eul(w.us()), World.key_text(int(c.away))]
 		"hidden":
 			if w.is_mine(c.at):
@@ -4767,10 +4776,13 @@ func _dlg_move(from: String, to: String) -> void:
 
 func _move_build(from: String, to: String, st: Dictionary) -> void:
 	var v := _dialog("이동", 980, _close_dialog)
-	v.add_child(_rich("[b]%s[/b] → [b]%s[/b]" % [w.pname(from), w.pname(to)], 28))
-	v.add_child(_lbl("데려갈 장수", 22, Game.INK3))
+	var far := 0 if w.old else maxi(0, Orders.trip_months(w, from, to))
+	v.add_child(_rich("[b]%s[/b] → [b]%s[/b]%s" % [w.pname(from), w.pname(to), "  [color=#B3261E]가는 데 %d달[/color]" % far if far > 0 else ""], 28))
+	v.add_child(_lbl("데려갈 장수" if far == 0 else "보낼 장수 — 먼 길은 장수만 간다. 병사는 한 번에 이웃 땅까지만 옮긴다", 22, Game.INK3))
 	var cf := _chip_area(v, 394.0, "move")
 	for cid in _ready_chars_at(from):
+		if far > 0 and w.is_lord(cid):
+			continue                    # 임금은 나라를 비우지 못한다
 		var c: String = cid
 		cf.add_child(_face_chip(cid, w.cname(cid), cid in st.cids, func() -> void:
 			if c in st.cids:
@@ -4778,6 +4790,14 @@ func _move_build(from: String, to: String, st: Dictionary) -> void:
 			else:
 				st.cids.append(c)
 			_move_build(from, to, st)))
+	if far > 0:
+		v.add_child(_lbl("가는 동안은 어느 땅의 일도 싸움도 맡지 못한다. 닿으면 소식으로 알린다.", 22, Game.INK3, null, 900))
+		var fh := _hbox(v, 14)
+		fh.add_child(_btn("떠난다", func() -> void:
+			_do(Orders.travel(w, from, to, st.cids)), 220))
+		fh.add_child(_btn("그만둔다", _close_dialog, 200))
+		_focus_first(fh)
+		return
 	var tl := _lbl("", 26, Game.INK, Game.font_bold)
 	v.add_child(tl)
 	var sl := HSlider.new()

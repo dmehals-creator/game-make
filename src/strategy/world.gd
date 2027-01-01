@@ -129,6 +129,7 @@ static func read_scenario(id: String, legacy: bool = false, who: String = "han")
 	Guests.dress(d, id)
 	if who != "han":
 		Lords.dress(d, id, who)
+	d.events = (d.events as Array) + (_json("res://data/intrigue.json").get("events", []) as Array)
 	return d
 
 
@@ -198,6 +199,7 @@ func _init_from(id: String, d: Dictionary, seed_value: int) -> void:
 	scen_id = id
 	start_id = id
 	scen = d
+	flags["_slow_growth"] = true
 	act = int(d.get("act", 1))
 	rng.seed = seed_value
 	player = d.get("player", "han")
@@ -301,6 +303,7 @@ static func from_dict(d: Dictionary) -> World:
 	else:
 		Court.start(w)
 		Court.sync(w)
+	Growth.settle(w)
 	return w
 
 

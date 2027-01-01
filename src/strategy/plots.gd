@@ -14,7 +14,7 @@ const SUNG_MORALE := 16.0      # 고향 노래를 들은 적의 첫 사기
 const TRAP_MORALE := 12.0      # 매복에 걸린 적의 첫 사기
 const TRAP_POWER := 0.65
 const BAIT_PULL := 1.7         # 비어 보이는 땅은 이만큼 만만해 보인다
-const ENEMY_CHANCE := 0.32     # 한 달에 적이 꾀를 거는 일
+const ENEMY_CHANCE := [0.28, 0.42, 0.55]     # 한 달에 적이 작은 꾀를 거는 일(쉬움 · 보통 · 어려움). 큰 꾀는 intrigue.gd
 const ENEMY_FROM := [-206, 7]
 const SPY_GAP := 4             # 잡은 첩자를 어떻게 할지 묻는 것은 이만큼 띄운다(그 사이에 잡은 첩자는 태수가 알아서 벤다)
 
@@ -237,7 +237,7 @@ static func month(w: World) -> void:
 	if w.now() < World.key(ENEMY_FROM[0], ENEMY_FROM[1]) or w.ended != "":
 		return
 	var first := not w.flags.has("_enemy_plot")
-	if not first and not w.roll(ENEMY_CHANCE):
+	if not first and not w.roll(ENEMY_CHANCE[clampi(World.level, 0, 2)]):
 		return
 	var who := []
 	for fid in w.factions:

@@ -554,7 +554,7 @@ static func apply(w: World, a: Dictionary, r: Dictionary, def: Dictionary) -> vo
 				r.captured.append(cid)
 			elif cid in with_him:
 				r.fled.append(cid)                 # 패왕과 그 곁의 장수는 사로잡히지 않는다(아래 driven_off)
-			elif (Hegemon.on(w) or Lords.on(w)) and dfid == w.player and w.is_lord(cid) and _carry_lord(w, cid, pid, back):
+			elif not w.old and dfid == w.player and w.is_lord(cid) and _carry_lord(w, cid, pid, back):
 				r.fled.append(cid)
 			elif back != "" and w.roll(esc):
 				c.at = back
@@ -592,6 +592,7 @@ static func apply(w: World, a: Dictionary, r: Dictionary, def: Dictionary) -> vo
 				w.stats["surprise"] = int(w.stats.get("surprise", 0)) + 1
 			if dfid == "yong":
 				w.flags["yong_beaten"] = true
+				w.flags["_at_yong_beaten"] = w.now()
 			if not Hegemon.on(w):
 				w.chu = clampi(w.chu + chu_gain(pid), 0, 100)
 			w.say("%s %s 빼앗았다! (우리 잃음 %s · 적 잃음 %s)" % [World.i_ga(leader_name), World.eul(w.pname(pid)), Rules.fmt(r.att_loss), Rules.fmt(r.def_loss)], "win")
@@ -751,14 +752,14 @@ static func _merit(w: World, cid: String, n: int) -> void:
 	var old := int(c.merit)
 	c.merit = old + n
 	c.loyalty = mini(100, int(c.loyalty) + n / 2 + 2)
+	if c.faction != w.player and not Growth.PEER.has(cid):
+		return
+	var key := Growth.best(c)
+	var up := Growth.by_merit(w, cid, old, int(c.merit))
 	if c.faction != w.player:
 		return
-	# 공 6마다(싸움에 한 번 이길 때쯤) 잘하는 쪽(무용·지략) 능력이 2 오른다
-	if int(c.merit) / 6 > old / 6:
-		var key := "str" if int(c["str"]) >= int(c["int"]) else "int"
-		if int(c[key]) < 100:
-			c[key] = mini(100, int(c[key]) + 2)
-			w.say("%s의 %s 올랐다 (+2, 지금 %d)" % [w.cname(cid), "무용이" if key == "str" else "지략이", int(c[key])], "win")
+	if up > 0:
+		w.say("%s의 %s 올랐다 (+%d, 지금 %d)" % [w.cname(cid), "무용이" if key == "str" else "지략이", up, int(c[key])], "win")
 	if c.get("hero", false):
 		for p in HERO_PERKS:
 			if old < int(p[0]) and int(c.merit) >= int(p[0]):
