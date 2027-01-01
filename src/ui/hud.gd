@@ -239,7 +239,7 @@ func _draw_radar(S: Vector2) -> void:
 	for a in battle.allies:
 		var ap: Vector2 = put.call(a.pos2(), 6.0)
 		canvas.draw_circle(ap, 5.0, Color(0.937, 0.902, 0.824))
-		canvas.draw_arc(ap, 5.0, 0.0, TAU, 16, Game.HAN if a.up() else Game.INK3, 2.5, true)
+		canvas.draw_arc(ap, 5.0, 0.0, TAU, 16, Game.ours if a.up() else Game.INK3, 2.5, true)
 	var o = battle.officer
 	if o != null and not o.dead:
 		var op: Vector2 = put.call(o.pos2(), 10.0)
@@ -252,11 +252,11 @@ func _draw_radar(S: Vector2) -> void:
 		var tw := Game.font_bold.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 26.0
 		_panel(Rect2(c + Vector2(-tw * 0.5, RADAR_R + 5.0), Vector2(tw, 32.0)))
 		_t(c + Vector2(-tw * 0.5, RADAR_R + 28.0), tag, 20, Game.INK2, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, tw)
-	# 한신: 몸이 향한 쪽을 가리키는 붉은 화살촉
+	# 영웅: 몸이 향한 쪽을 가리키는 우리 색의 화살촉
 	var hf: Vector2 = battle.hero.forward2()
 	var up := Vector2(hf.dot(r), -hf.dot(f)).normalized()
 	var side := Vector2(-up.y, up.x)
-	canvas.draw_colored_polygon(PackedVector2Array([c + up * 11.0, c - up * 7.0 + side * 7.5, c - up * 3.0, c - up * 7.0 - side * 7.5]), Game.HAN)
+	canvas.draw_colored_polygon(PackedVector2Array([c + up * 11.0, c - up * 7.0 + side * 7.5, c - up * 3.0, c - up * 7.0 - side * 7.5]), Game.ours)
 
 
 func _ally_rect(k: int, n: int) -> Rect2:
@@ -307,11 +307,11 @@ func _draw_allies() -> void:
 			# 책사: 지금 쥔 꾀와 그 꾀가 노리는 부대
 			sk = "%s 「%s」" % [Game.button_name("ally_%d" % (k + 1)), wits.title(a, aim.id)] if not aim.is_empty() else ""
 			_fit(Vector2(tx, r.position.y + 47), wits.aim_text(a), 19, Game.INK if full else Color(Game.INK3, 0.85), w)
-			_bar(Rect2(tx, r.position.y + 55, w * 0.34, 9), a.hp / a.max_hp, Game.HAN)
+			_bar(Rect2(tx, r.position.y + 55, w * 0.34, 9), a.hp / a.max_hp, Game.ours)
 			_bar(Rect2(tx + w * 0.38, r.position.y + 55, w * 0.62, 9), a.gauge / 100.0, Game.GOLD if not full else Color(0.85, 0.7, 0.2).lerp(Game.HAN, beat))
 		_t(Vector2(tx, r.position.y + 25), sk, 21 if full else 19, Game.HAN if full else Color(Game.INK3, 0.75), Game.font_bold, HORIZONTAL_ALIGNMENT_RIGHT, w)
 		if wits == null:
-			_bar(Rect2(tx, r.position.y + 36, w, 11), a.hp / a.max_hp, Game.HAN)
+			_bar(Rect2(tx, r.position.y + 36, w, 11), a.hp / a.max_hp, Game.ours)
 			_bar(Rect2(tx, r.position.y + 53, w, 11), a.gauge / 100.0, Game.GOLD if not full else Color(0.85, 0.7, 0.2).lerp(Game.HAN, beat))
 		if full:
 			canvas.draw_rect(r.grow(2.0 + beat * 2.0), Color(Game.HAN, 0.55 + 0.45 * beat), false, 3.0)
@@ -408,7 +408,7 @@ func _draw_ally_tags() -> void:
 			continue
 		if battle.duel != null and battle.duel.panel.grow_individual(80, 6, 80, 26).has_point(p):
 			continue                    # 일기토를 부르는 칸 위에는 쓰지 않는다
-		_t(p - Vector2(80, 0), a.title, 24, Game.HAN if a.up() else Game.INK3, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, 160.0, 5)
+		_t(p - Vector2(80, 0), a.title, 24, Game.on_paper(Game.ours) if a.up() else Game.INK3, Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, 160.0, 5)
 
 
 # ---------- 그리기 도우미 ----------
@@ -646,7 +646,7 @@ func _draw_tide(S: Vector2) -> void:
 			var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.008)
 			_t(Vector2(x, 115), hard, 21, Color("#8a1c12").lerp(Color("#d8381f"), beat), Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, w)
 			return
-	_t(Vector2(x, 114), say, 19, Game.HAN if a.tide > 18.0 else (Game.INK3 if a.tide > -18.0 else Color("#8a2f10")), Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, w)
+	_t(Vector2(x, 114), say, 19, Game.on_paper(Game.ours) if a.tide > 18.0 else (Game.INK3 if a.tide > -18.0 else Color("#8a2f10")), Game.font_bold, HORIZONTAL_ALIGNMENT_CENTER, w)
 
 
 ## 전세 막대(기세)만으로는 알 수 없는 것: 남은 부대와 병사의 차이. 말할 것이 없으면 ""

@@ -71,3 +71,4 @@
   * 한군/지휘관(청록·흑금 계열 유지): `Keep teal-indigo under-armor, dark lamellar plates, and gold-trim accents for faction clarity.`
   * 초군/돌격장(진홍·묵철 계열 강화): `Shift primary cape and trim to deep vermilion-crimson with dark iron plates and wider shoulder silhouette.`
   * 참모/문무겸비(상아·먹·옥색 포인트): `Reduce heavy shoulder plates and add distinct scholar-commander collar/sash silhouette while keeping ink-wash parity.`" → 다섯 가지를 고친 시트를 두 가지 색(적어 주신 색 / 지금 게임의 색)으로 만들어 고르시게 함. 한나라의 붉은 깃발은 『사기』의 것이라 병사 · 깃발 · 지도 · 이야기가 모두 그 색에 맞춰져 있음.
+- (1/1, 두 가지 색을 견준 사진을 보고) "한나라가 붉은 색 초나라는 쪽빛이 맞아." → 지금 색 그대로. 초나라로 할 때도 붉게 남아 있던 부장의 이름과 체력 · 전세 글 · 말하는 사람의 이름을 쪽빛으로.

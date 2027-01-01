@@ -39,7 +39,7 @@ func _ready() -> void:
 		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(p)
 		_faces.append(p)
-	_name = _label(24, Game.HAN, Game.font_bold)
+	_name = _label(24, Game.on_paper(Color(Game.world.factions[Game.world.player].color)) if Game.world != null else Game.HAN, Game.font_bold)          # 우리 나라의 색
 	_text = _label(34, Game.INK, Game.font_bold)
 	_sub = _label(20, Game.INK3, Game.font_body)
 	_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT

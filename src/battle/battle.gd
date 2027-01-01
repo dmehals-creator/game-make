@@ -1167,7 +1167,7 @@ func _phase_tick(delta: float) -> void:
 			var due := int(clampf((phase_t - 0.9) / 3.4, 0.0, 1.0) * flag_order.size())
 			while flags_done < due:
 				var fi: int = flag_order[flags_done]
-				Battlefield.turn_flag(field.zhao_flags.multimesh, fi, Game.HAN, Battlefield.Banner.OURS)
+				Battlefield.turn_flag(field.zhao_flags.multimesh, fi, Game.ours, Battlefield.Banner.OURS)
 				flags_done += 1
 				if flags_done % 6 == 0:
 					Game.sfx("drum", -4.0, randf_range(0.9, 1.1))

@@ -1511,13 +1511,13 @@ func word(u) -> String:
 ## 하늘에서 볼 때의 이름표 [[자리, 높이, 글, 색]…]
 func tags() -> Array:
 	if opened != "":
-		return [[Vector2(0, -78), 0.0, "열린 성문", Game.HAN]]
+		return [[Vector2(0, -78), 0.0, "열린 성문", Game.on_paper(Game.ours) if not mine else Game.INK]]
 	var out := [[Vector2(0, -84 if not mine else -91), 12.0, "성문 %d%%" % roundi(gate_hp * 100.0), Game.INK]]
 	if not ram.dead:
-		out.append([Vector2(ram.x, ram.z), 2.0, "충차", Game.HAN if not mine else Game.INK])
+		out.append([Vector2(ram.x, ram.z), 2.0, "충차", Game.on_paper(Game.ours) if not mine else Game.INK])
 	for l in lads:
 		if not l.dead and l.back <= 0.0 and l.wait <= 6.0:
-			out.append([Vector2(l.x, maxf(float(l.z), -74.0)), 2.0, "사다리" if not l.on else "걸린 사다리", Game.HAN if not mine else Game.INK])
+			out.append([Vector2(l.x, maxf(float(l.z), -74.0)), 2.0, "사다리" if not l.on else "걸린 사다리", Game.on_paper(Game.ours) if not mine else Game.INK])
 	return out
 
 

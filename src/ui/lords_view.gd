@@ -203,7 +203,7 @@ func show_lord(f: String) -> void:
 	nr.add_theme_constant_override("separation", 12)
 	r.add_child(nr)
 	nr.add_child(ui._label(d.name, 56, Game.INK, Game.font_brush, HORIZONTAL_ALIGNMENT_LEFT))
-	for x in [[d.hanja, 26, Game.HAN, Game.font_title], [d.tag, 24, Game.INK2, Game.font_bold]]:
+	for x in [[d.hanja, 26, Game.on_paper(Color(d.color)), Game.font_title], [d.tag, 24, Game.INK2, Game.font_bold]]:
 		var l: Label = ui._label(x[0], x[1], x[2], x[3])
 		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		nr.add_child(l)

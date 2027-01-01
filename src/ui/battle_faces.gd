@@ -72,7 +72,7 @@ func speak(who: String, name: String, text: String, sec: float, rank: int = 1) -
 	if pic:
 		sub_face.set_who(who)
 	sub_name.text = name
-	sub_name.add_theme_color_override("font_color", Game.HAN if battle != null and who == battle.hero_id else Game.INK2)
+	sub_name.add_theme_color_override("font_color", Game.on_paper(Game.ours) if battle != null and who == battle.hero_id else Game.INK2)
 	sub_text.text = "“%s”" % text
 	# 긴 말은 두 줄로 나눈다(저절로 줄을 바꾸게 두면 칸의 높이가 한 번 크게 잡힌 채 남는다)
 	if Game.font_bold.get_string_size(sub_text.text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 31).x > 760.0:
