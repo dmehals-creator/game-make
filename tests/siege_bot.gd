@@ -90,7 +90,7 @@ func act(h, delta: float) -> Array:
 			elif _cd <= 0.0 and not _sent and sg.clock > (45.0 if not Game.has_arg("--siege-jump") else 4.0) and not sg.ram.dead:
 				_sent = true
 				press.append("cmd_charge")
-			elif _cd <= 0.0 and sg.burn_cd <= 0.0 and sg.clock > 14.0:
+			elif _cd <= 0.0 and sg.clock > 14.0 and (sg.burn_cd <= 0.0 and not sg.ram.dead and sg.ram.z < -44.0 if "fire" in sg.def else b.han_volley_cd <= 0.0):
 				_cd = 1.0
 				press.append("cmd_volley")
 	elif sg.opened != "":

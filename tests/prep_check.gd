@@ -48,7 +48,7 @@ func _rules() -> void:
 			var y := Preps.best_def(a, purse)
 			ok = ok and x.size() == 2 and Preps.can_pay(x, purse) and Preps.can_pay(y, purse) and (y.size() == Preps.N_DEF or purse == poor)
 	_say(ok, "같은 씨는 같은 답 · 값을 치를 수 있는 것만 권함")
-	_say(any.size() == 11, "적이 여러 가지로 갖추어 온다(%d)" % any.size())
+	_say(any.size() == 9, "적이 여러 가지로 갖추어 온다(%d)" % any.size())
 	_say(not "ram" in Preps.best_att(["fire", "earth"], 60.0, [], {}), "충차를 막는 성에는 다른 것을 권함")
 	_say("sap" in Preps.best_def(["ram", "mound"], {}) and "jar" in Preps.best_def(["tunnel"], {}), "아는 병기를 막는 것을 권함")
 

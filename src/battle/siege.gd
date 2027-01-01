@@ -153,7 +153,7 @@ func setup(w) -> void:
 	(ram.node.material_override as ShaderMaterial).set_shader_parameter("near_cut", 8.0)
 	(ram.node.material_override as ShaderMaterial).set_shader_parameter("cut_wide", 1.0)
 	for k in 2:
-		lads.append({"node": Works.alone(self, Rampart.piece("ladder"), Transform3D.IDENTITY, _dye(col)), "z": _home_z(LAD_FROM), "x": Bulwark.LAD_X[k], "v": 0.0, "on": false, "hp": 3, "lives": 2 + spare if mine else 9, "fall": -1.0, "back": 0.0, "dead": Battlefield.moat, "wait": (8.0 if k == 0 else 34.0) if mine else 0.0, "crew": null})
+		lads.append({"node": Works.alone(self, Rampart.piece("ladder"), Transform3D.IDENTITY, _dye(col)), "z": _home_z(LAD_FROM), "x": Bulwark.LAD_X[k], "v": 0.0, "on": false, "hp": 3, "lives": 2 + spare + (1 if not "ram" in att else 0) if mine else 9, "fall": -1.0, "back": 0.0, "dead": Battlefield.moat, "wait": (8.0 if k == 0 else 34.0) if mine else 0.0, "crew": null})
 		lads[k].node.visible = not Battlefield.moat
 	_build_doors()
 	_place()
@@ -267,8 +267,8 @@ func spent() -> Dictionary:
 	return Preps.cost(def if mine else att, int(purse.get("month_grain", 0)))
 
 
-func _first_way() -> String:
-	for id in ["ruse", "gate", "wall", "dig", "call"]:
+func _first_way(spoke := false) -> String:
+	for id in ["ruse", "gate", "wall", "dig"] + ([] if spoke else ["call"]):
 		if why_not(id) == "":
 			return id
 	return "gate"
@@ -1341,8 +1341,9 @@ func _ways_tick(delta: float) -> void:
 		turn("wall")
 	# 이름을 두 번 불러도 나오지 않거나, 겨루어 졌다: 말로는 열 수 없다
 	if way == "call" and not battle.duel.on and battle.duel.spent():
-		way = "gate"
-		battle.hud.banner("말로는 열리지 않는다", "충차로 문을 친다", false, 2.4)
+		way = _first_way(true)
+		_assign_t = 0.0
+		battle.hud.banner("말로는 열리지 않는다", "남은 길: %s" % String(WAYS[way].name).split(" — ")[0] if why_not(way) == "" else "적이 나올 때까지 버틴다", false, 2.4)
 	# 할 일
 	if by_hero and barred:
 		battle.objective = "빗장 곁의 적부터 물리쳐라"
@@ -1676,18 +1677,14 @@ func burn() -> bool:
 	if burn_cd > 0.0:
 		battle.hud.pop("불화살을 재는 중 — %d초" % int(ceilf(burn_cd)), false)
 		return true
-	# 과녁: 걸린 사다리가 아니라 다가오는 병기, 없으면 충차
-	var best := -1
-	for k in 2:
-		if not lads[k].dead and lads[k].fall < 0.0 and lads[k].back <= 0.0 and lads[k].wait <= 0.0 and lads[k].z < -46.0 and (best < 0 or lads[k].on):
-			best = k
-	var aim_ram: bool = not ram.dead and ram.z < -44.0 and (best < 0 or ram.on or not lads[best].on)
-	if not aim_ram and best < 0:
-		battle.hud.pop("병기가 아직 멀다", false)
+	if ram.dead and spare == 0:
+		return false          # 태울 충차가 없다: 여느 쇠뇌 한 번
+	if ram.dead or ram.z > -44.0:
+		battle.hud.pop("충차가 아직 멀다", false)
 		return true
 	burn_cd = BURN_CD
 	stats.burn += 1
-	var at := Vector2(0, ram.z) if aim_ram else Vector2(lads[best].x, lads[best].z)
+	var at := Vector2(0, ram.z)
 	var from := PackedVector2Array()
 	for u in army.alive_units(0):
 		if u.kind == Army.BOW:
@@ -1700,10 +1697,7 @@ func burn() -> bool:
 	Game.sfx("bow", 0.0, 0.9)
 	get_tree().create_timer(1.1, false).timeout.connect(func() -> void:
 		battle.fx.fire(battle.gpos(at, 1.6), 1.7, 6.0, 1.2)
-		if aim_ram:
-			hit_ram(0.26)
-		elif not lads[best].dead:
-			shove(best, 1))
+		hit_ram(0.26))
 	return true
 
 
@@ -1906,7 +1900,7 @@ func keys() -> Array:
 	var cav: bool = army.alive_units(0).any(func(u): return u.kind == Army.CAV)
 	var pour := "끓는 물" if "water" in def else ("통나무" if "log" in def else "돌")
 	var shot: Array = ["cmd_volley", "불화살" if burn_cd <= 0.0 else "불화살 %d" % ceili(burn_cd), burn_cd <= 0.0 and war.has_bows()]
-	if not "fire" in def:
+	if not "fire" in def or ram.dead and spare == 0:
 		var cd: float = battle.han_volley_cd
 		shot = ["cmd_volley", "쇠뇌" if cd <= 0.0 else "쇠뇌 %d" % ceili(cd), cd <= 0.0 and war.has_bows()]
 	return [["chance", pour if boil_cd <= 0.0 else "%s %d" % [pour, ceili(boil_cd)], boil_cd <= 0.0], shot,

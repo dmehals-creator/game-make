@@ -16,7 +16,7 @@ const INFO := {
 	"tunnel": {"name": "땅굴", "do": "성안 마당으로 파고들어 문을 연다", "gold": 60, "month": 1, "way": "dig"},
 	"water": {"name": "끓는 물", "do": "사다리에 오른 적과 문 앞에 쏟는다", "gold": 0, "month": 0, "foe": ["ladder"]},
 	"log": {"name": "돌과 통나무", "do": "굴려서 사다리를 쓸어 내린다", "gold": 0, "month": 0, "foe": ["ladder"]},
-	"fire": {"name": "불화살", "do": "쇠뇌대가 충차와 운제를 태운다", "gold": 30, "month": 0, "foe": ["ram"]},
+	"fire": {"name": "불화살", "do": "쇠뇌대가 다가오는 충차를 태운다", "gold": 30, "month": 0, "foe": ["ram"]},
 	"earth": {"name": "문 뒤 흙", "do": "문이 더디 열린다. 기병도 못 나간다", "gold": 10, "month": 0, "foe": ["ram"]},
 	"sap": {"name": "토산 밑 파기", "do": "쌓은 토산을 무너뜨린다", "gold": 30, "month": 0, "foe": ["mound"]},
 	"jar": {"name": "묻은 항아리", "do": "땅굴 소리를 듣고 연기를 불어 넣는다", "gold": 10, "month": 0, "foe": ["tunnel"]},
@@ -68,13 +68,13 @@ static func def_list(full: Array, att: Array) -> Array:
 	return full.slice(0, full.size() - 1 + month(att))
 
 
-## 성을 치러 온 적이 갖추어 온 둘(적어도 하나는 충차나 운제)
+## 성을 치러 온 적이 갖추어 온 둘: 벽에서 할 일이 없는 싸움이 되지 않게 운제는 늘 오고, 다른 하나가 달라진다
 static func foe_att(sd: int, moat: bool) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = sd
 	if moat:
 		return ["ram", "mound"]
-	var bag := [["ram", "ladder"], ["ram", "ladder"], ["ram", "mound"], ["ladder", "mound"], ["ram", "tunnel"], ["ladder", "tunnel"]]
+	var bag := [["ladder", "ram"], ["ladder", "ram"], ["ladder", "ram"], ["ladder", "mound"], ["ladder", "mound"], ["ladder", "tunnel"], ["ladder", "tunnel"]]
 	return bag[rng.randi() % bag.size()]
 
 
