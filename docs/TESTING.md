@@ -63,6 +63,9 @@ https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2
 - 단추: `tests/press.gd`의 `key_duel`·`pad_duel`·`key_siege`·`key_home`·`pad_home`(부름 받기 · 방어와 공격과 꾀 · 넘기기, 여는 길 바꾸기, 기병 나가라 · 불화살 · 지휘 화면).
 - 봇 싸움의 사진: `--fast`는 병사 그림을 건너뛰므로(`crowd.quick`) `autotest.gd`의 `_take`가 찍기 직전에 채움. 한 장면만 볼 때는 `--no3d --shots-list t24.3`(싸움 24.3초, 셈만 빨리 흘려 보내고 그때만 그림). 말 탄 장면은 `r0.6`(달리기 시작한 뒤 0.6초) · `k0.25`(말 위에서 칠 때) · `d0.3`(떨어질 때) · `m1.2`(말이 돌아올 때) · `y0.5`(적장이 칠 때) · `o0.25`(적장을 떨어뜨린 뒤). 꼭 `--bot plan --campaign field --seed N`과 함께.
 
+## M4-12의 시험(1/1)
+`span_ours` · `span_home`(널다리) · `sortie_ride`(말 타고 나가기) · `play_altar` · `play_yield` · `play_decoy`(짧은 그림자극) · `rules_check`의 먼 길 · 성장 · 항복 · 꾀. 지도 모의 `strategy_sim.gd --big`은 큰 침입만 따로 셈. 공성 준비의 사진은 `tests/visual/siege_view.gd`.
+
 ## 벼슬과 책사(12/29, M4-4)
 `tests/rules_check.gd`(벼슬 · 귀띔 · 구휼 · 여는 길의 규칙), 지도 모의의 봇 `--bot counsel`(책사의 귀띔대로만), 창 시험 `dlg_*`(책사가 있으면 창마다 한 줄이 더 듦 → 넘침을 여기서 잡음). 보기 `--jump map --posts fill --map-dlg court`.
 역사대로 봇(`sim_hz_history_*` · `sim_xy_history_*`)은 규칙 위반 0에 더해 **일곱 판에 여섯, 여섯 판에 다섯 넘게 이기는지**만 봄(`--need`, 12/31). 규칙을 하나 더할 때마다 주사위의 차례가 바뀌어 한 판쯤은 뒤집히므로, 어느 씨앗이 지는지를 못 박지 않음. 한 판 더 지면 씨앗 스무 개를 앞의 코드와 견주어 지는 몫이 정말 늘었는지 볼 것.

@@ -99,3 +99,14 @@
 
 ## 땅의 명물(12/26)
 자료 `provinces.<땅>.sight`(name·seal·model·text·quote·effect) → 힘은 `rules.gd`의 `sight_v`·`sight_sum`, 모습은 `src/map3d/sight.gd`(땅 서른에 하나씩, 자리 `SPOTS`, 거기 서는 사람은 `_person` → `Sight.stood` → `city.gd`의 `_sight_folk`), 이름표와 다가가는 카메라는 `map_view.gd`의 `_draw_sight`·`look_sight`, 창은 `map_screen.gd`의 `_dlg_sight`. 싸움터에서도 보임: `src/battle/vista.gd`(먼 성 · 성벽 너머의 거리 · 명물, `Battlefield.scape`로 넘겨줌 — 자리 `PLACE`·`BESIDE`, 나무와 풀이 비켜 설 자리 `spots`, 여는 그림이 처음 비출 곳 `shot`). 보기 `--jump battle --campaign siege --vista palace --shot 경로 --shot-frames 6,24,44`(이름은 모두 `Sight.SPOTS`, 물이나 단처럼 낮은 것은 `vista.gd`의 `LOW`에 넣을 것).
+
+## 먼 길 · 성장 · 항복 · 상대의 꾀(1/1, M4-12) `orders.gd` · `growth.gd` · `events.gd` · `intrigue.gd`
+- `Orders.trip_months` 달 수, `travel` 떠나기(상태 `away` + `dest`), 닿는 것은 `turn.gd`. 길 떠난 벼슬아치는 자리를 지킨 채 그 힘만 쉰다(`Court.sync`가 `travelers`를 봄 — 안 보면 벼슬이 지워진다).
+- 능력은 꼭 `Growth.by_merit` · `learn` · `lift`로만 올린다(바로 더하면 끝 값 98 · 항우 110을 넘는다). 보물 몫을 뺀 제 힘은 `Gifts.bare`. 옛 저장은 `settle`이 한 번 줄인다.
+- `Events.faction_join`은 충성 85가 넘거나 `whole`일 때만 통째로 온다. 나머지는 `_split`.
+- `Intrigue.month`는 `w.roll`만 쓴다(같은 씨면 같은 판). 벌어지는 꾀는 `w.flags["_intrigue"]`에 있어 저장에 담긴다.
+- 책사와 임금의 달마다 한마디: `map_screen.gd` `_month_words`(무엇을) · `_words_tick`(창이 다 닫히고 조용할 때). `advice.gd`는 `Game`을 쓰면 안 된다 — `--script` 시험(rules_check)에 자동 불러오기가 없어 읽히지 않는다.
+- 고른 답에 `"play": 이름`이 있으면 짧은 그림자극(`interlude` → `between.gd` PLAYS). 이미 본 것은 `Game.settings.seen`을 보고 바로 지도로.
+
+## 강물(1/1, M4-12) `src/map3d/water.gdshader` · `terrain.gd`
+강마다의 흙빛은 `terrain.gd`의 `SILT` 표 → 꼭짓점 색(황토 · 굽이 · 너비). 싸움터의 `sight.gd`도 같은 셰이더를 쓰므로 꼭짓점 색이 없는 면을 넣을 때는 흙빛을 꼭 줄 것.

@@ -123,3 +123,15 @@
 
 ## 영웅의 조작과 몸 `hero.gd` · `doll.gd`, 싸움 화면 `hud.gd`
 `src/hero/hero.gd` 한신 조작(행동 표 ACTIONS), `doll.gd` 영웅 · 장수 · 동료의 몸(관절 자세 → 뼈, 망토 · 치마 · 비단 띠 · 무기를 달아 줌). `src/ui/hud.gd`(직접 그림. 가운데 위의 알림은 전세 띠 → 적장 칸 → 적의 작전 → 귀띔 → 큰 글씨 → 짧은 글 → 협공 도장 차례로 비켜 쌓임 — `_top_end`·`_banner_y`·`_pop_y`·`_cue_top`, 새 알림을 더하면 여기에 끼울 것), `screens.gd`(제목·고르기·결과·멈춤).
+
+## 널다리와 나가기(1/1, M4-12) `bulwark.gd` · `earthwork.gd` · `siege.gd`
+- 벽에 오르는 자리는 셋: `Bulwark.ladder[0]` 왼쪽 · `[1]` 오른쪽 사다리 · `[SPAN]` 널다리. 걸고 떼는 것은 `Bulwark.dock`. 기어오르는 몸짓은 `on_span`이면 쓰지 않는다.
+- 높이는 `Bulwark.height`가 다 안다(토산의 흙 → 다리 → 성가퀴 안 디딤널). `battlefield.gd`의 `ground_at`은 z −75.4 안쪽부터 이것을 본다.
+- 다리는 `earthwork.gd` `_span_tick`(걸기) · `hit_span`(치기) · `drop_span`(떨어짐, 토산이 무너질 때도). 줄은 `siege.gd` `cut_climb(k)`로 흩어야 새로 걸릴 때 다시 세운다.
+- 시험 `tests/span_check.gd`(치는 쪽 · 지키는 쪽), `tests/sortie_check.gd`(말 타고 나가기). 사진은 `siege_view.gd --eyes "s3:…"`(널다리가 걸리고 3초).
+
+## 일기토의 필살기와 살아 있는 몸(1/1, M4-12) `bout.gd` · `duel.gd` · `duel_show.gd` · `saddle.gd`
+- 셈은 `bout.strike("art", 기합, 쓰는 쪽)`. 두 사람이 똑같이 차고(`zeal`) 똑같이 한 번 쓰므로 온 판의 이길 몫은 그대로(`duel_check.gd`: 둘 다 0.526 · 우리만 0.576 · 없으면 0.520).
+- 흐름: `_open("art")` 갈라서며 외침 → `_open("pass")`에 `mv.art`가 붙어 달려드는 한 합(고리가 뜸) → `_art_land`. 이름과 갈래는 `art_of`(data/skills.json — 표에 없으면 무력과 특기로).
+- 윗몸의 용수철은 `saddle.gd` `_sway`(밀 때는 `push`), 몸짓마다의 크기 `_vary`. 들판의 말에도 걸린다.
+- 사진: `--shots-of da_cry,da_cry2,da_rush,da_hit`, 봇이 필살기를 쓰지 않게 `--duel-art no`.
