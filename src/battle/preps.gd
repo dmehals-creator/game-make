@@ -1,8 +1,8 @@
 extends RefCounted
 ## 공성과 수성의 준비(1/1 M4-11, design.md 0-17절). 치는 쪽은 둘, 지키는 쪽은 셋을 골라 온다. 서로 물고 물린다:
-##   토산 ↔ 토산 밑 파기 · 땅굴 ↔ 묻은 항아리 · 충차 ↔ 불화살과 문 안쪽 흙 · 운제 ↔ 끓는 물과 통나무
+##   토산 ↔ 토산 밑 파기 · 땅굴 ↔ 묻은 항아리 · 충차 ↔ 불화살과 문 뒤 흙 · 운제 ↔ 끓는 물과 통나무
 ## 여기에는 고르는 규칙만 있다(화면도 자동 적재 Game도 부르지 않는다: 지도의 창과 싸움터가 같은 답을 내야 하므로).
-## 싸움터에서의 움직임은 siege.gd(충차 · 운제 · 물 · 불)와 earthwork.gd(토산 · 땅굴 · 밑 파기 · 항아리 · 문 안쪽 흙).
+## 싸움터에서의 움직임은 siege.gd(충차 · 운제 · 물 · 불)와 earthwork.gd(토산 · 땅굴 · 밑 파기 · 항아리 · 문 뒤 흙).
 
 const ATT := ["ram", "ladder", "mound", "tunnel"]
 const DEF := ["water", "log", "fire", "earth", "sap", "jar"]
@@ -17,7 +17,7 @@ const INFO := {
 	"water": {"name": "끓는 물", "do": "사다리에 오른 적과 문 앞에 쏟는다", "gold": 0, "month": 0, "foe": ["ladder"]},
 	"log": {"name": "돌과 통나무", "do": "굴려서 사다리를 쓸어 내린다", "gold": 0, "month": 0, "foe": ["ladder"]},
 	"fire": {"name": "불화살", "do": "쇠뇌대가 충차와 운제를 태운다", "gold": 30, "month": 0, "foe": ["ram"]},
-	"earth": {"name": "문 안쪽 흙", "do": "문이 더디 열린다. 기병도 못 나간다", "gold": 10, "month": 0, "foe": ["ram"]},
+	"earth": {"name": "문 뒤 흙", "do": "문이 더디 열린다. 기병도 못 나간다", "gold": 10, "month": 0, "foe": ["ram"]},
 	"sap": {"name": "토산 밑 파기", "do": "쌓은 토산을 무너뜨린다", "gold": 30, "month": 0, "foe": ["mound"]},
 	"jar": {"name": "묻은 항아리", "do": "땅굴 소리를 듣고 연기를 불어 넣는다", "gold": 10, "month": 0, "foe": ["tunnel"]},
 }
